@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Animated HUD disc pressed faces in 0.97.0
+
+Additive. `createHudDisc` takes `pressedStrip: true`. Such a disc's enabled pressed face
+plays `--ui-hud-disc-pressed-strip`, a horizontal strip of `--ui-hud-disc-pressed-frames`
+equal frames, once over `--ui-hud-disc-pressed-duration`, then holds its last frame until
+release. Reduced motion or a `0s` duration shows the last frame at once. Discs without the
+option are unchanged.
+
 ## List drag guard in 0.96.0
 
 Additive. `bindListDragGuard({ tapMaxDistance, legacyMs }, list)` from
