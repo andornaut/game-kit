@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Modal header start slot in 0.98.0
+
+Additive. `placeModalFrame` and `modalFrameRooms` take `context.start: { width, height }`,
+and the DOM frame takes `parts.start: { content, width?, height? }` in `frame.startSlot`.
+Start content sits the padding in from the card's left edge and is centred down the header.
+The title stays centred, each side reserving the wider of the close clearance and the
+start's, and the slot clips its content. Frames without start content are unchanged.
+
 ## Animated HUD disc pressed faces in 0.97.0
 
 Additive. `createHudDisc` takes `pressedStrip: true`. Such a disc's enabled pressed face
