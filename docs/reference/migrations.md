@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## List drag guard in 0.96.0
+
+Additive. `bindListDragGuard({ tapMaxDistance, legacyMs }, list)` from
+`runtime/web/input/dom/listDragGuard` rejects the click a drag produces inside a list,
+including drags that start on a disabled or refused row or cross rows and click through
+their common ancestor. It matches by pointer ID, or for a click without one, within
+`legacyMs` on the release point. Lists without it are unchanged.
+
 ## Grouped startup after force reload in 0.95.2
 
 An installed grouped build can make one ordinary reload when a force reload bypasses its
