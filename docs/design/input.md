@@ -14,3 +14,4 @@ See [Explicit pointer-release actions](../reference/ui-controls.md#explicit-poin
 | gk-0024 | Preserve restored focus after a touch action closes a modal | [gk-0024.md](../work/gk-0024.md) |
 | gk-0040 | Preserve restored focus after a held touch closes a modal   | [gk-0040.md](../work/gk-0040.md) |
 | gk-0088 | Share guarded foreground input across games                 | [gk-0088.md](../work/gk-0088.md) |
+| gk-0097 | Guard a list against drag compatibility clicks              | [gk-0097.md](../work/gk-0097.md) |
