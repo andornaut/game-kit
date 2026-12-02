@@ -136,6 +136,11 @@ theme slots.
   band's outer units at the disc's edge, which may sit a whole-unit inset inside the edge; nothing
   is painted beyond it, so the disc stays round with clear corners. The icon's ink, less its side
   bearings, centres on the face with the odd unit right and below.
+- A HUD disc's pressed face may be a horizontal sprite strip that plays once on each press and
+  then holds its last frame until release, as a timed press-then-held pose. It is pure CSS over
+  the face image, so it changes no geometry, state or input. The disc opts in at creation,
+  because CSS cannot tell a set variable from an unset one and an unmarked disc must not change.
+  Reduced motion, a zero duration, disabled faces and forced colours show a still face.
 - An action group may keep each full press area and route overlaps to the nearest face centre,
   the earlier action on a tie; the DOM draws each area cut where its face stops being nearest.
 

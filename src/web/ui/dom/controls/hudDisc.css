@@ -5,11 +5,12 @@
    box, face and icon box keep their geometry, and the press area is the action group's. A game
    sets --ui-hud-disc-edge (base px, default 0) for an edge drawn in every state, in the frame
    slot, and --ui-hud-disc-image and its focus, pressed and disabled variants for art faces, such
-   as a button skin's cut frames. A game's own face fill draws over those, under the art and icon:
-   --ui-hud-disc-fill, a ring --ui-hud-disc-ring base px wide in --ui-hud-disc-ring-colour,
-   --ui-hud-disc-ring-inset base px (default 0) inside the edge, an outer rim --ui-hud-disc-rim
-   base px wide in --ui-hud-disc-rim-colour at the disc's edge, --ui-hud-disc-rim-inset base px
-   (default 0) inside the edge with nothing painted beyond it, and the icon's --ui-hud-disc-ink.
+   as a button skin's cut frames, with a pressed sprite strip for a disc made with pressedStrip.
+   A game's own face fill draws over those, under the art and icon: --ui-hud-disc-fill, a ring
+   --ui-hud-disc-ring base px wide in --ui-hud-disc-ring-colour, --ui-hud-disc-ring-inset base px
+   (default 0) inside the edge, an outer rim --ui-hud-disc-rim base px wide in
+   --ui-hud-disc-rim-colour at the disc's edge, --ui-hud-disc-rim-inset base px (default 0)
+   inside the edge with nothing painted beyond it, and the icon's --ui-hud-disc-ink.
    Each colour has selected, focus, pressed and disabled variants (--ui-hud-disc-focus-fill,
    --ui-hud-disc-focus-rim-colour). A state's fill or ink left unset shows the theme's for that
    state; a state's ring or rim colour left unset keeps the idle one. */
@@ -61,6 +62,45 @@
 
 :where(button.ui-hud-disc[data-ui-pressed] > .ui-hud-disc-face) {
   background-image: var(--ui-hud-disc-pressed-image, var(--ui-hud-disc-image, none));
+}
+
+/* A disc made with pressedStrip (data-ui-hud-disc-pressed-strip) draws its enabled pressed face
+   from --ui-hud-disc-pressed-strip: a horizontal strip of --ui-hud-disc-pressed-frames (at least
+   2) equal frames, each scaled to the face. A press plays it once over
+   --ui-hud-disc-pressed-duration, each frame an equal share, then holds the last frame until
+   release; the next press restarts it. A duration of 0s, or reduced motion, shows the last frame
+   at once. Unset, the strip falls back to the pressed image. */
+:where(
+  button.ui-hud-disc[data-ui-hud-disc-pressed-strip][data-ui-pressed]:not(
+      :disabled,
+      [aria-disabled="true"]
+    )
+    > .ui-hud-disc-face
+) {
+  background-image: var(
+    --ui-hud-disc-pressed-strip,
+    var(--ui-hud-disc-pressed-image, var(--ui-hud-disc-image, none))
+  );
+  background-position: 100% center;
+  background-size: calc(var(--ui-hud-disc-pressed-frames, 1) * 100%) 100%;
+  animation: ui-hud-disc-pressed-strip var(--ui-hud-disc-pressed-duration, 0s)
+    steps(var(--ui-hud-disc-pressed-frames, 1), jump-none);
+}
+
+@keyframes ui-hud-disc-pressed-strip {
+  from {
+    background-position-x: 0%;
+  }
+
+  to {
+    background-position-x: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(button.ui-hud-disc[data-ui-hud-disc-pressed-strip] > .ui-hud-disc-face) {
+    animation: none;
+  }
 }
 
 :where(button.ui-hud-disc:is(:disabled, [aria-disabled="true"]) > .ui-hud-disc-face) {
@@ -205,5 +245,9 @@
 
   :where(.ui-hud-disc-face > .ui-hud-disc-art) {
     display: none;
+  }
+
+  :where(button.ui-hud-disc[data-ui-hud-disc-pressed-strip] > .ui-hud-disc-face) {
+    animation: none;
   }
 }

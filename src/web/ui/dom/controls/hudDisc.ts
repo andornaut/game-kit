@@ -14,13 +14,15 @@ import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
 // an action group (actionGroup.ts), which owns its press area and spacing. The face takes the
 // theme's button slots (uiTheme.css) and controls.css's one focus fill, and optionally the game's
 // art under the icon; state changes only the face fill or image and the icon colour, never the
-// disc's geometry. The icon box holds the game's SVG or art, its ink centred on the face.
+// disc's geometry. The icon box holds the game's SVG or art, its ink centred on the face. With
+// pressedStrip the pressed face plays the game's sprite strip once, then holds its last frame.
 
 export const HUD_DISC_CLASS = "ui-hud-disc";
 export const HUD_DISC_FACE_CLASS = "ui-hud-disc-face";
 export const HUD_DISC_ICON_CLASS = "ui-hud-disc-icon";
 export const HUD_DISC_ART_CLASS = "ui-hud-disc-art";
 export const HUD_DISC_SIZE_ATTRIBUTE = "data-ui-hud-disc-size";
+export const HUD_DISC_PRESSED_STRIP_ATTRIBUTE = "data-ui-hud-disc-pressed-strip";
 
 export interface HudDiscOptions extends Omit<ButtonOptions, "appearance" | "content"> {
   // The accessible name: player text.
@@ -31,6 +33,9 @@ export interface HudDiscOptions extends Omit<ButtonOptions, "appearance" | "cont
   readonly bearings?: IconBearings;
   // The game's decorative face art, drawn under the icon and filling the face.
   readonly art?: Element;
+  // Whether the pressed face plays --ui-hud-disc-pressed-strip (hudDisc.css). CSS cannot tell a
+  // set variable from an unset one, so this marks the discs whose pressed face animates.
+  readonly pressedStrip?: boolean;
   // The size token's name in sizes.
   readonly size: string;
   readonly sizes: Readonly<Record<string, HudDiscSize>>;
@@ -82,9 +87,12 @@ function place(
 }
 
 // Creates a disc at options.size. Throws RangeError on an unknown or invalid size, bearings that
-// leave no ink or an empty name.
+// leave no ink or an empty name, and on a pressedStrip that is not a boolean.
 export function createHudDisc(document: Document, options: HudDiscOptions): HudDiscView {
-  const { art, className, name, size, sizes, ...button } = options;
+  const { art, className, name, pressedStrip, size, sizes, ...button } = options;
+  if (pressedStrip !== undefined && typeof pressedStrip !== "boolean") {
+    throw new RangeError("pressedStrip must be a boolean");
+  }
   let token = resolveSize(sizes, size);
   let bearings = options.bearings ?? NO_BEARINGS;
   hudDiscIconOffset(token, bearings);
@@ -110,6 +118,9 @@ export function createHudDisc(document: Document, options: HudDiscOptions): HudD
     art.classList.add(HUD_DISC_ART_CLASS);
     art.setAttribute("aria-hidden", "true");
     view.face.prepend(art);
+  }
+  if (pressedStrip === true) {
+    view.element.setAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE, "");
   }
   place(view.element, size, token, bearings);
   return {

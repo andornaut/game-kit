@@ -11,6 +11,7 @@ import {
   HUD_DISC_CLASS,
   HUD_DISC_FACE_CLASS,
   HUD_DISC_ICON_CLASS,
+  HUD_DISC_PRESSED_STRIP_ATTRIBUTE,
 } from "./hudDisc.ts";
 
 const rule = { holdMs: 500, slopPx: 5 };
@@ -97,6 +98,25 @@ describe("createHudDisc", () => {
     expect(value(element, "--ui-hud-disc-icon-x")).toBe("3");
   });
 
+  it("marks only a disc made with pressedStrip for the pressed strip", () => {
+    const options = { getAction: () => null, name: "Pause", rule, size: "large", sizes };
+    const strip = createHudDisc(document, { ...options, pressedStrip: true });
+    expect(strip.element.getAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE)).toBe("");
+    strip.setPressed(true);
+    strip.setSize("small");
+    strip.setName("Menu");
+    expect(strip.element.hasAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE)).toBe(true);
+    // Without it, or with false, the disc's markup is what it was before the option.
+    const before = createHudDisc(document, options).element.outerHTML;
+    expect(before).not.toContain(HUD_DISC_PRESSED_STRIP_ATTRIBUTE);
+    expect(createHudDisc(document, { ...options, pressedStrip: false }).element.outerHTML).toBe(
+      before,
+    );
+    expect(() =>
+      createHudDisc(document, { ...options, pressedStrip: "yes" as unknown as boolean }),
+    ).toThrow(RangeError);
+  });
+
   it("refuses an unknown or invalid size", () => {
     const options = { getAction: () => null, name: "Pause", rule, sizes };
     expect(() => createHudDisc(document, { ...options, size: "toString" })).toThrow(RangeError);
@@ -143,10 +163,20 @@ const SHADOWS = [
   `0 0 0 ${BAND} var(--ui-hud-disc-layer-rim);`,
 ].join(" ");
 
+// The pressed strip's keyframes, and the rules that only a disc made with pressedStrip matches.
+const KEYFRAMES = /@keyframes ui-hud-disc-pressed-strip\s*\{(?:[^{}]*\{[^}]*\})*\s*\}/;
+const STRIP = "[data-ui-hud-disc-pressed-strip]";
+const rules = (source: string) =>
+  [...source.matchAll(/(?<=^|[{}])([^{}@]*)\{([^{}]*)\}/g)].map((match) => ({
+    body: match[2]!,
+    selector: match[1]!.replace(/\s+/g, " ").trim(),
+  }));
+const properties = (body: string) => [...body.matchAll(/([a-z-]+)\s*:/g)].map((match) => match[1]);
+
 describe("hudDisc.css", () => {
   it("matches only through zero-specificity selectors", () => {
-    const selectors = [...css.matchAll(/(^|\n)\s*([^@{}\s][^{}]*)\{/g)].map((match) =>
-      match[2]!.trim(),
+    const selectors = [...css.replace(KEYFRAMES, "").matchAll(/(^|\n)\s*([^@{}\s][^{}]*)\{/g)].map(
+      (match) => match[2]!.trim(),
     );
     expect(selectors.length).toBeGreaterThan(5);
     for (const selector of selectors) {
@@ -164,11 +194,12 @@ describe("hudDisc.css", () => {
       css.match(/\bbox-shadow\s*:[^;]*;/g)?.map((shadow) => shadow.replace(/\s+/g, " ")),
     ).toEqual([SHADOWS]);
     expect(css.replace(/\* -?1px\b/g, "")).not.toMatch(/\d(px|rem|em)\b/);
-    for (const state of [
-      ...css.matchAll(/(:focus-visible|\[data-ui-pressed\]|:disabled)[^{]*\{([^}]*)\}/g),
-    ]) {
-      const properties = [...state[2]!.matchAll(/([a-z-]+)\s*:/g)].map((match) => match[1]);
-      for (const property of properties) {
+    // The pressed strip's own rules are checked below.
+    for (const state of rules(css.replace(KEYFRAMES, "")).filter(
+      ({ selector }) =>
+        /:focus-visible|\[data-ui-pressed\]|:disabled/.test(selector) && !selector.includes(STRIP),
+    )) {
+      for (const property of properties(state.body)) {
         expect([
           "--ui-hud-disc-layer-fill",
           "--ui-hud-disc-layer-rim",
@@ -180,6 +211,51 @@ describe("hudDisc.css", () => {
       }
     }
     expect(css).toContain("@media (forced-colors: active)");
+  });
+
+  // Only an enabled pressed disc made with pressedStrip matches the strip, which changes only the
+  // face's image, its position and size, and the animation; reduced motion and forced colours stop
+  // the animation, so the last frame shows at once or the system fill shows as before.
+  it("plays the pressed strip once, then holds its last frame, only on a pressedStrip disc", () => {
+    const pressed = [
+      `:where( button.ui-hud-disc${STRIP}[data-ui-pressed]:not( :disabled, [aria-disabled="true"] )`,
+      "> .ui-hud-disc-face )",
+    ].join(" ");
+    const strip = rules(css.replace(KEYFRAMES, "")).filter(({ selector }) =>
+      selector.includes(STRIP),
+    );
+    expect(strip.map(({ selector }) => selector)).toEqual([
+      pressed,
+      `:where(button.ui-hud-disc${STRIP} > .ui-hud-disc-face)`,
+      `:where(button.ui-hud-disc${STRIP} > .ui-hud-disc-face)`,
+    ]);
+    const [play, reduced, forced] = strip.map(({ body }) => body.replace(/\s+/g, " ").trim());
+    expect(play).toBe(
+      [
+        "background-image: var( --ui-hud-disc-pressed-strip,",
+        "var(--ui-hud-disc-pressed-image, var(--ui-hud-disc-image, none)) );",
+        "background-position: 100% center;",
+        "background-size: calc(var(--ui-hud-disc-pressed-frames, 1) * 100%) 100%;",
+        "animation: ui-hud-disc-pressed-strip var(--ui-hud-disc-pressed-duration, 0s)",
+        "steps(var(--ui-hud-disc-pressed-frames, 1), jump-none);",
+      ].join(" "),
+    );
+    expect(reduced).toBe("animation: none;");
+    expect(forced).toBe("animation: none;");
+    const reducedAt = css.indexOf("@media (prefers-reduced-motion: reduce)");
+    const forcedAt = css.indexOf("@media (forced-colors: active)");
+    // Each stop follows the rule it overrides at the same zero specificity.
+    expect(reducedAt).toBeGreaterThan(css.indexOf("steps(var(--ui-hud-disc-pressed-frames"));
+    expect(css.slice(reducedAt, forcedAt).split(STRIP)).toHaveLength(2);
+    expect(css.slice(forcedAt).split(STRIP)).toHaveLength(2);
+    // From the first frame to the last, which the rule's own position then holds.
+    expect(css.match(KEYFRAMES)![0].replace(/\s+/g, " ")).toBe(
+      [
+        "@keyframes ui-hud-disc-pressed-strip {",
+        "from { background-position-x: 0%; }",
+        "to { background-position-x: 100%; } }",
+      ].join(" "),
+    );
   });
 
   it("draws the game's fill, ring, rim and ink per state, which forced colours set aside", () => {
