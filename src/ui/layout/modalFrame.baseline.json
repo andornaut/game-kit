@@ -1,0 +1,1205 @@
+[
+  {
+    "context": {
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "card titled",
+    "sizes": { "body": 100, "title": { "height": 28 } },
+    "layout": {
+      "body": { "height": 116, "width": 500, "x": 230, "y": 242 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 176, "width": 500, "x": 230, "y": 182 },
+      "header": { "height": 60, "width": 500, "x": 230, "y": 182 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 468, "x": 246, "y": 198 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 468 }
+  },
+  {
+    "context": {
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "card full",
+    "sizes": {
+      "body": 100,
+      "bodyOutset": 4,
+      "footer": 48,
+      "title": { "height": 28, "inkOffset": -2, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 100, "width": 500, "x": 230, "y": 222 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 248, "width": 500, "x": 230, "y": 146 },
+      "footer": { "height": 48, "width": 468, "x": 246, "y": 330 },
+      "header": { "height": 76, "width": 500, "x": 230, "y": 146 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 468, "x": 246, "y": 168 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 468 }
+  },
+  {
+    "context": {
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "card untitled",
+    "sizes": { "body": 0 },
+    "layout": {
+      "body": { "height": 16, "width": 500, "x": 230, "y": 270 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 32, "width": 500, "x": 230, "y": 254 },
+      "header": { "height": 16, "width": 500, "x": 230, "y": 254 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 468, "x": 246, "y": 262 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 468 }
+  },
+  {
+    "context": {
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "card scrolling",
+    "sizes": { "body": 2000, "footer": 48 },
+    "layout": {
+      "body": { "height": 420, "width": 500, "x": 230, "y": 32 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 508, "width": 500, "x": 230, "y": 16 },
+      "footer": { "height": 48, "width": 468, "x": 246, "y": 460 },
+      "header": { "height": 16, "width": 500, "x": 230, "y": 16 },
+      "scrolls": true,
+      "title": { "height": 0, "width": 468, "x": 246, "y": 24 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 468 }
+  },
+  {
+    "context": {
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "card tall",
+    "sizes": {
+      "body": 600,
+      "footer": 48,
+      "title": { "height": 15, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 373, "width": 500, "x": 230, "y": 79 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 508, "width": 500, "x": 230, "y": 16 },
+      "footer": { "height": 48, "width": 468, "x": 246, "y": 460 },
+      "header": { "height": 63, "width": 500, "x": 230, "y": 16 },
+      "scrolls": true,
+      "title": { "height": 15, "width": 468, "x": 246, "y": 40 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 468 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "cardClose titled",
+    "sizes": { "body": 100, "title": { "height": 28 } },
+    "layout": {
+      "body": { "height": 116, "width": 500, "x": 230, "y": 242 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 176, "width": 500, "x": 230, "y": 182 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 700, "y": 188 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 688, "y": 176 }
+      },
+      "header": { "height": 60, "width": 500, "x": 230, "y": 182 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 400, "x": 280, "y": 198 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "cardClose full",
+    "sizes": {
+      "body": 100,
+      "bodyOutset": 4,
+      "footer": 48,
+      "title": { "height": 28, "inkOffset": -2, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 100, "width": 500, "x": 230, "y": 222 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 248, "width": 500, "x": 230, "y": 146 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 700, "y": 152 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 688, "y": 140 }
+      },
+      "footer": { "height": 48, "width": 468, "x": 246, "y": 330 },
+      "header": { "height": 76, "width": 500, "x": 230, "y": 146 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 400, "x": 280, "y": 168 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "cardClose untitled",
+    "sizes": { "body": 0 },
+    "layout": {
+      "body": { "height": 16, "width": 500, "x": 230, "y": 287 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 66, "width": 500, "x": 230, "y": 237 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 700, "y": 243 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 688, "y": 231 }
+      },
+      "header": { "height": 50, "width": 500, "x": 230, "y": 237 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 400, "x": 280, "y": 262 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "cardClose scrolling",
+    "sizes": { "body": 2000, "footer": 48 },
+    "layout": {
+      "body": { "height": 386, "width": 500, "x": 230, "y": 66 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 508, "width": 500, "x": 230, "y": 16 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 700, "y": 22 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 688, "y": 10 }
+      },
+      "footer": { "height": 48, "width": 468, "x": 246, "y": 460 },
+      "header": { "height": 50, "width": 500, "x": 230, "y": 16 },
+      "scrolls": true,
+      "title": { "height": 0, "width": 400, "x": 280, "y": 41 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium"
+    },
+    "name": "cardClose tall",
+    "sizes": {
+      "body": 600,
+      "footer": 48,
+      "title": { "height": 15, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 373, "width": 500, "x": 230, "y": 79 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 508, "width": 500, "x": 230, "y": 16 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 700, "y": 22 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 688, "y": 10 }
+      },
+      "footer": { "height": 48, "width": 468, "x": 246, "y": 460 },
+      "header": { "height": 63, "width": 500, "x": 230, "y": 16 },
+      "scrolls": true,
+      "title": { "height": 15, "width": 400, "x": 280, "y": 40 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 400, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "large"
+    },
+    "name": "cardClamped titled",
+    "sizes": { "body": 100, "title": { "height": 28 } },
+    "layout": {
+      "body": { "height": 116, "width": 368, "x": 16, "y": 242 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 176, "width": 368, "x": 16, "y": 182 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 354, "y": 188 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 342, "y": 176 }
+      },
+      "header": { "height": 60, "width": 368, "x": 16, "y": 182 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 268, "x": 66, "y": 198 },
+      "variant": "card"
+    },
+    "rooms": { "body": 336, "card": 368, "footer": 336, "title": 268 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 400, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "large"
+    },
+    "name": "cardClamped full",
+    "sizes": {
+      "body": 100,
+      "bodyOutset": 4,
+      "footer": 48,
+      "title": { "height": 28, "inkOffset": -2, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 100, "width": 368, "x": 16, "y": 222 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 248, "width": 368, "x": 16, "y": 146 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 354, "y": 152 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 342, "y": 140 }
+      },
+      "footer": { "height": 48, "width": 336, "x": 32, "y": 330 },
+      "header": { "height": 76, "width": 368, "x": 16, "y": 146 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 268, "x": 66, "y": 168 },
+      "variant": "card"
+    },
+    "rooms": { "body": 336, "card": 368, "footer": 336, "title": 268 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 400, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "large"
+    },
+    "name": "cardClamped untitled",
+    "sizes": { "body": 0 },
+    "layout": {
+      "body": { "height": 16, "width": 368, "x": 16, "y": 287 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 66, "width": 368, "x": 16, "y": 237 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 354, "y": 243 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 342, "y": 231 }
+      },
+      "header": { "height": 50, "width": 368, "x": 16, "y": 237 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 268, "x": 66, "y": 262 },
+      "variant": "card"
+    },
+    "rooms": { "body": 336, "card": 368, "footer": 336, "title": 268 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 400, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "large"
+    },
+    "name": "cardClamped scrolling",
+    "sizes": { "body": 2000, "footer": 48 },
+    "layout": {
+      "body": { "height": 386, "width": 368, "x": 16, "y": 66 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 508, "width": 368, "x": 16, "y": 16 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 354, "y": 22 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 342, "y": 10 }
+      },
+      "footer": { "height": 48, "width": 336, "x": 32, "y": 460 },
+      "header": { "height": 50, "width": 368, "x": 16, "y": 16 },
+      "scrolls": true,
+      "title": { "height": 0, "width": 268, "x": 66, "y": 41 },
+      "variant": "card"
+    },
+    "rooms": { "body": 336, "card": 368, "footer": 336, "title": 268 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 400, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "large"
+    },
+    "name": "cardClamped tall",
+    "sizes": {
+      "body": 600,
+      "footer": 48,
+      "title": { "height": 15, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 373, "width": 368, "x": 16, "y": 79 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 508, "width": 368, "x": 16, "y": 16 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 354, "y": 22 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 342, "y": 10 }
+      },
+      "footer": { "height": 48, "width": 336, "x": 32, "y": 460 },
+      "header": { "height": 63, "width": 368, "x": 16, "y": 16 },
+      "scrolls": true,
+      "title": { "height": 15, "width": 268, "x": 66, "y": 40 },
+      "variant": "card"
+    },
+    "rooms": { "body": 336, "card": 368, "footer": 336, "title": 268 }
+  },
+  {
+    "context": {
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 6, "y": 6 },
+        "press": { "height": 48, "width": 48, "x": 0, "y": 0 }
+      },
+      "content": { "height": 640, "width": 360, "x": 0, "y": 0 },
+      "families": { "large": 328, "medium": 264 },
+      "family": "medium"
+    },
+    "name": "archie titled",
+    "sizes": { "body": 100, "title": { "height": 28 } },
+    "layout": {
+      "body": { "height": 116, "width": 264, "x": 48, "y": 292 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 176, "width": 264, "x": 48, "y": 232 },
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 286, "y": 238 },
+        "outset": { "bottom": 22, "left": 22, "right": 6, "top": 6 },
+        "press": { "height": 48, "width": 48, "x": 264, "y": 232 }
+      },
+      "header": { "height": 60, "width": 264, "x": 48, "y": 232 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 152, "x": 104, "y": 248 },
+      "variant": "card"
+    },
+    "rooms": { "body": 232, "card": 264, "footer": 232, "title": 152 }
+  },
+  {
+    "context": {
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 6, "y": 6 },
+        "press": { "height": 48, "width": 48, "x": 0, "y": 0 }
+      },
+      "content": { "height": 640, "width": 360, "x": 0, "y": 0 },
+      "families": { "large": 328, "medium": 264 },
+      "family": "medium"
+    },
+    "name": "archie full",
+    "sizes": {
+      "body": 100,
+      "bodyOutset": 4,
+      "footer": 48,
+      "title": { "height": 28, "inkOffset": -2, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 100, "width": 264, "x": 48, "y": 272 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 248, "width": 264, "x": 48, "y": 196 },
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 286, "y": 202 },
+        "outset": { "bottom": 22, "left": 22, "right": 6, "top": 6 },
+        "press": { "height": 48, "width": 48, "x": 264, "y": 196 }
+      },
+      "footer": { "height": 48, "width": 232, "x": 64, "y": 380 },
+      "header": { "height": 76, "width": 264, "x": 48, "y": 196 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 152, "x": 104, "y": 218 },
+      "variant": "card"
+    },
+    "rooms": { "body": 232, "card": 264, "footer": 232, "title": 152 }
+  },
+  {
+    "context": {
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 6, "y": 6 },
+        "press": { "height": 48, "width": 48, "x": 0, "y": 0 }
+      },
+      "content": { "height": 640, "width": 360, "x": 0, "y": 0 },
+      "families": { "large": 328, "medium": 264 },
+      "family": "medium"
+    },
+    "name": "archie untitled",
+    "sizes": { "body": 0 },
+    "layout": {
+      "body": { "height": 16, "width": 264, "x": 48, "y": 340 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 72, "width": 264, "x": 48, "y": 284 },
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 286, "y": 290 },
+        "outset": { "bottom": 22, "left": 22, "right": 6, "top": 6 },
+        "press": { "height": 48, "width": 48, "x": 264, "y": 284 }
+      },
+      "header": { "height": 56, "width": 264, "x": 48, "y": 284 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 152, "x": 104, "y": 312 },
+      "variant": "card"
+    },
+    "rooms": { "body": 232, "card": 264, "footer": 232, "title": 152 }
+  },
+  {
+    "context": {
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 6, "y": 6 },
+        "press": { "height": 48, "width": 48, "x": 0, "y": 0 }
+      },
+      "content": { "height": 640, "width": 360, "x": 0, "y": 0 },
+      "families": { "large": 328, "medium": 264 },
+      "family": "medium"
+    },
+    "name": "archie scrolling",
+    "sizes": { "body": 2000, "footer": 48 },
+    "layout": {
+      "body": { "height": 480, "width": 264, "x": 48, "y": 72 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 608, "width": 264, "x": 48, "y": 16 },
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 286, "y": 22 },
+        "outset": { "bottom": 22, "left": 22, "right": 6, "top": 6 },
+        "press": { "height": 48, "width": 48, "x": 264, "y": 16 }
+      },
+      "footer": { "height": 48, "width": 232, "x": 64, "y": 560 },
+      "header": { "height": 56, "width": 264, "x": 48, "y": 16 },
+      "scrolls": true,
+      "title": { "height": 0, "width": 152, "x": 104, "y": 44 },
+      "variant": "card"
+    },
+    "rooms": { "body": 232, "card": 264, "footer": 232, "title": 152 }
+  },
+  {
+    "context": {
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 6, "y": 6 },
+        "press": { "height": 48, "width": 48, "x": 0, "y": 0 }
+      },
+      "content": { "height": 640, "width": 360, "x": 0, "y": 0 },
+      "families": { "large": 328, "medium": 264 },
+      "family": "medium"
+    },
+    "name": "archie tall",
+    "sizes": {
+      "body": 600,
+      "footer": 48,
+      "title": { "height": 15, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 473, "width": 264, "x": 48, "y": 79 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 608, "width": 264, "x": 48, "y": 16 },
+      "close": {
+        "face": { "height": 20, "width": 20, "x": 286, "y": 22 },
+        "outset": { "bottom": 22, "left": 22, "right": 6, "top": 6 },
+        "press": { "height": 48, "width": 48, "x": 264, "y": 16 }
+      },
+      "footer": { "height": 48, "width": 232, "x": 64, "y": 560 },
+      "header": { "height": 63, "width": 264, "x": 48, "y": 16 },
+      "scrolls": true,
+      "title": { "height": 15, "width": 152, "x": 104, "y": 40 },
+      "variant": "card"
+    },
+    "rooms": { "body": 232, "card": 264, "footer": 232, "title": 152 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "variant": "fullScreen"
+    },
+    "name": "fullScreen titled",
+    "sizes": { "body": 100, "title": { "height": 28 } },
+    "layout": {
+      "body": { "height": 480, "width": 960, "x": 0, "y": 60 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 930, "y": 6 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 918, "y": -6 }
+      },
+      "header": { "height": 60, "width": 960, "x": 0, "y": 0 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 860, "x": 50, "y": 16 },
+      "variant": "fullScreen"
+    },
+    "rooms": { "body": 928, "card": 960, "footer": 928, "title": 860 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "variant": "fullScreen"
+    },
+    "name": "fullScreen full",
+    "sizes": {
+      "body": 100,
+      "bodyOutset": 4,
+      "footer": 48,
+      "title": { "height": 28, "inkOffset": -2, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 392, "width": 960, "x": 0, "y": 76 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 930, "y": 6 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 918, "y": -6 }
+      },
+      "footer": { "height": 48, "width": 928, "x": 16, "y": 476 },
+      "header": { "height": 76, "width": 960, "x": 0, "y": 0 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 860, "x": 50, "y": 22 },
+      "variant": "fullScreen"
+    },
+    "rooms": { "body": 928, "card": 960, "footer": 928, "title": 860 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "variant": "fullScreen"
+    },
+    "name": "fullScreen untitled",
+    "sizes": { "body": 0 },
+    "layout": {
+      "body": { "height": 490, "width": 960, "x": 0, "y": 50 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 930, "y": 6 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 918, "y": -6 }
+      },
+      "header": { "height": 50, "width": 960, "x": 0, "y": 0 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 860, "x": 50, "y": 25 },
+      "variant": "fullScreen"
+    },
+    "rooms": { "body": 928, "card": 960, "footer": 928, "title": 860 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "variant": "fullScreen"
+    },
+    "name": "fullScreen scrolling",
+    "sizes": { "body": 2000, "footer": 48 },
+    "layout": {
+      "body": { "height": 418, "width": 960, "x": 0, "y": 50 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 930, "y": 6 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 918, "y": -6 }
+      },
+      "footer": { "height": 48, "width": 928, "x": 16, "y": 476 },
+      "header": { "height": 50, "width": 960, "x": 0, "y": 0 },
+      "scrolls": true,
+      "title": { "height": 0, "width": 860, "x": 50, "y": 25 },
+      "variant": "fullScreen"
+    },
+    "rooms": { "body": 928, "card": 960, "footer": 928, "title": 860 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "variant": "fullScreen"
+    },
+    "name": "fullScreen tall",
+    "sizes": {
+      "body": 600,
+      "footer": 48,
+      "title": { "height": 15, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 405, "width": 960, "x": 0, "y": 63 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 930, "y": 6 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 918, "y": -6 }
+      },
+      "footer": { "height": 48, "width": 928, "x": 16, "y": 476 },
+      "header": { "height": 63, "width": 960, "x": 0, "y": 0 },
+      "scrolls": true,
+      "title": { "height": 15, "width": 860, "x": 50, "y": 24 },
+      "variant": "fullScreen"
+    },
+    "rooms": { "body": 928, "card": 960, "footer": 928, "title": 860 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "variant": "page"
+    },
+    "name": "page titled",
+    "sizes": { "body": 100, "title": { "height": 28 } },
+    "layout": {
+      "body": { "height": 460, "width": 360, "x": 0, "y": 100 },
+      "bodyInset": { "bottom": 12, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "header": { "height": 60, "width": 360, "x": 0, "y": 40 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 328, "x": 16, "y": 56 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "variant": "page"
+    },
+    "name": "page full",
+    "sizes": {
+      "body": 100,
+      "bodyOutset": 4,
+      "footer": 48,
+      "title": { "height": 28, "inkOffset": -2, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 376, "width": 360, "x": 0, "y": 116 },
+      "bodyInset": { "bottom": 0, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "footer": { "height": 48, "width": 344, "x": 8, "y": 500 },
+      "header": { "height": 76, "width": 360, "x": 0, "y": 40 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 328, "x": 16, "y": 62 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "variant": "page"
+    },
+    "name": "page untitled",
+    "sizes": { "body": 0 },
+    "layout": {
+      "body": { "height": 504, "width": 360, "x": 0, "y": 56 },
+      "bodyInset": { "bottom": 12, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "header": { "height": 16, "width": 360, "x": 0, "y": 40 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 328, "x": 16, "y": 48 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "variant": "page"
+    },
+    "name": "page scrolling",
+    "sizes": { "body": 2000, "footer": 48 },
+    "layout": {
+      "body": { "height": 436, "width": 360, "x": 0, "y": 56 },
+      "bodyInset": { "bottom": 0, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "footer": { "height": 48, "width": 344, "x": 8, "y": 500 },
+      "header": { "height": 16, "width": 360, "x": 0, "y": 40 },
+      "scrolls": true,
+      "title": { "height": 0, "width": 328, "x": 16, "y": 48 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "variant": "page"
+    },
+    "name": "page tall",
+    "sizes": {
+      "body": 600,
+      "footer": 48,
+      "title": { "height": 15, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 389, "width": 360, "x": 0, "y": 103 },
+      "bodyInset": { "bottom": 0, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "footer": { "height": 48, "width": 344, "x": 8, "y": 500 },
+      "header": { "height": 63, "width": 360, "x": 0, "y": 40 },
+      "scrolls": true,
+      "title": { "height": 15, "width": 328, "x": 16, "y": 64 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  },
+  {
+    "context": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 10, "y": 8 },
+        "press": { "height": 50, "width": 52, "x": 0, "y": 0 }
+      },
+      "content": { "height": 500, "width": 900, "x": 30, "y": 20 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "small",
+      "gap": 6,
+      "margin": 24,
+      "padding": 12
+    },
+    "name": "custom titled",
+    "sizes": { "body": 100, "title": { "height": 28 } },
+    "layout": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "body": { "height": 112, "width": 400, "x": 280, "y": 242 },
+      "bodyInset": { "bottom": 12, "left": 12, "right": 12, "top": 0 },
+      "card": { "height": 168, "width": 400, "x": 280, "y": 186 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 640, "y": 194 },
+        "outset": { "bottom": 12, "left": 12, "right": 10, "top": 8 },
+        "press": { "height": 50, "width": 52, "x": 628, "y": 186 }
+      },
+      "header": { "height": 56, "width": 400, "x": 280, "y": 186 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 284, "x": 338, "y": 200 },
+      "variant": "card"
+    },
+    "rooms": { "body": 376, "card": 400, "footer": 376, "title": 284 }
+  },
+  {
+    "context": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 10, "y": 8 },
+        "press": { "height": 50, "width": 52, "x": 0, "y": 0 }
+      },
+      "content": { "height": 500, "width": 900, "x": 30, "y": 20 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "small",
+      "gap": 6,
+      "margin": 24,
+      "padding": 12
+    },
+    "name": "custom full",
+    "sizes": {
+      "body": 100,
+      "bodyOutset": 4,
+      "footer": 48,
+      "title": { "height": 28, "inkOffset": -2, "inset": 24 }
+    },
+    "layout": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "body": { "height": 100, "width": 400, "x": 280, "y": 225 },
+      "bodyInset": { "bottom": 0, "left": 12, "right": 12, "top": 0 },
+      "card": { "height": 242, "width": 400, "x": 280, "y": 149 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 640, "y": 157 },
+        "outset": { "bottom": 12, "left": 12, "right": 10, "top": 8 },
+        "press": { "height": 50, "width": 52, "x": 628, "y": 149 }
+      },
+      "footer": { "height": 48, "width": 376, "x": 292, "y": 331 },
+      "header": { "height": 76, "width": 400, "x": 280, "y": 149 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 284, "x": 338, "y": 171 },
+      "variant": "card"
+    },
+    "rooms": { "body": 376, "card": 400, "footer": 376, "title": 284 }
+  },
+  {
+    "context": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 10, "y": 8 },
+        "press": { "height": 50, "width": 52, "x": 0, "y": 0 }
+      },
+      "content": { "height": 500, "width": 900, "x": 30, "y": 20 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "small",
+      "gap": 6,
+      "margin": 24,
+      "padding": 12
+    },
+    "name": "custom untitled",
+    "sizes": { "body": 0 },
+    "layout": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "body": { "height": 12, "width": 400, "x": 280, "y": 292 },
+      "bodyInset": { "bottom": 12, "left": 12, "right": 12, "top": 0 },
+      "card": { "height": 68, "width": 400, "x": 280, "y": 236 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 640, "y": 244 },
+        "outset": { "bottom": 12, "left": 12, "right": 10, "top": 8 },
+        "press": { "height": 50, "width": 52, "x": 628, "y": 236 }
+      },
+      "header": { "height": 56, "width": 400, "x": 280, "y": 236 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 284, "x": 338, "y": 264 },
+      "variant": "card"
+    },
+    "rooms": { "body": 376, "card": 400, "footer": 376, "title": 284 }
+  },
+  {
+    "context": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 10, "y": 8 },
+        "press": { "height": 50, "width": 52, "x": 0, "y": 0 }
+      },
+      "content": { "height": 500, "width": 900, "x": 30, "y": 20 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "small",
+      "gap": 6,
+      "margin": 24,
+      "padding": 12
+    },
+    "name": "custom scrolling",
+    "sizes": { "body": 2000, "footer": 48 },
+    "layout": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "body": { "height": 330, "width": 400, "x": 280, "y": 100 },
+      "bodyInset": { "bottom": 0, "left": 12, "right": 12, "top": 0 },
+      "card": { "height": 452, "width": 400, "x": 280, "y": 44 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 640, "y": 52 },
+        "outset": { "bottom": 12, "left": 12, "right": 10, "top": 8 },
+        "press": { "height": 50, "width": 52, "x": 628, "y": 44 }
+      },
+      "footer": { "height": 48, "width": 376, "x": 292, "y": 436 },
+      "header": { "height": 56, "width": 400, "x": 280, "y": 44 },
+      "scrolls": true,
+      "title": { "height": 0, "width": 284, "x": 338, "y": 72 },
+      "variant": "card"
+    },
+    "rooms": { "body": 376, "card": 400, "footer": 376, "title": 284 }
+  },
+  {
+    "context": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 10, "y": 8 },
+        "press": { "height": 50, "width": 52, "x": 0, "y": 0 }
+      },
+      "content": { "height": 500, "width": 900, "x": 30, "y": 20 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "small",
+      "gap": 6,
+      "margin": 24,
+      "padding": 12
+    },
+    "name": "custom tall",
+    "sizes": {
+      "body": 600,
+      "footer": 48,
+      "title": { "height": 15, "inset": 24 }
+    },
+    "layout": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "body": { "height": 323, "width": 400, "x": 280, "y": 107 },
+      "bodyInset": { "bottom": 0, "left": 12, "right": 12, "top": 0 },
+      "card": { "height": 452, "width": 400, "x": 280, "y": 44 },
+      "close": {
+        "face": { "height": 30, "width": 30, "x": 640, "y": 52 },
+        "outset": { "bottom": 12, "left": 12, "right": 10, "top": 8 },
+        "press": { "height": 50, "width": 52, "x": 628, "y": 44 }
+      },
+      "footer": { "height": 48, "width": 376, "x": 292, "y": 436 },
+      "header": { "height": 63, "width": 400, "x": 280, "y": 44 },
+      "scrolls": true,
+      "title": { "height": 15, "width": 284, "x": 338, "y": 68 },
+      "variant": "card"
+    },
+    "rooms": { "body": 376, "card": 400, "footer": 376, "title": 284 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium",
+      "project": "double"
+    },
+    "name": "projected titled",
+    "sizes": { "body": 100, "title": { "height": 28 } },
+    "layout": {
+      "body": { "height": 348, "width": 1000, "x": 460, "y": 726 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 528, "width": 1000, "x": 460, "y": 546 },
+      "close": {
+        "face": { "height": 72, "width": 48, "x": 1400, "y": 564 },
+        "outset": { "bottom": 36, "left": 24, "right": 24, "top": 36 },
+        "press": { "height": 144, "width": 96, "x": 1376, "y": 528 }
+      },
+      "header": { "height": 180, "width": 1000, "x": 460, "y": 546 },
+      "scrolls": false,
+      "title": { "height": 84, "width": 800, "x": 560, "y": 594 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium",
+      "project": "double"
+    },
+    "name": "projected full",
+    "sizes": {
+      "body": 100,
+      "bodyOutset": 4,
+      "footer": 48,
+      "title": { "height": 28, "inkOffset": -2, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 300, "width": 1000, "x": 460, "y": 666 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 744, "width": 1000, "x": 460, "y": 438 },
+      "close": {
+        "face": { "height": 72, "width": 48, "x": 1400, "y": 456 },
+        "outset": { "bottom": 36, "left": 24, "right": 24, "top": 36 },
+        "press": { "height": 144, "width": 96, "x": 1376, "y": 420 }
+      },
+      "footer": { "height": 144, "width": 936, "x": 492, "y": 990 },
+      "header": { "height": 228, "width": 1000, "x": 460, "y": 438 },
+      "scrolls": false,
+      "title": { "height": 84, "width": 800, "x": 560, "y": 504 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium",
+      "project": "double"
+    },
+    "name": "projected untitled",
+    "sizes": { "body": 0 },
+    "layout": {
+      "body": { "height": 48, "width": 1000, "x": 460, "y": 861 },
+      "bodyInset": { "bottom": 16, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 198, "width": 1000, "x": 460, "y": 711 },
+      "close": {
+        "face": { "height": 72, "width": 48, "x": 1400, "y": 729 },
+        "outset": { "bottom": 36, "left": 24, "right": 24, "top": 36 },
+        "press": { "height": 144, "width": 96, "x": 1376, "y": 693 }
+      },
+      "header": { "height": 150, "width": 1000, "x": 460, "y": 711 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 800, "x": 560, "y": 786 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium",
+      "project": "double"
+    },
+    "name": "projected scrolling",
+    "sizes": { "body": 2000, "footer": 48 },
+    "layout": {
+      "body": { "height": 1158, "width": 1000, "x": 460, "y": 198 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 1524, "width": 1000, "x": 460, "y": 48 },
+      "close": {
+        "face": { "height": 72, "width": 48, "x": 1400, "y": 66 },
+        "outset": { "bottom": 36, "left": 24, "right": 24, "top": 36 },
+        "press": { "height": 144, "width": 96, "x": 1376, "y": 30 }
+      },
+      "footer": { "height": 144, "width": 936, "x": 492, "y": 1380 },
+      "header": { "height": 150, "width": 1000, "x": 460, "y": 48 },
+      "scrolls": true,
+      "title": { "height": 0, "width": 800, "x": 560, "y": 123 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "close": { "face": { "height": 24, "width": 24, "x": 6, "y": 6 } },
+      "content": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "families": { "large": 688, "medium": 500, "small": 400 },
+      "family": "medium",
+      "project": "double"
+    },
+    "name": "projected tall",
+    "sizes": {
+      "body": 600,
+      "footer": 48,
+      "title": { "height": 15, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 1119, "width": 1000, "x": 460, "y": 237 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 1524, "width": 1000, "x": 460, "y": 48 },
+      "close": {
+        "face": { "height": 72, "width": 48, "x": 1400, "y": 66 },
+        "outset": { "bottom": 36, "left": 24, "right": 24, "top": 36 },
+        "press": { "height": 144, "width": 96, "x": 1376, "y": 30 }
+      },
+      "footer": { "height": 144, "width": 936, "x": 492, "y": 1380 },
+      "header": { "height": 189, "width": 1000, "x": 460, "y": 48 },
+      "scrolls": true,
+      "title": { "height": 45, "width": 800, "x": 560, "y": 120 },
+      "variant": "card"
+    },
+    "rooms": { "body": 468, "card": 500, "footer": 468, "title": 400 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "project": "grid",
+      "variant": "page"
+    },
+    "name": "projectedPage titled",
+    "sizes": { "body": 100, "title": { "height": 28 } },
+    "layout": {
+      "body": { "height": 1380, "width": 1080, "x": 0, "y": 301 },
+      "bodyInset": { "bottom": 12, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 1560, "width": 1080, "x": 0, "y": 121 },
+      "header": { "height": 180, "width": 1080, "x": 0, "y": 121 },
+      "scrolls": false,
+      "title": { "height": 84, "width": 984, "x": 48, "y": 169 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "project": "grid",
+      "variant": "page"
+    },
+    "name": "projectedPage full",
+    "sizes": {
+      "body": 100,
+      "bodyOutset": 4,
+      "footer": 48,
+      "title": { "height": 28, "inkOffset": -2, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 1128, "width": 1080, "x": 0, "y": 349 },
+      "bodyInset": { "bottom": 0, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 1560, "width": 1080, "x": 0, "y": 121 },
+      "footer": { "height": 144, "width": 1032, "x": 24, "y": 1501 },
+      "header": { "height": 228, "width": 1080, "x": 0, "y": 121 },
+      "scrolls": false,
+      "title": { "height": 84, "width": 984, "x": 48, "y": 187 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "project": "grid",
+      "variant": "page"
+    },
+    "name": "projectedPage untitled",
+    "sizes": { "body": 0 },
+    "layout": {
+      "body": { "height": 1512, "width": 1080, "x": 0, "y": 169 },
+      "bodyInset": { "bottom": 12, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 1560, "width": 1080, "x": 0, "y": 121 },
+      "header": { "height": 48, "width": 1080, "x": 0, "y": 121 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 984, "x": 48, "y": 145 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "project": "grid",
+      "variant": "page"
+    },
+    "name": "projectedPage scrolling",
+    "sizes": { "body": 2000, "footer": 48 },
+    "layout": {
+      "body": { "height": 1308, "width": 1080, "x": 0, "y": 169 },
+      "bodyInset": { "bottom": 0, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 1560, "width": 1080, "x": 0, "y": 121 },
+      "footer": { "height": 144, "width": 1032, "x": 24, "y": 1501 },
+      "header": { "height": 48, "width": 1080, "x": 0, "y": 121 },
+      "scrolls": true,
+      "title": { "height": 0, "width": 984, "x": 48, "y": 145 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  },
+  {
+    "context": {
+      "content": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "insets": { "bottom": 12, "side": 8 },
+      "project": "grid",
+      "variant": "page"
+    },
+    "name": "projectedPage tall",
+    "sizes": {
+      "body": 600,
+      "footer": 48,
+      "title": { "height": 15, "inset": 24 }
+    },
+    "layout": {
+      "body": { "height": 1167, "width": 1080, "x": 0, "y": 310 },
+      "bodyInset": { "bottom": 0, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 1560, "width": 1080, "x": 0, "y": 121 },
+      "footer": { "height": 144, "width": 1032, "x": 24, "y": 1501 },
+      "header": { "height": 189, "width": 1080, "x": 0, "y": 121 },
+      "scrolls": true,
+      "title": { "height": 45, "width": 984, "x": 48, "y": 193 },
+      "variant": "page"
+    },
+    "rooms": { "body": 344, "card": 360, "footer": 344, "title": 328 }
+  }
+]

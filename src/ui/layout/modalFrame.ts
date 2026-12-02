@@ -6,10 +6,11 @@ import { type ActionProjection, IDENTITY_PROJECTION, projectRect } from "../proj
 
 // Modal frames: a card centred in the game's content rect at a width family's width, or a
 // full-screen view or non-modal page that is the content rect itself, with a header holding an
-// optional centred title and an optional close control, a scroll body and an optional pinned
-// footer. Every input and output is a whole game unit, and every length is measured from the
-// card's outer edge, so a skin (a CSS face or nine-slice art) never moves the content. Where a
-// length splits unevenly the odd unit goes right or below: centring leaves it after the content.
+// optional centred title, optional start content and an optional close control, a scroll body
+// and an optional pinned footer. Every input and output is a whole game unit, and every length is
+// measured from the card's outer edge, so a skin (a CSS face or nine-slice art) never moves the
+// content. Where a length splits unevenly the odd unit goes right or below: centring leaves it
+// after the content.
 
 // page: placed as fullScreen; the DOM frame opens it without modal isolation.
 export type ModalFrameVariant = "card" | "fullScreen" | "page";
@@ -35,6 +36,13 @@ export interface ModalClose {
   // margin rounded up and grown to minTarget, the odd unit right and below. It is never clamped
   // or shifted to fit the card: it may reach past the card's edge.
   readonly press?: CornerRect;
+}
+
+// The game's start content in the header, such as its resource balances: its measured or given
+// size in whole units.
+export interface ModalFrameStart {
+  readonly height: number;
+  readonly width: number;
 }
 
 // Insets from the frame's edges, each defaulting to the padding.
@@ -65,6 +73,9 @@ export interface ModalFrameContext {
   readonly padding?: number;
   readonly insets?: ModalFrameInsets;
   readonly project?: ActionProjection;
+  // Start content, placed the padding in from the card's start (left) edge and centred down the
+  // header. The title keeps clear of it on both sides. Omit for a header without one.
+  readonly start?: ModalFrameStart;
 }
 
 export interface ModalTitleSize {
@@ -118,6 +129,8 @@ export interface ModalFrameLayout {
   readonly header: Rect;
   // Whether the body content is taller than its viewport.
   readonly scrolls: boolean;
+  // With context.start only: the start slot, which clips its content.
+  readonly start?: Rect;
   // Without a title, an empty box centred in the header.
   readonly title: Rect;
   readonly variant: ModalFrameVariant;
@@ -171,6 +184,7 @@ interface Resolved {
   readonly padding: number;
   readonly project: ActionProjection;
   readonly side: number;
+  readonly start?: ModalFrameStart;
   readonly variant: ModalFrameVariant;
   readonly width: number;
 }
@@ -234,6 +248,11 @@ function resolve(context: ModalFrameContext): Resolved {
     }
     close = { face, press };
   }
+  const { start } = context;
+  if (start !== undefined) {
+    whole("start.width", start.width);
+    whole("start.height", start.height);
+  }
   return {
     bottom,
     ...(close === undefined ? {} : { close }),
@@ -242,20 +261,24 @@ function resolve(context: ModalFrameContext): Resolved {
     padding,
     project,
     side,
+    ...(start === undefined ? {} : { start }),
     variant,
     width,
   };
 }
 
 // Each side's clearance of a centred title: the whole close target from the right edge plus the
-// gap, mirrored on the left, or the padding without a close control.
+// gap, or the padding without a close control, and with start content at least the padding, the
+// start's width and the gap from the left edge. The wider clearance is mirrored on the other side.
 function titleReserve(resolved: Resolved): number {
-  const { close, gap, padding } = resolved;
-  return close === undefined ? padding : Math.max(padding, close.press.x + close.press.width + gap);
+  const { close, gap, padding, start } = resolved;
+  const reserve =
+    close === undefined ? padding : Math.max(padding, close.press.x + close.press.width + gap);
+  return start === undefined ? reserve : Math.max(reserve, padding + start.width + gap);
 }
 
 // The widths of the frame's parts for context. Throws RangeError on invalid input or a title with
-// no room between the close clearances.
+// no room between the clearances.
 export function modalFrameRooms(context: ModalFrameContext): ModalFrameRooms {
   const resolved = resolve(context);
   const { side, width } = resolved;
@@ -271,11 +294,13 @@ export function modalFrameRooms(context: ModalFrameContext): ModalFrameRooms {
 // and as tall as its content up to the content rect's height less the margin above and below;
 // past that its body scrolls. It is centred both ways in the content rect. A full-screen frame or
 // page is the content rect, and its body takes the height the header and footer leave. The header
-// is as tall as the title box and its insets (without a title, the padding), and at least reaches
-// the gap (plus bodyOutset) below the close target; the title box is centred in it, inside the
-// mirrored close clearance, then moved by inkOffset. The body runs from the header to the gap
-// above the footer, or to the card's bottom with the bottom inset inside it; the footer sits the
-// side inset in from the card's sides and the bottom inset up from its bottom.
+// is as tall as the title box and its insets (without a title, the padding), at least reaches the
+// gap (plus bodyOutset) below the close target and holds start content with the padding above
+// and below it; the title box is centred in it, inside the mirrored clearances, then moved by
+// inkOffset. Start content sits the padding in from the card's left edge, centred down the
+// header. The body runs from the header to the gap above the footer, or to the card's bottom with
+// the bottom inset inside it; the footer sits the side inset in from the card's sides and the
+// bottom inset up from its bottom.
 // The close face and press target are placed from the card's top-right corner (full screen: the
 // view's) exactly as given. Throws RangeError on invalid input or a header and footer taller than
 // the room.
@@ -285,7 +310,7 @@ export function placeModalFrame(
 ): ModalFrameLayout {
   const resolved = resolve(context);
   const rooms = modalFrameRooms(context);
-  const { bottom, close, gap, margin, padding, project, side, variant } = resolved;
+  const { bottom, close, gap, margin, padding, project, side, start, variant } = resolved;
   const { content } = context;
   const { bodyOutset = 0, footer, title } = sizes;
   const { height: titleHeight = 0, inkOffset = 0, inset = padding } = title ?? {};
@@ -300,6 +325,7 @@ export function placeModalFrame(
   const headerHeight = Math.max(
     title === undefined ? padding : titleHeight + 2 * inset,
     close === undefined ? 0 : close.press.y + close.press.height + gap + bodyOutset,
+    start === undefined ? 0 : start.height + 2 * padding,
   );
   // Without a footer the bottom inset is inside the body, so its content scrolls through it.
   const bodyInset = {
@@ -372,6 +398,16 @@ export function placeModalFrame(
         }),
     header: projectRect(project, { height: headerHeight, width: card.width, x: card.x, y: card.y }),
     scrolls: natural > bodyHeight,
+    ...(start === undefined
+      ? {}
+      : {
+          start: projectRect(project, {
+            height: start.height,
+            width: start.width,
+            x: card.x + padding,
+            y: card.y + Math.floor((headerHeight - start.height) / 2),
+          }),
+        }),
     title: projectRect(project, {
       height: titleHeight,
       width: rooms.title,

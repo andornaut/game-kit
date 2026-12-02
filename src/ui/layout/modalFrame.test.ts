@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { MODAL_CONTENT } from "../../modalLayout.ts";
@@ -377,4 +380,152 @@ describe("insets, an untitled frame and a placed backdrop", () => {
       RangeError,
     );
   });
+});
+
+describe("a header start slot", () => {
+  // Ada's Station balances: two 20 icons, each 6 from its number, 8 apart, in a 20 line.
+  const BALANCES = { height: 20, width: 125 } as const;
+  const sizes = { body: 100, title: { height: 28 } } as const;
+  const station = card({ close: WIDE_CLOSE, family: "large" });
+
+  it("changes nothing else for start content inside the close clearance", () => {
+    // 16 + 26 + 8 = 50, the close clearance.
+    const plain = placeModalFrame(station, sizes);
+    const { start, ...rest } = placeModalFrame(
+      { ...station, start: { height: 20, width: 26 } },
+      sizes,
+    );
+    expect(rest).toStrictEqual(plain);
+    expect(modalFrameRooms({ ...station, start: { height: 20, width: 26 } })).toStrictEqual(
+      modalFrameRooms(station),
+    );
+    // The padding in from the card's left edge, centred down the 60 header.
+    expect(start).toEqual({ height: 20, width: 26, x: plain.card.x + 16, y: plain.card.y + 20 });
+  });
+
+  it("mirrors wider start content's clearance, so the title stays centred in a narrower room", () => {
+    const layout = placeModalFrame({ ...station, start: BALANCES }, sizes);
+    // 16 + 125 + 8 = 149 each side of a 688 card.
+    expect(modalFrameRooms({ ...station, start: BALANCES }).title).toBe(688 - 2 * 149);
+    expect(layout.title).toEqual({
+      height: 28,
+      width: 390,
+      x: layout.card.x + 149,
+      y: layout.card.y + 16,
+    });
+    const right = layout.card.x + layout.card.width - (layout.title.x + layout.title.width);
+    expect(right).toBe(layout.title.x - layout.card.x);
+    expect(layout.start).toEqual({
+      height: 20,
+      width: 125,
+      x: layout.card.x + 16,
+      y: layout.card.y + 20,
+    });
+    expect(layout.start!.x + layout.start!.width + 8).toBe(layout.title.x);
+    expect(layout.close).toEqual(placeModalFrame(station, sizes).close);
+    // An odd card keeps both clearances equal.
+    const odd = placeModalFrame(
+      { ...station, content: { height: 540, width: 361, x: 0, y: 0 }, start: BALANCES },
+      sizes,
+    );
+    expect(odd.card.width).toBe(329);
+    expect(odd.title).toMatchObject({ width: 329 - 298, x: odd.card.x + 149 });
+  });
+
+  it("refuses start content that leaves the title no room, as a close control would", () => {
+    // 2 x (16 + 225 + 8) = 498 leaves 2 of a 500 card; 226 leaves none.
+    const medium = card({ close: WIDE_CLOSE, start: { height: 20, width: 225 } });
+    expect(modalFrameRooms(medium).title).toBe(2);
+    expect(() => modalFrameRooms(card({ start: { height: 20, width: 226 } }))).toThrow(
+      new RangeError("The modal frame leaves no room for its title or body"),
+    );
+    expect(() =>
+      placeModalFrame(card({ close: WIDE_CLOSE, start: { height: 20, width: 226 } }), sizes),
+    ).toThrow(RangeError);
+  });
+
+  it("grows the header to hold start content with the padding above and below", () => {
+    // Untitled without a close: the padding, grown to 20 + 2 x 16.
+    const untitled = placeModalFrame(card({ start: BALANCES }), { body: 40 });
+    expect(untitled.header.height).toBe(52);
+    expect(untitled.start).toEqual({
+      height: 20,
+      width: 125,
+      x: untitled.card.x + 16,
+      y: untitled.card.y + 16,
+    });
+    expect(untitled.title).toEqual({
+      height: 0,
+      width: 500 - 2 * 149,
+      x: untitled.card.x + 149,
+      y: untitled.card.y + 26,
+    });
+    expect(untitled.body.y).toBe(untitled.card.y + 52);
+    // A start taller than the title box and its insets; the odd unit goes below.
+    const tall = placeModalFrame(card({ start: { height: 41, width: 30 } }), sizes);
+    expect(tall.header.height).toBe(73);
+    expect(tall.start!.y - tall.card.y).toBe(16);
+    expect(tall.title.y - tall.card.y).toBe(22);
+  });
+
+  it("places start content on a full-screen frame, a page and through a projection", () => {
+    const content = { height: 640, width: 360, x: 0, y: 0 };
+    for (const variant of ["fullScreen", "page"] as const) {
+      const layout = placeModalFrame(
+        { close: WIDE_CLOSE, content, start: BALANCES, variant },
+        sizes,
+      );
+      expect(layout.start).toEqual({ height: 20, width: 125, x: 16, y: 20 });
+      expect(layout.title).toMatchObject({ width: 360 - 298, x: 149 });
+    }
+    const projected = placeModalFrame(
+      { ...station, project: { x: (edge) => 2 * edge, y: (edge) => 3 * edge }, start: BALANCES },
+      sizes,
+    );
+    const units = placeModalFrame({ ...station, start: BALANCES }, sizes);
+    expect(projected.start).toEqual({
+      height: 60,
+      width: 250,
+      x: 2 * units.start!.x,
+      y: 3 * units.start!.y,
+    });
+  });
+
+  it("refuses start sizes that are not whole units", () => {
+    expect(() => modalFrameRooms(card({ start: { height: 20, width: 1.5 } }))).toThrow(RangeError);
+    expect(() => modalFrameRooms(card({ start: { height: -1, width: 20 } }))).toThrow(RangeError);
+    expect(placeModalFrame(card({ start: { height: 0, width: 0 } }), sizes).start).toMatchObject({
+      height: 0,
+      width: 0,
+    });
+  });
+});
+
+describe("frames without start content", () => {
+  // Rooms and layouts GameKit 0.97.0 gave 45 frames without start content: nine contexts, among
+  // them every variant, close geometry, insets, a placed backdrop and named projections, by five
+  // sets of sizes.
+  const PROJECTIONS: Readonly<Record<string, ActionProjection>> = {
+    double: { x: (edge) => 2 * edge, y: (edge) => 3 * edge },
+    grid: { x: (edge) => 3 * edge, y: (edge) => 3 * edge + 1 },
+  };
+  const BASELINE = JSON.parse(
+    readFileSync(join(import.meta.dirname, "modalFrame.baseline.json"), "utf8"),
+  ) as readonly {
+    readonly context: Omit<ModalFrameContext, "project"> & { readonly project?: string };
+    readonly layout: unknown;
+    readonly name: string;
+    readonly rooms: unknown;
+    readonly sizes: ModalFrameSizes;
+  }[];
+
+  it.each(BASELINE.map((entry) => [entry.name, entry] as const))(
+    "places %s exactly as before",
+    (_, { context, layout, rooms, sizes }) => {
+      const { project, ...rest } = context;
+      const resolved = project === undefined ? rest : { ...rest, project: PROJECTIONS[project]! };
+      expect(modalFrameRooms(resolved)).toStrictEqual(rooms);
+      expect(placeModalFrame(resolved, sizes)).toStrictEqual(layout);
+    },
+  );
 });

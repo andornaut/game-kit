@@ -13,6 +13,7 @@ import {
   MODAL_FOOTER_CLASS,
   MODAL_HEADER_CLASS,
   MODAL_SKIN_CLASS,
+  MODAL_START_CLASS,
   type ModalFrameView,
 } from "./modalFrame.ts";
 import { createModalLayer } from "./modalLayer.ts";
@@ -415,6 +416,8 @@ describe("modalFrame.css", () => {
     "--ui-modal-inset-bottom",
     "--ui-modal-backdrop-x",
     "--ui-modal-title-height",
+    "--ui-modal-start-x",
+    "--ui-modal-start-height",
   ])("reads %s at the frame's length", (name) => {
     expect(css).toContain(`var(${name}) * var(--ui-modal-length)`);
   });
@@ -445,5 +448,298 @@ describe("modalFrame.css", () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|\b(box-shadow|border(-color)?)\s*:/i);
     expect(css).toMatch(/\.ui-modal-close\)::before\s*\{[^}]*content: "";[^}]*position: absolute;/);
     expect(css).not.toMatch(/\.ui-modal-card\)\s*\{[^}]*overflow/);
+  });
+
+  it("clips the start slot without a scroll container, and measures it at max-content", () => {
+    expect(css).toMatch(
+      /:where\(\.ui-modal-start\) \{[^}]*position: absolute;[^}]*overflow: clip;/,
+    );
+    expect(css).toMatch(
+      /:where\(\.ui-modal-start\[data-ui-modal-measuring\]\) \{\s*width: max-content;\s*height: auto;\s*\}/,
+    );
+    expect(css).not.toMatch(/forced-colors/);
+  });
+});
+
+describe("a header start slot", () => {
+  // Ada's Station balances, measured at 124.4 by 19.6 base px.
+  function balances(frame: ModalFrameView, size = { height: 19.6, width: 124.4 }) {
+    const element = document.createElement("div");
+    for (const [key, amount] of [
+      ["stardust", 12450],
+      ["ore", 37],
+    ] as const) {
+      const part = document.createElement("span");
+      part.dataset.balance = key;
+      part.textContent = String(amount);
+      element.append(part);
+    }
+    const measuring: boolean[] = [];
+    vi.spyOn(frame.startSlot, "getBoundingClientRect").mockImplementation(() => {
+      measuring.push(frame.startSlot.hasAttribute("data-ui-modal-measuring"));
+      return size as DOMRect;
+    });
+    return { element, measuring };
+  }
+
+  it("measures the game's start content in its slot before the title and centres the title", () => {
+    const { close, frame } = page();
+    const start = balances(frame);
+    height(frame.title, 28);
+    height(frame.content, 100);
+    const { frame: layout } = frame.layout(CONTEXT, { close, start: { content: start.element } });
+    expect(start.measuring).toEqual([true]);
+    expect(frame.startSlot.hasAttribute("data-ui-modal-measuring")).toBe(false);
+    expect([...frame.header.children]).toEqual([frame.startSlot, frame.title]);
+    expect([...frame.startSlot.childNodes]).toEqual([start.element]);
+    expect(frame.startSlot.className).toBe(MODAL_START_CLASS);
+    // 16 + 125 + 8 = 149 each side of the 500 card, past the close clearance of 50.
+    expect(layout.start).toEqual({ height: 20, width: 125, x: 246, y: layout.card.y + 20 });
+    expect(layout.title).toEqual({ height: 28, width: 202, x: 379, y: layout.card.y + 16 });
+    expect(value(frame.card, "--ui-modal-title-width")).toBe("202");
+    expect(value(frame.card, "--ui-modal-title-x")).toBe("149");
+    expect(
+      ["x", "y", "width", "height"].map((field) =>
+        value(frame.startSlot, `--ui-modal-start-${field}`),
+      ),
+    ).toEqual(["16", "20", "125", "20"]);
+    expect(frame.card.getAttribute("style")).not.toContain("start");
+  });
+
+  it("keeps the slot out of the dialog's name and description, with the close control last", () => {
+    const { close, frame, leave, root, stay } = page();
+    const start = balances(frame);
+    const shop = document.createElement("button");
+    start.element.append(shop);
+    height(frame.title, 28);
+    height(frame.content, 100);
+    frame.layout(CONTEXT, {
+      close,
+      footer: {
+        actions: [
+          { element: stay, role: "secondary", size: { height: 48, width: 80 } },
+          { element: leave, role: "primary", size: { height: 48, width: 90 } },
+        ],
+      },
+      start: { content: start.element },
+    });
+    expect(frame.card.getAttribute("aria-labelledby")).toBe("leave-title");
+    expect(frame.card.getAttribute("aria-describedby")).toBe("leave-text");
+    expect(frame.startSlot.id).toBe("");
+    expect(frame.title.contains(start.element)).toBe(false);
+    expect(frame.card.lastElementChild).toBe(close);
+    // A focusable item in the slot is the card's first tab stop, in document order.
+    const layer = createModalLayer(root);
+    frame.open({ close: vi.fn(), focus: stay, layer });
+    const order = [1, 2, 3, 4].map(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Tab" }),
+      );
+      return document.activeElement;
+    });
+    expect(order).toEqual([leave, close, shop, stay]);
+    layer.dispose();
+  });
+
+  it("takes the game's given size, which a projected frame requires", () => {
+    const frame = createModalFrame(document, { id: "station", title: "Station" });
+    document.body.append(frame.element);
+    const start = balances(frame);
+    const project = { x: (edge: number) => 3 * edge, y: (edge: number) => 3 * edge + 1 };
+    const context = {
+      content: { height: 640, width: 360, x: 0, y: 0 },
+      project,
+      variant: "page",
+    } as const;
+    const sizes = { body: 200, title: { height: 28 } };
+    expect(() =>
+      frame.layout(context, { ...sizes, start: { content: start.element, width: 125 } }),
+    ).toThrow(RangeError);
+    expect(frame.startSlot.isConnected).toBe(false);
+    const { frame: layout, units } = frame.layout(context, {
+      ...sizes,
+      start: { content: start.element, height: 20, width: 125 },
+    });
+    expect(start.measuring).toEqual([]);
+    expect(units.start).toEqual({ height: 20, width: 125, x: 16, y: 20 });
+    expect(layout.start).toEqual({ height: 60, width: 375, x: 48, y: 61 });
+    expect(units.title).toEqual({ height: 28, width: 62, x: 149, y: 16 });
+    expect(value(frame.startSlot, "--ui-modal-start-x")).toBe("48");
+    expect(value(frame.startSlot, "--ui-modal-start-y")).toBe("60");
+  });
+
+  it("refuses start content that leaves the title no room, and invalid start content", () => {
+    const { close, frame } = page();
+    const start = balances(frame, { height: 20, width: 300 });
+    height(frame.title, 28);
+    height(frame.content, 100);
+    expect(() => frame.layout(CONTEXT, { close, start: { content: start.element } })).toThrow(
+      new RangeError("The modal frame leaves no room for its title or body"),
+    );
+    // A slot added for that layout comes out again.
+    expect(frame.startSlot.isConnected).toBe(false);
+    expect([...frame.header.children]).toEqual([frame.title]);
+    expect(() =>
+      frame.layout(CONTEXT, { close, start: { content: start.element, height: 20, width: 226 } }),
+    ).toThrow(RangeError);
+    for (const content of [close, frame.content, frame.card, frame.element]) {
+      expect(() => frame.layout(CONTEXT, { close, start: { content } })).toThrow(RangeError);
+    }
+    expect(() =>
+      frame.layout({ ...CONTEXT, start: { height: 20, width: 20 } } as never, { close }),
+    ).toThrow(RangeError);
+    expect(start.measuring).toEqual([true]);
+    expect(frame.startSlot.isConnected).toBe(false);
+  });
+
+  it("takes the slot out on a later layout without it, as if it had never been laid out", () => {
+    const parts = page();
+    const { close, frame, leave, stay } = parts;
+    const start = balances(frame);
+    layOut(frame, parts);
+    const before = frame.element.outerHTML;
+    const footer = {
+      actions: [
+        { element: stay, role: "secondary", size: { height: 48, width: 80 } },
+        { element: leave, role: "primary", size: { height: 48, width: 90 } },
+      ],
+    } as const;
+    frame.layout(CONTEXT, { close, footer, start: { content: start.element } });
+    // Laid out again with the same content, the slot stays in place.
+    const slot = frame.header.firstChild;
+    frame.layout(CONTEXT, { close, footer, start: { content: start.element } });
+    expect(frame.header.firstChild).toBe(slot);
+    layOut(frame, parts);
+    expect(frame.element.outerHTML).toBe(before);
+    expect(start.element.isConnected).toBe(false);
+    frame.layout(CONTEXT, { close, footer, start: { content: start.element } });
+    frame.dispose();
+    expect(frame.startSlot.isConnected).toBe(false);
+    expect(start.element.isConnected).toBe(false);
+  });
+});
+
+describe("frames without start content", () => {
+  // The DOM and layouts GameKit 0.97.0 gave four frames without start content: a titled card with
+  // a kit footer, an untitled card with a placed backdrop, a projected page with the game's title
+  // and footer, and a full-screen frame with insets.
+  const BASELINE = JSON.parse(
+    readFileSync(join(import.meta.dirname, "modalFrame.baseline.json"), "utf8"),
+  ) as readonly {
+    readonly frame: unknown;
+    readonly html: string;
+    readonly name: string;
+    readonly units: unknown;
+  }[];
+
+  function baselineFrames() {
+    const height = (element: HTMLElement, px: number) =>
+      vi.spyOn(element, "getBoundingClientRect").mockReturnValue({ height: px } as DOMRect);
+    const screen = { height: 540, width: 960, x: 0, y: 0 };
+    const face = { height: 24, width: 24, x: 6, y: 6 };
+    const cases: { frame: unknown; html: string; name: string; units: unknown }[] = [];
+    const add = (
+      name: string,
+      frame: ReturnType<typeof createModalFrame>,
+      result: { frame: unknown; units: unknown },
+    ) => {
+      cases.push({ frame: result.frame, html: frame.element.outerHTML, name, units: result.units });
+      frame.dispose();
+      document.body.replaceChildren();
+      vi.restoreAllMocks();
+    };
+    const leave = createModalFrame(document, {
+      cardClassName: "game-card",
+      description: "Leave the walk?",
+      id: "leave",
+      skinClassName: "ui-frame",
+      title: "Leave",
+    });
+    const close = document.createElement("button");
+    close.setAttribute("aria-label", "Close");
+    const stay = document.createElement("button");
+    const go = document.createElement("button");
+    leave.footer.element.append(stay, go);
+    document.body.append(leave.element);
+    height(leave.title, 28);
+    height(leave.content, 100);
+    add(
+      "titled card",
+      leave,
+      leave.layout(
+        { close: { face }, content: screen, families: { medium: 500 }, family: "medium" },
+        {
+          close,
+          footer: {
+            actions: [
+              { element: stay, role: "secondary", size: { height: 48, width: 80 } },
+              { element: go, role: "primary", size: { height: 48, width: 90 } },
+            ],
+          },
+        },
+      ),
+    );
+    const stages = createModalFrame(document, { id: "stages", label: "Stage select" });
+    document.body.append(stages.element);
+    height(stages.content, 40);
+    add(
+      "untitled card",
+      stages,
+      stages.layout({
+        backdrop: { height: 600, width: 1100, x: -70, y: -30 },
+        content: { height: 500, width: 900, x: 30, y: 20 },
+        families: { small: 400 },
+        family: "small",
+        gap: 6,
+        margin: 24,
+        padding: 12,
+      }),
+    );
+    const shop = createModalFrame(document, { id: "shop", title: "Pet shop" });
+    document.body.append(shop.element);
+    add(
+      "projected page",
+      shop,
+      shop.layout(
+        {
+          content: { height: 520, width: 360, x: 0, y: 40 },
+          insets: { bottom: 12, side: 8 },
+          project: { x: (edge) => 3 * edge, y: (edge) => 3 * edge + 1 },
+          variant: "page",
+        },
+        { body: 600, footer: { height: 48 }, scroll: "game", title: { height: 15, inset: 24 } },
+      ),
+    );
+    const settings = createModalFrame(document, {
+      description: "Sound and motion",
+      id: "settings",
+      title: "Settings",
+    });
+    const back = document.createElement("button");
+    document.body.append(settings.element);
+    height(settings.title, 56);
+    height(settings.content, 300);
+    add(
+      "full screen",
+      settings,
+      settings.layout(
+        {
+          close: { face },
+          content: screen,
+          insets: { bottom: 20, side: 24 },
+          variant: "fullScreen",
+        },
+        { bodyOutset: 6, close: back, footer: { height: 48 }, title: { inkOffset: 2, inset: 12 } },
+      ),
+    );
+    return cases;
+  }
+
+  it("lays out each frame and its DOM exactly as before", () => {
+    const frames = baselineFrames();
+    expect(frames.map(({ name }) => name)).toEqual(BASELINE.map(({ name }) => name));
+    for (const [index, frame] of frames.entries()) {
+      expect(frame).toStrictEqual(BASELINE[index]);
+    }
   });
 });

@@ -1,0 +1,118 @@
+[
+  {
+    "frame": {
+      "body": { "height": 100, "width": 500, "x": 230, "y": 214 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 232, "width": 500, "x": 230, "y": 154 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 700, "y": 160 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 688, "y": 148 }
+      },
+      "footer": { "height": 48, "width": 468, "x": 246, "y": 322 },
+      "header": { "height": 60, "width": 500, "x": 230, "y": 154 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 400, "x": 280, "y": 170 },
+      "variant": "card"
+    },
+    "html": "<div class=\"ui-modal-frame\"><div class=\"ui-modal-backdrop\"></div><section class=\"ui-modal-card game-card\" id=\"leave\" role=\"dialog\" aria-labelledby=\"leave-title\" aria-describedby=\"leave-text\" style=\"--ui-modal-body-width: 500; --ui-modal-card-width: 500; --ui-modal-inset-bottom: 0; --ui-modal-inset-side: 16; --ui-modal-title-width: 400; --ui-modal-card-x: 230; --ui-modal-card-y: 154; --ui-modal-card-height: 232; --ui-modal-header-x: 0; --ui-modal-header-y: 0; --ui-modal-header-width: 500; --ui-modal-header-height: 60; --ui-modal-title-x: 50; --ui-modal-title-y: 16; --ui-modal-body-x: 0; --ui-modal-body-y: 60; --ui-modal-body-height: 100; --ui-modal-footer-x: 16; --ui-modal-footer-y: 168; --ui-modal-footer-width: 468; --ui-modal-footer-height: 48;\" data-ui-modal-variant=\"card\" data-ui-modal-footer=\"\"><div class=\"ui-modal-skin ui-frame\" aria-hidden=\"true\"></div><div class=\"ui-modal-header\"><h2 class=\"ui-modal-title ui-text-heading\" id=\"leave-title\">Leave</h2></div><div class=\"ui-modal-body\"><div class=\"ui-modal-content\"><p class=\"ui-modal-text ui-text-body\" id=\"leave-text\">Leave the walk?</p></div></div><div class=\"ui-modal-footer\"><div class=\"ui-action-group\" style=\"--ui-action-group-height: 48; --ui-action-group-width: 468;\" data-ui-action-axis=\"row\" data-ui-action-variant=\"footer\" data-ui-action-gap=\"standard\"><button class=\"ui-action\" style=\"--ui-action-x: 0; --ui-action-y: 0; --ui-action-width: 80; --ui-action-height: 48; --ui-action-outset-top: 12; --ui-action-outset-right: 12; --ui-action-outset-bottom: 12; --ui-action-outset-left: 12;\"></button><button class=\"ui-action\" style=\"--ui-action-x: 378; --ui-action-y: 0; --ui-action-width: 90; --ui-action-height: 48; --ui-action-outset-top: 12; --ui-action-outset-right: 12; --ui-action-outset-bottom: 12; --ui-action-outset-left: 12;\"></button></div></div><button aria-label=\"Close\" class=\"ui-modal-close\" style=\"--ui-modal-close-x: 470; --ui-modal-close-y: 6; --ui-modal-close-width: 24; --ui-modal-close-height: 24; --ui-modal-close-outset-top: 12; --ui-modal-close-outset-right: 12; --ui-modal-close-outset-bottom: 12; --ui-modal-close-outset-left: 12;\"></button></section></div>",
+    "name": "titled card",
+    "units": {
+      "body": { "height": 100, "width": 500, "x": 230, "y": 214 },
+      "bodyInset": { "bottom": 0, "left": 16, "right": 16, "top": 0 },
+      "card": { "height": 232, "width": 500, "x": 230, "y": 154 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 700, "y": 160 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 688, "y": 148 }
+      },
+      "footer": { "height": 48, "width": 468, "x": 246, "y": 322 },
+      "header": { "height": 60, "width": 500, "x": 230, "y": 154 },
+      "scrolls": false,
+      "title": { "height": 28, "width": 400, "x": 280, "y": 170 },
+      "variant": "card"
+    }
+  },
+  {
+    "frame": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "body": { "height": 40, "width": 400, "x": 280, "y": 256 },
+      "bodyInset": { "bottom": 12, "left": 12, "right": 12, "top": 0 },
+      "card": { "height": 52, "width": 400, "x": 280, "y": 244 },
+      "header": { "height": 12, "width": 400, "x": 280, "y": 244 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 376, "x": 292, "y": 250 },
+      "variant": "card"
+    },
+    "html": "<div class=\"ui-modal-frame\"><div class=\"ui-modal-backdrop\" style=\"--ui-modal-backdrop-x: -70; --ui-modal-backdrop-y: -30; --ui-modal-backdrop-width: 1100; --ui-modal-backdrop-height: 600;\" data-ui-modal-placed=\"\"></div><section class=\"ui-modal-card\" id=\"stages\" role=\"dialog\" aria-label=\"Stage select\" style=\"--ui-modal-body-width: 400; --ui-modal-card-width: 400; --ui-modal-inset-bottom: 12; --ui-modal-inset-side: 12; --ui-modal-title-width: 376; --ui-modal-card-x: 280; --ui-modal-card-y: 244; --ui-modal-card-height: 52; --ui-modal-header-x: 0; --ui-modal-header-y: 0; --ui-modal-header-width: 400; --ui-modal-header-height: 12; --ui-modal-title-x: 12; --ui-modal-title-y: 6; --ui-modal-body-x: 0; --ui-modal-body-y: 12; --ui-modal-body-height: 40;\" data-ui-modal-variant=\"card\"><div class=\"ui-modal-skin\" aria-hidden=\"true\"></div><div class=\"ui-modal-header\"><h2 class=\"ui-modal-title ui-text-heading\" hidden=\"\"></h2></div><div class=\"ui-modal-body\"><div class=\"ui-modal-content\"></div></div><div class=\"ui-modal-footer\"><div class=\"ui-action-group\"></div></div></section></div>",
+    "name": "untitled card",
+    "units": {
+      "backdrop": { "height": 600, "width": 1100, "x": -70, "y": -30 },
+      "body": { "height": 40, "width": 400, "x": 280, "y": 256 },
+      "bodyInset": { "bottom": 12, "left": 12, "right": 12, "top": 0 },
+      "card": { "height": 52, "width": 400, "x": 280, "y": 244 },
+      "header": { "height": 12, "width": 400, "x": 280, "y": 244 },
+      "scrolls": false,
+      "title": { "height": 0, "width": 376, "x": 292, "y": 250 },
+      "variant": "card"
+    }
+  },
+  {
+    "frame": {
+      "body": { "height": 1167, "width": 1080, "x": 0, "y": 310 },
+      "bodyInset": { "bottom": 0, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 1560, "width": 1080, "x": 0, "y": 121 },
+      "footer": { "height": 144, "width": 1032, "x": 24, "y": 1501 },
+      "header": { "height": 189, "width": 1080, "x": 0, "y": 121 },
+      "scrolls": true,
+      "title": { "height": 45, "width": 984, "x": 48, "y": 193 },
+      "variant": "page"
+    },
+    "html": "<div class=\"ui-modal-frame\" data-ui-modal-projected=\"\"><div class=\"ui-modal-backdrop\" hidden=\"\"></div><section class=\"ui-modal-card\" id=\"shop\" role=\"dialog\" aria-labelledby=\"shop-title\" style=\"--ui-modal-card-x: 0; --ui-modal-card-y: 121; --ui-modal-card-width: 1080; --ui-modal-card-height: 1560; --ui-modal-header-x: 0; --ui-modal-header-y: 0; --ui-modal-header-width: 1080; --ui-modal-header-height: 189; --ui-modal-title-x: 48; --ui-modal-title-y: 72; --ui-modal-title-width: 984; --ui-modal-title-height: 45; --ui-modal-body-x: 0; --ui-modal-body-y: 189; --ui-modal-body-width: 1080; --ui-modal-body-height: 1167; --ui-modal-footer-x: 24; --ui-modal-footer-y: 1380; --ui-modal-footer-width: 1032; --ui-modal-footer-height: 144; --ui-modal-inset-bottom: 0; --ui-modal-inset-left: 24; --ui-modal-inset-right: 24;\" data-ui-modal-variant=\"page\" data-ui-modal-scrolls=\"\" data-ui-modal-footer=\"\" data-ui-modal-scroll=\"game\"><div class=\"ui-modal-skin\" aria-hidden=\"true\"></div><div class=\"ui-modal-header\"><h2 class=\"ui-modal-title ui-text-heading\" id=\"shop-title\">Pet shop</h2></div><div class=\"ui-modal-body\"><div class=\"ui-modal-content\"></div></div><div class=\"ui-modal-footer\"><div class=\"ui-action-group\"></div></div></section></div>",
+    "name": "projected page",
+    "units": {
+      "body": { "height": 389, "width": 360, "x": 0, "y": 103 },
+      "bodyInset": { "bottom": 0, "left": 8, "right": 8, "top": 0 },
+      "card": { "height": 520, "width": 360, "x": 0, "y": 40 },
+      "footer": { "height": 48, "width": 344, "x": 8, "y": 500 },
+      "header": { "height": 63, "width": 360, "x": 0, "y": 40 },
+      "scrolls": true,
+      "title": { "height": 15, "width": 328, "x": 16, "y": 64 },
+      "variant": "page"
+    }
+  },
+  {
+    "frame": {
+      "body": { "height": 384, "width": 960, "x": 0, "y": 80 },
+      "bodyInset": { "bottom": 0, "left": 24, "right": 24, "top": 0 },
+      "card": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 930, "y": 6 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 918, "y": -6 }
+      },
+      "footer": { "height": 48, "width": 912, "x": 24, "y": 472 },
+      "header": { "height": 80, "width": 960, "x": 0, "y": 0 },
+      "scrolls": false,
+      "title": { "height": 56, "width": 860, "x": 50, "y": 14 },
+      "variant": "fullScreen"
+    },
+    "html": "<div class=\"ui-modal-frame\"><div class=\"ui-modal-backdrop\"></div><section class=\"ui-modal-card\" id=\"settings\" role=\"dialog\" aria-labelledby=\"settings-title\" aria-describedby=\"settings-text\" style=\"--ui-modal-body-width: 960; --ui-modal-card-width: 960; --ui-modal-inset-bottom: 0; --ui-modal-inset-side: 24; --ui-modal-title-width: 860; --ui-modal-card-x: 0; --ui-modal-card-y: 0; --ui-modal-card-height: 540; --ui-modal-header-x: 0; --ui-modal-header-y: 0; --ui-modal-header-width: 960; --ui-modal-header-height: 80; --ui-modal-title-x: 50; --ui-modal-title-y: 14; --ui-modal-body-x: 0; --ui-modal-body-y: 80; --ui-modal-body-height: 384; --ui-modal-footer-x: 24; --ui-modal-footer-y: 472; --ui-modal-footer-width: 912; --ui-modal-footer-height: 48;\" data-ui-modal-variant=\"fullScreen\" data-ui-modal-footer=\"\"><div class=\"ui-modal-skin\" aria-hidden=\"true\"></div><div class=\"ui-modal-header\"><h2 class=\"ui-modal-title ui-text-heading\" id=\"settings-title\">Settings</h2></div><div class=\"ui-modal-body\"><div class=\"ui-modal-content\"><p class=\"ui-modal-text ui-text-body\" id=\"settings-text\">Sound and motion</p></div></div><div class=\"ui-modal-footer\"><div class=\"ui-action-group\"></div></div><button class=\"ui-modal-close\" style=\"--ui-modal-close-x: 930; --ui-modal-close-y: 6; --ui-modal-close-width: 24; --ui-modal-close-height: 24; --ui-modal-close-outset-top: 12; --ui-modal-close-outset-right: 12; --ui-modal-close-outset-bottom: 12; --ui-modal-close-outset-left: 12;\"></button></section></div>",
+    "name": "full screen",
+    "units": {
+      "body": { "height": 384, "width": 960, "x": 0, "y": 80 },
+      "bodyInset": { "bottom": 0, "left": 24, "right": 24, "top": 0 },
+      "card": { "height": 540, "width": 960, "x": 0, "y": 0 },
+      "close": {
+        "face": { "height": 24, "width": 24, "x": 930, "y": 6 },
+        "outset": { "bottom": 12, "left": 12, "right": 12, "top": 12 },
+        "press": { "height": 48, "width": 48, "x": 918, "y": -6 }
+      },
+      "footer": { "height": 48, "width": 912, "x": 24, "y": 472 },
+      "header": { "height": 80, "width": 960, "x": 0, "y": 0 },
+      "scrolls": false,
+      "title": { "height": 56, "width": 860, "x": 50, "y": 14 },
+      "variant": "fullScreen"
+    }
+  }
+]

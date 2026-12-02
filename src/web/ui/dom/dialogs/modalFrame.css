@@ -69,7 +69,7 @@
   height: calc(var(--ui-modal-header-height) * var(--ui-modal-length));
 }
 
-/* The title box at its room between the mirrored close clearances; its height is its text's, or
+/* The title box at its room between the mirrored clearances; its height is its text's, or
    the game's for a title whose content it places. */
 :where(.ui-modal-title) {
   position: absolute;
@@ -82,6 +82,27 @@
   padding: 0;
   text-align: center;
   overflow-wrap: break-word;
+}
+
+/* The start slot: the game's start content at its placed size, the padding in from the card's
+   start edge and centred down the header. It clips its content to that box without becoming a
+   scroll container, so focus never scrolls it, and takes its content's max-content size while
+   the frame measures it. */
+:where(.ui-modal-start) {
+  position: absolute;
+  box-sizing: border-box;
+  top: calc(var(--ui-modal-start-y) * var(--ui-modal-length));
+  left: calc(var(--ui-modal-start-x) * var(--ui-modal-length));
+  width: calc(var(--ui-modal-start-width) * var(--ui-modal-length));
+  height: calc(var(--ui-modal-start-height) * var(--ui-modal-length));
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+}
+
+:where(.ui-modal-start[data-ui-modal-measuring]) {
+  width: max-content;
+  height: auto;
 }
 
 /* The scroll body: the viewport scrolls its content box, which holds the side insets (each its own

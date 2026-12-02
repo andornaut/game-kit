@@ -72,6 +72,12 @@ layer and modal input gate.
 - The close face and press target are game data placed from the corner exactly as given, never
   clamped or shifted. The title reserves the whole target plus the gap on both sides, and the
   header reaches the gap below the target. The game sets the title's ink offset.
+- The close control stays at the end in every game. The header's start side holds optional
+  caller content, such as resource balances, at its measured width, the padding in from the
+  edge. The title stays centred on the card: both sides reserve the wider of the start content's
+  clearance and the close clearance, and the title's room shrinks to fit. The slot clips its
+  content, stays out of the dialog's name and description, and takes no colour. The layout math
+  is pure; the DOM part only measures and applies it.
 - The footer is an action group footer variant, pinned the padding in from the card's sides and
   bottom. The close control is the last focus stop.
 - The open frame takes the modal layer's dialog isolation, with the backdrop as the only outside
@@ -81,7 +87,8 @@ layer and modal input gate.
   `aria-modal` or inert marks, so covered chrome stays live, and its leave is the game's own.
 - Every addition is opt-in and leaves a frame that does not use it unchanged: insets from the
   game, an untitled frame named by its label, a backdrop rect apart from the content rect, a
-  footer that measures before its first layout, and a body the game scrolls.
+  footer that measures before its first layout, a body the game scrolls and header start
+  content.
 - Under a projection the DOM writes whole CSS px on the game's grid, and the game supplies every
   height the frame would otherwise measure. A game that places its own title ink or footer gives
   their heights and places them from the unprojected layout `layout()` returns.
