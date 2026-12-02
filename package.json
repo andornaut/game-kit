@@ -166,6 +166,7 @@
     "./runtime/web/crash/dom/crashScreen": "./src/web/crash/dom/crashScreen.ts",
     "./runtime/web/input/dom/foregroundInput": "./src/web/ui/dom/foregroundInput.ts",
     "./runtime/web/input/dom/holdActions": "./src/web/input/dom/holdActions.ts",
+    "./runtime/web/input/dom/listDragGuard": "./src/web/ui/dom/listDragGuard.ts",
     "./runtime/web/input/dom/pagePresses": "./src/web/input/dom/pagePresses.ts",
     "./runtime/web/progress/dom/loadingFailure": "./src/web/progress/dom/loadingFailure.ts",
     "./runtime/web/progress/dom/progressBar": "./src/web/progress/dom/progressBar.ts",

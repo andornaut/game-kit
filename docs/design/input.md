@@ -4,7 +4,14 @@ Pure state machines decide presses, holds, scrolls and gestures. Phaser and DOM 
 them to events, guards and modal state. Every hold duration comes from the caller's rule; the
 kit has no numeric default.
 
-See [Explicit pointer-release actions](../reference/ui-controls.md#explicit-pointer-release-actions).
+Release witnesses stay scoped to what owns them. A hold action's witness covers its registered
+element. An opt-in list drag guard covers a list, so a drag from a disabled row or across rows
+cannot click through their common ancestor. Clicks match a drag by pointer ID, or for a click
+without one by a caller-bounded time after the release and the release point. Detail-zero
+activation, scrolling and hold routing keep their own paths.
+
+See [Explicit pointer-release actions](../reference/ui-controls.md#explicit-pointer-release-actions)
+and [List drag guard](../reference/ui-controls.md#list-drag-guard).
 
 ## Work items
 

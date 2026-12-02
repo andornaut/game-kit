@@ -384,6 +384,21 @@ Short releases and holds consume their corresponding native compatibility click 
 
 `LoadingFailureContext` and `CrashScreenOptions` optionally accept `bindHoldAction(action)`, where `action` supplies the original `element`, `available` and `activate` closure. The caller binds its guard and rule and returns a disposer. Retry retains its busy, state and generation checks and disposes the binding with its view. Crash Reload and developer Copy use their existing semantic callbacks and page lifetime. Native disclosure and text selection remain native. Omission preserves existing factory behaviour.
 
+## List drag guard
+
+The release witness above covers its registered action element. A drag that starts on a disabled or refused row, or crosses rows, ends in a native click on the rows' common ancestor, which no action owns. `bindListDragGuard(options, list)` from `runtime/web/input/dom/listDragGuard` is the opt-in list-scoped witness for that click. A primary press anywhere in `list` that travels past `tapMaxDistance` base px, at the list's `--ui-unit` when it goes down, is a drag. The guard rejects the drag's click inside `list`: a click with a pointer ID matches the drag's pointer, and a click without one (a legacy MouseEvent) matches within `legacyMs` of the release on an element containing the release target or point. Both values come from the caller, with no defaults. The witness ends at the matching click, any new pointer down, blur, page hide or disposal.
+
+Detail-zero keyboard and accessibility clicks, other pointers' clicks, clicks after a new press and taps within the distance pass. Pointer events keep their defaults and capture, so native and touch scrolling are unchanged. Holds stay with `bindHoldActions`, which still consumes its own release click. The returned function removes the listeners. Bind it on each list. Lists without it are unchanged.
+
+```ts
+import { bindListDragGuard } from "@andornaut/game-kit/runtime/web/input/dom/listDragGuard";
+
+// Ada's Station: one guard per paged list, at its scroll drag threshold.
+const unguard = [shopStock, jobList, projectList].map((list) =>
+  bindListDragGuard({ legacyMs: LEGACY_CLICK_MS, tapMaxDistance: SCROLL.dragThreshold }, list),
+);
+```
+
 ## High-density game UI
 
 Callers supply font faces, source metrics, image sources, surfaces and lifecycle policy, and keep game-owned input, hierarchy and clocks.

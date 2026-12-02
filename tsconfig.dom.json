@@ -58,6 +58,7 @@
     "src/web/ui/dom/layout/layoutTree.ts",
     "src/web/ui/dom/layout/vectorChrome.ts",
     "src/web/ui/dom/layoutProperties.ts",
+    "src/web/ui/dom/listDragGuard.ts",
     "src/web/ui/dom/nativeButton.ts",
     "src/web/ui/dom/refusalCue.ts",
     "src/web/ui/dom/sheetFrames.ts",
