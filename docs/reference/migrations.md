@@ -4,6 +4,15 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Footer action edges in 0.101.0
+
+Additive. A footer action takes `edge: "start" | "end"` (type `ActionEdge`), also through the
+DOM group and the modal frame footer. It sits at that side at any count and whatever its role,
+so uncounted Previous (`"start"`) and Next (`"end"`) keep their edges alone or together. Any
+visible edged action puts the row in the edge-pinned layout: start actions, other secondary
+actions, the middle slot, the unedged primary, then end actions. `edge` outside a footer throws
+`RangeError`. Footers without an edge are unchanged.
+
 ## Action group focus in screen order in 0.100.0
 
 Behaviour change. The DOM action group now owns its children's order: each `arrange` and
