@@ -17,7 +17,9 @@ import { createModalFrame } from "./dialogs/modalFrame.ts";
 // only to rows that set them, so they are removed too. A placed list without the 0.90.0 options
 // (artPixel and gaps) writes what 0.89.0 wrote. A placed list without per-row heights, and every
 // row without an action, writes what 0.90.0 wrote; those digests are of 0.90.0's output. A
-// two-action kit footer with align edges keeps 0.83.0's edge placement.
+// two-action kit footer with align edges keeps 0.83.0's edge placement. The groups' children are
+// appended in screen order, with the hidden action after the visible one before it in the caller's
+// order, so the group moves none of them.
 
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const markup = (...elements: Element[]) => elements.map((e) => e.outerHTML).join("\n");
@@ -79,8 +81,8 @@ describe("unprojected callers", () => {
     document.body.append(root);
     const states: string[] = [];
     group.arrange({ width: 201 }, [
-      { element: ok, role: "primary", size: { height: 48, width: 50 } },
       { element: back, role: "secondary", size: { height: 48, width: 61 } },
+      { element: ok, role: "primary", size: { height: 48, width: 50 } },
       { element: hidden, role: "secondary", size: { height: 48, width: 20 } },
     ]);
     states.push(markup(root));

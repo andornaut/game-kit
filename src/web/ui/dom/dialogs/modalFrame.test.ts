@@ -568,6 +568,49 @@ describe("a header start slot", () => {
     layer.dispose();
   });
 
+  it("tabs from the start slot through the footer in screen order to the close control", () => {
+    const { close, frame, leave, root, stay } = page();
+    // The game appends its primary first; the footer puts it on the right, after Stay.
+    frame.footer.element.prepend(leave);
+    const start = balances(frame);
+    const shop = document.createElement("button");
+    start.element.append(shop);
+    const more = document.createElement("button");
+    frame.content.append(more);
+    height(frame.title, 28);
+    height(frame.content, 100);
+    const parts = {
+      close,
+      footer: {
+        actions: [
+          { element: leave, role: "primary", size: { height: 48, width: 90 } },
+          { element: stay, role: "secondary", size: { height: 48, width: 80 } },
+        ],
+      },
+      start: { content: start.element },
+    } as const;
+    const { footer } = frame.layout(CONTEXT, parts);
+    const x = (element: HTMLElement) => {
+      const action = footer!.actions.find(({ key }) => key === element)!;
+      return action.hidden ? Number.NaN : action.face.x;
+    };
+    expect(x(stay)).toBeLessThan(x(leave));
+    expect([...frame.card.querySelectorAll("button")]).toEqual([shop, more, stay, leave, close]);
+    // A later layout keeps the start slot first and the close control last.
+    frame.layout(CONTEXT, parts);
+    expect([...frame.card.querySelectorAll("button")]).toEqual([shop, more, stay, leave, close]);
+    const layer = createModalLayer(root);
+    frame.open({ close: vi.fn(), focus: shop, layer });
+    const order = [1, 2, 3, 4, 5].map(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Tab" }),
+      );
+      return document.activeElement;
+    });
+    expect(order).toEqual([more, stay, leave, close, shop]);
+    layer.dispose();
+  });
+
   it("takes the game's given size, which a projected frame requires", () => {
     const frame = createModalFrame(document, { id: "station", title: "Station" });
     document.body.append(frame.element);

@@ -92,7 +92,7 @@ async function build(page: Page, id: string, context: Record<string, unknown> | 
       };
       const back = make("Stay", "secondary");
       const undock = make("Undock", "primary");
-      // Focus order is the caller's: Stay, then Undock.
+      // The footer keeps them in screen order: Stay, then Undock.
       frame.footer.element.append(back, undock);
       document.getElementById("cards")!.append(frame.element);
       // The caller lists the primary first; the footer still places it on the right.
@@ -212,7 +212,7 @@ try {
         undockRightIn: "undock",
         undockRightOut: "none",
       });
-      // DOM order, and so focus order, stays the caller's.
+      // DOM order, and so focus order, is the screen order.
       assert.match(centred.html, /data-role="secondary"[^]*data-role="primary"/);
       results.centred = { hits: centred.hits, rects: centred.rects };
     }

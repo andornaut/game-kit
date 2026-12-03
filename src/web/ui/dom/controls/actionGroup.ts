@@ -6,6 +6,7 @@ import {
   type ActionGroupContext,
   arrangeActionGrid,
   arrangeActions,
+  type PlacedAction,
   type PressMember,
   separatePressAreas,
 } from "../../../../ui/actions/actionGroup.ts";
@@ -19,9 +20,11 @@ import { placedBoxes } from "./placedRows.ts";
 // with a projection in whole CSS px on the game's grid (--ui-action-length: 1px). Layout
 // boxes equal the faces. Each action's press area is its ::before, outset by the arranged press
 // outsets, so it takes presses as the action without changing layout. A clipping ancestor (an
-// overflow scroller) clips the outsets that reach past it. DOM order, focus order and identities
-// stay the caller's; hidden elements take no space. A press context (createPressContext) clamps
-// the press areas of neighbouring groups, and of a group and a form row, toward each other.
+// overflow scroller) clips the outsets that reach past it. The group owns its children's order:
+// each arrange puts them in screen order (screenOrder), so focus order follows what shows whatever
+// order the game appended them in. Identities stay the caller's; hidden elements take no space
+// and no focus stop. A press context (createPressContext) clamps the press areas of neighbouring
+// groups, and of a group and a form row, toward each other.
 
 export const ACTION_GROUP_CLASS = "ui-action-group";
 export const ACTION_CLASS = "ui-action";
@@ -104,6 +107,102 @@ function writeOutsets(arrangement: Arranged): void {
         ),
         action.key,
       );
+    }
+  }
+}
+
+// The arranged elements in screen order: visible actions in visual order (a row left to right, a
+// stack top to bottom, a grid row by row and then left to right), a footer's middle slot between
+// the secondary actions and the primary in a row and first in a stack, and each hidden action
+// right after the visible action before it in the caller's order, or first when none is.
+function screenOrder(arrangement: Arranged, middle?: HTMLElement): HTMLElement[] {
+  const placed = arrangement.actions
+    .filter((action): action is PlacedAction<HTMLElement> => !action.hidden)
+    .sort((a, b) => a.order - b.order);
+  const shown = placed.map((action) => action.key);
+  if (middle !== undefined && "middle" in arrangement && arrangement.middle !== undefined) {
+    const at =
+      arrangement.axis === "stack"
+        ? 0
+        : placed.filter((action) => action.role !== "primary").length;
+    shown.splice(at, 0, middle);
+  }
+  const following = new Map<HTMLElement | undefined, HTMLElement[]>();
+  let previous: HTMLElement | undefined;
+  for (const action of arrangement.actions) {
+    if (action.hidden) {
+      following.set(previous, [...(following.get(previous) ?? []), action.key]);
+    } else {
+      previous = action.key;
+    }
+  }
+  return [
+    ...(following.get(undefined) ?? []),
+    ...shown.flatMap((key) => [key, ...(following.get(key) ?? [])]),
+  ];
+}
+
+// The indices of a longest subsequence of values that increases, as a set.
+function longestIncreasing(values: readonly { index: number; value: number }[]): Set<number> {
+  const length: number[] = [];
+  const before: number[] = [];
+  for (const [at, { value }] of values.entries()) {
+    length[at] = 1;
+    before[at] = -1;
+    for (let earlier = 0; earlier < at; earlier += 1) {
+      if (values[earlier]!.value < value && length[earlier]! + 1 > length[at]!) {
+        length[at] = length[earlier]! + 1;
+        before[at] = earlier;
+      }
+    }
+  }
+  const kept = new Set<number>();
+  let at = length.indexOf(Math.max(0, ...length));
+  while (at >= 0) {
+    kept.add(values[at]!.index);
+    at = before[at]!;
+  }
+  return kept;
+}
+
+// Puts order's elements, children of parent, in that order relative to each other, moving as few
+// as possible: a parent already in order changes nothing. Other child nodes stay where they are.
+// The child holding focus (or a descendant that does) never moves, and the others move around it,
+// so it keeps focus. Each move uses moveBefore where the browser has it, which keeps a moved
+// element's state such as a running transition, and insertBefore otherwise.
+function reorder(parent: HTMLElement, order: readonly HTMLElement[]): void {
+  const position = new Map<Node, number>([...parent.childNodes].map((node, at) => [node, at]));
+  const values = order.map((child, index) => ({ index, value: position.get(child)! }));
+  const active = parent.ownerDocument.activeElement;
+  const focused = order.findIndex((child) => active !== null && child.contains(active));
+  let kept: Set<number>;
+  if (focused < 0) {
+    kept = longestIncreasing(values);
+  } else {
+    const fixed = values[focused]!.value;
+    kept = new Set([
+      ...longestIncreasing(values.slice(0, focused).filter(({ value }) => value < fixed)),
+      focused,
+      ...longestIncreasing(values.slice(focused + 1).filter(({ value }) => value > fixed)),
+    ]);
+  }
+  if (kept.size === order.length) {
+    return;
+  }
+  const move = (parent as Partial<Pick<HTMLElement, "moveBefore">>).moveBefore;
+  const first = parent.childNodes[Math.min(...values.map(({ value }) => value))] ?? null;
+  for (const [index, child] of order.entries()) {
+    if (kept.has(index)) {
+      continue;
+    }
+    const reference = index === 0 ? first : order[index - 1]!.nextSibling;
+    if (reference === child) {
+      continue;
+    }
+    if (move === undefined) {
+      parent.insertBefore(child, reference);
+    } else {
+      move.call(parent, child, reference);
     }
   }
 }
@@ -211,6 +310,7 @@ export function createActionGroup(
       middle.element.classList.add(ACTION_MIDDLE_CLASS);
       writeLayoutProperties(box(arrangement.middle, corner), middle.element);
     }
+    reorder(element, screenOrder(arrangement, middle?.element));
     state.arranged = arrangement;
     state.projected = projected;
     state.context?.apply();

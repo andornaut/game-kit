@@ -26,7 +26,7 @@ function fixture() {
 const value = (element: HTMLElement, name: string) => element.style.getPropertyValue(name);
 
 describe("createActionGroup", () => {
-  it("places each action by its face and press outsets without reordering the DOM", () => {
+  it("places each action by its face and press outsets in screen order", () => {
     const { back, group, ok } = fixture();
     expect(group.element.classList.contains(ACTION_GROUP_CLASS)).toBe(true);
     expect(group.element.classList.contains("game-actions")).toBe(true);
@@ -46,7 +46,7 @@ describe("createActionGroup", () => {
     expect(value(ok, "--ui-action-outset-left")).toBe("8");
     expect(value(ok, "--ui-action-outset-right")).toBe("12");
     expect(ok.className).toBe(`game-primary ${ACTION_CLASS}`);
-    expect([...group.element.children]).toEqual([ok, back]);
+    expect([...group.element.children]).toEqual([back, ok]);
     group.element.remove();
   });
 
@@ -97,7 +97,7 @@ describe("createActionGroup", () => {
     expect(value(ok, "--ui-action-x")).toBe("153");
     expect(value(back, "--ui-action-outset-right")).toBe("8");
     expect(value(ok, "--ui-action-outset-left")).toBe("8");
-    expect([...group.element.children]).toEqual([ok, back]);
+    expect([...group.element.children]).toEqual([back, ok]);
     group.arrange({ align: "edges", variant: "footer", width: 301 }, actions);
     expect(value(back, "--ui-action-x")).toBe("0");
     expect(value(ok, "--ui-action-x")).toBe("231");
@@ -184,6 +184,163 @@ describe("arrangeGrid", () => {
     expect(value(buttons[1]!, "--ui-action-x")).toBe("116");
     expect(value(buttons[2]!, "--ui-action-x")).toBe("58");
     expect(value(buttons[2]!, "--ui-action-outset-top")).toBe("4");
+  });
+});
+
+describe("screen order", () => {
+  const size = (width: number) => ({ height: 48, width });
+  function buttons(names: readonly string[]) {
+    const group = createActionGroup(document);
+    const elements = Object.fromEntries(
+      names.map((name) => {
+        const element = document.createElement("button");
+        element.textContent = name;
+        return [name, element];
+      }),
+    );
+    document.body.append(group.element);
+    return { elements, group };
+  }
+  const names = (group: ReturnType<typeof createActionGroup>) =>
+    [...group.element.children].map((child) => child.textContent);
+  // The mutation records a callback receives for changes to group's children during change.
+  function mutations(group: ReturnType<typeof createActionGroup>, change: () => void) {
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(group.element, { childList: true });
+    change();
+    const records = observer.takeRecords();
+    observer.disconnect();
+    return records;
+  }
+
+  it("puts a primary appended first last in a row, and keeps a group in order unchanged", () => {
+    const { elements, group } = buttons(["OK", "Back", "Help"]);
+    group.element.append(elements.OK!, elements.Back!, elements.Help!);
+    const actions = [
+      { element: elements.OK!, role: "primary", size: size(50) },
+      { element: elements.Back!, role: "secondary", size: size(60) },
+      { element: elements.Help!, role: "secondary", size: size(60) },
+    ] as const;
+    expect(mutations(group, () => group.arrange({ width: 300 }, actions))).not.toEqual([]);
+    expect(names(group)).toEqual(["Back", "Help", "OK"]);
+    const x = (name: string) => Number(value(elements[name]!, "--ui-action-x"));
+    expect(x("Back") < x("Help") && x("Help") < x("OK")).toBe(true);
+    expect(mutations(group, () => group.arrange({ width: 300 }, actions))).toEqual([]);
+    group.element.remove();
+  });
+
+  it("puts a footer's middle slot appended last between the secondary and the primary", () => {
+    const { elements, group } = buttons(["OK", "Back", "Pager"]);
+    group.element.append(elements.OK!, elements.Back!, elements.Pager!);
+    const context = {
+      middle: { element: elements.Pager!, size: size(80) },
+      variant: "footer",
+    } as const;
+    const actions = [
+      { element: elements.OK!, role: "primary", size: size(70) },
+      { element: elements.Back!, role: "secondary", size: size(60) },
+    ] as const;
+    expect(group.arrange({ ...context, width: 300 }, actions).axis).toBe("row");
+    expect(names(group)).toEqual(["Back", "Pager", "OK"]);
+    // Stacked, the middle slot is on top.
+    expect(group.arrange({ ...context, width: 100 }, actions).axis).toBe("stack");
+    expect(names(group)).toEqual(["Pager", "Back", "OK"]);
+    group.element.remove();
+  });
+
+  it("puts a grid in rows, each left to right", () => {
+    const { elements, group } = buttons(["OK", "A", "B", "C"]);
+    group.element.append(elements.OK!, elements.C!, elements.B!, elements.A!);
+    const grid = group.arrangeGrid({ cellWidth: "fill", columns: 2, width: 216 }, [
+      { element: elements.OK!, role: "primary", size: size(60) },
+      { element: elements.A!, role: "secondary", size: size(60) },
+      { element: elements.B!, role: "secondary", size: size(60) },
+      { element: elements.C!, role: "secondary", size: size(60) },
+    ]);
+    expect([grid.columns, grid.rows]).toEqual([2, 2]);
+    expect(names(group)).toEqual(["A", "B", "C", "OK"]);
+    const place = (name: string) =>
+      ["y", "x"].map((field) => Number(value(elements[name]!, `--ui-action-${field}`)));
+    expect(["A", "B", "C", "OK"].map(place)).toEqual([
+      [0, 0],
+      [0, 116],
+      [56, 0],
+      [56, 116],
+    ]);
+    group.element.remove();
+  });
+
+  it("keeps each hidden action after the visible action before it in the caller's order", () => {
+    const { elements, group } = buttons(["OK", "Gone", "Back", "Lost", "Help"]);
+    group.element.append(
+      elements.Help!,
+      elements.Back!,
+      elements.Lost!,
+      elements.OK!,
+      elements.Gone!,
+    );
+    elements.Gone!.hidden = true;
+    elements.Lost!.hidden = true;
+    group.arrange({ width: 300 }, [
+      { element: elements.Gone!, role: "secondary", size: size(60) },
+      { element: elements.OK!, role: "primary", size: size(50) },
+      { element: elements.Back!, role: "secondary", size: size(60) },
+      { element: elements.Lost!, role: "secondary", size: size(60) },
+      { element: elements.Help!, role: "secondary", size: size(60) },
+    ]);
+    // Gone comes before any visible action; Lost follows Back.
+    expect(names(group)).toEqual(["Gone", "Back", "Lost", "Help", "OK"]);
+    group.element.remove();
+  });
+
+  it("never moves other child nodes", () => {
+    const { elements, group } = buttons(["OK", "Back"]);
+    const note = document.createElement("span");
+    group.element.append(elements.OK!, note, elements.Back!);
+    const records = mutations(group, () =>
+      group.arrange({ width: 200 }, [
+        { element: elements.OK!, role: "primary", size: size(50) },
+        { element: elements.Back!, role: "secondary", size: size(60) },
+      ]),
+    );
+    expect(names(group).filter((name) => name !== "")).toEqual(["Back", "OK"]);
+    expect(records.flatMap((record) => [...record.removedNodes])).not.toContain(note);
+    group.element.remove();
+  });
+
+  it("keeps focus on the focused action, moving the others around it", () => {
+    const { elements, group } = buttons(["OK", "Back", "Help"]);
+    group.element.append(elements.OK!, elements.Back!, elements.Help!);
+    const actions = [
+      { element: elements.OK!, role: "primary", size: size(50) },
+      { element: elements.Back!, role: "secondary", size: size(60) },
+      { element: elements.Help!, role: "secondary", size: size(60) },
+    ] as const;
+    elements.OK!.focus();
+    const blurs = vi.fn();
+    elements.OK!.addEventListener("blur", blurs);
+    const records = mutations(group, () => group.arrange({ width: 300 }, actions));
+    expect(names(group)).toEqual(["Back", "Help", "OK"]);
+    expect(document.activeElement).toBe(elements.OK);
+    expect(blurs).not.toHaveBeenCalled();
+    expect(records.flatMap((record) => [...record.removedNodes])).not.toContain(elements.OK);
+    group.element.remove();
+  });
+
+  it("moves with moveBefore where the browser has it", () => {
+    const { elements, group } = buttons(["OK", "Back"]);
+    group.element.append(elements.OK!, elements.Back!);
+    const moveBefore = vi.fn(function (this: HTMLElement, node: Node, child: Node | null) {
+      this.insertBefore(node, child);
+    });
+    Object.defineProperty(group.element, "moveBefore", { configurable: true, value: moveBefore });
+    group.arrange({ width: 200 }, [
+      { element: elements.OK!, role: "primary", size: size(50) },
+      { element: elements.Back!, role: "secondary", size: size(60) },
+    ]);
+    expect(names(group)).toEqual(["Back", "OK"]);
+    expect(moveBefore).toHaveBeenCalledTimes(1);
+    group.element.remove();
   });
 });
 

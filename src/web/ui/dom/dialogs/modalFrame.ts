@@ -27,12 +27,13 @@ import type { ModalLayer } from "./modalLayer.ts";
 // card, a role dialog element named by its title or label. The card holds a skin layer the game
 // styles (a CSS face or the nine-slice .ui-frame), the header with the title and, while laid out
 // with it, the start slot holding the game's start content before the title, the scroll body with
-// the game's content, the footer slot with the footer action group or the game's own footer, and
-// the game's close control, last in focus order. layout() measures the parts and places them by
-// the pure geometry in base px at --ui-unit, or in CSS px on the game's grid through its
-// projection, from the card's outer edge, so no part adds padding a game cancels. open() puts a
-// card or full-screen frame on top of the game's modal layer in dialog isolation, with the
-// backdrop as its only outside target; a page opens without isolation and its backdrop is hidden.
+// the game's content, the footer slot with the footer action group (its actions in screen order)
+// or the game's own footer, and the game's close control, last in focus order. layout() measures
+// the parts and places them by the pure geometry in base px at --ui-unit, or in CSS px on the
+// game's grid through its projection, from the card's outer edge, so no part adds padding a game
+// cancels. open() puts a card or full-screen frame on top of the game's modal layer in dialog
+// isolation, with the backdrop as its only outside target; a page opens without isolation and its
+// backdrop is hidden.
 
 export const MODAL_FRAME_CLASS = "ui-modal-frame";
 export const MODAL_BACKDROP_CLASS = "ui-modal-backdrop";
