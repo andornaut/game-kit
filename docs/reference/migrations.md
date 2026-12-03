@@ -4,6 +4,15 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Action group focus in screen order in 0.100.0
+
+Behaviour change. The DOM action group now owns its children's order: each `arrange` and
+`arrangeGrid` moves the actions and a footer's middle slot into screen order (a row left to
+right, a stack top to bottom, a grid row by row), so focus follows what shows. A hidden action
+stays right after the visible action before it in the caller's list. A group already in screen
+order is not touched, other child nodes never move, and the focused child keeps focus. Games
+that relied on their own append order for focus now get screen order.
+
 ## Centred two-action footers in 0.99.0
 
 Behaviour change. `arrangeActions` with `variant: "footer"` and no middle slot now centres
