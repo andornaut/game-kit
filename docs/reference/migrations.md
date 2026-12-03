@@ -4,6 +4,15 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Centred two-action footers in 0.99.0
+
+Behaviour change. `arrangeActions` with `variant: "footer"` and no middle slot now centres
+exactly two visible actions as one group, the row gap apart, the primary on the right. A sole
+action stays centred, and three or more actions or a middle slot stay at the edges. The new
+`align: "auto" | "edges"` (default `"auto"`) also passes through `ModalFooterContext`; pass
+`align: "edges"` to keep two actions pinned at the edges. `align` outside a footer throws
+`RangeError`.
+
 ## Modal header start slot in 0.98.0
 
 Additive. `placeModalFrame` and `modalFrameRooms` take `context.start: { width, height }`,
