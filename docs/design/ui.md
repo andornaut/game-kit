@@ -204,3 +204,4 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0098 | Animate a HUD disc's pressed face from a sprite strip                               | [gk-0098.md](../work/gk-0098.md) |
 | gk-0099 | Give the modal header a start slot for caller status                                | [gk-0099.md](../work/gk-0099.md) |
 | gk-0100 | Centre a two-action footer as one group                                             | [gk-0100.md](../work/gk-0100.md) |
+| gk-0101 | Keep action group focus in screen order                                             | [gk-0101.md](../work/gk-0101.md) |
