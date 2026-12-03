@@ -69,7 +69,8 @@ export interface ModalFrameOptions {
 // in the parts.
 export type DomModalFrameContext = Omit<ModalFrameContext, "start">;
 
-// The footer group's context; the frame sets its room, variant and, projected, its place.
+// The footer group's context, such as its align and middle slot; the frame sets its room,
+// variant and, projected, its place.
 export type ModalFooterContext = Omit<
   DomActionGroupContext,
   "origin" | "project" | "variant" | "width"

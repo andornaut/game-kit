@@ -126,14 +126,41 @@ describe("createModalFrame", () => {
     expect(value(frame.card, "--ui-modal-footer-y")).toBe("168");
     expect(frame.card.hasAttribute("data-ui-modal-footer")).toBe(true);
     expect(footer?.variant).toBe("footer");
-    expect(value(stay, "--ui-action-x")).toBe("0");
-    expect(value(leave, "--ui-action-x")).toBe(String(468 - 90));
+    // Two actions centred in the 468 room as one group, 186 wide, the primary on the right.
+    expect(value(stay, "--ui-action-x")).toBe("141");
+    expect(value(leave, "--ui-action-x")).toBe(String(141 + 80 + 16));
     // The close control is the card's last child, its box the face and its press area outset.
     expect(frame.card.lastElementChild).toBe(close);
     expect(close.classList.contains(MODAL_CLOSE_CLASS)).toBe(true);
     expect(value(close, "--ui-modal-close-x")).toBe("470");
     expect(value(close, "--ui-modal-close-y")).toBe("6");
     expect(value(close, "--ui-modal-close-outset-right")).toBe("12");
+  });
+
+  it("passes the footer's align through, so edges pins two actions at the room's edges", () => {
+    const { close, frame, leave, stay } = page();
+    height(frame.title, 28);
+    height(frame.content, 100);
+    const actions = [
+      { element: stay, role: "secondary", size: { height: 48, width: 80 } },
+      { element: leave, role: "primary", size: { height: 48, width: 90 } },
+    ] as const;
+    const { footer } = frame.layout(CONTEXT, {
+      close,
+      footer: { actions, context: { align: "edges" } },
+    });
+    expect(value(stay, "--ui-action-x")).toBe("0");
+    expect(value(leave, "--ui-action-x")).toBe(String(468 - 90));
+    expect(footer?.actions[1]).toMatchObject({ face: { x: 378 }, outset: { left: 12 } });
+    frame.layout(CONTEXT, { close, footer: { actions, context: { align: "auto" } } });
+    expect(value(stay, "--ui-action-x")).toBe("141");
+    expect(value(leave, "--ui-action-x")).toBe("237");
+    expect(() =>
+      frame.layout(CONTEXT, {
+        close,
+        footer: { actions, context: { align: "middle" as "auto" } },
+      }),
+    ).toThrow(RangeError);
   });
 
   it("measures the content without the bottom inset it holds when there is no footer", () => {
@@ -621,8 +648,9 @@ describe("a header start slot", () => {
 
 describe("frames without start content", () => {
   // The DOM and layouts GameKit 0.97.0 gave four frames without start content: a titled card with
-  // a kit footer, an untitled card with a placed backdrop, a projected page with the game's title
-  // and footer, and a full-screen frame with insets.
+  // a kit footer (two actions at the edges, as align edges keeps them), an untitled card with a
+  // placed backdrop, a projected page with the game's title and footer, and a full-screen frame
+  // with insets.
   const BASELINE = JSON.parse(
     readFileSync(join(import.meta.dirname, "modalFrame.baseline.json"), "utf8"),
   ) as readonly {
@@ -675,6 +703,7 @@ describe("frames without start content", () => {
               { element: stay, role: "secondary", size: { height: 48, width: 80 } },
               { element: go, role: "primary", size: { height: 48, width: 90 } },
             ],
+            context: { align: "edges" },
           },
         },
       ),

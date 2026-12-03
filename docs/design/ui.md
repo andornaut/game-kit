@@ -17,8 +17,9 @@ styles live directly in `src/web/ui/dom/`. `controls.css` holds button geometry 
   or a named override, and each press area is an outset clamped to half the space toward a
   neighbour, so no consumer adds per-button padding or negative margins.
 - Fitting decides row or stack from face sizes the game supplies, at full font size. The primary
-  is last; a sole visible action is centred, with no start-aligned option; a footer pins
-  secondary left and primary right around an optional middle slot.
+  is last; a sole visible action is centred, with no start-aligned option. A footer centres one
+  or two actions as one group, the primary on the right, and pins secondary left and primary
+  right for three or more or around a middle slot; `align: "edges"` pins two at the edges too.
 - A grid is rows of columns with the same gap rule: cells share the widest face's width or the
   room split evenly, a short last row is centred, and a grid that does not fit takes fewer
   columns. Its press areas clamp toward every neighbour along and between rows.
@@ -79,7 +80,7 @@ layer and modal input gate.
   content, stays out of the dialog's name and description, and takes no colour. The layout math
   is pure; the DOM part only measures and applies it.
 - The footer is an action group footer variant, pinned the padding in from the card's sides and
-  bottom. The close control is the last focus stop.
+  bottom, with the footer's align passed through. The close control is the last focus stop.
 - The open frame takes the modal layer's dialog isolation, with the backdrop as the only outside
   target and its dim the one colour property; the focus returns to the opener. The game keeps its
   one dismissal action, which the close control, Escape, back and backdrop taps share.

@@ -85,6 +85,28 @@ describe("createActionGroup", () => {
     group.element.remove();
   });
 
+  it("centres two footer actions, primary right, unless align is edges", () => {
+    const { back, group, ok } = fixture();
+    const actions = [
+      { element: ok, role: "primary", size: { height: 48, width: 70 } },
+      { element: back, role: "secondary", size: { height: 48, width: 60 } },
+    ] as const;
+    group.arrange({ variant: "footer", width: 301 }, actions);
+    expect(group.element.dataset.uiActionVariant).toBe("footer");
+    expect(value(back, "--ui-action-x")).toBe("77");
+    expect(value(ok, "--ui-action-x")).toBe("153");
+    expect(value(back, "--ui-action-outset-right")).toBe("8");
+    expect(value(ok, "--ui-action-outset-left")).toBe("8");
+    expect([...group.element.children]).toEqual([ok, back]);
+    group.arrange({ align: "edges", variant: "footer", width: 301 }, actions);
+    expect(value(back, "--ui-action-x")).toBe("0");
+    expect(value(ok, "--ui-action-x")).toBe("231");
+    expect(value(back, "--ui-action-outset-right")).toBe("12");
+    expect(() => group.arrange({ align: "edges", width: 301 }, actions)).toThrow(RangeError);
+    expect(value(ok, "--ui-action-x")).toBe("231");
+    group.element.remove();
+  });
+
   it("refuses an element outside the group before changing anything", () => {
     const { group, ok } = fixture();
     const stranger = document.createElement("button");

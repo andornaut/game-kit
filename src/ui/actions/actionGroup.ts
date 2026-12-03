@@ -16,8 +16,14 @@ import { BUTTON_GAP, SMALL_BUTTON_GAP, STACK_BUTTON_GAP } from "./spacing.ts";
 export type ActionAxis = "row" | "stack";
 
 // group: a centred row or stack. footer: pinned edges, secondary actions from the left edge, the
-// primary at the right edge and an optional middle slot (a pager) centred between them.
+// primary at the right edge and an optional middle slot (a pager) centred between them; with align
+// auto, two actions and no middle slot are centred as a group.
 export type ActionVariant = "group" | "footer";
+
+// A footer's placement without a middle slot. auto: one or two actions centred as a group, the
+// primary on the right, and three or more at pinned edges. edges: pinned edges for two or more,
+// a sole action centred. With a middle slot every action is at its edge.
+export type ActionFooterAlign = "auto" | "edges";
 
 // The gaps between neighbouring faces side by side (row) and stacked (stack). A game names an
 // override for an exempt layout, so every exception stays explicit and searchable. These are
@@ -69,6 +75,8 @@ export interface ActionItem<K> {
 export interface ActionGroupContext<K = unknown, T = never> {
   // The room across, in whole units. A row that does not fit stacks.
   readonly width: number;
+  // The footer's placement; footer only. Default auto.
+  readonly align?: ActionFooterAlign;
   readonly axis?: "auto" | ActionAxis;
   readonly gap?: ActionGapSelection;
   // The footer's middle slot size; footer only.
@@ -177,16 +185,25 @@ interface Entry {
 }
 
 function placeRow(
-  context: { gap: number; middle?: ButtonSize; variant: ActionVariant; width: number },
+  context: {
+    align: ActionFooterAlign;
+    gap: number;
+    middle?: ButtonSize;
+    variant: ActionVariant;
+    width: number;
+  },
   actions: readonly ActionItem<unknown>[],
 ): Entry[] | undefined {
-  const { gap, middle, variant, width } = context;
+  const { align, gap, middle, variant, width } = context;
   const sized = (size: ButtonSize, x: number, item?: ActionItem<unknown>): Entry => ({
     face: { height: size.height, width: size.width, x, y: 0 },
     ...(item === undefined ? {} : { item }),
   });
+  const centred =
+    variant === "group" ||
+    (middle === undefined && (actions.length <= 1 || (align === "auto" && actions.length === 2)));
   let entries: Entry[];
-  if (variant === "group" || (middle === undefined && actions.length <= 1)) {
+  if (centred) {
     const total =
       actions.reduce((sum, item) => sum + item.size.width, 0) +
       Math.max(0, actions.length - 1) * gap;
@@ -322,13 +339,15 @@ function routeNeighbours(axis: ActionAxis, entries: readonly Entry[]): void {
 // Arranges actions as a row when they fit in context.width at full size, otherwise as a stack.
 // Secondary actions keep the caller's order and the primary goes last: rightmost in a row, at the
 // bottom of a stack. A sole visible action is centred, including in a footer without a middle
-// slot. A stacked footer puts the middle slot first. At most one visible action is primary.
+// slot, and so are two in a footer without a middle slot unless align is edges. A stacked footer
+// puts the middle slot first. At most one visible action is primary.
 // Invalid input, a forced row that does not fit, or a stack wider than its room throws RangeError.
 export function arrangeActions<K, T = never>(
   context: ActionGroupContext<K, T>,
   items: readonly ActionItem<K>[],
 ): ActionArrangement<K, T> {
   const {
+    align = "auto",
     axis = "auto",
     middle,
     origin = { x: 0, y: 0 },
@@ -353,6 +372,12 @@ export function arrangeActions<K, T = never>(
   }
   if (pressOverlap !== "clamp" && pressOverlap !== "nearest") {
     throw new RangeError("Unknown press overlap");
+  }
+  if (align !== "auto" && align !== "edges") {
+    throw new RangeError("Unknown footer align");
+  }
+  if (context.align !== undefined && variant !== "footer") {
+    throw new RangeError("Only a footer takes an align");
   }
   if (middle !== undefined) {
     if (variant !== "footer") {
@@ -388,7 +413,7 @@ export function arrangeActions<K, T = never>(
     axis === "stack"
       ? undefined
       : placeRow(
-          { gap: gap.row, variant, width, ...(middle === undefined ? {} : { middle }) },
+          { align, gap: gap.row, variant, width, ...(middle === undefined ? {} : { middle }) },
           ordered,
         );
   if (entries === undefined) {

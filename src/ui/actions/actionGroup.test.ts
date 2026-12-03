@@ -180,11 +180,88 @@ describe("arrangeActions", () => {
       action("ok", "primary", 70),
     ]);
     expect(placed(sole, "ok").face.x).toBe(115);
+    const edges = arrangeActions({ align: "edges", variant: "footer", width: 300 }, [
+      action("ok", "primary", 70),
+    ]);
+    expect(placed(edges, "ok").face.x).toBe(115);
+  });
+
+  it("centres two footer actions as a group the row gap apart, the primary on the right", () => {
+    const result = arrangeActions({ variant: "footer", width: 301 }, [
+      action("ok", "primary", 70),
+      action("back", "secondary", 60),
+    ]);
+    expect(result.axis).toBe("row");
+    expect(result.group).toEqual({ height: 48, width: 301, x: 0, y: 0 });
+    // 146 wide in 301: 77 before, the odd unit after.
+    expect(placed(result, "back").face).toEqual({ height: 48, width: 60, x: 77, y: 0 });
+    expect(placed(result, "ok").face).toEqual({ height: 48, width: 70, x: 153, y: 0 });
+    expect(placed(result, "back").order).toBe(0);
+    expect(placed(result, "ok").order).toBe(1);
+    expect(result.actions.map((entry) => entry.key)).toEqual(["ok", "back"]);
+    // Press areas clamp to their shares of the gap and keep their full outsets outside it.
+    expect(placed(result, "back").outset).toEqual({ bottom: 12, left: 12, right: 8, top: 12 });
+    expect(placed(result, "ok").outset).toEqual({ bottom: 12, left: 8, right: 12, top: 12 });
+    expect(placed(result, "back").press).toEqual({ height: 72, width: 80, x: 65, y: -12 });
+    expect(placed(result, "ok").press).toEqual({ height: 72, width: 90, x: 145, y: -12 });
+    expect(pressedAction(result, { x: 144, y: 24 })).toBe("back");
+    expect(pressedAction(result, { x: 145, y: 24 })).toBe("ok");
+    expect(pressedAction(result, { x: 64, y: 24 })).toBeUndefined();
+    // Matches a centred group of the same actions.
+    const group = arrangeActions({ width: 301 }, [
+      action("ok", "primary", 70),
+      action("back", "secondary", 60),
+    ]);
+    expect(result.actions).toEqual(group.actions);
     const secondaries = arrangeActions({ variant: "footer", width: 300 }, [
       action("a", "secondary", 60),
       action("b", "navigation", 60),
     ]);
+    expect(placed(secondaries, "a").face.x).toBe(82);
+    expect(placed(secondaries, "b").face.x).toBe(158);
+    const hidden = arrangeActions({ variant: "footer", width: 300 }, [
+      action("a", "secondary", 60),
+      action("b", "secondary", 60, 48, { hidden: true }),
+      action("c", "primary", 60),
+    ]);
+    expect(placed(hidden, "a").face.x).toBe(82);
+    expect(placed(hidden, "c").face.x).toBe(158);
+  });
+
+  it("pins three footer actions, and two with align edges, at the edges", () => {
+    const three = arrangeActions({ variant: "footer", width: 300 }, [
+      action("ok", "primary", 70),
+      action("back", "secondary", 60),
+      action("help", "navigation", 50),
+    ]);
+    expect(placed(three, "back").face.x).toBe(0);
+    expect(placed(three, "help").face.x).toBe(76);
+    expect(placed(three, "ok").face.x).toBe(230);
+    const edges = arrangeActions({ align: "edges", variant: "footer", width: 300 }, [
+      action("ok", "primary", 70),
+      action("back", "secondary", 60),
+    ]);
+    expect(placed(edges, "back").face.x).toBe(0);
+    expect(placed(edges, "ok").face.x).toBe(230);
+    expect(placed(edges, "back").outset.right).toBe(12);
+    expect(placed(edges, "ok").outset.left).toBe(12);
+    const secondaries = arrangeActions({ align: "edges", variant: "footer", width: 300 }, [
+      action("a", "secondary", 60),
+      action("b", "navigation", 60),
+    ]);
     expect(placed(secondaries, "b").face.x).toBe(76);
+  });
+
+  it("stacks two footer actions that do not fit side by side, as with align edges", () => {
+    const items = [action("ok", "primary", 70), action("back", "secondary", 60)];
+    // 146 wide does not fit 145.
+    for (const align of ["auto", "edges"] as const) {
+      const result = arrangeActions({ align, variant: "footer", width: 145 }, items);
+      expect(result.axis).toBe("stack");
+      expect(placed(result, "back").face).toEqual({ height: 48, width: 70, x: 37, y: 0 });
+      expect(placed(result, "ok").face).toEqual({ height: 48, width: 70, x: 37, y: 56 });
+    }
+    expect(arrangeActions({ variant: "footer", width: 146 }, items).axis).toBe("row");
   });
 
   it("stacks a footer that does not fit, middle slot first and the primary last", () => {
@@ -238,6 +315,9 @@ describe("arrangeActions", () => {
     ["an unnamed override", { gap: { name: " ", row: 8, stack: 8 }, width: 100 }, []],
     ["a fractional gap", { gap: { name: "x", row: 8.5, stack: 8 }, width: 100 }, []],
     ["a middle slot outside a footer", { middle: { height: 1, width: 1 }, width: 100 }, []],
+    ["an align outside a footer", { align: "edges", width: 100 }, []],
+    ["an auto align outside a footer", { align: "auto", variant: "group", width: 100 }, []],
+    ["an unknown align", { align: "centre" as "auto", variant: "footer", width: 100 }, []],
     ["a fractional press margin", { press: { margin: 1.5 }, width: 100 }, []],
     ["an unknown role", { width: 100 }, [action("a", "other" as ButtonRole, 40)]],
   ])("refuses %s", (_name, context, items) => {
@@ -268,6 +348,7 @@ describe("arrangeActions", () => {
       const gap = { name: "generated", row: int(0, 30), stack: int(0, 30) };
       const variant = random() < 0.5 ? "group" : "footer";
       const context: ActionGroupContext<string> = {
+        ...(variant === "footer" && random() < 0.5 ? { align: "edges" } : {}),
         gap,
         stackWidth: random() < 0.5 ? "content" : "fill",
         variant,

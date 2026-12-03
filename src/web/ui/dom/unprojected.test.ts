@@ -16,7 +16,8 @@ import { createModalFrame } from "./dialogs/modalFrame.ts";
 // and whitespace collapsed. Rules for opt-in parts (one-action rows and press dips, 0.90.0) apply
 // only to rows that set them, so they are removed too. A placed list without the 0.90.0 options
 // (artPixel and gaps) writes what 0.89.0 wrote. A placed list without per-row heights, and every
-// row without an action, writes what 0.90.0 wrote; those digests are of 0.90.0's output.
+// row without an action, writes what 0.90.0 wrote; those digests are of 0.90.0's output. A
+// two-action kit footer with align edges keeps 0.83.0's edge placement.
 
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const markup = (...elements: Element[]) => elements.map((e) => e.outerHTML).join("\n");
@@ -344,6 +345,7 @@ describe("unprojected callers", () => {
             { element: stay, role: "secondary", size: { height: 48, width: 90 } },
             { element: leave, role: "primary", size: { height: 48, width: 100 } },
           ],
+          context: { align: "edges" },
         },
         title: { height: 28 },
       },
