@@ -248,6 +248,59 @@ describe("screen order", () => {
     group.element.remove();
   });
 
+  it("puts footer edge actions and the middle slot at their screen places", () => {
+    const { elements, group } = buttons(["Next", "Pager", "OK", "Previous"]);
+    group.element.append(elements.Next!, elements.Pager!, elements.OK!, elements.Previous!);
+    const context = {
+      middle: { element: elements.Pager!, size: size(80) },
+      variant: "footer",
+    } as const;
+    const actions = [
+      { edge: "end", element: elements.Next!, role: "secondary", size: size(60) },
+      { element: elements.OK!, role: "primary", size: size(70) },
+      { edge: "start", element: elements.Previous!, role: "secondary", size: size(60) },
+    ] as const;
+    expect(group.arrange({ ...context, width: 420 }, actions).axis).toBe("row");
+    const x = (name: string) => Number(value(elements[name]!, "--ui-action-x"));
+    expect(["Previous", "Pager", "OK", "Next"].map(x)).toEqual([0, 170, 274, 360]);
+    expect(names(group)).toEqual(["Previous", "Pager", "OK", "Next"]);
+    // Stacked: the middle slot, the start action, the primary, then the end action.
+    expect(group.arrange({ ...context, width: 100 }, actions).axis).toBe("stack");
+    expect(names(group)).toEqual(["Pager", "Previous", "OK", "Next"]);
+    // A lone end action follows the middle slot; a lone start action precedes it.
+    elements.OK!.hidden = true;
+    elements.Previous!.hidden = true;
+    group.arrange({ ...context, width: 420 }, actions);
+    expect(names(group).filter((name) => !elements[name!]!.hidden)).toEqual(["Pager", "Next"]);
+    elements.Previous!.hidden = false;
+    elements.Next!.hidden = true;
+    group.arrange({ ...context, width: 420 }, actions);
+    expect(names(group).filter((name) => !elements[name!]!.hidden)).toEqual(["Previous", "Pager"]);
+    group.element.remove();
+  });
+
+  it("keeps focus on an action that an edge moves, the others moving around it", () => {
+    const { elements, group } = buttons(["Next", "Previous"]);
+    group.element.append(elements.Next!, elements.Previous!);
+    elements.Next!.focus();
+    const blurs = vi.fn();
+    elements.Next!.addEventListener("blur", blurs);
+    group.arrange({ variant: "footer", width: 300 }, [
+      { edge: "end", element: elements.Next!, role: "secondary", size: size(60) },
+      { edge: "start", element: elements.Previous!, role: "secondary", size: size(60) },
+    ]);
+    expect(names(group)).toEqual(["Previous", "Next"]);
+    expect(value(elements.Next!, "--ui-action-x")).toBe("240");
+    expect(document.activeElement).toBe(elements.Next);
+    expect(blurs).not.toHaveBeenCalled();
+    expect(() =>
+      group.arrange({ width: 300 }, [
+        { edge: "start", element: elements.Previous!, role: "secondary", size: size(60) },
+      ]),
+    ).toThrow(RangeError);
+    group.element.remove();
+  });
+
   it("puts a grid in rows, each left to right", () => {
     const { elements, group } = buttons(["OK", "A", "B", "C"]);
     group.element.append(elements.OK!, elements.C!, elements.B!, elements.A!);

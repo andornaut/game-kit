@@ -277,6 +277,231 @@ describe("arrangeActions", () => {
     expect(result.group.height).toBe(160);
   });
 
+  describe("footer edges", () => {
+    const footer = (width: number, extra: Partial<ActionGroupContext<string>> = {}) =>
+      ({ variant: "footer", width, ...extra }) as const;
+    const edged = (key: string, role: ButtonRole, width: number, edge: "end" | "start") =>
+      action(key, role, width, 48, { edge });
+    const xs = (result: { actions: readonly unknown[] }, keys: readonly string[]) =>
+      keys.map((key) => placed(result, key).face.x);
+    const orders = (result: { actions: readonly unknown[] }, keys: readonly string[]) =>
+      keys.map((key) => placed(result, key).order);
+
+    it("puts a sole start action at the left edge and a sole end action at the right", () => {
+      for (const align of ["auto", "edges"] as const) {
+        const previous = arrangeActions(footer(300, { align }), [
+          edged("previous", "secondary", 60, "start"),
+        ]);
+        expect(previous.axis).toBe("row");
+        expect(placed(previous, "previous").face).toEqual({ height: 48, width: 60, x: 0, y: 0 });
+        expect(placed(previous, "previous").outset).toEqual({
+          bottom: 12,
+          left: 12,
+          right: 12,
+          top: 12,
+        });
+        const next = arrangeActions(footer(300, { align }), [
+          edged("next", "secondary", 60, "end"),
+        ]);
+        expect(placed(next, "next").face).toEqual({ height: 48, width: 60, x: 240, y: 0 });
+      }
+    });
+
+    it("pins Previous and Next at the edges at any align and caller order", () => {
+      for (const align of ["auto", "edges"] as const) {
+        const result = arrangeActions(footer(300, { align }), [
+          edged("next", "secondary", 60, "end"),
+          edged("previous", "secondary", 60, "start"),
+        ]);
+        expect(xs(result, ["previous", "next"])).toEqual([0, 240]);
+        expect(orders(result, ["previous", "next"])).toEqual([0, 1]);
+        expect(result.actions.map((entry) => entry.key)).toEqual(["next", "previous"]);
+        expect(placed(result, "previous").outset.right).toBe(12);
+        expect(placed(result, "next").outset.left).toBe(12);
+      }
+    });
+
+    it("pins edges whatever the role: a primary Next at the end, a primary at the start", () => {
+      const primaryNext = arrangeActions(footer(300), [
+        edged("previous", "secondary", 60, "start"),
+        edged("next", "primary", 70, "end"),
+      ]);
+      expect(xs(primaryNext, ["previous", "next"])).toEqual([0, 230]);
+      const primaryStart = arrangeActions(footer(300), [
+        action("back", "secondary", 60),
+        edged("ok", "primary", 70, "start"),
+      ]);
+      // The unedged secondary follows the start action from the left.
+      expect(xs(primaryStart, ["ok", "back"])).toEqual([0, 86]);
+      expect(orders(primaryStart, ["ok", "back"])).toEqual([0, 1]);
+    });
+
+    it("places unedged secondaries after start actions and an unedged primary before end ones", () => {
+      const result = arrangeActions(footer(400), [
+        edged("next", "secondary", 60, "end"),
+        action("ok", "primary", 70),
+        action("help", "navigation", 50),
+        edged("previous", "secondary", 60, "start"),
+      ]);
+      expect(xs(result, ["previous", "help", "ok", "next"])).toEqual([0, 76, 254, 340]);
+      expect(orders(result, ["previous", "help", "ok", "next"])).toEqual([0, 1, 2, 3]);
+      // Press areas clamp to their shares of each gap and keep their margin across wide spaces.
+      expect(placed(result, "previous").outset.right).toBe(8);
+      expect(placed(result, "help").outset).toMatchObject({ left: 8, right: 12 });
+      expect(placed(result, "ok").outset).toMatchObject({ left: 12, right: 8 });
+      expect(placed(result, "next").outset.left).toBe(8);
+      expect(pressedAction(result, { x: 67, y: 24 })).toBe("previous");
+      expect(pressedAction(result, { x: 68, y: 24 })).toBe("help");
+      expect(pressedAction(result, { x: 137, y: 24 })).toBe("help");
+      expect(pressedAction(result, { x: 138, y: 24 })).toBeUndefined();
+      expect(pressedAction(result, { x: 331, y: 24 })).toBe("ok");
+      expect(pressedAction(result, { x: 332, y: 24 })).toBe("next");
+    });
+
+    it("runs several start actions from the left and several end actions to the right", () => {
+      const result = arrangeActions(footer(400), [
+        edged("c", "secondary", 50, "end"),
+        edged("a", "secondary", 50, "start"),
+        edged("d", "secondary", 50, "end"),
+        edged("b", "secondary", 50, "start"),
+      ]);
+      expect(xs(result, ["a", "b", "c", "d"])).toEqual([0, 66, 284, 350]);
+      expect(orders(result, ["a", "b", "c", "d"])).toEqual([0, 1, 2, 3]);
+    });
+
+    it("centres a middle slot between edge actions, clamping press areas toward it", () => {
+      const result = arrangeActions(footer(240, { middle: { height: 48, width: 80 } }), [
+        edged("next", "secondary", 60, "end"),
+        edged("previous", "secondary", 60, "start"),
+      ]);
+      expect(result.axis).toBe("row");
+      expect(result.middle).toEqual({ height: 48, width: 80, x: 80, y: 0 });
+      expect(xs(result, ["previous", "next"])).toEqual([0, 180]);
+      expect(placed(result, "previous").outset.right).toBe(10);
+      expect(placed(result, "next").outset.left).toBe(10);
+      expect(pressedAction(result, { x: 69, y: 24 })).toBe("previous");
+      expect(pressedAction(result, { x: 70, y: 24 })).toBeUndefined();
+      expect(pressedAction(result, { x: 170, y: 24 })).toBe("next");
+      // A lone end action beside the middle slot stays at the right edge.
+      const lone = arrangeActions(footer(240, { middle: { height: 48, width: 80 } }), [
+        edged("next", "secondary", 60, "end"),
+      ]);
+      expect(xs(lone, ["next"])).toEqual([180]);
+    });
+
+    it("stacks a footer that does not fit: middle slot, start, secondary, primary, end", () => {
+      const result = arrangeActions(footer(150, { middle: { height: 48, width: 80 } }), [
+        edged("next", "secondary", 70, "end"),
+        action("ok", "primary", 60),
+        edged("previous", "secondary", 60, "start"),
+        action("help", "secondary", 50),
+      ]);
+      expect(result.axis).toBe("stack");
+      expect(result.middle).toEqual({ height: 48, width: 80, x: 35, y: 0 });
+      const ys = ["previous", "help", "ok", "next"].map((key) => placed(result, key).face.y);
+      expect(ys).toEqual([56, 112, 168, 224]);
+      expect(orders(result, ["previous", "help", "ok", "next"])).toEqual([0, 1, 2, 3]);
+      expect(placed(result, "previous").face).toEqual({ height: 48, width: 70, x: 40, y: 56 });
+      expect(placed(result, "previous").outset).toMatchObject({ bottom: 4, top: 4 });
+      expect(result.group.height).toBe(272);
+      expect(pressedAction(result, { x: 75, y: 107 })).toBe("previous");
+      expect(pressedAction(result, { x: 75, y: 108 })).toBe("help");
+      // Without a middle slot the start action is on top and the end action at the bottom.
+      const pair = arrangeActions(footer(100), [
+        edged("next", "secondary", 60, "end"),
+        edged("previous", "secondary", 60, "start"),
+        action("ok", "primary", 40),
+      ]);
+      expect(pair.axis).toBe("stack");
+      expect(["previous", "ok", "next"].map((key) => placed(pair, key).face.y)).toEqual([
+        0, 56, 112,
+      ]);
+    });
+
+    it("ignores the edge of a hidden action, keeping the footer as without one", () => {
+      const items = [
+        edged("previous", "secondary", 60, "start"),
+        action("ok", "primary", 70),
+        action("back", "secondary", 60),
+      ];
+      const hidden = arrangeActions(footer(300), [
+        { ...items[0]!, hidden: true },
+        ...items.slice(1),
+      ]);
+      expect(xs(hidden, ["back", "ok"])).toEqual([77, 153]);
+      expect(hidden.actions.slice(1)).toEqual(arrangeActions(footer(300), items.slice(1)).actions);
+    });
+
+    it("keeps faces in the room, the row gap apart and press areas apart when generated", () => {
+      const random = seededRandom(102);
+      const int = (least: number, most: number) =>
+        least + Math.floor(random() * (most - least + 1));
+      const edges = [undefined, "start", "end"] as const;
+      let rows = 0;
+      for (let run = 0; run < 300; run += 1) {
+        const count = int(1, 5);
+        const primary = int(-1, count - 1);
+        const items = Array.from({ length: count }, (_, index) => {
+          const edge = edges[int(0, 2)];
+          return action(`k${index}`, index === primary ? "primary" : "secondary", int(1, 90), 48, {
+            ...(edge === undefined ? {} : { edge }),
+            hidden: random() < 0.2,
+          });
+        });
+        const gap = { name: "generated", row: int(0, 30), stack: int(0, 30) };
+        const width = int(0, 400);
+        const middle = random() < 0.5 ? { height: 48, width: int(1, 80) } : undefined;
+        let result;
+        try {
+          result = arrangeActions(
+            footer(width, { gap, ...(middle === undefined ? {} : { middle }) }),
+            items,
+          );
+        } catch (error) {
+          expect(error).toBeInstanceOf(RangeError);
+          continue;
+        }
+        const shown = (result.actions.filter((entry) => !entry.hidden) as PlacedAction<string>[])
+          .slice()
+          .sort((a, b) => a.order - b.order);
+        const visible = items.filter((item) => item.hidden !== true);
+        const along = result.axis === "row" ? "x" : "y";
+        const length = result.axis === "row" ? "width" : "height";
+        for (const [index, entry] of shown.entries()) {
+          expect(entry.face.x).toBeGreaterThanOrEqual(0);
+          expect(entry.face.x + entry.face.width).toBeLessThanOrEqual(width);
+          const later = shown[index + 1];
+          if (later !== undefined) {
+            expect(
+              later.face[along] - (entry.face[along] + entry.face[length]),
+            ).toBeGreaterThanOrEqual(result.axis === "row" ? gap.row : gap.stack);
+            expect(rectsOverlap(entry.press, later.press)).toBe(false);
+          }
+        }
+        const edgeOf = (key: string) => visible.find((item) => item.key === key)!.edge;
+        const rank = (key: string) => {
+          const edge = edgeOf(key);
+          return edge === "start" ? 0 : edge === "end" ? 2 : 1;
+        };
+        expect(shown.map(({ key }) => rank(key))).toEqual(
+          shown.map(({ key }) => rank(key)).sort((a, b) => a - b),
+        );
+        if (result.axis === "row" && visible.some((item) => item.edge !== undefined)) {
+          rows += 1;
+          const first = shown.find(({ key }) => edgeOf(key) === "start");
+          const last = [...shown].reverse().find(({ key }) => edgeOf(key) === "end");
+          if (first !== undefined) {
+            expect(first.face.x).toBe(0);
+          }
+          if (last !== undefined) {
+            expect(last.face.x + last.face.width).toBe(width);
+          }
+        }
+      }
+      expect(rows).toBeGreaterThan(50);
+    });
+  });
+
   it("projects edges through the game's hook and places text from the projected face", () => {
     const placeText = vi.fn((face: Rect) => face.x + 1);
     const project = { x: (edge: number) => Math.round(edge * 1.5), y: (edge: number) => edge * 2 };
@@ -320,6 +545,21 @@ describe("arrangeActions", () => {
     ["an unknown align", { align: "centre" as "auto", variant: "footer", width: 100 }, []],
     ["a fractional press margin", { press: { margin: 1.5 }, width: 100 }, []],
     ["an unknown role", { width: 100 }, [action("a", "other" as ButtonRole, 40)]],
+    [
+      "an edge outside a footer",
+      { width: 100 },
+      [action("a", "secondary", 40, 48, { edge: "start" })],
+    ],
+    [
+      "a hidden action's edge outside a footer",
+      { width: 100 },
+      [action("a", "secondary", 40, 48, { edge: "end", hidden: true })],
+    ],
+    [
+      "an unknown edge",
+      { variant: "footer", width: 100 },
+      [action("a", "secondary", 40, 48, { edge: "left" as "start" })],
+    ],
   ])("refuses %s", (_name, context, items) => {
     expect(() => arrangeActions(context, items)).toThrow(RangeError);
   });
@@ -618,6 +858,16 @@ describe("arrangeActionGrid", () => {
     { columns: 2, pressOverlap: "both" as "clamp", width: 100 },
   ])("refuses %o", (context) => {
     expect(() => arrangeActionGrid(context, [action("a", "secondary", 40)])).toThrow(RangeError);
+  });
+
+  it("refuses an action with an edge, visible or hidden", () => {
+    for (const hidden of [false, true]) {
+      expect(() =>
+        arrangeActionGrid({ columns: 2, width: 200 }, [
+          action("a", "secondary", 40, 48, { edge: "start", hidden }),
+        ]),
+      ).toThrow(RangeError);
+    }
   });
 });
 

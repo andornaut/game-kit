@@ -1,6 +1,7 @@
 import type { Rect } from "../../../../rect.ts";
 import {
   type ActionArrangement,
+  type ActionEdge,
   type ActionGridArrangement,
   type ActionGridContext,
   type ActionGroupContext,
@@ -45,6 +46,8 @@ export interface DomAction {
   readonly role: ButtonRole;
   // The face's size in whole base px, from data or measure().
   readonly size: ButtonSize;
+  // The footer edge the action sits at; footer only (arrangeActions).
+  readonly edge?: ActionEdge;
   readonly locked?: boolean;
 }
 
@@ -112,20 +115,19 @@ function writeOutsets(arrangement: Arranged): void {
 }
 
 // The arranged elements in screen order: visible actions in visual order (a row left to right, a
-// stack top to bottom, a grid row by row and then left to right), a footer's middle slot between
-// the secondary actions and the primary in a row and first in a stack, and each hidden action
-// right after the visible action before it in the caller's order, or first when none is.
+// stack top to bottom, a grid row by row and then left to right), a footer's middle slot at its
+// place among them (after the actions that start before it along the axis, so first in a stack),
+// and each hidden action right after the visible action before it in the caller's order, or
+// first when none is.
 function screenOrder(arrangement: Arranged, middle?: HTMLElement): HTMLElement[] {
   const placed = arrangement.actions
     .filter((action): action is PlacedAction<HTMLElement> => !action.hidden)
     .sort((a, b) => a.order - b.order);
   const shown = placed.map((action) => action.key);
   if (middle !== undefined && "middle" in arrangement && arrangement.middle !== undefined) {
-    const at =
-      arrangement.axis === "stack"
-        ? 0
-        : placed.filter((action) => action.role !== "primary").length;
-    shown.splice(at, 0, middle);
+    const along = arrangement.axis === "stack" ? "y" : "x";
+    const slot = arrangement.middle;
+    shown.splice(placed.filter(({ face }) => face[along] < slot[along]).length, 0, middle);
   }
   const following = new Map<HTMLElement | undefined, HTMLElement[]>();
   let previous: HTMLElement | undefined;
@@ -251,6 +253,7 @@ export function createActionGroup(
       key: action.element,
       role: action.role,
       size: action.size,
+      ...(action.edge === undefined ? {} : { edge: action.edge }),
       ...(action.locked === undefined ? {} : { locked: action.locked }),
     }));
   };

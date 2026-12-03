@@ -56,6 +56,16 @@ describe("arrangePager", () => {
     expect(() => arrangePager({ width: 216 }, sizes)).toThrow(RangeError);
   });
 
+  it("is a fixed group whose parts take no footer edge", () => {
+    // The pager's items arranged as arrangePager does, with Previous given an edge.
+    const items = pagerItems(sizes).map((item) =>
+      item.key === "previous" ? { ...item, edge: "start" as const } : item,
+    );
+    expect(() => arrangeActions({ axis: "row", gap: PAGER_GAP, width: 300 }, items)).toThrow(
+      RangeError,
+    );
+  });
+
   it("sizes the pager as a footer's middle slot", () => {
     const middle = pagerSize(sizes);
     expect(middle).toEqual({ height: 48, width: 217 });

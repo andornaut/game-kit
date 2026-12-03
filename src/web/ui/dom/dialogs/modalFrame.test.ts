@@ -163,6 +163,39 @@ describe("createModalFrame", () => {
     ).toThrow(RangeError);
   });
 
+  it("passes footer edges through, pinning Previous left and Next right in Tab order", () => {
+    const { close, frame, leave: next, root, stay: previous } = page();
+    // The game appends Next first; the footer puts Previous first in screen and focus order.
+    frame.footer.element.prepend(next);
+    height(frame.title, 28);
+    height(frame.content, 100);
+    const actions = [
+      { edge: "end", element: next, role: "secondary", size: { height: 48, width: 90 } },
+      { edge: "start", element: previous, role: "secondary", size: { height: 48, width: 80 } },
+    ] as const;
+    const { footer } = frame.layout(CONTEXT, { close, footer: { actions } });
+    expect(value(previous, "--ui-action-x")).toBe("0");
+    expect(value(next, "--ui-action-x")).toBe(String(468 - 90));
+    expect(footer?.actions[0]).toMatchObject({ face: { x: 378 }, order: 1 });
+    expect([...frame.card.querySelectorAll("button")]).toEqual([previous, next, close]);
+    // A sole action keeps its edge rather than centring.
+    previous.hidden = true;
+    frame.layout(CONTEXT, { close, footer: { actions } });
+    expect(value(next, "--ui-action-x")).toBe("378");
+    previous.hidden = false;
+    frame.layout(CONTEXT, { close, footer: { actions } });
+    const layer = createModalLayer(root);
+    frame.open({ close: vi.fn(), focus: previous, layer });
+    const order = [1, 2, 3].map(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Tab" }),
+      );
+      return document.activeElement;
+    });
+    expect(order).toEqual([next, close, previous]);
+    layer.dispose();
+  });
+
   it("measures the content without the bottom inset it holds when there is no footer", () => {
     const { frame } = page();
     height(frame.title, 20);

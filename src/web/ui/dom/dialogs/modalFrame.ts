@@ -221,6 +221,7 @@ function arrangeFooter(
       key: action.element,
       role: action.role,
       size: action.size,
+      ...(action.edge === undefined ? {} : { edge: action.edge }),
       ...(action.locked === undefined ? {} : { locked: action.locked }),
     })),
   );

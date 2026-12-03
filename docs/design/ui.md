@@ -17,9 +17,12 @@ styles live directly in `src/web/ui/dom/`. `controls.css` holds button geometry 
   or a named override, and each press area is an outset clamped to half the space toward a
   neighbour, so no consumer adds per-button padding or negative margins.
 - Fitting decides row or stack from face sizes the game supplies, at full font size. The primary
-  is last; a sole visible action is centred, with no start-aligned option. A footer centres one
+  is last; a sole visible action is centred, with no start-aligned option but a footer edge. A
+  footer centres one
   or two actions as one group, the primary on the right, and pins secondary left and primary
   right for three or more or around a middle slot; `align: "edges"` pins two at the edges too.
+  A footer action with an `edge` (paging buttons: Previous `"start"`, Next `"end"`) sits at that
+  edge alone or with others, whatever its role, and puts the row in the edge-pinned layout.
 - The DOM group owns its children's order: each arrangement puts them in screen order (a row
   left to right, a stack top to bottom, a grid row by row), so keyboard focus follows what shows
   whatever order the game appended them in. A hidden action keeps its place after its visible

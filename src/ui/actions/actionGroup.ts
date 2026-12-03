@@ -17,12 +17,17 @@ export type ActionAxis = "row" | "stack";
 
 // group: a centred row or stack. footer: pinned edges, secondary actions from the left edge, the
 // primary at the right edge and an optional middle slot (a pager) centred between them; with align
-// auto, two actions and no middle slot are centred as a group.
+// auto, two actions and no middle slot are centred as a group. A footer action may take an edge.
 export type ActionVariant = "group" | "footer";
 
-// A footer's placement without a middle slot. auto: one or two actions centred as a group, the
-// primary on the right, and three or more at pinned edges. edges: pinned edges for two or more,
-// a sole action centred. With a middle slot every action is at its edge.
+// A footer action's own edge, whatever its role and count: start runs from the left edge and end
+// ends at the right edge, each in the caller's order. Any visible action with an edge puts the
+// whole row in the edge-pinned layout (placeRow).
+export type ActionEdge = "start" | "end";
+
+// A footer's placement without a middle slot or a visible edge. auto: one or two actions centred
+// as a group, the primary on the right, and three or more at pinned edges. edges: pinned edges for
+// two or more, a sole action centred. With a middle slot or an edge every action is at its edge.
 export type ActionFooterAlign = "auto" | "edges";
 
 // The gaps between neighbouring faces side by side (row) and stacked (stack). A game names an
@@ -70,6 +75,8 @@ export interface ActionItem<K> {
   readonly hidden?: boolean;
   // Art-locked faces keep their size in a stack instead of stretching to the shared width.
   readonly locked?: boolean;
+  // The footer edge the action sits at; footer only.
+  readonly edge?: ActionEdge;
 }
 
 export interface ActionGroupContext<K = unknown, T = never> {
@@ -96,7 +103,8 @@ export interface PlacedAction<K, T = never> {
   readonly face: Rect;
   readonly hidden: false;
   readonly key: K;
-  // The place in visual order among visible actions: secondary actions first, primary last.
+  // The place in visual order among visible actions: start actions, the other secondary actions,
+  // the primary, then end actions.
   readonly order: number;
   // How far the action takes presses past its face: the press area, or with nearest overlap the
   // part of it where this face's centre is nearest along the group's axis (what the DOM draws).
@@ -177,6 +185,42 @@ function validatePress(press: ActionPress): void {
   }
 }
 
+// Validates items and returns the visible ones in visual order: start actions, the other
+// secondary actions, the primary, then end actions, each in the caller's order. Only a footer's
+// actions (footer true) take an edge.
+function orderItems<K>(footer: boolean, items: readonly ActionItem<K>[]): ActionItem<K>[] {
+  const keys = new Set<K>();
+  for (const item of items) {
+    if (item.role !== "primary" && item.role !== "secondary" && item.role !== "navigation") {
+      throw new RangeError("Unknown button role");
+    }
+    if (item.edge !== undefined) {
+      if (item.edge !== "start" && item.edge !== "end") {
+        throw new RangeError("Unknown action edge");
+      }
+      if (!footer) {
+        throw new RangeError("Only a footer action takes an edge");
+      }
+    }
+    whole("size.width", item.size.width, 1);
+    whole("size.height", item.size.height, 1);
+    if (keys.has(item.key)) {
+      throw new RangeError("Action keys must be unique");
+    }
+    keys.add(item.key);
+  }
+  const visible = items.filter((item) => item.hidden !== true);
+  if (visible.filter((item) => item.role === "primary").length > 1) {
+    throw new RangeError("An action group has at most one visible primary action");
+  }
+  return [
+    ...visible.filter((item) => item.edge === "start"),
+    ...visible.filter((item) => item.edge === undefined && item.role !== "primary"),
+    ...visible.filter((item) => item.edge === undefined && item.role === "primary"),
+    ...visible.filter((item) => item.edge === "end"),
+  ];
+}
+
 // An entry along the layout axis: an action or the footer's middle slot.
 interface Entry {
   readonly face: { x: number; y: number; width: number; height: number };
@@ -199,9 +243,12 @@ function placeRow(
     face: { height: size.height, width: size.width, x, y: 0 },
     ...(item === undefined ? {} : { item }),
   });
+  const edged = actions.some((item) => item.edge !== undefined);
   const centred =
     variant === "group" ||
-    (middle === undefined && (actions.length <= 1 || (align === "auto" && actions.length === 2)));
+    (middle === undefined &&
+      !edged &&
+      (actions.length <= 1 || (align === "auto" && actions.length === 2)));
   let entries: Entry[];
   if (centred) {
     const total =
@@ -217,21 +264,27 @@ function placeRow(
       return entry;
     });
   } else {
-    const primary = actions.find((item) => item.role === "primary");
-    let x = 0;
-    entries = actions
-      .filter((item) => item !== primary)
-      .map((item) => {
+    // Actions arrive in visual order (orderItems): the left run from the left edge, the right
+    // run (an unedged primary, then end actions) ending at the right edge.
+    const left = actions.filter(
+      (item) => item.edge === "start" || (item.edge === undefined && item.role !== "primary"),
+    ).length;
+    const run = (items: readonly ActionItem<unknown>[], start: number) => {
+      let x = start;
+      return items.map((item) => {
         const entry = sized(item.size, x, item);
         x += item.size.width + gap;
         return entry;
       });
+    };
+    const right = actions.slice(left);
+    const rightWidth =
+      right.reduce((sum, item) => sum + item.size.width, 0) + Math.max(0, right.length - 1) * gap;
+    entries = run(actions.slice(0, left), 0);
     if (middle !== undefined) {
       entries.push(sized(middle, Math.floor((width - middle.width) / 2)));
     }
-    if (primary !== undefined) {
-      entries.push(sized(primary.size, width - primary.size.width, primary));
-    }
+    entries.push(...run(right, width - rightWidth));
     for (let index = 1; index < entries.length; index += 1) {
       const previous = entries[index - 1]!.face;
       if (entries[index]!.face.x - (previous.x + previous.width) < gap) {
@@ -339,8 +392,9 @@ function routeNeighbours(axis: ActionAxis, entries: readonly Entry[]): void {
 // Arranges actions as a row when they fit in context.width at full size, otherwise as a stack.
 // Secondary actions keep the caller's order and the primary goes last: rightmost in a row, at the
 // bottom of a stack. A sole visible action is centred, including in a footer without a middle
-// slot, and so are two in a footer without a middle slot unless align is edges. A stacked footer
-// puts the middle slot first. At most one visible action is primary.
+// slot, and so are two in a footer without a middle slot unless align is edges. In a footer, start
+// actions come first and end actions last, and any visible edge pins the row's edges whatever
+// align. A stacked footer puts the middle slot first. At most one visible action is primary.
 // Invalid input, a forced row that does not fit, or a stack wider than its room throws RangeError.
 export function arrangeActions<K, T = never>(
   context: ActionGroupContext<K, T>,
@@ -388,26 +442,7 @@ export function arrangeActions<K, T = never>(
   }
   const gap = resolveGap(context.gap ?? "standard");
   validatePress(press);
-  const keys = new Set<K>();
-  for (const item of items) {
-    if (item.role !== "primary" && item.role !== "secondary" && item.role !== "navigation") {
-      throw new RangeError("Unknown button role");
-    }
-    whole("size.width", item.size.width, 1);
-    whole("size.height", item.size.height, 1);
-    if (keys.has(item.key)) {
-      throw new RangeError("Action keys must be unique");
-    }
-    keys.add(item.key);
-  }
-  const visible = items.filter((item) => item.hidden !== true);
-  if (visible.filter((item) => item.role === "primary").length > 1) {
-    throw new RangeError("An action group has at most one visible primary action");
-  }
-  const ordered = [
-    ...visible.filter((item) => item.role !== "primary"),
-    ...visible.filter((item) => item.role === "primary"),
-  ];
+  const ordered = orderItems(variant === "footer", items);
   let placedAxis: ActionAxis = "row";
   let entries =
     axis === "stack"
@@ -668,29 +703,6 @@ function outsetSides(spans: { x: Span; y: Span }): { -readonly [S in keyof Actio
   return { bottom: spans.y.after, left: spans.x.before, right: spans.x.after, top: spans.y.before };
 }
 
-function validateItems<K>(items: readonly ActionItem<K>[]): ActionItem<K>[] {
-  const keys = new Set<K>();
-  for (const item of items) {
-    if (item.role !== "primary" && item.role !== "secondary" && item.role !== "navigation") {
-      throw new RangeError("Unknown button role");
-    }
-    whole("size.width", item.size.width, 1);
-    whole("size.height", item.size.height, 1);
-    if (keys.has(item.key)) {
-      throw new RangeError("Action keys must be unique");
-    }
-    keys.add(item.key);
-  }
-  const visible = items.filter((item) => item.hidden !== true);
-  if (visible.filter((item) => item.role === "primary").length > 1) {
-    throw new RangeError("An action group has at most one visible primary action");
-  }
-  return [
-    ...visible.filter((item) => item.role !== "primary"),
-    ...visible.filter((item) => item.role === "primary"),
-  ];
-}
-
 // Each visible face's place for columns, or undefined when they do not fit width.
 function placeGrid(
   context: { cellWidth: ActionCellWidth; columns: number; gap: ActionGap; width: number },
@@ -760,7 +772,7 @@ export function arrangeActionGrid<K, T = never>(
   }
   const gap = resolveGap(context.gap ?? "standard");
   validatePress(press);
-  const ordered = validateItems(items);
+  const ordered = orderItems(false, items);
   let used = Math.max(1, Math.min(columns, ordered.length));
   let fitted = placeGrid({ cellWidth, columns: used, gap, width }, ordered);
   while (fitted === undefined && used > 1) {
