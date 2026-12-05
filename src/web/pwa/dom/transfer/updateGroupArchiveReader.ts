@@ -4,6 +4,7 @@ import {
   type UpdateGroupRecipe,
 } from "../../archive/index.ts";
 import { buildArchivePartUrl } from "../../index.ts";
+import { createSerialArchiveQueue } from "./serialArchiveQueue.ts";
 import { checkArchiveDigest, readExactArchiveBytes } from "./verifiedArchiveBytes.ts";
 
 interface UpdateGroupArchiveReaderContext {
@@ -64,19 +65,14 @@ export function createUpdateGroupArchiveReader(
   const { groups } = parseUpdateGroupRecipes(recipes);
   const byPath = new Map(groups.map((recipe) => [buildArchivePartUrl(recipe.archive, 0), recipe]));
   // One bounded archive reconstruction per instance, with no retention of completed archives.
-  let queue = Promise.resolve();
+  const enqueue = createSerialArchiveQueue();
   return {
     read(path) {
       const recipe = byPath.get(path);
       if (recipe === undefined) {
         return Promise.resolve(undefined);
       }
-      const answer = queue.then(() => reconstruct(context, recipe));
-      queue = answer.then(
-        () => undefined,
-        () => undefined,
-      );
-      return answer;
+      return enqueue(() => reconstruct(context, recipe));
     },
   };
 }

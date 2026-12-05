@@ -31,6 +31,7 @@
     "src/web/pwa/dom/transfer/buildInstaller.ts",
     "src/web/pwa/dom/transfer/groupArchiveMemberReader.ts",
     "src/web/pwa/dom/transfer/originMemberReader.ts",
+    "src/web/pwa/dom/transfer/serialArchiveQueue.ts",
     "src/web/pwa/dom/transfer/sha256.ts",
     "src/web/pwa/dom/transfer/updateGroupArchiveReader.ts",
     "src/web/pwa/dom/transfer/verifiedArchiveBytes.ts",

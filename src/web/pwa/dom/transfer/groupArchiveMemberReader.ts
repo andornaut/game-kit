@@ -13,6 +13,7 @@ import {
   GROUP_ARCHIVE_IDENTITY,
   parseBuildPointer,
 } from "../../index.ts";
+import { createSerialArchiveQueue } from "./serialArchiveQueue.ts";
 import { checkArchiveDigest, inflateGzip, readExactArchiveBytes } from "./verifiedArchiveBytes.ts";
 
 interface GroupArchiveMemberReaderContext {
@@ -144,7 +145,7 @@ export function createGroupArchiveMemberReader(
   };
 
   // Serialize verification and retain at most one verified archive for this instance.
-  let queue = Promise.resolve();
+  const enqueue = createSerialArchiveQueue();
   let cached: VerifiedArchive | undefined;
   const verifiedArchive = async (group: BuildGroupReference): Promise<VerifiedArchive> => {
     if (cached?.sha256 === group.sha256) {
@@ -167,7 +168,7 @@ export function createGroupArchiveMemberReader(
       if (group === undefined) {
         return undefined;
       }
-      const answer = queue.then(async () => {
+      return enqueue(async () => {
         const { bytes, entries } = await verifiedArchive(group);
         const entry = entries.get(path);
         if (entry === undefined) {
@@ -182,11 +183,6 @@ export function createGroupArchiveMemberReader(
           },
         });
       });
-      queue = answer.then(
-        () => undefined,
-        () => undefined,
-      );
-      return answer;
     },
   };
 }

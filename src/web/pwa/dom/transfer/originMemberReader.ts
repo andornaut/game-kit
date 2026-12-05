@@ -1,4 +1,5 @@
 import { originMemberArchivePath, parseOriginMemberIndex } from "../../index.ts";
+import { createSerialArchiveQueue } from "./serialArchiveQueue.ts";
 import { checkArchiveDigest, inflateGzip, readExactArchiveBytes } from "./verifiedArchiveBytes.ts";
 
 interface OriginMemberReaderContext {
@@ -18,7 +19,7 @@ export function createOriginMemberReader(
   const archiveByDigest = new Map(archives.map((archive) => [archive.sha256, archive]));
   const memberByPath = new Map(members.map((member) => [member.path, member]));
   // Serialize verification and retain at most one decoded archive for this index instance.
-  let queue = Promise.resolve();
+  const enqueue = createSerialArchiveQueue();
   let cached: { bytes: Uint8Array<ArrayBuffer>; sha256: string } | undefined;
 
   const archiveBytes = async (sha256: string) => {
@@ -49,7 +50,7 @@ export function createOriginMemberReader(
       if (member === undefined) {
         return Promise.resolve(undefined);
       }
-      const answer = queue.then(async () => {
+      return enqueue(async () => {
         const bytes = await archiveBytes(member.archiveSha256);
         const body = bytes.subarray(member.offset, member.offset + member.byteSize);
         await checkArchiveDigest(body, member.sha256, `Origin member ${path}`);
@@ -61,11 +62,6 @@ export function createOriginMemberReader(
           },
         });
       });
-      queue = answer.then(
-        () => undefined,
-        () => undefined,
-      );
-      return answer;
     },
   };
 }
