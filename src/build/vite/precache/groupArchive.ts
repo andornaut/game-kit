@@ -2,13 +2,8 @@
 // its group archive readers, such as an origin's createGroupArchiveMemberReader, against real
 // archives.
 import type { BuildArchiveFile } from "../../../web/pwa/archive/index.ts";
-import {
-  BUILD_ARCHIVE_PART_BYTES,
-  type BuildGroupReference,
-  buildGroupUrl,
-  GROUP_ARCHIVE_IDENTITY,
-} from "../../../web/pwa/index.ts";
-import { archiveFiles, deterministicGzip } from "./buildArchiveFiles.ts";
+import { type BuildGroupReference, buildGroupUrl } from "../../../web/pwa/index.ts";
+import { archiveGroup } from "./buildArchiveFiles.ts";
 
 export interface GroupArchiveMember {
   // The member's canonical request URL, whose extension selects its archived media type.
@@ -29,8 +24,6 @@ export interface EncodedGroupArchive {
   readonly files: readonly BuildArchiveFile[];
 }
 
-const GROUP_ID = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
-
 // Members are archived in URL order. soundFormat tags a group of one format's sound alternatives.
 // Throws when a URL repeats, its media type is unknown, or either byte size exceeds
 // BUILD_ARCHIVE_PART_BYTES.
@@ -49,24 +42,11 @@ export function encodeGroupArchive(
     }
     listed.set(url, bytes);
   }
-  const { archive, files, parts } = archiveFiles(
-    GROUP_ID,
-    listed,
-    [...listed.keys()].sort(),
-    BUILD_ARCHIVE_PART_BYTES,
-  );
-  const decoded = parts[0]!;
-  const encoded = deterministicGzip(decoded);
-  if (encoded.byteLength > BUILD_ARCHIVE_PART_BYTES) {
-    throw new RangeError(
-      `compressed archive exceeds ${BUILD_ARCHIVE_PART_BYTES} bytes. Split the group`,
-    );
-  }
-  const group: BuildGroupReference = {
-    ...archive,
-    encodedByteSize: encoded.byteLength,
-    encoding: "gzip",
-    ...(soundFormat === undefined ? {} : { soundFormat }),
-  };
-  return { archive: decoded, encoded, files, group, path: buildGroupUrl(group) };
+  const {
+    archive: group,
+    decoded,
+    encoded,
+    files,
+  } = archiveGroup({ compressed: true, soundFormat }, listed, [...listed.keys()].sort());
+  return { archive: decoded, encoded: encoded!, files, group, path: buildGroupUrl(group) };
 }

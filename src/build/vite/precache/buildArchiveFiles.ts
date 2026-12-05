@@ -11,6 +11,8 @@ import {
 import {
   BUILD_ARCHIVE_PART_BYTES,
   type BuildArchiveReference,
+  type BuildGroupReference,
+  GROUP_ARCHIVE_IDENTITY,
   packContentType,
   soundFormatOf,
 } from "../../../web/pwa/index.ts";
@@ -97,4 +99,46 @@ export function archiveFiles(
     }
   }
   return { archive: { byteSize, schema: 1, sha256: hash.digest("hex") }, files, parts };
+}
+
+const GROUP_ID = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
+
+// A group's decoded bytes and identity are shared by gzip output and origin recipes.
+export function archiveGroup(
+  context: { readonly compressed: boolean; readonly soundFormat: string | undefined },
+  listed: ReadonlyMap<string, Uint8Array>,
+  sortedUrls: readonly string[],
+): {
+  archive: BuildGroupReference;
+  decoded: Uint8Array;
+  encoded: Uint8Array | undefined;
+  files: readonly BuildArchiveFile[];
+} {
+  const { compressed, soundFormat } = context;
+  if (compressed && soundFormat === "") {
+    throw new RangeError("A group sound format must not be empty");
+  }
+  const { archive, files, parts } = archiveFiles(
+    GROUP_ID,
+    listed,
+    sortedUrls,
+    BUILD_ARCHIVE_PART_BYTES,
+  );
+  const decoded = parts[0]!;
+  const encoded = compressed ? deterministicGzip(decoded) : undefined;
+  if (encoded !== undefined && encoded.byteLength > BUILD_ARCHIVE_PART_BYTES) {
+    throw new RangeError(
+      `compressed archive exceeds ${BUILD_ARCHIVE_PART_BYTES} bytes. Split the group`,
+    );
+  }
+  return {
+    archive: {
+      ...archive,
+      ...(encoded === undefined ? {} : { encodedByteSize: encoded.byteLength, encoding: "gzip" }),
+      ...(soundFormat === undefined ? {} : { soundFormat }),
+    },
+    decoded,
+    encoded,
+    files,
+  };
 }

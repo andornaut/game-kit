@@ -1,15 +1,12 @@
 import type { Plugin, ResolvedConfig } from "vite";
 
 import {
-  type BuildArchiveFile,
   parseUpdateGroupRecipes,
   type UpdateGroupRecipes,
 } from "../../../web/pwa/archive/index.ts";
 import {
-  BUILD_ARCHIVE_PART_BYTES,
   BUILD_POINTER_URL,
   buildArchivePartUrl,
-  type BuildGroupReference,
   buildGroupUrl,
   type BuildManifest,
   buildManifestUrl,
@@ -17,7 +14,6 @@ import {
   type BuildPointer,
   cacheKeyFor,
   type CachePolicy,
-  GROUP_ARCHIVE_IDENTITY,
   isHashedAssetUrl,
   MAX_UPDATE_UNITS,
   packContentType,
@@ -41,9 +37,8 @@ import {
 } from "../../precacheList.ts";
 import { contentHash } from "../contentHash.ts";
 import { gitBuildMetadata } from "../gitHead.ts";
-import { archiveFiles, deterministicGzip, sha256Hex } from "./buildArchiveFiles.ts";
+import { archiveFiles, archiveGroup, deterministicGzip, sha256Hex } from "./buildArchiveFiles.ts";
 import { classicWorker } from "./classicWorker.ts";
-import { encodeGroupArchive } from "./groupArchive.ts";
 
 // Hashed files the page loads at runtime rather than links, such as a game's art: the URLs to
 // precache, and each sound's logical URL mapped to its format alternatives' URLs. Each
@@ -109,12 +104,8 @@ function groupedArchives(
   alternatives: ReadonlySet<string>,
   listed: ReadonlyMap<string, Uint8Array>,
   compressed: boolean,
-): {
-  archive: BuildGroupReference;
-  decoded: Uint8Array;
-  encoded?: Uint8Array;
-  files: readonly BuildArchiveFile[];
-}[] {
+): ReturnType<typeof archiveGroup>[] {
+  // Iterating sorted map keys also gives each group unique member URLs in order.
   // Keyed by the name, then a space and the sound format. Names contain no space.
   const groups = new Map<string, { soundFormat?: string; urls: string[] }>();
   for (const url of [...listed.keys()].sort()) {
@@ -140,28 +131,10 @@ function groupedArchives(
         `Combine groups to stay at or below ${MAX_UPDATE_UNITS}`,
     );
   }
-  const identity = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
   return [...groups.keys()].sort().map((key) => {
     const { soundFormat, urls } = groups.get(key)!;
     try {
-      if (compressed) {
-        const { archive, encoded, files, group } = encodeGroupArchive(
-          soundFormat === undefined ? {} : { soundFormat },
-          urls.map((url) => ({ bytes: listed.get(url)!, url })),
-        );
-        return { archive: group, decoded: archive, encoded, files };
-      }
-      const { archive, files, parts } = archiveFiles(
-        identity,
-        listed,
-        urls,
-        BUILD_ARCHIVE_PART_BYTES,
-      );
-      return {
-        archive: { ...archive, ...(soundFormat === undefined ? {} : { soundFormat }) },
-        decoded: parts[0]!,
-        files,
-      };
+      return archiveGroup({ compressed, soundFormat }, listed, urls);
     } catch (error) {
       throw new TypeError(`update group ${JSON.stringify(key)}: ${(error as Error).message}`, {
         cause: error,
