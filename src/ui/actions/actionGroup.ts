@@ -389,6 +389,28 @@ function routeNeighbours(axis: ActionAxis, entries: readonly Entry[]): void {
   }
 }
 
+function projectFromOrigin(projection: ActionProjection, origin: Point): (rect: Rect) => Rect {
+  return (rect) => projectRect(projection, { ...rect, x: rect.x + origin.x, y: rect.y + origin.y });
+}
+
+function outsetRect(outset: ActionOutset, face: Rect): Rect {
+  return {
+    height: face.height + outset.top + outset.bottom,
+    width: face.width + outset.left + outset.right,
+    x: face.x - outset.left,
+    y: face.y - outset.top,
+  };
+}
+
+function measuredOutset(face: Rect, bounds: Rect): ActionOutset {
+  return {
+    bottom: bounds.y + bounds.height - (face.y + face.height),
+    left: face.x - bounds.x,
+    right: bounds.x + bounds.width - (face.x + face.width),
+    top: face.y - bounds.y,
+  };
+}
+
 // Arranges actions as a row when they fit in context.width at full size, otherwise as a stack.
 // Secondary actions keep the caller's order and the primary goes last: rightmost in a row, at the
 // bottom of a stack. A sole visible action is centred, including in a footer without a middle
@@ -478,39 +500,27 @@ export function arrangeActions<K, T = never>(
       ? Math.max(0, ...withOutsets.map(({ face }) => face.height))
       : withOutsets.reduce((sum, { face }) => sum + face.height, 0) +
         Math.max(0, withOutsets.length - 1) * gap.stack;
-  const shift = (rect: Rect): Rect => ({ ...rect, x: rect.x + origin.x, y: rect.y + origin.y });
+  const project = projectFromOrigin(projection, origin);
   const placed = new Map<K, PlacedAction<K, T>>();
   let middleRect: Rect | undefined;
-  const around = (entry: Entry, outset: { x: Span; y: Span }) =>
-    projectRect(
-      projection,
-      shift({
-        height: entry.face.height + outset.y.before + outset.y.after,
-        width: entry.face.width + outset.x.before + outset.x.after,
-        x: entry.face.x - outset.x.before,
-        y: entry.face.y - outset.y.before,
-      }),
-    );
   for (const [index, entry] of withOutsets.entries()) {
-    const face = projectRect(projection, shift(entry.face));
+    const face = project(entry.face);
     if (entry.item === undefined) {
       middleRect = face;
       continue;
     }
-    const taken = around(entry, entry.outset!);
-    const pressRect = pressOverlap === "nearest" ? around(entry, full[index]!) : taken;
+    const taken = project(outsetRect(outsetSides(entry.outset!), entry.face));
+    const pressRect =
+      pressOverlap === "nearest"
+        ? project(outsetRect(outsetSides(full[index]!), entry.face))
+        : taken;
     const item = entry.item as ActionItem<K>;
     placed.set(item.key, {
       face,
       hidden: false,
       key: item.key,
       order: placed.size,
-      outset: {
-        bottom: taken.y + taken.height - (face.y + face.height),
-        left: face.x - taken.x,
-        right: taken.x + taken.width - (face.x + face.width),
-        top: face.y - taken.y,
-      },
+      outset: measuredOutset(face, taken),
       press: pressRect,
       role: item.role,
       ...(context.placeText === undefined ? {} : { text: context.placeText(face, item) }),
@@ -522,7 +532,7 @@ export function arrangeActions<K, T = never>(
     ),
     axis: placedAxis,
     gap,
-    group: projectRect(projection, shift({ height, width, x: 0, y: 0 })),
+    group: project({ height, width, x: 0, y: 0 }),
     ...(middleRect === undefined ? {} : { middle: middleRect }),
     pressOverlap,
     variant,
@@ -793,34 +803,19 @@ export function arrangeActionGrid<K, T = never>(
     };
   });
   separateRegions(pressOverlap, () => true, regions);
-  const shift = (rect: Rect): Rect => ({ ...rect, x: rect.x + origin.x, y: rect.y + origin.y });
-  const around = (face: Rect, outset: ActionOutset) =>
-    projectRect(
-      projection,
-      shift({
-        height: face.height + outset.top + outset.bottom,
-        width: face.width + outset.left + outset.right,
-        x: face.x - outset.left,
-        y: face.y - outset.top,
-      }),
-    );
+  const project = projectFromOrigin(projection, origin);
   const actions = new Map<K, PlacedAction<K, T>>();
   for (const [index, item] of ordered.entries()) {
     const region = regions[index]!;
-    const face = projectRect(projection, shift(region.face));
-    const taken = around(region.face, region.drawn);
+    const face = project(region.face);
+    const taken = project(outsetRect(region.drawn, region.face));
     actions.set(item.key, {
       face,
       hidden: false,
       key: item.key,
       order: index,
-      outset: {
-        bottom: taken.y + taken.height - (face.y + face.height),
-        left: face.x - taken.x,
-        right: taken.x + taken.width - (face.x + face.width),
-        top: face.y - taken.y,
-      },
-      press: around(region.face, region.press),
+      outset: measuredOutset(face, taken),
+      press: project(outsetRect(region.press, region.face)),
       role: item.role,
       ...(context.placeText === undefined ? {} : { text: context.placeText(face, item) }),
     });
@@ -832,7 +827,7 @@ export function arrangeActionGrid<K, T = never>(
     axis: "grid",
     columns: used,
     gap,
-    group: projectRect(projection, shift({ height: placed.height, width, x: 0, y: 0 })),
+    group: project({ height: placed.height, width, x: 0, y: 0 }),
     pressOverlap,
     rows: placed.rows,
   };
