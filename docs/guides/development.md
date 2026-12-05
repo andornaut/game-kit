@@ -137,6 +137,8 @@ node scripts/check-release-consumers.ts --game chibi \
 
 Use `--game archie` with `GAME_KIT_ARCHIE_CACHE` for Archie. A single-game run only reads inputs for that game and writes a `release-consumers.archie.*` or `release-consumers.chibi.*` directory. A successful run records `PARTIAL PASS` and `incomplete-release-proof`.
 
-For combined consumer evidence, retain the Archie and Chibi receipt and Ada's separate pinned consumer result from its existing isolated verification. Record the exact Ada, Archie and Chibi revisions, and match the kit source commit and tarball SHA256 across both sets of evidence. Retain Ada's frozen install and kit check result with the release receipt.
+Before packaging or qualifying a release, record the existing work ID or exact request or operation ID, owner, output path and expiry boundary. Use the workspace transaction directory for generated artifacts and link the harness output to the same record. Record the exact Ada, Archie and Chibi revisions and their results, with the matching GameKit source commit and tarball SHA256. Link the published release and exact CI in the compact receipt.
+
+Close the artifact link after qualification or cancellation and after the last actual consumer finishes. Remove disposable frozen checkouts, build output, raw logs and local copies of published archives. Keep the compact result with links to canonical source and the immutable release.
 
 Tag a release only after every required workflow is green for that `main` commit and the artifact passes the consumer proof. Tags and release assets are never moved.
