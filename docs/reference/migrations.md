@@ -22,6 +22,12 @@ stays right after the visible action before it in the caller's list. A group alr
 order is not touched, other child nodes never move, and the focused child keeps focus. Games
 that relied on their own append order for focus now get screen order.
 
+Hand-written DOM test doubles that exercise these groups need indexed, iterable `childNodes`
+and `nextSibling` that reflects the current node order, returning `null` at the end. For
+reordering, implement `insertBefore(child, reference)` as a move within the parent. Provide
+`moveBefore` only if the fake implements it, since GameKit prefers it when present. The
+focus-preserving path reads `ownerDocument.activeElement` and checks each action's `contains`.
+
 ## Centred two-action footers in 0.99.0
 
 Behaviour change. `arrangeActions` with `variant: "footer"` and no middle slot now centres

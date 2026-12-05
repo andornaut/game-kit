@@ -13,7 +13,7 @@ requires Service Worker, Cache Storage and `DecompressionStream`. With a
 result, the shared error is already visible and game startup stops. The callback
 stops the caller's existing loading progress before the error is shown. The
 returned `failure` view owns its teardown. Supply `failure.presentation` or
-`failure.layout` to fit the existing game frame. The capability error has no
+`failure.layout` in the preparation options to fit the existing game frame. The capability error has no
 Retry action. Recoverable failures still use the installer's Retry.
 
 ## Build output
@@ -225,7 +225,7 @@ archive. Local caches still preserve the active build during staging.
 
 `build/precachePlugin` accepts optional `verifiedJsonBodies(files)`, selecting explicit URL families from complete final emitted discovery. The URL-array form asserts public, URL-independent UTF-8 JSON with no per-URL response semantics. The plugin parses each body, compares exact final bytes and records each family's full SHA-256, byte size and URLs in the manifest's `verifiedJsonBodies`. Omission selects no families. Family metadata changes the version.
 
-The page installer and the router apply the same response rules (`dom/verifiedJsonSource`). Family requests omit credentials and reject redirects. A network response must be status 200 from the exact requested same-origin URL, with JSON MIME and UTF-8 or no charset. It fails on `clear-site-data`, `content-disposition`, `content-location`, `content-range`, `refresh` or `set-cookie`, a `private` or `no-store` directive, a Vary other than `accept-encoding`, a length that differs from an identity body, an encoding other than identity, gzip, br or deflate, or MIME protection other than `nosniff`. Any other header, such as a CDN's `priority` or `server-timing` or HTTP/1.1 `connection` and `keep-alive`, carries no body semantics and is ignored. A stored entry needs no source URL. Its `x-game-kit-sha256` header, set after verification, and a JSON content type suffice, and any other headers it carries must pass the same checks. The router hashes a stored family body in full before it serves it, and refetches it otherwise. Qualify the deployment's response headers before opting in.
+The page installer and the router apply the same response rules (`src/web/pwa/dom/transfer/verifiedJsonSource.ts`). Family requests omit credentials and reject redirects. A network response must be status 200 from the exact requested same-origin URL, with JSON MIME and UTF-8 or no charset. It fails on `clear-site-data`, `content-disposition`, `content-location`, `content-range`, `refresh` or `set-cookie`, a `private` or `no-store` directive, a Vary other than `accept-encoding`, a length that differs from an identity body, an encoding other than identity, gzip, br or deflate, or MIME protection other than `nosniff`. Any other header, such as a CDN's `priority` or `server-timing` or HTTP/1.1 `connection` and `keep-alive`, carries no body semantics and is ignored. A stored entry needs no source URL. Its `x-game-kit-sha256` header, set after verification, and a JSON content type suffice, and any other headers it carries must pass the same checks. The router hashes a stored family body in full before it serves it, and refetches it otherwise. Qualify the deployment's response headers before opting in.
 
 ### JSON-data response profile
 

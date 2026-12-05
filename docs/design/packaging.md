@@ -10,12 +10,9 @@ built offline from the committed revision. Release verification and packaging us
 source. Consumer receipts identify the checks that actually ran. See the release procedure for
 combining Archie and Chibi's receipt with the separately verified Ada snapshot.
 
-When the changed paths are exclusively under `docs/`, CI skips browser tests, unit tests and
-release packaging. Lint and the attribution check still run. Root README edits run the full
-workflow.
-
-Like the other kits, `make check` verifies the working tree and `make lint`, `make test` and
-`make build` each run one part of it. All four go through the local check runner's containers.
+The attribution check also runs on docs-only changes. See
+[Standalone verification](../guides/development.md#standalone-verification) for local commands
+and CI coverage.
 
 Place injected dependencies and configuration before the subject. Use named fields when a
 caller supplies several distinct ports or measurements. Keep short positional signatures for
@@ -27,7 +24,7 @@ Imports are relative. ESLint's `import-x/no-cycle` checks runtime imports in `sr
 `scripts/` and `tests/`. Use `import type` for an entirely type-only import. Inline type
 specifiers alone can leave a runtime module load under `verbatimModuleSyntax`.
 
-See [Standalone verification](../guides/development.md#standalone-verification), [Release artifacts and consumer proof](../guides/development.md#release-artifacts-and-consumer-proof).
+See [Release artifacts and consumer proof](../guides/development.md#release-artifacts-and-consumer-proof).
 
 ## Source bands
 
