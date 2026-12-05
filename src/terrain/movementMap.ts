@@ -1,5 +1,6 @@
 import type { Point, Rect } from "../rect.ts";
 import { fnv1a64 } from "./fnv1a64.ts";
+import { popSearchEntry, pushSearchEntry } from "./searchHeap.ts";
 import {
   stepTraversal,
   type TraversalCollider,
@@ -1383,42 +1384,6 @@ interface Arrival {
 function before(a: Arrival, b: Arrival): boolean {
   return (a.seconds - b.seconds || a.node - b.node || a.edge - b.edge) < 0;
 }
-function push(heap: Arrival[], item: Arrival): void {
-  let i = heap.length;
-  heap.push(item);
-  while (i > 0) {
-    const parent = (i - 1) >> 1;
-    if (!before(item, heap[parent]!)) {
-      break;
-    }
-    heap[i] = heap[parent]!;
-    i = parent;
-  }
-  heap[i] = item;
-}
-function pop(heap: Arrival[]): Arrival {
-  const top = heap[0]!;
-  const last = heap.pop()!;
-  if (heap.length) {
-    let i = 0;
-    for (;;) {
-      let child = i * 2 + 1;
-      if (child >= heap.length) {
-        break;
-      }
-      if (child + 1 < heap.length && before(heap[child + 1]!, heap[child]!)) {
-        child++;
-      }
-      if (!before(heap[child]!, last)) {
-        break;
-      }
-      heap[i] = heap[child]!;
-      i = child;
-    }
-    heap[i] = last;
-  }
-  return top;
-}
 
 // Dijkstra on seconds: edge seconds plus walking within a node from the arrival x to the launch
 // range at walkSpeed. Each edge settles once, at its earliest arrival the mask accepts, since a
@@ -1455,12 +1420,18 @@ function search<Id>(
   const states = new Uint8Array(edges.length);
   const pending = new Float64Array(edges.length);
   const heap: Arrival[] = [];
-  push(heap, { edge: -1, node: from.node, previous: undefined, seconds: startSeconds, x: from.x });
+  pushSearchEntry(before, heap, {
+    edge: -1,
+    node: from.node,
+    previous: undefined,
+    seconds: startSeconds,
+    x: from.x,
+  });
   if (work) {
     work.heapPushes++;
   }
   while (heap.length) {
-    const arrival = pop(heap);
+    const arrival = popSearchEntry(before, heap)!;
     if (work) {
       work.heapPops++;
     }
@@ -1512,7 +1483,7 @@ function search<Id>(
       }
       states[id] = 1;
       pending[id] = seconds;
-      push(heap, {
+      pushSearchEntry(before, heap, {
         edge: id,
         node: edge.to,
         previous: arrival,

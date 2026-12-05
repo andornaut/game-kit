@@ -1,5 +1,6 @@
 import { type Point, type Rect, rectsOverlap } from "../rect.ts";
 import { fnv1a64 } from "./fnv1a64.ts";
+import { popSearchEntry, pushSearchEntry } from "./searchHeap.ts";
 
 // A flyer's hitbox size and its offset from the actor position, in pixels; `speed` is
 // pixels/second and `cell` is the grid step in tiles.
@@ -393,55 +394,6 @@ function before(a: SearchEntry, b: SearchEntry): boolean {
       : a.axis < b.axis;
 }
 
-// A binary min-heap ordered by priority, then node id, then incoming axis.
-class Heap {
-  readonly #items: SearchEntry[] = [];
-
-  get size(): number {
-    return this.#items.length;
-  }
-
-  push(entry: SearchEntry): void {
-    const items = this.#items;
-    items.push(entry);
-    let index = items.length - 1;
-    while (index > 0) {
-      const parent = (index - 1) >> 1;
-      if (!before(entry, items[parent] as SearchEntry)) {
-        break;
-      }
-      items[index] = items[parent] as SearchEntry;
-      index = parent;
-    }
-    items[index] = entry;
-  }
-
-  pop(): SearchEntry | undefined {
-    const items = this.#items;
-    const top = items[0];
-    const last = items.pop();
-    if (top === undefined || last === undefined || items.length === 0) {
-      return top;
-    }
-    let index = 0;
-    for (;;) {
-      const left = index * 2 + 1;
-      const right = left + 1;
-      let child = left;
-      if (right < items.length && before(items[right] as SearchEntry, items[left] as SearchEntry)) {
-        child = right;
-      }
-      if (left >= items.length || !before(items[child] as SearchEntry, last)) {
-        break;
-      }
-      items[index] = items[child] as SearchEntry;
-      index = child;
-    }
-    items[index] = last;
-    return top;
-  }
-}
-
 interface SearchResult {
   readonly found?: SearchEntry;
   readonly parents: Map<number, { readonly edge: AirEdgeId; readonly state: number }>;
@@ -470,10 +422,20 @@ function search<Id>(
   if (start === undefined || !mask.node(from)) {
     return { parents, settled };
   }
-  const heap = new Heap();
-  heap.push({ axis: 0, cost: 0, node: from, priority: heuristic(start), seconds: startSeconds });
+  const heap: SearchEntry[] = [];
+  pushSearchEntry(before, heap, {
+    axis: 0,
+    cost: 0,
+    node: from,
+    priority: heuristic(start),
+    seconds: startSeconds,
+  });
   best.set(stateKey(from, 0), 0);
-  for (let entry = heap.pop(); entry !== undefined; entry = heap.pop()) {
+  for (
+    let entry = popSearchEntry(before, heap);
+    entry !== undefined;
+    entry = popSearchEntry(before, heap)
+  ) {
     const key = stateKey(entry.node, entry.axis);
     if (settled.has(key)) {
       continue;
@@ -496,7 +458,7 @@ function search<Id>(
         best.set(next, cost);
         parents.set(next, { edge: edgeId, state: key });
         const target = map.nodes[edge.to] as AirNode<Id>;
-        heap.push({
+        pushSearchEntry(before, heap, {
           axis,
           cost,
           node: edge.to,
