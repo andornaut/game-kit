@@ -93,3 +93,4 @@ includes type-only imports and re-exports. The config requires one area per ship
 | gk-0092 | Group documentation by purpose                                               | [gk-0092.md](../work/gk-0092.md) |
 | gk-0103 | Audit the current GameKit documentation                                      | [gk-0103.md](../work/gk-0103.md) |
 | gk-0104 | Prune redundant tests while preserving critical coverage                     | [gk-0104.md](../work/gk-0104.md) |
+| gk-0105 | Simplify internal GameKit mechanisms                                         | [gk-0105.md](../work/gk-0105.md) |
