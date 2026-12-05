@@ -94,3 +94,4 @@ includes type-only imports and re-exports. The config requires one area per ship
 | gk-0085 | Organize shared modules by responsibility                                    | [gk-0085.md](../work/gk-0085.md) |
 | gk-0091 | Organize GameKit documentation around topic guides                           | [gk-0091.md](../work/gk-0091.md) |
 | gk-0092 | Group documentation by purpose                                               | [gk-0092.md](../work/gk-0092.md) |
+| gk-0103 | Audit the current GameKit documentation                                      | [gk-0103.md](../work/gk-0103.md) |
