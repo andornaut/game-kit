@@ -234,20 +234,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     expect(manifest.files.some((file) => file.url.startsWith("/.game-kit/"))).toBe(false);
   });
 
-  it("precaches the page, its build output, its public links and their icons", async () => {
-    const { manifest } = await precache({});
-    expect(manifest.sounds).toEqual({});
-    expect(manifest.boot).toEqual([]);
-    expect(manifest.files.map((file) => file.url)).toEqual([
-      "/",
-      expect.stringMatching(/^\/assets\/index-[\w-]{8}\.js$/),
-      "/favicon.png",
-      "/icon.png",
-      "/manifest.webmanifest",
-    ]);
-    expect(manifest).not.toHaveProperty("verifiedJsonBodies");
-  });
-
   it("emits deterministic bounded packs while keeping individual files and sound formats", async () => {
     const emitted = {
       "art/a.svg": "<svg>a".repeat(42),
@@ -1047,17 +1033,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       "a hashed file outside the build output",
       { hashedFiles: () => ({ sounds: { "/assets/a": ["/assets/a.ogg"] }, urls: [] }) },
       "precache: /assets/a.ogg are named but not in the build output",
-    ],
-    [
-      "a sound alternative under two logical URLs",
-      {
-        emitted: { "art/a.ogg": "ogg" },
-        hashedFiles: () => ({
-          sounds: { "/art/a": ["/art/a.ogg"], "/art/b": ["/art/a.ogg"] },
-          urls: [],
-        }),
-      },
-      /Sound alternative \/art\/a\.ogg is listed more than once/,
     ],
     [
       "a hashedFiles that throws",

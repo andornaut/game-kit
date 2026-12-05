@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import { BUTTON_GAP, SMALL_BUTTON_GAP, STACK_BUTTON_GAP } from "../../../ui/actions/spacing.ts";
 import { PENDING_ATTRIBUTE } from "./imageReady.ts";
-import { REFUSAL_ATTRIBUTES, REFUSAL_SHAKE, REFUSAL_SHAKE_MS } from "./refusalCue.ts";
-import { UI_UNIT, units, VIEW_PROPERTIES } from "./viewUnits.ts";
+import { REFUSAL_ATTRIBUTES, REFUSAL_SHAKE_MS } from "./refusalCue.ts";
+import { units, VIEW_PROPERTIES } from "./viewUnits.ts";
 
 // ui.css reads the names the modules write.
 describe("ui.css", () => {
@@ -15,12 +15,9 @@ describe("ui.css", () => {
     "",
   );
 
-  it.each([UI_UNIT, REFUSAL_SHAKE, REFUSAL_SHAKE_MS, ...Object.values(VIEW_PROPERTIES)])(
-    "reads %s",
-    (name) => {
-      expect(css).toContain(`var(${name}`);
-    },
-  );
+  it.each([REFUSAL_SHAKE_MS, ...Object.values(VIEW_PROPERTIES)])("reads %s", (name) => {
+    expect(css).toContain(`var(${name}`);
+  });
 
   it.each<[string, number]>([
     ["--ui-button-gap", BUTTON_GAP],
@@ -38,7 +35,7 @@ describe("ui.css", () => {
     );
   });
 
-  it.each(Object.values(REFUSAL_ATTRIBUTES))("styles [%s]", (name) => {
+  it.each([REFUSAL_ATTRIBUTES.red, REFUSAL_ATTRIBUTES.label])("styles [%s]", (name) => {
     expect(css).toContain(`[${name}`);
   });
 

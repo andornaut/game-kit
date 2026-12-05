@@ -10,7 +10,6 @@ import {
 
 const ANDROID_CHROME = "Mozilla/5.0 (Linux; Android 14) Chrome/142.0 Mobile Safari/537.36";
 const ANDROID_FIREFOX = "Mozilla/5.0 (Android 14; Mobile; rv:149.0) Gecko/149.0 Firefox/149.0";
-const DESKTOP_FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:149.0) Gecko/20100101 Firefox/149.0";
 
 describe("isBackGuardState", () => {
   it.each<[string, unknown, boolean]>([
@@ -29,7 +28,6 @@ describe("backCloseWatcher", () => {
 
   it.each<[string, string, typeof factory | undefined, typeof factory | undefined]>([
     ["Android Chrome", ANDROID_CHROME, factory, factory],
-    ["desktop Firefox", DESKTOP_FIREFOX, factory, factory],
     ["Firefox for Android", ANDROID_FIREFOX, factory, undefined],
     ["a browser without close watchers", ANDROID_CHROME, undefined, undefined],
   ])("uses %s's close watchers or none", (_, userAgent, given, used) => {

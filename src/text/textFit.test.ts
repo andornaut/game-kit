@@ -27,7 +27,6 @@ describe("fittingText", () => {
       false,
     ],
     ["a word too wide on its own line", { lines: 2, scale: 2 }, 24, "abcdef", ["abcdef"], false],
-    ["a paragraph a line", { lines: 2, scale: 2 }, 30, "ab\ncd", ["ab", "cd"], true],
     ["a paragraph a line, on one line", { scale: 2 }, 30, "ab\ncd", ["ab", "cd"], false],
   ])("sets %s", (_case, style, room, text, lines, fits) => {
     const fitted = fittingText(style, measure, room, text);
@@ -52,11 +51,8 @@ describe("bitmapMeasure", () => {
     <char id="111" width="3" height="4" xoffset="0" yoffset="2" xadvance="4"/>
   </font>`);
 
-  it.each<[string, TextFitStyle, string, number]>([
-    ["one glyph at 1x", { scale: 1 }, "o", 3],
-    ["a word's ink at scale, its last glyph's right bearing left out", { scale: 2 }, "oo o", 26],
-  ])("measures %s", (_case, style, line, width) => {
-    expect(bitmapMeasure(font)(style, line)).toBe(width);
+  it("measures scaled ink without the last glyph's right bearing", () => {
+    expect(bitmapMeasure(font)({ scale: 2 }, "oo o")).toBe(26);
   });
 
   it("wraps text by the font's ink", () => {

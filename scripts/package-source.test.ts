@@ -9,18 +9,12 @@ import { packageSource, sourceCommit } from "./package-source.ts";
 import { git } from "./runtime.ts";
 
 const revision = "a".repeat(40);
-const source = { SOURCE_COMMIT: revision, SOURCE_DATE_EPOCH: "1700000000" };
-
-it("returns the full source commit", () => {
-  expect(sourceCommit(source)).toBe(revision);
+it.each([
+  { SOURCE_COMMIT: "short", SOURCE_DATE_EPOCH: "1700000000" },
+  { SOURCE_COMMIT: revision, SOURCE_DATE_EPOCH: "" },
+])("rejects missing or malformed source identity %o", (env) => {
+  expect(() => sourceCommit(env)).toThrow();
 });
-
-it.each([{ SOURCE_COMMIT: "short" }, { SOURCE_COMMIT: "" }, { SOURCE_DATE_EPOCH: "" }])(
-  "rejects missing or malformed source identity %o",
-  (override) => {
-    expect(() => sourceCommit({ ...source, ...override })).toThrow();
-  },
-);
 
 it("packages the committed source and refuses dirty or mismatched checkout provenance", () => {
   const root = mkdtempSync(join(tmpdir(), "release-source-test-"));

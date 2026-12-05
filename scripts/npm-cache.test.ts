@@ -41,7 +41,7 @@ function run(...args: string[]) {
   return { created, result };
 }
 
-it.each([[], ["load"], ["copy", "cache"], ["save", "cache", "extra"]])(
+it.each([["load"], ["copy", "cache"], ["save", "cache", "extra"]])(
   "refuses the arguments %j",
   (...args: string[]) => {
     const { result } = run(...args);

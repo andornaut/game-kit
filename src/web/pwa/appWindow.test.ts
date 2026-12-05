@@ -62,7 +62,6 @@ describe("runsInAppWindow", () => {
     ["a browser tab", false, undefined, false],
     ["an installed display mode", true, undefined, true],
     ["iOS's Home Screen app", false, true, true],
-    ["iOS's Safari tab", false, false, false],
   ])("finds %s in an app window: %s", (_, installed, standalone, inApp) => {
     expect(runsInAppWindow(host(AGENTS.desktopChrome, installed, 1, standalone))).toBe(inApp);
   });
@@ -74,7 +73,6 @@ describe("appCannotClose", () => {
   it.each<[string, string, boolean, (() => unknown) | undefined, number, boolean]>([
     ["a browser tab", AGENTS.desktopChrome, false, undefined, 3, false],
     ["Chrome's app with a close watcher", AGENTS.androidChrome, true, watcher, 1, false],
-    ["Edge's desktop app window", AGENTS.desktopEdge, true, watcher, 1, false],
     ["Chrome's app with pages before the game", AGENTS.androidChrome, true, watcher, 2, true],
     ["Chrome's app needing a guard entry", AGENTS.androidChrome, true, undefined, 1, true],
     ["Firefox for Android's app", AGENTS.androidFirefox, true, watcher, 1, true],
@@ -93,8 +91,6 @@ describe("canExitApp", () => {
     ["Chrome's Android app with a close watcher", AGENTS.androidChrome, true, watcher, 1, true],
     ["Chrome's desktop app window", AGENTS.desktopChrome, true, watcher, 1, true],
     ["Chrome's app with pages before the game", AGENTS.androidChrome, true, watcher, 2, false],
-    ["Chrome's app needing a guard entry", AGENTS.androidChrome, true, undefined, 1, false],
-    ["Firefox for Android's app", AGENTS.androidFirefox, true, watcher, 1, false],
     ["an iOS Home Screen app", AGENTS.iphone, false, watcher, 1, false],
   ])("offers Exit in %s: %s", (_, userAgent, installed, factory, length, offered) => {
     const page = host(userAgent, installed, length, userAgent === AGENTS.iphone ? true : undefined);

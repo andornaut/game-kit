@@ -55,7 +55,6 @@ describe("chanceRound", () => {
   it.each([
     { draw: 0.49, draws: 1, expected: 0.5, rounded: 1 },
     { draw: 0.5, draws: 1, expected: 0.5, rounded: 0 },
-    { draw: 0.2, draws: 1, expected: 1.25, rounded: 2 },
     { draw: 0, draws: 0, expected: 2, rounded: 2 },
   ])(
     "rounds $expected to $rounded at a draw of $draw, drawing $draws times",

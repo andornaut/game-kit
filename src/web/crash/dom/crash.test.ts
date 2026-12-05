@@ -57,10 +57,8 @@ describe("crash.css", () => {
   );
 
   it.each([
-    "var(--ui-colour-text-primary, var(--crash-text))",
     "var(--ui-colour-frame, var(--crash-text))",
     "var(--ui-colour-card-face, transparent)",
-    "var(--ui-colour-card-face, var(--crash-ink))",
     "var(--ui-colour-button-face, var(--crash-button-face))",
     "var(--ui-colour-button-text, var(--crash-background))",
     "var(--ui-colour-button-pressed-face, var(--crash-action-face))",

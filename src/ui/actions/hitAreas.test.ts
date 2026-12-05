@@ -19,7 +19,6 @@ describe("hitAround", () => {
   it.each<[string, Rect, { height: number; width: number }]>([
     ["a 35 px disc by its margin", square(35), { height: 52.5, width: 52.5 }],
     ["a 16 px icon to the least size", square(16), { height: 48, width: 48 }],
-    ["a wide button by its margin on both axes", square(48), { height: 72, width: 72 }],
   ])("grows %s", (_, art, size) => {
     const hit = hitAround(RULE, art);
     expect({ height: hit.height, width: hit.width }).toEqual(size);

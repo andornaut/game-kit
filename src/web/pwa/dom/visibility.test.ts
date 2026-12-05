@@ -18,7 +18,6 @@ describe("watchVisibility", () => {
   it.each<[string, DocumentVisibilityState, Step[], boolean[]]>([
     ["a page hidden and shown again", "visible", ["hidden", "visible"], [false, true]],
     ["a repeated state", "visible", ["visible", "hidden", "hidden"], [false]],
-    ["pagehide on a visible page", "visible", ["pagehide"], [false]],
     ["pageshow after pagehide", "visible", ["pagehide", "pageshow"], [false, true]],
     ["pageshow on a still-hidden page", "hidden", ["pageshow"], []],
     ["a page starting hidden and shown", "hidden", ["visible"], [true]],

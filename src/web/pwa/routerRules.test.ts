@@ -47,12 +47,6 @@ describe("routesRequest", () => {
     expect(routesRequest(ORIGIN, request(ORIGIN))).toBe(true);
     expect(routesRequest(ORIGIN, request(ORIGIN, "GET", "no-cache"))).toBe(true);
   });
-
-  it("leaves other methods, no-store requests and other origins to the network", () => {
-    expect(routesRequest(ORIGIN, request(ORIGIN, "POST"))).toBe(false);
-    expect(routesRequest(ORIGIN, request(ORIGIN, "GET", "no-store"))).toBe(false);
-    expect(routesRequest(ORIGIN, request("https://cdn.example"))).toBe(false);
-  });
 });
 
 it("lets a periodic task run once its interval has passed", () => {

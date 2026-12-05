@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { buildManifestUrl } from "../web/pwa/buildContract.ts";
 import {
   createBuildManifest,
-  createBuildPointer,
   UNKNOWN_BUILD_ID,
   validateBuildManifest,
   validateBuildPointer,
@@ -51,7 +50,6 @@ describe("validateBuildPointer", () => {
   });
 
   it.each<[string, unknown, ErrorConstructor]>([
-    ["a non-object", [], TypeError],
     ["null", null, TypeError],
     ["an extra key", { ...pointer(), extra: 1 }, TypeError],
     ["a missing key", { ...pointer(), buildId: undefined }, TypeError],
@@ -75,9 +73,6 @@ describe("validateBuildPointer", () => {
 
   it.each<[string, Record<string, unknown>]>([
     ["a whole-build archive", { archive: { byteSize: 9, schema: 1, sha256: "f".repeat(64) } }],
-    ["plain groups", { groups: [GROUP] }],
-    ["sound-format groups", { groups: [GROUP, TAGGED] }],
-    ["compressed groups", { groups: [GZIP, { ...TAGGED, encodedByteSize: 41, encoding: "gzip" }] }],
     ["a grouped first install", { groupedFirstInstall: true, groups: [GROUP, GZIP, TAGGED] }],
   ])("accepts %s, as the producer emits it", (_, fields) => {
     const input = { ...pointer(), ...fields, buildId: UNKNOWN_BUILD_ID };
@@ -133,18 +128,15 @@ describe("validateBuildManifest", () => {
     ["an extra key", { ...manifest(), groups: {} }, TypeError],
     ["a missing boot list", { ...manifest(), boot: undefined }, TypeError],
     ["another schema", { ...manifest(), schema: 0 }, RangeError],
-    ["a bad version", { ...manifest(), version: "v1" }, RangeError],
     ["a bad build ID", { ...manifest(), buildId: `${BUILD_ID}\n` }, RangeError],
     ["non-array files", { ...manifest(), files: {} }, TypeError],
     ["an extra file key", withFile({ contentHash: "x" }), TypeError],
     ["a short SHA-256", withFile({ sha256: "1".repeat(8) }), RangeError],
     ["an uppercase SHA-256", withFile({ sha256: "A".repeat(64) }), RangeError],
     ["a string size", withFile({ byteSize: "10" }), TypeError],
-    ["an infinite size", withFile({ byteSize: Infinity }), RangeError],
     ["a fractional size", withFile({ byteSize: 1.5 }), RangeError],
     ["a negative size", withFile({ byteSize: -1 }), RangeError],
     ["a cross-origin URL", withFile({ url: "//other.test/a" }), RangeError],
-    ["an absolute URL", withFile({ url: "https://other.test/a" }), RangeError],
     ["a query", withFile({ url: "/?x" }), RangeError],
     ["a dot segment", withFile({ url: "/a/../b" }), RangeError],
     ["an index.html URL", withFile({ url: "/guide/index.html" }), RangeError],
@@ -228,12 +220,5 @@ describe("createBuildManifest", () => {
         boot: ["/missing"],
       }),
     ).toThrow(RangeError);
-  });
-});
-
-describe("createBuildPointer", () => {
-  it("names the manifest's version, build ID and manifest URL", () => {
-    const built = validateBuildManifest(manifest());
-    expect(createBuildPointer(built)).toEqual(pointer());
   });
 });

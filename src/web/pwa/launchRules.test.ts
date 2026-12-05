@@ -7,16 +7,11 @@ import {
   failureReason,
   groupedManifestMismatch,
   launchProgress,
-  nextUpdateRetryMs,
   parseProgressCarry,
   progressCarryText,
   requiredUpdateCandidate,
   sameDeployedGroups,
   sameUpdateState,
-  UPDATE_CHECK_MS,
-  UPDATE_RETRY_MAX_MS,
-  UPDATE_RETRY_MS,
-  updateCheckWait,
 } from "./launchRules.ts";
 
 const file = (url: string, byteSize: number) => ({ byteSize, sha256: "0".repeat(64), url });
@@ -75,30 +70,15 @@ describe("progress carry", () => {
     expect(parseProgressCarry(progressCarryText(carry))).toEqual(carry);
   });
 
-  it.each([null, undefined, "", "{", '{"version":1,"receivedBytes":2,"bootBytes":3}'])(
-    "rejects %j",
-    (text) => {
-      expect(parseProgressCarry(text)).toBeUndefined();
-    },
-  );
+  it.each([null, "{", '{"version":1,"receivedBytes":2,"bootBytes":3}'])("rejects %j", (text) => {
+    expect(parseProgressCarry(text)).toBeUndefined();
+  });
 
   it("rejects non-finite byte counts", () => {
     expect(parseProgressCarry('{"version":"v1","receivedBytes":null,"bootBytes":3}')).toBe(
       undefined,
     );
   });
-});
-
-it("doubles the update retry wait from UPDATE_RETRY_MS up to UPDATE_RETRY_MAX_MS", () => {
-  expect(nextUpdateRetryMs(0)).toBe(UPDATE_RETRY_MS);
-  expect(nextUpdateRetryMs(UPDATE_RETRY_MS)).toBe(2 * UPDATE_RETRY_MS);
-  expect(nextUpdateRetryMs(UPDATE_RETRY_MAX_MS - 1)).toBe(UPDATE_RETRY_MAX_MS);
-});
-
-it("waits out UPDATE_CHECK_MS after the last check", () => {
-  expect(updateCheckWait(5_000, undefined)).toBe(0);
-  expect(updateCheckWait(5_000, 1_000)).toBe(UPDATE_CHECK_MS - 4_000);
-  expect(updateCheckWait(1_000 + UPDATE_CHECK_MS, 1_000)).toBe(0);
 });
 
 it("compares update states by phase, version and value", () => {

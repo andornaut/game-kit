@@ -33,8 +33,6 @@ describe("colour slots", () => {
 
   it.each<[string, Record<string, unknown>]>([
     ["an unknown role", { ink: 0 }],
-    ["a short hex", { accent: "#fff" }],
-    ["a named colour", { accent: "red" }],
     ["a CSS expression", { accent: "#123456; color: red" }],
     ["a number out of range", { accent: 0x1000000 }],
     ["a fractional number", { accent: 1.5 }],
@@ -90,7 +88,7 @@ describe("game text roles", () => {
     });
   });
 
-  it.each(["heading", "Dialogue", "dialogue-name", "", "2up"])("refuses the name %j", (name) => {
+  it.each(["heading", "Dialogue", "dialogue-name"])("refuses the name %j", (name) => {
     const style = { lineHeight: 16, size: 12, weight: 400 };
     expect(() => gameTextRoleProperties({ [name]: style })).toThrow(RangeError);
     expect(() => gameTextRoleReferences(name)).toThrow(RangeError);

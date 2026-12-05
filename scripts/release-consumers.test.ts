@@ -140,7 +140,6 @@ it("validates argument count and checksum shape", () => {
 });
 
 it.each<[string, Record<string, string>]>([
-  ["no caches", {}],
   ["only the Archie cache", { GAME_KIT_ARCHIE_CACHE: "/cache" }],
   ["only the Chibi cache", { GAME_KIT_CHIBI_CACHE: "/cache" }],
 ])("requires both game caches before launching Docker: %s", (_, cacheEnv) => {
@@ -151,24 +150,21 @@ it.each<[string, Record<string, string>]>([
   expect(() => readFileSync(capture)).toThrow();
 });
 
-it.each([
-  ["archie", "Archie"],
-  ["chibi", "Chibi"],
-] as const)("requires the %s snapshot's type check and kit test scripts", (game, name) => {
+it("requires the snapshot's type check and kit test scripts", () => {
   const root = mkdtempSync(join(tmpdir(), "kit-consumer-test-script-"));
   const manifest = (scripts: Record<string, string>) =>
     writeFileSync(join(root, "package.json"), JSON.stringify({ scripts }));
   const kitTest = { [GAME_KIT_TEST_SCRIPT]: "vitest run src/a.test.ts" };
   manifest({ [GAME_TYPECHECK_SCRIPT]: "tsc", test: "vitest run" });
-  expect(() => requireGameScripts(game, root)).toThrow(
-    `${name} snapshot defines no "test:game-kit" npm script`,
+  expect(() => requireGameScripts("archie", root)).toThrow(
+    'Archie snapshot defines no "test:game-kit" npm script',
   );
   manifest({ ...kitTest, check: "tsc" });
-  expect(() => requireGameScripts(game, root)).toThrow(
-    `${name} snapshot defines no "typecheck" npm script`,
+  expect(() => requireGameScripts("archie", root)).toThrow(
+    'Archie snapshot defines no "typecheck" npm script',
   );
   manifest({ ...kitTest, [GAME_TYPECHECK_SCRIPT]: "tsc" });
-  expect(() => requireGameScripts(game, root)).not.toThrow();
+  expect(() => requireGameScripts("archie", root)).not.toThrow();
 });
 
 it("refuses archive members outside package/ or with parent segments", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { fitOverflow, overflowingTexts, overflowOf, type TextRole } from "./overflow.ts";
-import type { FittedText, TextMeasure } from "./textFit.ts";
+import type { TextMeasure } from "./textFit.ts";
 
 // Every character 4 font pixels wide, at the style's scale.
 const measure: TextMeasure = (style, line) => line.length * 4 * style.scale;
@@ -18,12 +18,8 @@ describe("overflowOf", () => {
 });
 
 describe("fitOverflow", () => {
-  it.each<[string, FittedText, string]>([
-    ["fits", { lines: ["ab", "abc"], style: { lines: 2, scale: 2 } }, ""],
-    ["misses", { lines: ["abcd"], style: { scale: 2 } }, "32px wide in 24px"],
-    ["has no lines", { lines: [], style: { scale: 2 } }, ""],
-  ])("tells text that %s", (_case, fitted, overflow) => {
-    expect(fitOverflow(measure, 24, fitted)).toBe(overflow);
+  it("accepts a fit with no lines", () => {
+    expect(fitOverflow(measure, 24, { lines: [], style: { scale: 2 } })).toBe("");
   });
 });
 

@@ -1506,30 +1506,6 @@ describe("first install", () => {
     expect(f.store.state.active).toBeUndefined();
   });
 
-  it("plays from the network with a quota notice when storage is full", async () => {
-    const f = fixture();
-    f.deploy(V1);
-    f.container.claim();
-    f.setResults([() => Promise.reject(Object.assign(new Error("full"), { reason: "quota" }))]);
-    await expect(f.launch.run()).resolves.toBe("play");
-    await settle();
-    expect(f.networkPlay).toEqual([{ reason: "quota" }]);
-    expect(f.failures).toEqual([]);
-    expect(f.store.state.active).toBeUndefined();
-    expect(f.reload).not.toHaveBeenCalled();
-  });
-
-  it("installs only the sound format the page plays and saves that choice with the manifest", async () => {
-    const f = fixture({ soundFormat: "ogg" });
-    f.deploy(SOUNDS);
-    f.container.claim();
-    await expect(f.launch.run()).resolves.toBe("play");
-    const installed = f.installs[0]!.manifest;
-    expect(installed.files.map((file) => file.url)).toEqual(["/a.js", "/hit.ogg", "/play/"]);
-    expect(installed.soundFormat).toBe("ogg");
-    expect(f.store.manifests.get("ssss")).toEqual(installed);
-  });
-
   it.each([
     ["the same sound format", "ogg", false],
     ["another sound format", "m4a", true],

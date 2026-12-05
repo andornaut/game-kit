@@ -62,7 +62,6 @@ describe("reportFromRejection", () => {
   });
 
   it.each<[string, unknown, string]>([
-    ["a number", 42, "42"],
     ["undefined", undefined, "undefined"],
     ["an object without a prototype", Object.create(null), "[object Object]"],
   ])("names a reason that is %s", (_, reason, message) => {

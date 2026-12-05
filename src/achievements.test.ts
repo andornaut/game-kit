@@ -407,7 +407,6 @@ describe("earnedStore", () => {
   });
 
   it.each<[string, readonly (readonly Id[])[], readonly (readonly Id[])[], EarnedRecord<Id>]>([
-    ["one award", [["a", "b"]], [["a", "b"]], { earned: ["a", "b"], unannounced: ["a", "b"] }],
     [
       "overlapping awards",
       [

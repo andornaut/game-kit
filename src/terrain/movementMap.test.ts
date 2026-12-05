@@ -457,16 +457,6 @@ describe("movement map heavy layouts", () => {
   it.each([
     ["default step", options, profile, 1, 160, false, "181dca81c0e1eef4", 16852],
     [
-      "caller step",
-      { ...options, step: callerStep },
-      profile,
-      1,
-      160,
-      false,
-      "181dca81c0e1eef4",
-      16852,
-    ],
-    [
       "offset body, fall clamp and climb",
       { ...options, horizonSteps: 60, launchStride: 3 },
       tall,

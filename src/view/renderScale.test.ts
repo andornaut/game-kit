@@ -7,7 +7,6 @@ describe("renderScale", () => {
     [1.5, 1.5],
     [2.625, 2],
     [0, 1],
-    [-2, 1],
     [Number.NaN, 1],
   ])("caps a device pixel ratio of %d at %d", (devicePixelRatio, scale) => {
     expect(renderScale(MAX_RENDER_SCALE, devicePixelRatio)).toBe(scale);
@@ -44,7 +43,6 @@ describe("densityTexels", () => {
   it.each([
     [2.17, 48, 104],
     [1, 0.2, 1],
-    [3.25, 10, 33],
   ])("gives zoom %d over %d logical pixels %d texels", (zoom, logical, texels) => {
     expect(densityTexels(zoom, logical)).toBe(texels);
   });

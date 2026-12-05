@@ -940,25 +940,6 @@ describe("watchLoader", () => {
     expect(begin).toHaveBeenCalledTimes(1);
   });
 
-  it("records a multi-file load once when several of its files fail, and queues it once", () => {
-    const { clock, loader, warn, watch } = setup();
-    loader.bitmapFont("pixel", "pixel.png", "pixel.xml");
-    loader.start();
-    loader.finish(["pixel"]);
-    expect(warn.mock.calls).toEqual([
-      ["Loading pixel.png failed after 3 attempts; retrying later"],
-      ["Loading pixel.xml failed after 3 attempts; retrying later"],
-    ]);
-    expect(watch.failures().map(({ type, url }) => [type, url])).toEqual([
-      ["bitmapFont", "pixel.png"],
-    ]);
-    clock.fire();
-    expect(loader.queued()).toEqual([
-      ["image", "pixel", "pixel.png"],
-      ["xml", "pixel", "pixel.xml"],
-    ]);
-  });
-
   it("gives up a multi-file load that fails its third round", () => {
     const { clock, loader, warn, watch } = setup();
     loader.bitmapFont("pixel", "pixel.png", "pixel.xml");

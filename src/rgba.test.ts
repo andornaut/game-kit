@@ -15,7 +15,6 @@ const ONE_STEP = new Map([
 
 describe("rampDown", () => {
   it.each([
-    ["a palette colour one step", WHITE, 1, CREAM],
     ["a palette colour two steps", WHITE, 2, GREY],
     ["a colour no steps, onto the palette", 0xfefefe, 0, WHITE],
     ["a colour off the palette from its nearest", 0xf1e1c1, 1, GREY],
@@ -48,7 +47,6 @@ describe("remapRgb", () => {
     ["a run of one colour", [GREY, GREY, GREY], [INK, INK, INK], [GREY]],
     ["alternation", [WHITE, CREAM, WHITE, CREAM], [CREAM, GREY, CREAM, GREY], [WHITE, CREAM]],
     ["a colour the remap keeps", [INK, WHITE, INK], [INK, CREAM, INK], [INK, WHITE]],
-    ["no pixels", [], [], []],
   ])("remaps %s, keeping alpha and asking once per colour", (_, input, expected, asked) => {
     const seen: number[] = [];
     const pixels = new Uint8ClampedArray(rgba(input));

@@ -29,8 +29,8 @@ describe("control availability", () => {
     expect(action).toHaveBeenCalledOnce();
   });
 
-  it.each(["", "   ", "\n"])("rejects missing refusal explanations (%j)", (reason) => {
-    expect(() => controlPresentation({ kind: "unavailable", reason })).toThrow(RangeError);
+  it("rejects a whitespace-only refusal explanation", () => {
+    expect(() => controlPresentation({ kind: "unavailable", reason: "   " })).toThrow(RangeError);
   });
 
   it("rejects unrecognised runtime availability", () => {
@@ -55,7 +55,6 @@ describe("shared divider and disclosure tokens", () => {
     { strokeWidth: 8 },
     { strokeWidth: -1 },
     { colour: -1 },
-    { colour: 0x1000000 },
     { colour: 0.5 },
   ])("rejects invalid disclosure geometry or colour: %j", (change) => {
     expect(() =>

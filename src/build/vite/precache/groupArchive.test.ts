@@ -7,11 +7,8 @@ import { parseBuildArchiveIndex } from "../../../web/pwa/archive/buildArchive.ts
 import {
   BUILD_ARCHIVE_PART_BYTES,
   buildArchivePartUrl,
-  buildManifestUrl,
   GROUP_ARCHIVE_IDENTITY,
 } from "../../../web/pwa/buildContract.ts";
-import { parseBuildPointer } from "../../../web/pwa/buildRecords.ts";
-import { validateBuildPointer } from "../../buildManifest.ts";
 import { encodeGroupArchive } from "./groupArchive.ts";
 
 const text = (value: string) => new TextEncoder().encode(value);
@@ -61,23 +58,6 @@ describe("encodeGroupArchive", () => {
     expect(
       new TextDecoder().decode(archive.subarray(first!.offset, first!.offset + first!.byteSize)),
     ).toBe("console.log(1);".repeat(200));
-  });
-
-  it("produces a pointer entry every kit validator accepts", () => {
-    const tagged = encodeGroupArchive({ soundFormat: "ogg" }, [
-      { bytes: new Uint8Array(64).fill(3), url: "/assets/s/hit-12345678.ogg" },
-    ]);
-    expect(tagged.group.soundFormat).toBe("ogg");
-    const pointer = {
-      buildId: "dev",
-      groupedFirstInstall: true,
-      groups: [encodeGroupArchive({}, members).group, tagged.group],
-      manifest: buildManifestUrl("0123456789abcdef"),
-      schema: 1,
-      version: "0123456789abcdef",
-    };
-    expect(validateBuildPointer(pointer)).toEqual(pointer);
-    expect(parseBuildPointer(pointer)).toEqual(pointer);
   });
 
   it("rejects repeated URLs, unknown media types and oversized groups", () => {

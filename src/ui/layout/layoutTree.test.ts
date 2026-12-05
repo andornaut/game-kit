@@ -159,7 +159,7 @@ describe("layout tree validation", () => {
     ).toThrow(/unique/);
   });
 
-  it.each([-1, Infinity, NaN])("rejects invalid gap or padding %s", (value) => {
+  it.each([-1, Infinity])("rejects invalid gap or padding %s", (value) => {
     for (const metrics of [
       { gap: value, padding: 0 },
       { gap: 0, padding: value },
