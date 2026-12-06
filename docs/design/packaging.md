@@ -99,3 +99,4 @@ includes type-only imports and re-exports. The config requires one area per ship
 | gk-0110 | Resolve patched minimatch through supported tooling ranges                   | [gk-0110.md](../work/gk-0110.md) |
 | gk-0111 | Align the markdownlint override with its installed parent                    | [gk-0111.md](../work/gk-0111.md) |
 | gk-0112 | Update the Node check pin and run local Markdown lint                        | [gk-0112.md](../work/gk-0112.md) |
+| gk-0113 | Qualify markdownlint-cli2 0.24.2                                             | [gk-0113.md](../work/gk-0113.md) |
