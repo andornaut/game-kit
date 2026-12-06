@@ -16,6 +16,7 @@ const HARDWARE = [
   /\b(?:geforce|quadro|radeon|intel\b.*\b(?:iris|uhd|hd graphics|arc))\b/i,
   /\b(?:apple [am]\d+|adreno\s*(?:\(tm\)\s*)?\d+|mali-[gt]\d+|powervr\s+(?:rogue|sgx))\b/i,
   /\bpowervr c-series cxtp-\d+(?:-\d+)?\b/i,
+  /\bpowervr d-series dxt-\d+(?:-\d+)?\b/i,
 ];
 
 function probeGraphics(context: GraphicsContext | null | undefined): {

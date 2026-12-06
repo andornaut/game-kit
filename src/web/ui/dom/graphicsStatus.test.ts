@@ -31,6 +31,9 @@ it.each([
   ["PowerVR C-Series CXTP-48-1536", "hardware"],
   ["ANGLE (Imagination Technologies, Vulkan 1.4 (PowerVR C-Series CXTP-48-1536 MC1))", "hardware"],
   ["PowerVR C-Series CXTP-48-1536 (SwiftShader)", "software"],
+  ["ANGLE (Imagination Technologies, PowerVR D-Series DXT-48-1536, OpenGL ES 3.2)", "hardware"],
+  ["PowerVR D-Series DXT-48-1536 (SwiftShader)", "software"],
+  ["PowerVR D-Series", "unknown"],
   ["WebKit WebGL", "unknown"],
   ["Apple GPU", "unknown"],
 ] as const)("classifies existing renderer %s as %s", (renderer, acceleration) => {
