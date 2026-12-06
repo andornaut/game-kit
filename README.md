@@ -1,5 +1,9 @@
 # game-kit
 
+[![Test](https://github.com/andornaut/game-kit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/andornaut/game-kit/actions/workflows/test.yml)
+[![Latest release](https://img.shields.io/github/v/release/andornaut/game-kit)](https://github.com/andornaut/game-kit/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Game-independent TypeScript mechanisms, Phaser adapters and website infrastructure. Games supply
 content, strings, palettes, dimensions, schemas, tuning, policies and lifecycle. Parent projects
 own their asset tooling and wire `runtime/web/*` modules into their pages and `build/*` modules
