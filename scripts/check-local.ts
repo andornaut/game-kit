@@ -11,7 +11,6 @@ import {
   realpathSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -91,7 +90,7 @@ function checkFingerprint(
   mode: CheckMode["mode"],
   before: string,
   failure: unknown,
-): string {
+): void {
   const also = failure === undefined ? "" : `\nThe gate also failed: ${errorMessage(failure)}`;
   let after;
   try {
@@ -104,7 +103,6 @@ function checkFingerprint(
   if (after !== before) {
     throw new ScriptError(`Source changed during verification.${also}\nDiscard the gate result.`);
   }
-  return after;
 }
 
 export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: CheckMode): void {
@@ -112,7 +110,8 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
   const cache = options.mode === "release" ? npmCacheVolume(env) : undefined;
   const before = sourceFingerprint([root], options.mode);
   const scratch = mkdtempSync(join(tmpdir(), "game-kit-check-"));
-  let evidence: string | undefined;
+  const evidence = join(scratch, "offline-install");
+  const publication = join(scratch, "publication");
   try {
     const revision = options.mode === "release" ? git(root, "rev-parse", "HEAD") : undefined;
     if (revision !== undefined) {
@@ -146,14 +145,9 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
       // The stock ShellCheck image only contains its binary. Give it the same pinned bytes.
       execFileSync("tar", ["-xf", "-", "-C", source], { input: release.archive });
       allowContainerReads(source);
-      const localEvidence = join(root, ".claude");
-      mkdirSync(localEvidence, { recursive: true });
-      evidence = mkdtempSync(join(localEvidence, "artifact-check."));
-      writeFileSync(join(evidence, "SOURCE_COMMIT"), `${release.revision}\n`);
+      mkdirSync(evidence);
       const archiveHash = createHash("sha256").update(release.archive).digest("hex");
-      writeFileSync(join(evidence, "archive.sha256"), `${archiveHash}\n`);
       console.log(`Pinned release source ${release.revision}, archive SHA-256 ${archiveHash}`);
-      writeFileSync(join(evidence, "source.before"), `${before}\n`);
     }
     checkFingerprint(root, options.mode, before, undefined);
     const id = `${CONTAINER_UID}:${CONTAINER_UID}`;
@@ -204,7 +198,11 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
         ],
       );
     }
-    function node(task: string[], network: "none" | "bridge", copyTo?: string): void {
+    function node(
+      task: string[],
+      network: "none" | "bridge",
+      copyOut?: ContainerRun["copyOut"],
+    ): void {
       const stage = release === undefined ? "cp -R -P /source/. /work/" : archive;
       launch(
         [
@@ -229,7 +227,7 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
         network,
         {
           ...(release === undefined ? {} : { input: release.archive }),
-          ...(copyTo === undefined ? {} : { copyOut: { from: CHECK_EVIDENCE, to: copyTo } }),
+          ...(copyOut === undefined ? {} : { copyOut }),
         },
       );
     }
@@ -255,12 +253,12 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
           "none",
         );
       }
-      if (release === undefined || evidence === undefined) {
+      if (release === undefined) {
         node(["working-tree", ...(part === undefined ? [] : [part])], "bridge");
       } else {
         console.log("Checking types, lint and tests offline in a fresh container.");
         try {
-          node(["release"], "none", evidence);
+          node(["release"], "none", { from: CHECK_EVIDENCE, to: evidence });
         } catch (error) {
           const marker = join(evidence, NPM_CACHE_MISS);
           if (!existsSync(marker)) {
@@ -269,43 +267,35 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
           rmSync(marker);
           console.log("The npm cache is incomplete; populating it in a container.");
           node(["fill-cache"], "bridge");
-          node(["release"], "none", evidence);
+          node(["release"], "none");
         }
         console.log("Packing and checking the tarball offline in a fresh container.");
-        node(["artifact", release.revision, release.dateEpoch], "none", evidence);
+        const exportArtifact = options.mode === "release" && options.releaseDirectory !== undefined;
+        if (exportArtifact) {
+          mkdirSync(publication);
+        }
+        node(
+          ["artifact", release.revision, release.dateEpoch],
+          "none",
+          exportArtifact ? { from: join(CHECK_EVIDENCE, "release"), to: publication } : undefined,
+        );
       }
     } catch (error) {
       failure = error;
     }
-    const after = checkFingerprint(root, options.mode, before, failure);
+    checkFingerprint(root, options.mode, before, failure);
     console.log(`Source fingerprints matched: ${before}`);
-    if (evidence !== undefined) {
-      writeFileSync(join(evidence, "source.after"), `${after}\n`);
-    }
     if (failure !== undefined) {
       throw failure;
     }
-    if (
-      options.mode === "release" &&
-      options.releaseDirectory !== undefined &&
-      evidence !== undefined
-    ) {
+    if (options.mode === "release" && options.releaseDirectory !== undefined) {
       const destination = resolve(options.releaseDirectory);
-      const artifacts = join(evidence, "release");
       mkdirSync(destination, { recursive: true });
-      for (const file of readdirSync(artifacts)) {
-        copyFileSync(join(artifacts, file), join(destination, file));
+      for (const file of readdirSync(publication)) {
+        copyFileSync(join(publication, file), join(destination, file));
       }
       console.log(`Checked release artifacts: ${destination}`);
     }
-    if (evidence !== undefined) {
-      rmSync(evidence, { force: true, recursive: true });
-    }
-  } catch (error) {
-    if (evidence !== undefined) {
-      console.error(`Artifact evidence: ${evidence}`);
-    }
-    throw error;
   } finally {
     rmSync(scratch, { force: true, recursive: true });
   }

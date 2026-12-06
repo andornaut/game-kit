@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -31,7 +32,7 @@ const root = process.cwd();
 const scratch = mkdtempSync(
   join(process.env.GAME_KIT_ARTIFACT_EVIDENCE ?? tmpdir(), "game-kit-artifact-"),
 );
-console.log(`Artifact evidence: ${scratch}`);
+process.once("exit", () => rmSync(scratch, { force: true, recursive: true }));
 const consumer = join(scratch, "consumer");
 const installed = join(consumer, "node_modules/@andornaut/game-kit");
 mkdirSync(installed, { recursive: true });

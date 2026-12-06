@@ -118,6 +118,8 @@ Native npm scripts run the tools directly. Use `npm run lint` (`lint:shell`, `li
 
 `node scripts/pack.ts <output-directory>` packages the pinned committed HEAD offline from the npm cache volume. It compiles JavaScript and declarations with `tsconfig.release.json` and packages the manifest, `SOURCE_COMMIT`, README and licence. `SOURCE_COMMIT` accompanies the archive and records the full source revision inside it as well. The archive excludes `docs/`, TypeScript source, tests, scripts and development commands. The packaged README links to the source documentation on GitHub. The committed gate and CI use this same package builder and prove the resulting tarball. The builder removes its temporary package staging directory after each attempt. The commit timestamp supplies `SOURCE_DATE_EPOCH` for reproducible checksums.
 
+The local release gate removes its staging on success and failure. Supply an output directory only when an active check or publication needs the verified files. Use a transaction directory and record the owner, exact operation, consumer and removal boundary.
+
 ```bash
 GAME_KIT_ARCHIE_CACHE=<Archie-npm-cache> GAME_KIT_CHIBI_CACHE=<Chibi-npm-cache> \
 GAME_KIT_PROOF_OPERATION=<work-or-release-operation-id> GAME_KIT_PROOF_OWNER=<owner> \
@@ -143,6 +145,6 @@ Use `--game archie` with `GAME_KIT_ARCHIE_CACHE` for Archie. A single-game run o
 
 Use the existing work or release operation ID and its owner. The script prints the path to `receipt.json` under the transaction directory. The receipt records ownership, exact consumer and kit revisions, tarball SHA256, source fingerprints and each selected result. Raw logs, build files and snapshots expire with the container. Combine the receipt with Ada's separately qualified revision and result. In the release record, link the compact checks, exact CI and published artifact.
 
-Close the artifact link after qualification or cancellation and after the last actual consumer finishes. Remove disposable frozen checkouts, build output, raw logs and local copies of published archives. Keep the compact result with links to canonical source and the immutable release.
+Once the archive is public, verify that the consumer can resolve the published URL and digest and use that reference in the handoff. Download it into scratch only for checks that need a local file. Close the temporary artifact link and remove its materialized files after the last consumer finishes. Keep exact revisions and compact results with the canonical source and immutable release links.
 
 Tag a release only after every required workflow is green for that `main` commit and the artifact passes the consumer proof. Tags and release assets are never moved.

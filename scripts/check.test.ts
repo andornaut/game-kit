@@ -15,7 +15,7 @@ import { expect, it, vi } from "vitest";
 
 import { check } from "./check.ts";
 import { checkLocal } from "./check-local.ts";
-import { NPM_CACHE_MISS } from "./container-check.ts";
+import { CHECK_EVIDENCE, NPM_CACHE_MISS } from "./container-check.ts";
 import { git, runContainer, ScriptError } from "./runtime.ts";
 
 vi.mock("node:os", async (importOriginal) => ({
@@ -104,12 +104,15 @@ it("reports a non-cache failure after one offline attempt", () => {
   const installError = new ScriptError("Offline npm ci failed with EUSAGE.");
   run
     .mockImplementationOnce(() => {})
-    .mockImplementationOnce(() => {
+    .mockImplementationOnce(({ copyOut }) => {
+      writeFileSync(join(copyOut!.to, "transient-diagnostic.txt"), "container diagnostics");
       throw installError;
     });
   expect(() => check({}, root, destination)).toThrow(installError);
   expect(run).toHaveBeenCalledTimes(2);
   expect(existsSync(destination)).toBe(false);
+  expect(existsSync(run.mock.calls[1]![0].copyOut!.to)).toBe(false);
+  expect(existsSync(join(root, ".claude"))).toBe(false);
 });
 
 it("reports both source movement and a failed check", () => {
@@ -133,10 +136,9 @@ it("exports only the artifacts copied from the offline proof container", () => {
   run.mockImplementation(({ copyOut }, args) => {
     if (args.includes("artifact")) {
       expect(existsSync(destination)).toBe(false);
-      const release = join(copyOut!.to, "release");
-      mkdirSync(release);
-      writeFileSync(join(release, "game-kit-0.1.0.tgz"), "checked tarball");
-      writeFileSync(join(release, "SOURCE_COMMIT"), revision);
+      expect(copyOut?.from).toBe(join(CHECK_EVIDENCE, "release"));
+      writeFileSync(join(copyOut!.to, "game-kit-0.1.0.tgz"), "checked tarball");
+      writeFileSync(join(copyOut!.to, "SOURCE_COMMIT"), revision);
     }
   });
   check({}, root, destination);
@@ -197,6 +199,7 @@ it("waits for load to fall before artifact proof without repeating source checks
     expect(wait).toHaveBeenCalledOnce();
     expect(run).toHaveBeenCalledTimes(3);
     expect(run.mock.calls[2]![1].slice(-3, -2)).toEqual(["artifact"]);
+    expect(run.mock.calls[2]![0].copyOut).toBeUndefined();
   } finally {
     wait.mockRestore();
   }
