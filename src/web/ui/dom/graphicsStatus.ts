@@ -164,7 +164,6 @@ export function mountGraphicsStatus(
       return;
     }
     if (copied) {
-      feedback.textContent = "Diagnostics copied.";
       return;
     }
     manual.value = text;
