@@ -215,3 +215,4 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0101 | Keep action group focus in screen order                                             | [gk-0101.md](../work/gk-0101.md) |
 | gk-0102 | Pin a footer action to its own edge                                                 | [gk-0102.md](../work/gk-0102.md) |
 | gk-0106 | Report live renderer graphics status                                                | [gk-0106.md](../work/gk-0106.md) |
+| gk-0107 | Reveal manual graphics diagnostics in scrollable Settings                           | [gk-0107.md](../work/gk-0107.md) |
