@@ -101,8 +101,9 @@ it("refreshes the shared row and delegates exactly one copy to the supplied acti
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("GeForce GTX 1650"));
     await Promise.resolve();
-    expect(Array.from(view.element.querySelectorAll("[role=status]"), (status) => status.textContent))
-      .toEqual(["Graphics: Hardware · WebGL", ""]);
+    expect(
+      Array.from(view.element.querySelectorAll("[role=status]"), (status) => status.textContent),
+    ).toEqual(["Graphics: Hardware · WebGL", ""]);
     expect(view.element.querySelector("textarea")!.hidden).toBe(true);
     view.dispose();
     view.dispose();
