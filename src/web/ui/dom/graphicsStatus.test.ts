@@ -112,8 +112,11 @@ it("refreshes the shared row and delegates exactly one copy to the supplied acti
   }
 });
 
-it("reveals manual copy after denial and ignores clipboard results after disposal", async () => {
+it("scrolls a selected fallback into view only while the graphics row owns focus", async () => {
   const parent = document.createElement("div");
+  const otherControl = document.createElement("button");
+  parent.append(otherControl);
+  document.body.append(parent);
   const { context } = webgl("GeForce GTX 1650");
   let reject!: () => void;
   const pending = () =>
@@ -125,7 +128,13 @@ it("reveals manual copy after denial and ignores clipboard results after disposa
   try {
     const button = view.element.querySelector("button")!;
     const manual = view.element.querySelector("textarea")!;
+    const scrollIntoView = vi.spyOn(manual, "scrollIntoView").mockImplementation(() => {
+      expect(manual.hidden).toBe(false);
+      expect(manual.selectionStart).toBe(0);
+      expect(manual.selectionEnd).toBe(manual.value.length);
+    });
     expect(manual.hidden).toBe(true);
+    button.focus();
     button.click();
     reject();
     await Promise.resolve();
@@ -133,15 +142,31 @@ it("reveals manual copy after denial and ignores clipboard results after disposa
     expect(manual.hidden).toBe(false);
     expect(manual.readOnly).toBe(true);
     expect(manual.value).toContain("GeForce GTX 1650");
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+      behavior: "instant",
+      block: "nearest",
+      inline: "nearest",
+    });
+    button.click();
+    otherControl.focus();
+    reject();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(manual.hidden).toBe(false);
+    expect(document.activeElement).toBe(otherControl);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
     button.click();
     view.dispose();
     reject();
     await Promise.resolve();
     expect(manual.hidden).toBe(true);
     expect(manual.value).toBe("");
-    expect(parent.childElementCount).toBe(0);
+    expect(parent.childElementCount).toBe(1);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
   } finally {
     view.dispose();
     writeText.mockRestore();
+    parent.remove();
   }
 });

@@ -172,6 +172,7 @@ export function mountGraphicsStatus(
     feedback.textContent = "Copy the diagnostics from the text field.";
     if (element.contains(document.activeElement)) {
       manual.select();
+      manual.scrollIntoView({ behavior: "instant", block: "nearest", inline: "nearest" });
     }
   };
 
