@@ -31,7 +31,7 @@
     "globals": "^17.14.0",
     "happy-dom": "21.0.4",
     "husky": "9.1.7",
-    "lint-staged": "17.6.0",
+    "lint-staged": "17.6.3",
     "markdownlint-cli2": "0.24.2",
     "phaser": "^4.2.1",
     "playwright-core": "1.65.1",
