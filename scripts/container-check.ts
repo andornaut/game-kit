@@ -82,7 +82,7 @@ export function containerCheck(env: NodeJS.ProcessEnv, args: string[]): void {
     run(process.execPath, ["scripts/typecheck.ts"]);
     run(process.execPath, ["node_modules/prettier/bin/prettier.cjs", "--check", "."]);
     run(process.execPath, ["node_modules/eslint/bin/eslint.js", "--max-warnings", "0", "."]);
-    run(process.execPath, ["node_modules/markdownlint-cli2/markdownlint-cli2.mjs"]);
+    run("npm", ["run", "lint:markdown"]);
   };
   // The unstamped distribution compile; its output stays in the container.
   const build = () => {

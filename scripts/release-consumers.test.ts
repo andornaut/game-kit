@@ -306,7 +306,7 @@ it.each([
     ...fs,
     readFileSync: (path: string, ...args: unknown[]) => {
       if (path === "/harness/.nvmrc") {
-        return "24.21.0";
+        return process.versions.node;
       }
       if (path === "/assets/release.tgz") {
         return bytes;
