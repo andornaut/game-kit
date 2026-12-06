@@ -247,7 +247,7 @@
   },
   "homepage": "https://github.com/andornaut/game-kit#readme",
   "overrides": {
-    "markdownlint-cli2@0.24.0": {
+    "markdownlint-cli2@0.24.1": {
       "markdownlint": "0.42.1",
       "katex": "0.19.1"
     }
