@@ -32,6 +32,8 @@ function fixture(name: string) {
   mkdirSync(join(root, "scripts"));
   mkdirSync(join(root, "bin"));
   mkdirSync(join(root, ".claude/cache"), { recursive: true });
+  const output = join(root, ".claude/proof-output");
+  mkdirSync(output);
   for (const file of [
     "check-release-consumers.ts",
     "pack.ts",
@@ -43,10 +45,25 @@ function fixture(name: string) {
   }
   writeFileSync(join(root, ".nvmrc"), "24.21.0\n");
   writeFileSync(join(root, ".gitignore"), ".claude/\nbin/\n");
-  // Record only the job container's arguments; every other Docker command succeeds silently.
+  // Model the isolated runner's status, compact copy-out, and cleanup commands.
   writeFileSync(
     join(root, "bin/docker"),
-    '#!/bin/sh\nif [ "$1" = create ]; then printf "%s\\n" "$@" > "$CAPTURE"; echo fixture; fi\n',
+    `#!/bin/sh
+case "$1" in
+  create) printf "%s\\n" "$@" > "$CAPTURE"; echo fixture ;;
+  start) [ -z "$FAILED_GAME" ] ;;
+  cp)
+    [ "$2" = fixture:/tmp/scratch/result/. ] || exit 8
+    [ "$MISSING_RESULTS" = 1 ] && exit 0
+    for game in archie chibi; do
+      if grep -q "target=/repos/$game.git" "$CAPTURE"; then
+        result=PASS
+        [ "$game" = "$FAILED_GAME" ] && result=FAIL
+        printf '%s\\n' "$result" > "$3/$game.RESULT"
+      fi
+    done ;;
+esac
+`,
     { mode: 0o755 },
   );
   git("init", "--quiet");
@@ -79,7 +96,7 @@ function fixture(name: string) {
   };
   const run = (
     args = [artifact, hash, revision, root, revision, root, revision],
-    cacheEnv: Partial<typeof caches> = caches,
+    cacheEnv: NodeJS.ProcessEnv = caches,
     forbiddenCache?: string,
   ) =>
     spawnSync(
@@ -92,6 +109,9 @@ function fixture(name: string) {
           ...process.env,
           GAME_KIT_ARCHIE_CACHE: undefined,
           GAME_KIT_CHIBI_CACHE: undefined,
+          GAME_KIT_PROOF_OPERATION: "gk-fixture",
+          GAME_KIT_PROOF_OWNER: "game-kit",
+          GAME_KIT_PROOF_DIRECTORY: output,
           ...cacheEnv,
           CAPTURE: capture,
           FORBIDDEN_CACHE: forbiddenCache,
@@ -99,11 +119,18 @@ function fixture(name: string) {
         },
       },
     );
-  return { artifact, hash, capture, revision, root, run };
+  const readReceipt = () => {
+    const [attempt, ...other] = readdirSync(output);
+    expect(other).toEqual([]);
+    const directory = join(output, attempt!);
+    expect(readdirSync(directory)).toEqual(["receipt.json"]);
+    return JSON.parse(readFileSync(join(directory, "receipt.json"), "utf8"));
+  };
+  return { artifact, hash, capture, revision, root, run, readReceipt };
 }
 
 it("passes the version from the pinned source rather than current HEAD or artifact", () => {
-  const { capture, revision, root, run } = fixture("@andornaut/game-kit");
+  const { capture, hash, readReceipt, revision, root, run } = fixture("@andornaut/game-kit");
   expect(run().status).toBe(0);
   const args = readFileSync(capture, "utf8").trim().split("\n");
   expect(args.slice(-4)).toEqual([revision, "0.1.0", revision, revision]);
@@ -113,13 +140,18 @@ it("passes the version from the pinned source rather than current HEAD or artifa
   expect(
     args.filter((arg) => arg.startsWith("type=bind")).every((arg) => arg.endsWith(",readonly")),
   ).toBe(true);
-  const [evidence] = readdirSync(join(root, ".claude")).filter((name) =>
-    name.startsWith("release-consumers.archie-chibi."),
-  );
-  expect(readFileSync(join(root, ".claude", String(evidence), "RESULT"), "utf8")).toBe("PASS\n");
-  expect(readFileSync(join(root, ".claude", String(evidence), "revisions.txt"), "utf8")).toContain(
-    "selected_games=archie,chibi\nscope=archie-chibi-proof\n",
-  );
+  const receipt = readReceipt();
+  expect(receipt).toMatchObject({
+    operation: "gk-fixture",
+    owner: "game-kit",
+    artifactSha256: hash,
+    sourceRevision: revision,
+    status: "PASS",
+    scope: "archie-chibi-proof",
+    games: ["archie", "chibi"].map((game) => ({ game, revision, result: "PASS" })),
+    receipt: expect.stringContaining(join(root, ".claude/proof-output/gk-fixture.consumers.")),
+  });
+  expect(receipt.sourceAfter).toBe(receipt.sourceBefore);
 });
 
 it("rejects a source revision belonging to another package before launching Docker", () => {
@@ -137,6 +169,19 @@ it("validates argument count and checksum shape", () => {
   const result = run([artifact, "ABC", revision, root, revision, root, revision]);
   expect(result.status).toBe(2);
   expect(result.stderr).toContain("64 lowercase hex digits");
+});
+
+it("requires an owned proof location and operation before launching Docker", () => {
+  const { capture, root, run } = fixture("@andornaut/game-kit");
+  const cache = join(root, ".claude/cache");
+  const result = run(undefined, {
+    GAME_KIT_ARCHIE_CACHE: cache,
+    GAME_KIT_CHIBI_CACHE: cache,
+    GAME_KIT_PROOF_OPERATION: undefined,
+  });
+  expect(result.status).toBe(2);
+  expect(result.stderr).toContain("GAME_KIT_PROOF_OPERATION");
+  expect(() => readFileSync(capture)).toThrow();
 });
 
 it.each<[string, Record<string, string>]>([
@@ -193,7 +238,8 @@ it("adapts only the declared kit dependency to the exact tarball", () => {
 it.each(["chibi", "archie"] as const)(
   "isolates the %s CLI without reading or mounting the omitted game cache",
   (game) => {
-    const { artifact, capture, hash, revision, root, run } = fixture("@andornaut/game-kit");
+    const { artifact, capture, hash, readReceipt, revision, root, run } =
+      fixture("@andornaut/game-kit");
     const other = game === "chibi" ? "archie" : "chibi";
     const selectedCache = game === "chibi" ? "GAME_KIT_CHIBI_CACHE" : "GAME_KIT_ARCHIE_CACHE";
     const forbiddenCache = game === "chibi" ? "GAME_KIT_ARCHIE_CACHE" : "GAME_KIT_CHIBI_CACHE";
@@ -213,17 +259,11 @@ it.each(["chibi", "archie"] as const)(
       args.some((arg) => arg.includes(`/repos/${other}.git`) || arg.includes(`/caches/${other}`)),
     ).toBe(false);
     expect(args.some((arg) => arg.includes("unselected-must-not-resolve"))).toBe(false);
-    const [name] = readdirSync(join(root, ".claude")).filter((name) =>
-      name.startsWith(`release-consumers.${game}.`),
-    );
-    const output = join(root, ".claude", name!);
-    expect(readFileSync(join(output, "RESULT"), "utf8")).toBe(
-      `PARTIAL PASS: incomplete-release-proof; selected_games=${game}\n`,
-    );
-    const revisions = readFileSync(join(output, "revisions.txt"), "utf8");
-    expect(revisions).toContain(`selected_games=${game}\n`);
-    expect(revisions).toContain("scope=incomplete-release-proof");
-    expect(revisions).not.toContain(`\n${other}=`);
+    expect(readReceipt()).toMatchObject({
+      status: "PARTIAL PASS",
+      scope: "incomplete-release-proof",
+      games: [{ game, revision, result: "PASS" }],
+    });
   },
 );
 
@@ -233,21 +273,20 @@ it("rejects unsupported single-game selection before resolving inputs or launchi
   expect(() => readFileSync(capture)).toThrow();
 });
 
-it("does not turn a failed selected container into a partial pass", () => {
-  const { artifact, hash, revision, root, run } = fixture("@andornaut/game-kit");
-  writeFileSync(
-    join(root, "bin/docker"),
-    '#!/bin/sh\nif [ "$1" = create ]; then echo fixture; fi\nif [ "$1" = start ]; then exit 7; fi\n',
-    { mode: 0o755 },
-  );
+it.each([
+  [{ FAILED_GAME: "chibi" }, "FAIL"],
+  [{ MISSING_RESULTS: "1" }, "UNKNOWN"],
+] as const)("does not record a partial pass when the result is %j", (fault, outcome) => {
+  const { artifact, hash, readReceipt, revision, root, run } = fixture("@andornaut/game-kit");
   const result = run(["--game", "chibi", artifact, hash, revision, root, revision], {
     GAME_KIT_CHIBI_CACHE: join(root, ".claude/cache"),
+    ...fault,
   });
   expect(result.status).toBe(1);
-  const [name] = readdirSync(join(root, ".claude")).filter((name) =>
-    name.startsWith("release-consumers.chibi."),
-  );
-  expect(readFileSync(join(root, ".claude", name!, "RESULT"), "utf8")).toBe("FAIL\n");
+  expect(readReceipt()).toMatchObject({
+    status: "FAIL",
+    games: [{ game: "chibi", revision, result: outcome }],
+  });
 });
 
 it.each([
@@ -317,12 +356,10 @@ it.each([
         ),
       ).toBe(true);
     }
-    if (mode !== "invalid") {
-      const scope = JSON.parse(fs.readFileSync("/tmp/scratch/scope.json", "utf8"));
-      expect(scope).toEqual({
-        scope: mode === "both" ? "archie-chibi-proof" : "incomplete-release-proof",
-        selectedGames: expected,
-      });
+    for (const game of expected) {
+      expect(fs.readFileSync(`/tmp/scratch/result/${game}.RESULT`, "utf8")).toBe(
+        fail ? "FAIL\n" : "PASS\n",
+      );
     }
   } finally {
     vi.doUnmock("node:fs");

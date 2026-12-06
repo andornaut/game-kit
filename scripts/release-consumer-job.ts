@@ -15,8 +15,9 @@ import { join } from "node:path";
 import { main, nodeImage, ScriptError } from "./runtime.ts";
 
 const ARTIFACT = "/assets/release.tgz";
-/** Retained evidence: listings, logs and results. */
 const EVIDENCE = "/tmp/scratch";
+/** Only this directory is copied to the host. */
+const RESULTS = join(EVIDENCE, "result");
 /** Disposable consumer snapshots, caches and the reference payload. */
 const WORK = "/tmp/work";
 const GAMES = ["archie", "chibi"] as const;
@@ -231,33 +232,28 @@ export function releaseConsumerJob(args: string[]): void {
   assert.equal(createHash("sha256").update(readFileSync(ARTIFACT)).digest("hex"), hash);
   const reference = join(WORK, "reference");
   mkdirSync(EVIDENCE, { recursive: true });
+  mkdirSync(RESULTS, { recursive: true });
   mkdirSync(reference, { recursive: true });
   writeFileSync(join(EVIDENCE, "npm-user-config"), "");
   writeFileSync(join(EVIDENCE, "npm-global-config"), "");
   // Validate archive paths before extraction, including link and special-file refusal.
   const files = execFileSync("tar", ["-tzf", ARTIFACT], { encoding: "utf8" });
-  writeFileSync(join(EVIDENCE, "artifact-files.txt"), files);
   assert.deepEqual(unsafeArchivePaths(files), []);
   const modes = execFileSync("tar", ["-tvzf", ARTIFACT], { encoding: "utf8" });
-  writeFileSync(join(EVIDENCE, "artifact-modes.txt"), modes);
   assert.deepEqual(unsafeArchiveModes(modes), []);
   execFileSync("tar", ["-xzf", ARTIFACT, "-C", reference, "--no-same-owner"]);
   const scope = single ? "incomplete-release-proof" : "archie-chibi-proof";
-  writeFileSync(
-    join(EVIDENCE, "scope.json"),
-    `${JSON.stringify({ selectedGames: selected.map(({ game }) => game), scope })}\n`,
-  );
   console.log(
     `Consumer proof scope: ${scope}; selected_games=${selected.map(({ game }) => game).join(",")}`,
   );
   let failed = false;
   for (const { game, revision } of selected) {
     if (proveGame({ revision, sourceRevision, version }, game)) {
-      writeFileSync(join(EVIDENCE, `${game}.RESULT`), "PASS\n");
+      writeFileSync(join(RESULTS, `${game}.RESULT`), "PASS\n");
       console.log(`${game} release proof passed at ${revision} with kit ${sourceRevision}`);
     } else {
-      writeFileSync(join(EVIDENCE, `${game}.RESULT`), "FAIL\n");
-      console.error(`${game} release proof failed at ${revision}; see ${game}.log`);
+      writeFileSync(join(RESULTS, `${game}.RESULT`), "FAIL\n");
+      console.error(`${game} release proof failed at ${revision}`);
       failed = true;
     }
   }

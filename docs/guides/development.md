@@ -120,24 +120,28 @@ Native npm scripts run the tools directly. Use `npm run lint` (`lint:shell`, `li
 
 ```bash
 GAME_KIT_ARCHIE_CACHE=<Archie-npm-cache> GAME_KIT_CHIBI_CACHE=<Chibi-npm-cache> \
+GAME_KIT_PROOF_OPERATION=<work-or-release-operation-id> GAME_KIT_PROOF_OWNER=<owner> \
+GAME_KIT_PROOF_DIRECTORY=<absolute-existing-transaction-directory> \
 node scripts/check-release-consumers.ts \
   <artifact.tgz> <sha256> <source-commit> \
   <Archie-repository> <Archie-revision> <Chibi-repository> <Chibi-revision>
 ```
 
-The proof installs the exact artifact into immutable Archie and Chibi snapshots, offline. It checks the installed bytes, lockfile integrity, kit imports, and Vite and Vitest configuration, then runs each game's `typecheck` and `test:game-kit` scripts. A missing script fails proof. Use populated read-only offline caches for both games. The printed `release-consumers.archie-chibi.*` evidence directory records the scope as `archie-chibi-proof`. The tarball's own exports, native imports and declarations are checked by the gate on the same bytes.
+The proof installs the exact artifact into immutable Archie and Chibi snapshots, offline. It checks the installed bytes, lockfile integrity, kit imports, and Vite and Vitest configuration, then runs each game's `typecheck` and `test:game-kit` scripts. A missing script fails proof. Use populated read-only offline caches for both games. The receipt records the scope as `archie-chibi-proof`. The tarball's own exports, native imports and declarations are checked by the gate on the same bytes.
 
 A single-game proof uses only that game's repository, revision and cache.
 
 ```bash
 GAME_KIT_CHIBI_CACHE=<Chibi-npm-cache> \
+GAME_KIT_PROOF_OPERATION=<work-or-release-operation-id> GAME_KIT_PROOF_OWNER=<owner> \
+GAME_KIT_PROOF_DIRECTORY=<absolute-existing-transaction-directory> \
 node scripts/check-release-consumers.ts --game chibi \
   <artifact.tgz> <sha256> <source-commit> <Chibi-repository> <Chibi-revision>
 ```
 
-Use `--game archie` with `GAME_KIT_ARCHIE_CACHE` for Archie. A single-game run only reads inputs for that game and writes a `release-consumers.archie.*` or `release-consumers.chibi.*` directory. A successful run records `PARTIAL PASS` and `incomplete-release-proof`.
+Use `--game archie` with `GAME_KIT_ARCHIE_CACHE` for Archie. A single-game run only reads inputs for that game. A successful run records `PARTIAL PASS` and `incomplete-release-proof`.
 
-Before packaging or qualifying a release, record the existing work ID or exact request or operation ID, owner, output path and expiry boundary. Use the workspace transaction directory for generated artifacts and link the harness output to the same record. Record the exact Ada, Archie and Chibi revisions and their results, with the matching GameKit source commit and tarball SHA256. Link the published release and exact CI in the compact receipt.
+Use the existing work or release operation ID and its owner. The script prints the path to `receipt.json` under the transaction directory. The receipt records ownership, exact consumer and kit revisions, tarball SHA256, source fingerprints and each selected result. Raw logs, build files and snapshots expire with the container. Combine the receipt with Ada's separately qualified revision and result. In the release record, link the compact checks, exact CI and published artifact.
 
 Close the artifact link after qualification or cancellation and after the last actual consumer finishes. Remove disposable frozen checkouts, build output, raw logs and local copies of published archives. Keep the compact result with links to canonical source and the immutable release.
 
