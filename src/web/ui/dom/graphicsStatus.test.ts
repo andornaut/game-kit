@@ -28,6 +28,9 @@ it.each([
   ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)", "software"],
   ["Mesa Intel(R) UHD Graphics (llvmpipe)", "software"],
   ["Microsoft Basic Render Driver", "software"],
+  ["PowerVR C-Series CXTP-48-1536", "hardware"],
+  ["ANGLE (Imagination Technologies, Vulkan 1.4 (PowerVR C-Series CXTP-48-1536 MC1))", "hardware"],
+  ["PowerVR C-Series CXTP-48-1536 (SwiftShader)", "software"],
   ["WebKit WebGL", "unknown"],
   ["Apple GPU", "unknown"],
 ] as const)("classifies existing renderer %s as %s", (renderer, acceleration) => {
