@@ -96,7 +96,14 @@ jobs:
       - run: npm test
       - name: Build and prove the release artifact
         run: SOURCE_COMMIT="$GITHUB_SHA" SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)" npm run build
+      - name: Resolve release package handoff
+        id: release
+        if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-release-artifact.ts
       - uses: actions/upload-artifact@v7.0.2
+        if: ${{ steps.release.outputs.upload == 'true' }}
         with:
           name: game-kit-${{ github.sha }}
           path: |
@@ -105,3 +112,4 @@ jobs:
             .claude/release-output/SOURCE_COMMIT
           if-no-files-found: error
           include-hidden-files: true
+          retention-days: 1

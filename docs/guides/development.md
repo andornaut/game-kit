@@ -120,6 +120,8 @@ Native npm scripts run the tools directly. Use `npm run lint` (`lint:shell`, `li
 
 The local release gate removes its staging on success and failure. Supply an output directory only when an active check or publication needs the verified files. Use a transaction directory and record the owner, exact operation, consumer and removal boundary.
 
+Hosted CI builds and verifies the package on each code check. Only an unpublished version on `main` or its matching version tag uploads the checked files, for one day. For a published version, CI records its immutable asset links and digests. If an unpublished upload expires, recover the handoff by rerunning the checks at the same release commit.
+
 ```bash
 GAME_KIT_ARCHIE_CACHE=<Archie-npm-cache> GAME_KIT_CHIBI_CACHE=<Chibi-npm-cache> \
 GAME_KIT_PROOF_OPERATION=<work-or-release-operation-id> GAME_KIT_PROOF_OWNER=<owner> \
