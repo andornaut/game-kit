@@ -18,6 +18,12 @@ Choose a version from [GitHub releases](https://github.com/andornaut/game-kit/re
 
 Pure imports need no runtime peers. Phaser, TypeScript, Vite and Vitest are optional peers. The `phaser/` adapters use the game's `phaser` and `build/phaserUses` uses `typescript`. Vite plugins and `build/gameConfig` use `vite`. The `build/gameConfig` declaration also references `vitest/config`. Every `phaser/` adapter may import Phaser at runtime, so a game test that mocks it with `vi.mock("phaser")` must inline the kit with `test.server.deps.inline: ["@andornaut/game-kit"]`.
 
+## Graphics status
+
+Use `readGraphicsStatus(context)` from `@andornaut/game-kit/runtime/web/view/graphicsStatus` beside the game's version. Pass the existing rendering context, or `null` before it is ready. Read again from the current renderer after context loss or restoration. The returned API and estimated acceleration are separate. Explicitly identified GPU families report Hardware and known rasterizers report Software. Canvas 2D, loss, missing debug information and unrecognized names leave acceleration Unknown.
+
+Call `formatGraphicsDiagnostics(context)` in the explicit Copy diagnostics action. Its text may include the browser-reported driver name. Keep that text out of the visible status and out of logs and telemetry. The game owns the status row, clipboard and refresh lifecycle.
+
 ## API namespaces and migration
 
 Version 0.47.0 introduced canonical imports using `@andornaut/game-kit/runtime/...`, `@andornaut/game-kit/build/...` or `@andornaut/game-kit/test/...`. The remaining pre-0.47 aliases have been retired. Every public subpath is explicit in `package.json`. The `@andornaut/game-kit/package.json` metadata export remains available.
