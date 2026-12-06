@@ -20,9 +20,11 @@ Pure imports need no runtime peers. Phaser, TypeScript, Vite and Vitest are opti
 
 ## Graphics status
 
-Use `readGraphicsStatus(context)` from `@andornaut/game-kit/runtime/web/view/graphicsStatus` beside the game's version. Pass the existing rendering context, or `null` before it is ready. Read again from the current renderer after context loss or restoration. The returned API and estimated acceleration are separate. Explicitly identified GPU families report Hardware and known rasterizers report Software. Canvas 2D, loss, missing debug information and unrecognized names leave acceleration Unknown.
+Use `mountGraphicsStatus({ getContext }, parent)` from `@andornaut/game-kit/runtime/web/view/graphicsStatus` beside the game's version. Return the live context from the renderer, or `null` before it is ready. Call the view's `refresh()` when Settings opens and the renderer changes, then `dispose()` when the owner is removed. It reports the API separately from estimated acceleration. Explicitly identified GPU families report Hardware and known rasterizers report Software. Canvas 2D, loss, missing debug information and unrecognized names leave acceleration Unknown.
 
-Call `formatGraphicsDiagnostics(context)` in the explicit Copy diagnostics action. Its text may include the browser-reported driver name. Keep that text out of the visible status and out of logs and telemetry. The game owns the status row, clipboard and refresh lifecycle.
+The optional `createCopyAction({ label, activate })` returns an `element` and `dispose()`. Use the existing game button action binding to dispatch `activate` once. The default is a native button. The row inherits its container's font and colours and wraps at the available width.
+
+Copy diagnostics writes to the clipboard or reveals a read-only field for manual copy. Driver text only appears in that user-initiated path. For callers that need the underlying reads, `readGraphicsStatus(context)` returns the API and acceleration and `formatGraphicsDiagnostics(context)` returns copy text. Neither sends telemetry.
 
 ## API namespaces and migration
 

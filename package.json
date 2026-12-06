@@ -234,7 +234,7 @@
     "./runtime/web/view/frameTurn": "./src/web/view/frameTurn.ts",
     "./runtime/web/view/frameTurnLandscapeGame.css": "./src/web/view/frameTurnLandscapeGame.css",
     "./runtime/web/view/frameTurnPortraitGame.css": "./src/web/view/frameTurnPortraitGame.css",
-    "./runtime/web/view/graphicsStatus": "./src/web/view/dom/graphicsStatus.ts",
+    "./runtime/web/view/graphicsStatus": "./src/web/ui/dom/graphicsStatus.ts",
     "./runtime/web/view/phaser/followFrameTurn": "./src/web/view/phaser/followFrameTurn.ts",
     "./test/dom/failingLocalStorage": "./src/testing/dom/failingLocalStorage.ts",
     "./test/phaser/sceneStub": "./src/testing/phaser/sceneStub.ts",
