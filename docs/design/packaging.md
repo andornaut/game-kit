@@ -97,3 +97,4 @@ includes type-only imports and re-exports. The config requires one area per ship
 | gk-0108 | Keep release proof staging disposable                                        | [gk-0108.md](../work/gk-0108.md) |
 | gk-0109 | Limit hosted package uploads to pending release handoffs                     | [gk-0109.md](../work/gk-0109.md) |
 | gk-0110 | Resolve patched minimatch through supported tooling ranges                   | [gk-0110.md](../work/gk-0110.md) |
+| gk-0111 | Align the markdownlint override with its installed parent                    | [gk-0111.md](../work/gk-0111.md) |
