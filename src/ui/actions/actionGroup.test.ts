@@ -798,6 +798,27 @@ describe("arrangeActions", () => {
 });
 
 describe("arrangeActionGrid", () => {
+  it("fills a measured two-button row while keeping its lone primary centred", () => {
+    const items = [
+      action("settings", "secondary", 260),
+      action("back", "secondary", 160),
+      action("resume", "primary", 116),
+    ];
+    const context = { cellWidth: "row-fill", columns: 2, width: 468 } as const;
+    const mixed = arrangeActionGrid(context, items);
+    expect(mixed.columns).toBe(2);
+    expect(placed(mixed, "settings").face).toMatchObject({ width: 260, x: 0 });
+    expect(placed(mixed, "back").face).toMatchObject({ width: 192, x: 276 });
+    expect(placed(mixed, "resume").face).toMatchObject({ width: 116, x: 176 });
+    const equal = arrangeActionGrid(context, [
+      action("settings", "secondary", 160),
+      ...items.slice(1),
+    ]);
+    expect(placed(equal, "settings").face).toMatchObject({ width: 226, x: 0 });
+    expect(placed(equal, "back").face).toMatchObject({ width: 226, x: 242 });
+    expect(arrangeActionGrid({ ...context, width: 400 }, items).columns).toBe(1);
+  });
+
   // Pause's five actions in two columns of the card's content: the primary alone and centred.
   const pause = [
     action("achievements", "secondary", 120),

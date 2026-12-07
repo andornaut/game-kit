@@ -35,6 +35,11 @@
   width: 100%;
 }
 
+/* A filling row consumes the stack width without determining its intrinsic width. */
+.ui-layout-columns[data-ui-layout-sizing="fill"] {
+  contain: inline-size;
+}
+
 .ui-layout-columns[data-ui-layout-sizing="equal"] > *,
 .ui-layout-columns[data-ui-layout-sizing="tracks"] > * {
   min-width: 0;

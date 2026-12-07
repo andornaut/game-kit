@@ -607,7 +607,8 @@ export function pressedAction<K, T>(
 }
 
 // Action grids: rows of columns, one gap rule. The grid's cells share one width: the widest face
-// (content) or the room split evenly (fill). Visible actions fill the rows in visual order,
+// (content) or the room split evenly (fill). Row-fill shares each multi-action row
+// independently by its actual minima. Visible actions fill the rows in visual order,
 // secondary actions first and the primary last; a short last row is a centred row of its faces,
 // so a sole action is centred. A grid that does not fit its room at full size takes fewer columns,
 // down to one. Rows are the stacked gap apart and columns the row gap apart; a face is centred
@@ -615,7 +616,7 @@ export function pressedAction<K, T>(
 // Press areas clamp toward every neighbour along and between rows by the rule separatePressAreas
 // applies between groups.
 
-export type ActionCellWidth = "content" | "fill";
+export type ActionCellWidth = "content" | "fill" | "row-fill";
 
 export interface ActionGridContext<K = unknown, T = never> {
   // The room across, in whole units.
@@ -771,11 +772,12 @@ function placeGrid(
   actions: readonly ActionItem<unknown>[],
 ): { faces: Rect[]; height: number; rows: number } | undefined {
   const { cellWidth, columns, gap, width } = context;
+  const rowFill = cellWidth === "row-fill";
   const widest = Math.max(0, ...actions.map((item) => item.size.width));
   const cell =
     cellWidth === "fill" ? Math.floor((width - (columns - 1) * gap.row) / columns) : widest;
   const span = columns * cell + (columns - 1) * gap.row;
-  if (widest > cell || span > width) {
+  if (!rowFill && (widest > cell || span > width)) {
     return undefined;
   }
   const faces: Rect[] = [];
@@ -783,23 +785,33 @@ function placeGrid(
   let rows = 0;
   for (let start = 0; start < actions.length; start += columns) {
     const row = actions.slice(start, start + columns);
-    const widths = row.map((item) => (item.locked === true ? item.size.width : cell));
+    const minima = row.map((item) => item.size.width);
+    const cells =
+      rowFill && row.length > 1
+        ? allocateActionRowWidths({ gap: gap.row, width }, minima)
+        : minima.map((minimum) => (rowFill ? minimum : cell));
+    if (cells === undefined) {
+      return undefined;
+    }
+    const widths = row.map((item, index) =>
+      item.locked === true ? item.size.width : cells[index]!,
+    );
+    const tracks = row.length === columns || rowFill ? cells : widths;
+    const rowSpan = tracks.reduce((sum, track) => sum + track, 0) + (row.length - 1) * gap.row;
+    if (rowFill && rowSpan > width) {
+      return undefined;
+    }
     const height = Math.max(...row.map((item) => item.size.height));
-    let x =
-      row.length === columns
-        ? Math.floor((width - span) / 2)
-        : Math.floor(
-            (width - widths.reduce((sum, w) => sum + w, 0) - (row.length - 1) * gap.row) / 2,
-          );
+    let x = Math.floor((width - rowSpan) / 2);
     for (const [index, item] of row.entries()) {
-      const offset = row.length === columns ? Math.floor((cell - widths[index]!) / 2) : 0;
+      const offset = Math.floor((tracks[index]! - widths[index]!) / 2);
       faces.push({
         height: item.size.height,
         width: widths[index]!,
         x: x + offset,
         y: y + Math.floor((height - item.size.height) / 2),
       });
-      x += (row.length === columns ? cell : widths[index]!) + gap.row;
+      x += tracks[index]! + gap.row;
     }
     y += height + gap.stack;
     rows += 1;
@@ -826,7 +838,7 @@ export function arrangeActionGrid<K, T = never>(
   whole("columns", columns, 1);
   whole("origin.x", origin.x, Number.MIN_SAFE_INTEGER);
   whole("origin.y", origin.y, Number.MIN_SAFE_INTEGER);
-  if (cellWidth !== "content" && cellWidth !== "fill") {
+  if (cellWidth !== "content" && cellWidth !== "fill" && cellWidth !== "row-fill") {
     throw new RangeError("Unknown cell width");
   }
   if (pressOverlap !== "clamp" && pressOverlap !== "nearest") {
