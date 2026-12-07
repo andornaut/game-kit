@@ -79,6 +79,7 @@ includes type-only imports and re-exports. The config requires one area per ship
 | gk-0033 | Bind release checks and receipts to their evidence                           | [gk-0033.md](../work/gk-0033.md) |
 | gk-0035 | Use one local check runner                                                   | [gk-0035.md](../work/gk-0035.md) |
 | gk-0038 | Migrate consumers and retire obsolete GameKit interfaces                     | [gk-0038.md](../work/gk-0038.md) |
+| gk-0124 | Adopt shared GameKit mechanisms and retire unused interfaces                 | [gk-0124.md](../work/gk-0124.md) |
 | gk-0052 | Refactor for structure, encapsulation and simplicity                         | [gk-0052.md](../work/gk-0052.md) |
 | gk-0057 | Retire browserLaunchContext, add kit Makefile targets and split createLaunch | [gk-0057.md](../work/gk-0057.md) |
 | gk-0060 | Guard source bands with ESLint and retire the import check                   | [gk-0060.md](../work/gk-0060.md) |
