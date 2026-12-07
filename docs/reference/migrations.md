@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Owned control press feedback in 0.108.0
+
+Additive. Set `pressFeedback: "owned"` on a DOM button or form row and return
+its `holdAction()` and `foregroundAction()` from the existing input resolvers.
+Use `[data-ui-pressed]` for the cue and scope native `:active` styling away
+from `[data-ui-press-feedback="owned"]`. Keep the current guard and readiness
+notifications. See [standard game buttons](ui-controls.md#standard-game-buttons).
+
 ## Fill rows inside action stacks in 0.107.0
 
 Additive. `allocateActionRowWidths({ width, gap }, minima)` in `runtime/ui/actionGroup`
