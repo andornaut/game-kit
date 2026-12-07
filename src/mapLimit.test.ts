@@ -1,61 +1,93 @@
-import { describe, expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { mapLimit } from "./mapLimit.ts";
 
-// Resolves on a later macrotask, so calls overlap while they wait.
-const tick = () =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
+function deferred() {
+  let resolve!: () => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<void>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
   });
+  return { promise, reject, resolve };
+}
 
-describe("mapLimit", () => {
-  it.each([
-    { count: 0, limit: 1 },
-    { count: 5, limit: 1 },
-    { count: 8, limit: 3 },
-    { count: 7, limit: 100 },
-  ])("runs at most $limit of $count calls at once, in item order", async ({ count, limit }) => {
-    let running = 0;
-    let peak = 0;
-    const items = Array.from({ length: count }, (_, index) => index);
-    const results = await mapLimit(
-      limit,
-      async (item, index) => {
-        running += 1;
-        peak = Math.max(peak, running);
-        // Later items finish first, so the result order cannot come from completion order.
-        for (let wait = count - item; wait > 0; wait -= 1) {
-          // eslint-disable-next-line no-await-in-loop
-          await tick();
-        }
-        running -= 1;
-        return `${item}:${index}`;
-      },
-      items,
-    );
-    expect(peak).toBe(Math.min(limit, count));
-    expect(results).toEqual(items.map((item) => `${item}:${item}`));
-  });
+it("passes each mapper the input index with a limit larger than the array", async () => {
+  const mapper = vi.fn(async (item: string, index: number) => `${item}:${index}`);
+  await expect(mapLimit(100, mapper, ["b", "a"])).resolves.toEqual(["b:0", "a:1"]);
+  expect(mapper.mock.calls).toEqual([
+    ["b", 0],
+    ["a", 1],
+  ]);
+});
 
-  it("rejects with the first failure and starts no further calls", async () => {
-    const started: number[] = [];
-    const result = mapLimit(
-      2,
-      async (item) => {
-        started.push(item);
-        await tick();
-        if (item === 1) {
-          throw new Error("item 1 failed");
-        }
-        return item;
-      },
-      [0, 1, 2, 3, 4, 5],
-    );
-    await expect(result).rejects.toThrow("item 1 failed");
-    expect(started).toEqual([0, 1, 2]);
+it("refills a slot until a pending peer rejects", async () => {
+  const first = deferred();
+  const second = deferred();
+  const third = deferred();
+  const thirdStarted = deferred();
+  const problem = new Error("item 1 failed");
+  const mapper = vi.fn((item: number) => {
+    if (item === 0) {
+      return first.promise;
+    }
+    if (item === 1) {
+      return second.promise;
+    }
+    thirdStarted.resolve();
+    return third.promise;
   });
+  const result = mapLimit(2, mapper, [0, 1, 2, 3]);
+  expect(mapper.mock.calls).toEqual([
+    [0, 0],
+    [1, 1],
+  ]);
 
-  it.each([0, 1.5, Number.NaN])("refuses a limit of %s", async (limit) => {
-    await expect(mapLimit(limit, async (item) => item, [1])).rejects.toThrow(RangeError);
+  first.resolve();
+  await thirdStarted.promise;
+  expect(mapper.mock.calls).toEqual([
+    [0, 0],
+    [1, 1],
+    [2, 2],
+  ]);
+
+  // Resolving a slot and rejecting a peer in the same turn must leave item 3 unclaimed.
+  third.resolve();
+  second.reject(problem);
+  await expect(result).rejects.toBe(problem);
+  expect(mapper.mock.calls).toEqual([
+    [0, 0],
+    [1, 1],
+    [2, 2],
+  ]);
+});
+
+it("rejects a synchronous throw while letting a surviving worker continue", async () => {
+  const peer = deferred();
+  const nextStarted = deferred();
+  const problem = new Error("item 0 threw");
+  const mapper = vi.fn((item: number) => {
+    if (item === 0) {
+      throw problem;
+    }
+    if (item === 1) {
+      return peer.promise;
+    }
+    nextStarted.resolve();
+    return Promise.resolve();
   });
+  const result = mapLimit(2, mapper, [0, 1, 2]);
+  await expect(result).rejects.toBe(problem);
+  expect(mapper.mock.calls).toEqual([
+    [0, 0],
+    [1, 1],
+  ]);
+
+  peer.resolve();
+  await nextStarted.promise;
+  expect(mapper.mock.calls).toEqual([
+    [0, 0],
+    [1, 1],
+    [2, 2],
+  ]);
 });

@@ -2,38 +2,50 @@
 // finishes, and a build host's descriptor limit can be as low as 256.
 export const READ_LIMIT = 16;
 
-// Maps each item with map, running at most limit calls at a time, and resolves to the results
-// in item order. Rejects with the first failure and starts no further calls after it.
-export async function mapLimit<T, R>(
+// Maps in item order and stops taking new work when a mapper promise rejects.
+export function mapLimit<T, R>(
   limit: number,
   map: (item: T, index: number) => Promise<R>,
   items: readonly T[],
 ): Promise<R[]> {
+  return mapOrdered({ failure: "stop", name: "mapLimit" }, limit, map, items);
+}
+
+// Internal scheduler. Each worker claims one index, then waits for its mapper before claiming again.
+export async function mapOrdered<T, R>(
+  context: { readonly failure: "continue" | "stop"; readonly name: string },
+  limit: number,
+  mapper: (item: T, index: number) => Promise<R>,
+  items: readonly T[],
+): Promise<R[]> {
   if (!Number.isInteger(limit) || limit < 1) {
-    throw new RangeError(`mapLimit needs a positive integer limit, not ${limit}`);
+    throw new RangeError(`${context.name} needs a positive integer limit, not ${limit}`);
   }
+
   const results = new Array<R>(items.length);
-  // One index sequence shared by every worker, so each item is mapped once.
   const pending = items.keys();
-  let failed = false;
-  // Records a failure as it happens, so no worker starts another call after it.
-  const run = (index: number): Promise<void> =>
-    map(items[index] as T, index).then(
-      (result) => {
-        results[index] = result;
-      },
-      (error: unknown) => {
-        failed = true;
-        throw error;
-      },
-    );
+  let stopped = false;
+  const stop = (error: unknown): never => {
+    stopped = true;
+    throw error;
+  };
   const worker = async (): Promise<void> => {
     for (const index of pending) {
-      if (failed) {
+      if (stopped) {
         return;
       }
-      // eslint-disable-next-line no-await-in-loop
-      await run(index);
+      const result = mapper(items[index] as T, index);
+      // A synchronous throw above stops only its own worker, as before.
+      if (context.failure === "stop") {
+        // Record rejection before peers resume from their chained promises.
+        // eslint-disable-next-line no-await-in-loop
+        await result.then((value) => {
+          results[index] = value;
+        }, stop);
+      } else {
+        // eslint-disable-next-line no-await-in-loop
+        results[index] = await result;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
