@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Semantic foreground press feedback in 0.109.0
+
+Additive. A semantic foreground action can forward the opted-in control's
+`beginPressFeedback` callback and retain its current guarded keydown activation.
+The router clears the cue on release or ownership invalidation. Native Enter
+and Space retain their browser timing.
+
 ## Owned control press feedback in 0.108.0
 
 Additive. Set `pressFeedback: "owned"` on a DOM button or form row and return
