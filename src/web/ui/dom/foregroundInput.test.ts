@@ -7,7 +7,7 @@ import { createButton } from "./controls/button.ts";
 import { createFormRow } from "./controls/formRow.ts";
 import { createModalLayer } from "./dialogs/modalLayer.ts";
 import { trackInputModality } from "./focusModality.ts";
-import { bindForegroundInput } from "./foregroundInput.ts";
+import { bindForegroundInput, type ForegroundInputOptions } from "./foregroundInput.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -49,9 +49,9 @@ function pointer(type: string, target: Element, init: PointerEventInit = {}, tim
   return event.defaultPrevented;
 }
 
-function fixture() {
+function fixture(options: ForegroundInputOptions = {}) {
   const gameEscape = vi.fn();
-  const input = bindForegroundInput({ gameEscape: () => gameEscape }, document);
+  const input = bindForegroundInput({ gameEscape: () => gameEscape, ...options }, document);
   cleanups.push(input.dispose);
   const root = document.createElement("main");
   document.body.append(root);
@@ -700,4 +700,184 @@ it("admits a semantic action that declines paint but rejects a replacement durin
   expect(key(" ", {}, "keyup")).toBe(true);
   expect(end).toHaveBeenCalledOnce();
   expect(action.activate).toHaveBeenCalledOnce();
+});
+
+const physicalAliases: ForegroundInputOptions = {
+  classifySemanticKey: ({ code }) => (code === "KeyE" || code === "KeyF" ? "press" : undefined),
+};
+
+it("classifies shifted physical aliases immediately without sharing native confirmation", () => {
+  const { input, root } = fixture(physicalAliases);
+  const activate = vi.fn();
+  const view = createButton(document, {
+    content: { kind: "text", label: "Use" },
+    getAction: () => ({ activate }),
+    pressFeedback: "owned",
+    rule: { holdMs: 500, slopPx: 8 },
+  });
+  const other = control(root);
+  const click = vi.fn();
+  cleanups.push(view.dispose);
+  root.append(view.element);
+  view.element.addEventListener("click", click);
+  input.register({ resolveKey: view.foregroundAction, root });
+  view.element.focus();
+  for (const [code, value] of [
+    ["KeyE", "É"],
+    ["KeyF", "А"],
+  ]) {
+    expect(key(value!, { code: code!, shiftKey: true })).toBe(true);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+    // A changed printed key during a repeat keeps the same physical owner.
+    expect(key("a", { code: code!, repeat: true })).toBe(true);
+    expect(document.activeElement).toBe(view.element);
+    expect(key(value!, { code: code! }, "keyup")).toBe(true);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+  }
+  expect(key("e", { code: "KeyQ" })).toBe(false);
+  expect(activate).toHaveBeenCalledTimes(2);
+  expect(click).not.toHaveBeenCalled();
+  expect(document.activeElement).not.toBe(other.element);
+});
+
+it("keeps physical aliases out of editing, composition, shortcuts and blocked admission", () => {
+  const { input, root } = fixture(physicalAliases);
+  const row = control(root);
+  const editor = document.createElement("input");
+  const slider = document.createElement("div");
+  slider.setAttribute("role", "slider");
+  slider.tabIndex = 0;
+  root.append(editor, slider);
+  const gate = createModalInputGate();
+  input.register({
+    guard: { gate },
+    preserveKey: (event) => event.target === slider,
+    resolveKey: () => row,
+    root,
+  });
+  row.element.focus();
+  for (const extra of [
+    { altKey: true },
+    { ctrlKey: true },
+    { isComposing: true },
+    { keyCode: 229 },
+    { metaKey: true },
+  ]) {
+    expect(key("é", { code: "KeyE", ...extra })).toBe(false);
+  }
+  editor.focus();
+  expect(key("é", { code: "KeyE" })).toBe(false);
+  slider.focus();
+  expect(key("é", { code: "KeyE" })).toBe(false);
+  expect(key("ArrowRight", { code: "ArrowRight" })).toBe(false);
+  row.element.focus();
+  const modal = gate.open();
+  expect(key("é", { code: "KeyE" })).toBe(true);
+  modal.close();
+  expect(key("é", { code: "KeyE", repeat: true })).toBe(true);
+  expect(row.activate).not.toHaveBeenCalled();
+});
+
+it("uses the focused ready section without falling through to the pointer resolver", () => {
+  const { input, root } = fixture(physicalAliases);
+  const first = document.createElement("section");
+  const second = document.createElement("section");
+  root.append(first, second);
+  const left = control(first);
+  const right = control(second);
+  const pointerAction = { ...right, activate: vi.fn() };
+  let leftReady = true;
+  const resolveKey = vi.fn((target: EventTarget) =>
+    target === left.element && leftReady ? left : target === right.element ? right : null,
+  );
+  input.register({
+    preserveKey: (event) => event.key === "ArrowDown",
+    resolve: () => pointerAction,
+    resolveKey,
+    root,
+  });
+  for (const row of [left, right]) {
+    row.element.focus();
+    expect(key("é", { code: "KeyE" })).toBe(true);
+    expect(key("é", { code: "KeyE" }, "keyup")).toBe(true);
+  }
+  leftReady = false;
+  left.element.focus();
+  expect(key("é", { code: "KeyE" })).toBe(true);
+  expect(key("ArrowDown")).toBe(false);
+  expect(vi.mocked(left.activate)).toHaveBeenCalledOnce();
+  expect(vi.mocked(right.activate)).toHaveBeenCalledOnce();
+  expect(pointerAction.activate).not.toHaveBeenCalled();
+  resolveKey.mockClear();
+  pointer("pointerdown", right.element);
+  expect(pointer("pointerup", right.element)).toBe(true);
+  expect(pointerAction.activate).toHaveBeenCalledOnce();
+  expect(resolveKey).not.toHaveBeenCalled();
+});
+
+it.each(["focus", "identity", "removal", "readiness", "modal"] as const)(
+  "cancels a native Space release resolved through resolveKey after %s changes",
+  (loss) => {
+    const { input, root } = fixture(physicalAliases);
+    let identity = 0;
+    let ready = true;
+    const activate = vi.fn();
+    const view = createButton(document, {
+      content: { kind: "text", label: "Use" },
+      getAction: () => ({ activate, identity }),
+      pressFeedback: "owned",
+      rule: { holdMs: 500, slopPx: 8 },
+    });
+    cleanups.push(view.dispose);
+    root.append(view.element);
+    const other = control(root);
+    input.register({
+      ready: () => ready,
+      resolveKey: (target) => (target === view.element ? view.foregroundAction() : undefined),
+      root,
+    });
+    view.element.focus();
+    expect(key(" ", { code: "Space" })).toBe(false);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+    if (loss === "focus") {
+      other.element.focus();
+    } else if (loss === "identity") {
+      identity++;
+      input.refresh();
+    } else if (loss === "removal") {
+      view.element.remove();
+      input.refresh();
+      other.element.focus();
+    } else if (loss === "readiness") {
+      ready = false;
+      input.refresh();
+      ready = true;
+    } else {
+      const modal = document.createElement("aside");
+      document.body.append(modal);
+      input.register({ layer: "modal", root: modal })();
+    }
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+    expect(key(" ", { code: "Space" }, "keyup")).toBe(true);
+    expect(activate).not.toHaveBeenCalled();
+    expect(other.activate).not.toHaveBeenCalled();
+  },
+);
+
+it("does not dispatch a physical alias if resolution briefly opens a higher surface", () => {
+  const { input, root } = fixture(physicalAliases);
+  const row = control(root);
+  const modal = document.createElement("aside");
+  document.body.append(modal);
+  input.register({
+    resolveKey: () => {
+      input.register({ layer: "modal", root: modal })();
+      return row;
+    },
+    root,
+  });
+  row.element.focus();
+  expect(key("é", { code: "KeyE" })).toBe(true);
+  expect(key("é", { code: "KeyE" }, "keyup")).toBe(true);
+  expect(row.activate).not.toHaveBeenCalled();
 });

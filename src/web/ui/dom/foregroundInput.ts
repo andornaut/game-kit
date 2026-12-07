@@ -30,12 +30,19 @@ export interface ForegroundSurface {
   readonly tabTargets?: () => readonly HTMLElement[];
   // Resolve admitted actions from focused controls or pointer targets at dispatch.
   readonly resolve?: (target: EventTarget) => ForegroundAction | null | undefined;
+  // When supplied, exclusively resolves key actions. Pointer actions still use resolve.
+  readonly resolveKey?: ForegroundSurface["resolve"];
   // Only supply a dialogue's existing Skip action.
   readonly skip?: () => ForegroundAction | null | undefined;
   readonly dismiss?: () => ForegroundAction | null | undefined;
 }
 
+export type ForegroundSemanticKey = Readonly<Pick<KeyboardEvent, "code" | "key" | "shiftKey">>;
+
 export interface ForegroundInputOptions {
+  // Replaces logical press aliases while keeping native Enter and Space and the navigation map.
+  // A classified semantic press can use Shift. Other modifiers and input guards still apply.
+  readonly classifySemanticKey?: (key: ForegroundSemanticKey) => "press" | undefined;
   // Read the game's currently available Pause/Menu entry only when there is no foreground.
   readonly gameEscape?: () => (() => void) | undefined;
 }
@@ -62,7 +69,9 @@ const always = () => true;
 interface OwnedKey {
   readonly surface?: ForegroundSurface;
   readonly check: () => boolean;
+  readonly semanticAlias?: true;
   action?: ForegroundAction;
+  cancelled?: true;
   native?: true;
   focus?: Element;
   endFeedback?: () => void;
@@ -93,12 +102,12 @@ function sameAction(captured: ForegroundAction, current: ForegroundAction | unde
   return Object.is(identity(captured), identity(current));
 }
 
-function modified(event: KeyboardEvent | MouseEvent): boolean {
+function modified(event: KeyboardEvent | MouseEvent, allowShift = false): boolean {
   return (
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
-    (event.shiftKey && (!("key" in event) || event.key !== "Tab"))
+    (event.shiftKey && !allowShift && (!("key" in event) || event.key !== "Tab"))
   );
 }
 
@@ -186,12 +195,14 @@ export function bindForegroundInput(
     enabled(candidate.element)
       ? candidate
       : undefined;
-  const targetAction = (surface: ForegroundSurface, target: Node) => {
-    const candidate = surface.resolve?.(target);
+  const targetAction = (surface: ForegroundSurface, target: Node, resolve = surface.resolve) => {
+    const candidate = resolve?.(target);
     return candidate != null && candidate.element.contains(target)
       ? action(surface, candidate)
       : undefined;
   };
+  const keyAction = (surface: ForegroundSurface, target: Node) =>
+    targetAction(surface, target, surface.resolveKey ?? surface.resolve);
   const native = (surface: ForegroundSurface | undefined, event: KeyboardEvent) => {
     const target = event.composedPath()[0];
     if (!(target instanceof view.Element)) {
@@ -245,6 +256,7 @@ export function bindForegroundInput(
     }
   };
   const invalidateKey = (held: OwnedKey) => {
+    held.cancelled = true;
     delete held.action;
     delete held.focus;
     delete held.native;
@@ -264,7 +276,7 @@ export function bindForegroundInput(
     }
   };
   const currentKeyAction = (held: OwnedKey) => {
-    const { action: captured, check, focus = captured?.element, native, surface } = held;
+    const { action: captured, check, focus = captured?.element, surface } = held;
     if (
       captured === undefined ||
       surface === undefined ||
@@ -276,8 +288,8 @@ export function bindForegroundInput(
     ) {
       return undefined;
     }
-    const current = targetAction(surface, focus);
-    return current?.native === native &&
+    const current = keyAction(surface, focus);
+    return current?.native === captured.native &&
       sameAction(captured, current) &&
       held.action === captured &&
       focus === document.activeElement &&
@@ -359,7 +371,20 @@ export function bindForegroundInput(
       }
       return;
     }
-    const input = foregroundKeyAction(event.key, event.shiftKey);
+    const nativeConfirm = key === "enter" || key === " ";
+    const classify = options.classifySemanticKey;
+    const eligible = !event.defaultPrevented && !event.isComposing && event.keyCode !== 229;
+    const semanticAlias =
+      !nativeConfirm &&
+      (event.repeat && held !== undefined
+        ? held.semanticAlias === true
+        : eligible && !modified(event, true) && classify?.(event) === "press");
+    const logical = foregroundKeyAction(event.key, event.shiftKey);
+    const input = semanticAlias
+      ? "press"
+      : classify !== undefined && !nativeConfirm && logical === "press"
+        ? undefined
+        : logical;
     const tab = event.key === "Tab";
     if (event.repeat && held !== undefined) {
       consume(event);
@@ -383,10 +408,9 @@ export function bindForegroundInput(
     }
     if (
       input === undefined ||
+      !eligible ||
       event.defaultPrevented ||
-      event.isComposing ||
-      event.keyCode === 229 ||
-      modified(event)
+      modified(event, semanticAlias)
     ) {
       return;
     }
@@ -413,7 +437,11 @@ export function bindForegroundInput(
       return;
     }
     const check = capture(surface, event);
-    const press: OwnedKey = { check, surface };
+    const press: OwnedKey = {
+      check,
+      ...(semanticAlias ? { semanticAlias: true } : {}),
+      surface,
+    };
     ownedKeys.set(id, press);
     if (!ready(surface) || !check()) {
       event.preventDefault();
@@ -423,17 +451,17 @@ export function bindForegroundInput(
       const active = document.activeElement;
       const target = event.composedPath()[0];
       const admitted =
-        inside(surface, active) && inside(surface, target)
-          ? targetAction(surface, active)
-          : undefined;
+        inside(surface, active) && inside(surface, target) ? keyAction(surface, active) : undefined;
       if (
         admitted?.native === true &&
         admitted.element instanceof view.HTMLButtonElement &&
         admitted.element === active &&
         active === document.activeElement &&
         admitted.element === target &&
-        (key === "enter" || key === " ") &&
-        check()
+        nativeConfirm &&
+        check() &&
+        !press.cancelled &&
+        ownedKeys.get(id) === press
       ) {
         press.action = admitted;
         press.native = true;
@@ -447,10 +475,18 @@ export function bindForegroundInput(
         return;
       }
       event.preventDefault();
-      if (admitted === undefined || !check()) {
+      if (
+        admitted === undefined ||
+        !check() ||
+        ((semanticAlias || surface.resolveKey !== undefined) &&
+          (press.cancelled || active !== document.activeElement || ownedKeys.get(id) !== press))
+      ) {
         return;
       }
-      if (admitted.native === true || admitted.beginPressFeedback === undefined) {
+      if (
+        (admitted.native === true && !semanticAlias) ||
+        admitted.beginPressFeedback === undefined
+      ) {
         admitted.activate();
         return;
       }
@@ -676,7 +712,8 @@ export function bindForegroundInput(
   const refresh = () => {
     for (const key of ownedKeys.values()) {
       if (
-        key.action?.beginPressFeedback !== undefined &&
+        key.action !== undefined &&
+        (key.action.beginPressFeedback !== undefined || key.surface?.resolveKey !== undefined) &&
         (key.surface === undefined || !ready(key.surface) || currentKeyAction(key) === undefined)
       ) {
         invalidateKey(key);
