@@ -1,19 +1,21 @@
-import { Textures } from "phaser";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+
+import type { Renderer, Textures } from "phaser";
 import { describe, expect, it, vi } from "vitest";
 
 import { setTextureFilters } from "./textureFilter.ts";
 
-vi.mock("phaser", async () => {
-  const nodeModule = await import("node:module");
-  const path = await import("node:path");
-  const load = nodeModule.createRequire(import.meta.url);
-  const root = path.dirname(load.resolve("phaser/package.json"));
-  // The real constants, so tests compare against Phaser's values rather than copies.
-  return { Textures: { FilterMode: load(path.join(root, "src/textures/const.js")) } };
+vi.mock("phaser", () => {
+  throw new Error("Texture filtering must not load Phaser at runtime");
 });
 
-function source() {
-  return { setFilter: vi.fn() };
+const load = createRequire(import.meta.url);
+const phaser = dirname(load.resolve("phaser/package.json"));
+const FilterMode = load(join(phaser, "src/textures/const.js")) as typeof Textures.FilterMode;
+
+function source(state: { glTexture?: object | null; renderer?: object; scaleMode?: number } = {}) {
+  return { ...state, setFilter: vi.fn() };
 }
 function manager(keys: Record<string, ReturnType<typeof source>[]>): Textures.TextureManager {
   return {
@@ -33,14 +35,14 @@ describe("setTextureFilters", () => {
       ]),
     );
     expect([a, b, c].map((value) => value.setFilter.mock.calls)).toEqual([
-      [[Textures.FilterMode.NEAREST]],
-      [[Textures.FilterMode.NEAREST]],
-      [[Textures.FilterMode.LINEAR]],
+      [[FilterMode.NEAREST]],
+      [[FilterMode.NEAREST]],
+      [[FilterMode.LINEAR]],
     ]);
   });
 
   it("sets a source shared by keys with one mode once", () => {
-    const page = source();
+    const page = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
     setTextureFilters(
       manager({ hero: [page], tree: [page] }),
       new Map([
@@ -48,7 +50,7 @@ describe("setTextureFilters", () => {
         ["tree", "nearest"],
       ]),
     );
-    expect(page.setFilter).toHaveBeenCalledExactlyOnceWith(Textures.FilterMode.NEAREST);
+    expect(page.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.NEAREST);
   });
 
   it("throws on a missing key without changing any filter", () => {
@@ -77,5 +79,96 @@ describe("setTextureFilters", () => {
       ),
     ).toThrow("Textures hero and tree share a source with different filters");
     expect([own, page].map((value) => value.setFilter.mock.calls.length)).toEqual([0, 0]);
+  });
+
+  it("skips a matching atlas page and sets a distinct dirty source once", () => {
+    const gl = { LINEAR: 0x2601, NEAREST: 0x2600, isContextLost: () => false };
+    const page = source({
+      glTexture: { magFilter: gl.LINEAR, minFilter: gl.LINEAR, webGLTexture: {} },
+      renderer: { gl },
+      scaleMode: FilterMode.LINEAR,
+    });
+    const dirty = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
+    setTextureFilters(
+      { skipUnchanged: true, textures: manager({ hero: [page, dirty], tree: [page, dirty] }) },
+      new Map([
+        ["hero", "linear"],
+        ["tree", "linear"],
+      ]),
+    );
+    expect(page.setFilter).not.toHaveBeenCalled();
+    expect(dirty.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.LINEAR);
+  });
+
+  it("skips matching Canvas metadata but reapplies when WebGL cannot be verified", () => {
+    const canvas = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
+    const gl = { LINEAR: 0x2601, NEAREST: 0x2600, isContextLost: () => true };
+    const lost = source({
+      glTexture: { magFilter: gl.NEAREST, minFilter: gl.NEAREST, webGLTexture: {} },
+      renderer: { gl },
+      scaleMode: FilterMode.NEAREST,
+    });
+    const missing = source({ glTexture: null, renderer: { gl }, scaleMode: FilterMode.NEAREST });
+    setTextureFilters(
+      { skipUnchanged: true, textures: manager({ art: [canvas, lost, missing] }) },
+      new Map([["art", "nearest"]]),
+    );
+    expect(canvas.setFilter).not.toHaveBeenCalled();
+    expect(lost.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.NEAREST);
+    expect(missing.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.NEAREST);
+  });
+
+  it("reapplies after a Phaser resize resets minification despite matching scaleMode", () => {
+    const { prototype } = load(
+      join(phaser, "src/renderer/webgl/wrappers/WebGLTextureWrapper.js"),
+    ) as typeof Renderer.WebGL.Wrappers.WebGLTextureWrapper;
+    const gl = {
+      CLAMP_TO_EDGE: 0x812f,
+      LINEAR: 0x2601,
+      NEAREST: 0x2600,
+      REPEAT: 0x2901,
+      isContextLost: () => false,
+    };
+    const renderer = { config: { antialias: false }, gl };
+    const glTexture = {
+      _processTexture: vi.fn(),
+      height: 24,
+      magFilter: gl.LINEAR,
+      minFilter: gl.LINEAR,
+      renderer,
+      webGLTexture: {},
+      width: 24,
+    };
+    const page = source({ glTexture, renderer, scaleMode: FilterMode.LINEAR });
+    const context = { skipUnchanged: true, textures: manager({ art: [page] }) };
+    const filters = new Map([["art", "linear"]] as const);
+    setTextureFilters(context, filters);
+    expect(page.setFilter).not.toHaveBeenCalled();
+    prototype.resize.call(glTexture as unknown as typeof prototype, 30, 30);
+    expect(glTexture.minFilter).toBe(gl.NEAREST);
+    expect(glTexture.magFilter).toBe(gl.LINEAR);
+    setTextureFilters(context, filters);
+    expect(page.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.LINEAR);
+  });
+
+  it("validates missing keys and conflicts before applying an opt-in batch", () => {
+    const page = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
+    const dirty = source();
+    const context = {
+      skipUnchanged: true,
+      textures: manager({ first: [dirty], hero: [page], tree: [page] }),
+    };
+    const filters = new Map<string, "linear" | "nearest">([
+      ["first", "nearest"],
+      ["hero", "nearest"],
+    ]);
+    expect(() => setTextureFilters(context, new Map([...filters, ["absent", "nearest"]]))).toThrow(
+      "No texture absent to filter",
+    );
+    expect(() => setTextureFilters(context, new Map([...filters, ["tree", "linear"]]))).toThrow(
+      "Textures hero and tree share a source with different filters",
+    );
+    expect(dirty.setFilter).not.toHaveBeenCalled();
+    expect(page.setFilter).not.toHaveBeenCalled();
   });
 });
