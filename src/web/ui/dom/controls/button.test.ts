@@ -154,6 +154,91 @@ it("exposes compound nodes and retains them through refresh and content changes"
   view.dispose();
 });
 
+it("consumes denied native clicks before refusal and leaves semantic routes independent", () => {
+  let state: ButtonState = { availability: { kind: "pointer-refusal" } };
+  const activate = vi.fn();
+  const refuse = vi.fn();
+  const bubble = vi.fn();
+  const admitNativeClick = vi.fn((event: MouseEvent) => event.detail === 0);
+  const view = createButton(document, {
+    admitNativeClick,
+    content: { kind: "text", label: "Open" },
+    getAction: () => ({ activate }),
+    getState: () => state,
+    onPointerRefusal: refuse,
+    rule,
+  });
+  const { element } = view;
+  document.body.append(element);
+  element.addEventListener("click", bubble);
+  const pointer = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
+  expect(element.dispatchEvent(pointer)).toBe(false);
+  expect(admitNativeClick).toHaveBeenCalledExactlyOnceWith(pointer, element);
+  expect(refuse).not.toHaveBeenCalled();
+  expect(bubble).not.toHaveBeenCalled();
+
+  state = {};
+  element.click();
+  expect(activate).toHaveBeenCalledOnce();
+  expect(bubble).toHaveBeenCalledOnce();
+  view.holdAction()!.activate();
+  view.foregroundAction()!.activate();
+  expect(activate).toHaveBeenCalledTimes(3);
+  expect(admitNativeClick).toHaveBeenCalledTimes(2);
+  view.dispose();
+});
+
+it("dispatches only fresh state for the same action after native click admission", () => {
+  const original = vi.fn();
+  const fresh = vi.fn();
+  const unavailable = vi.fn();
+  const id = Symbol("open");
+  let action: { activate(): void; identity: symbol } | null = { activate: original, identity: id };
+  let state: ButtonState = {};
+  let duringAdmission: (event: MouseEvent) => void = () => {};
+  const view = createButton(document, {
+    admitNativeClick(event) {
+      duringAdmission(event);
+      return true;
+    },
+    content: { kind: "text", label: "Open" },
+    getAction: () => action,
+    getState: () => state,
+    onUnavailable: unavailable,
+    rule,
+  });
+  document.body.append(view.element);
+  const click = () =>
+    view.element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+
+  duringAdmission = () => {
+    action = { activate: fresh, identity: Symbol("replacement") };
+  };
+  expect(click()).toBe(false);
+  duringAdmission = () => {
+    action = null;
+  };
+  expect(click()).toBe(false);
+  action = { activate: original, identity: id };
+  duringAdmission = (event) => event.preventDefault();
+  expect(click()).toBe(false);
+  expect(original).not.toHaveBeenCalled();
+  expect(fresh).not.toHaveBeenCalled();
+
+  duringAdmission = () => {
+    action = { activate: fresh, identity: id };
+  };
+  expect(click()).toBe(true);
+  expect(fresh).toHaveBeenCalledOnce();
+  duringAdmission = () => {
+    state = { availability: { kind: "unavailable", reason: "Need a key" } };
+  };
+  expect(click()).toBe(false);
+  expect(fresh).toHaveBeenCalledOnce();
+  expect(unavailable).toHaveBeenCalledExactlyOnceWith("Need a key");
+  view.dispose();
+});
+
 it("rechecks native disabled, visible refusal, omission and inherited isolation at invocation", () => {
   let state: ButtonState = {};
   const activate = vi.fn();

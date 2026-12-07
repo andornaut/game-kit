@@ -85,6 +85,8 @@ export interface ButtonOptions {
   readonly content: ButtonContent;
   readonly appearance?: ButtonAppearance;
   readonly rule: HoldRule;
+  // Runs in native click capture. A false result consumes the click before activation or refusal.
+  readonly admitNativeClick?: (event: MouseEvent, element: HTMLButtonElement) => boolean;
   // Let the existing input routers paint only a press they admitted for this action.
   readonly pressFeedback?: "owned";
   // Read the current semantic action at dispatch. Change identity when repurposing the button.
@@ -329,6 +331,21 @@ export function createButton(document: Document, options: ButtonOptions): Button
     let state: ReturnType<typeof current>;
     try {
       state = current();
+      const admit = options.admitNativeClick;
+      if (state !== null && admit !== undefined) {
+        const expected = state.action === null ? undefined : identity(state.action);
+        if (!admit(event, element) || event.defaultPrevented || !admitted()) {
+          stopClick(event);
+          return;
+        }
+        // The caller can synchronously cancel or replace the action while admitting the click.
+        state = current();
+        const action = state?.action;
+        if (!Object.is(action == null ? undefined : identity(action), expected)) {
+          stopClick(event);
+          return;
+        }
+      }
     } catch (error) {
       stopClick(event);
       throw error;
