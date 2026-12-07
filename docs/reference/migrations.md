@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Turned slider coordinates in 0.119.0
+
+Pass `frameTurn: () => turn` to the DOM slider to interpret pointer steps
+and drag slop along the track in a turned frame. The turn defaults to zero.
+A changed turn cancels the current press. The game supplies its actual
+frame turn and qualifies browser scrolling and gesture handling with its
+touch-action styles.
+
 ## Phaser camera fitting in 0.118.0
 
 Use `readCameraFit(base, scale)` and `bindCameraViewport` from
