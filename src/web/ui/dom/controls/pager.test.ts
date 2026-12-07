@@ -4,7 +4,9 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createModalInputGate } from "../../../../input/modalInput.ts";
 import { PAGER_GAP, pagerState } from "../../../../ui/actions/pager.ts";
+import { bindHoldActions } from "../../../input/dom/holdActions.ts";
 import * as refusalCue from "../refusalCue.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import {
@@ -90,6 +92,61 @@ describe("createPager", () => {
     pager.refresh();
     expect(pager.next.element.disabled).toBe(true);
   });
+
+  it.each([undefined, "owned"] as const)(
+    "preserves both step actions with press feedback %s",
+    (pressFeedback) => {
+      let active = true;
+      const { pager, step } = fixture({
+        active: () => active,
+        pressFeedback,
+        state: () => pagerState(1, 3),
+      });
+      const controls = [pager.previous, pager.next];
+      const resolve = (target: EventTarget | null) =>
+        target instanceof Node
+          ? (controls.find(({ element }) => element.contains(target))?.holdAction() ?? null)
+          : null;
+      const stop = bindHoldActions(
+        {
+          activation: "pointer-release",
+          guard: { gate: createModalInputGate() },
+          resolve,
+          resolvePointer: (event) => resolve(event.target),
+        },
+        pager.element,
+      );
+      const pointer = (type: string, element: HTMLElement) =>
+        element.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, button: 0, isPrimary: true, pointerId: 1 }),
+        );
+      try {
+        for (const control of controls) {
+          const { element } = control;
+          expect(element.getAttribute("data-ui-press-feedback")).toBe(pressFeedback ?? null);
+          expect(control.foregroundAction()?.beginPressFeedback !== undefined).toBe(
+            pressFeedback === "owned",
+          );
+          pointer("pointerdown", element);
+          expect(element.hasAttribute("data-ui-pressed")).toBe(pressFeedback === "owned");
+          pointer("pointerup", element);
+          expect(element.hasAttribute("data-ui-pressed")).toBe(false);
+        }
+        expect(step.mock.calls).toEqual([[-1], [1]]);
+        active = false;
+        for (const { element } of controls) {
+          pointer("pointerdown", element);
+          pointer("pointerup", element);
+          expect(element.hasAttribute("data-ui-pressed")).toBe(false);
+        }
+        expect(step).toHaveBeenCalledTimes(2);
+        expect(pager.count.textContent).toBe("2 / 3");
+      } finally {
+        stop();
+        pager.dispose();
+      }
+    },
+  );
 
   it("plays the refusal cue on a pointer press of an unavailable step", () => {
     vi.useFakeTimers();

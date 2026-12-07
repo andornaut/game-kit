@@ -14,6 +14,7 @@ import { stopRefusal } from "../refusalCue.ts";
 import { type ActionGroupView, createActionGroup } from "./actionGroup.ts";
 import {
   type ButtonAppearance,
+  type ButtonOptions,
   type ButtonRefusal,
   type ButtonView,
   createButton,
@@ -47,6 +48,7 @@ export interface PagerOptions {
   // The game's appearance for both buttons: its skin classes and layout. Their role is secondary.
   readonly appearance?: Omit<ButtonAppearance, "role">;
   readonly rule: HoldRule;
+  readonly pressFeedback?: ButtonOptions["pressFeedback"];
   // The current page and page count, read on each refresh and before each step.
   readonly state: () => PagerState;
   // The count's player text for state, such as "2 / 5". With dots it is read, not shown.
@@ -136,6 +138,7 @@ export function createPager(document: Document, options: PagerOptions): PagerVie
         },
       }),
       ...(refusal === undefined ? {} : { onPointerRefusal: () => refuseControl(button.element) }),
+      ...(options.pressFeedback === undefined ? {} : { pressFeedback: options.pressFeedback }),
       rule: options.rule,
     });
     button.face.querySelector<HTMLElement>("span")?.setAttribute("data-ui-refusal-label", "");
