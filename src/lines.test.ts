@@ -1,6 +1,26 @@
 import { describe, expect, it } from "vitest";
 
-import { type FieldTable, fillLine, sentences, strayNames, wrapWords } from "./lines.ts";
+import {
+  type FieldTable,
+  fillLine,
+  fillNamesWith,
+  sentences,
+  strayNames,
+  wrapWords,
+} from "./lines.ts";
+
+describe("fillNamesWith", () => {
+  it("resolves each occurrence lazily, keeps missing tokens and inserts literal replacement text", () => {
+    const names: string[] = [];
+    let uses = 0;
+    const result = fillNamesWith((name) => {
+      names.push(name);
+      return name === "count" ? String(++uses) : name === "literal" ? "$&{count}" : undefined;
+    }, "{count} {unknown} {count} {literal}");
+    expect(result).toBe("1 {unknown} 2 $&{count}");
+    expect(names).toEqual(["count", "unknown", "count", "literal"]);
+  });
+});
 
 describe("strayNames", () => {
   it("reports each name a line uses that its table does not list", () => {

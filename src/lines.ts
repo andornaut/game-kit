@@ -15,7 +15,12 @@ export function placeholders(line: string): string[] {
 
 // Every name, wherever it appears, is replaced by its value; an unknown name is left as is.
 export function fillNames(line: string, values: Readonly<Record<string, string>>): string {
-  return line.replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
+  return fillNamesWith((name) => values[name], line);
+}
+
+// Resolve each matched name in order. Undefined keeps the original placeholder.
+export function fillNamesWith(resolve: (name: string) => string | undefined, line: string): string {
+  return line.replace(/\{(\w+)\}/g, (match, name: string) => resolve(name) ?? match);
 }
 
 // The line at key in a group, with the names its table lists filled in.

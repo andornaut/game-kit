@@ -70,6 +70,7 @@ Node and edge construction, window clipping and the canonical line format are do
 
 - `numbers.clamp(minimum, maximum, value)` does not reorder bounds and propagates NaN. `lerp` does not clamp. See `src/numbers.ts`.
 - `text/bitmapFont.advanceWidth` measures pen advance, including trailing whitespace. `inkWidth` measures inked columns. See `src/text/bitmapFont.ts`.
+- `runtime/lines.fillNamesWith(resolve, line)` calls the resolver once per placeholder in input order. Return a string to substitute, or `undefined` to keep the placeholder. The resolver owns lookup and coercion. Replacement text is inserted literally.
 
 ## View coordinates
 
