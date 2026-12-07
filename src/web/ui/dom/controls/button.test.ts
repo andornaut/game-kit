@@ -762,3 +762,99 @@ it("plays the kit cue by default and refuses silently without a refusal", () => 
     silent.dispose();
   }
 });
+
+it.each(["native-click", "pointer-release"] as const)(
+  "paints the owned touch before %s activation and never paints the destination",
+  (activation) => {
+    const root = document.createElement("div");
+    const gate = createModalInputGate();
+    const open = vi.fn(() => {
+      source.element.hidden = true;
+      destination.element.hidden = false;
+      gate.open();
+      expect(source.element.hasAttribute("data-ui-pressed")).toBe(false);
+    });
+    const arrive = vi.fn();
+    const make = (label: string, activate: () => void) =>
+      createButton(document, {
+        content: { kind: "text", label },
+        getAction: () => ({ activate }),
+        pressFeedback: "owned",
+        rule,
+      });
+    const source = make("Open", open);
+    const destination = make("Destination", arrive);
+    destination.element.hidden = true;
+    root.append(source.element, destination.element);
+    document.body.append(root);
+    const guard = { gate };
+    const stopGuard = guardClicks(guard, root);
+    const resolve = (target: EventTarget | null) =>
+      target instanceof Node && source.element.contains(target) ? source.holdAction() : null;
+    const stop = bindHoldActions(
+      activation === "native-click"
+        ? { guard, resolve }
+        : { activation, guard, resolve, resolvePointer: (event) => resolve(event.target) },
+      root,
+    );
+    const send = (type: string, target = source.element) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          detail: type === "click" ? 1 : 0,
+          isPrimary: true,
+          pointerId: 4,
+          pointerType: "touch",
+        }),
+      );
+    try {
+      send("pointerdown");
+      expect(source.element.hasAttribute("data-ui-pressed")).toBe(true);
+      expect(open).not.toHaveBeenCalled();
+      send("pointerup");
+      expect(source.element.hasAttribute("data-ui-pressed")).toBe(false);
+      if (activation === "native-click") {
+        expect(open).not.toHaveBeenCalled();
+        expect(send("click")).toBe(true);
+      } else {
+        expect(send("click", destination.element)).toBe(false);
+      }
+      expect(open).toHaveBeenCalledOnce();
+      expect(arrive).not.toHaveBeenCalled();
+      expect(destination.element.hasAttribute("data-ui-pressed")).toBe(false);
+    } finally {
+      stop();
+      stopGuard();
+      source.dispose();
+      destination.dispose();
+    }
+  },
+);
+
+it("discards owned paint when a button is repurposed or becomes unavailable", () => {
+  let identity = 0;
+  let available = true;
+  const view = createButton(document, {
+    content: { kind: "text", label: "Use" },
+    getAction: () => ({ activate: vi.fn(), identity }),
+    getState: () => ({ availability: { kind: available ? "available" : "disabled" } }),
+    pressFeedback: "owned",
+    rule,
+  });
+  document.body.append(view.element);
+  const original = view.holdAction()!;
+  const release = original.beginPressFeedback!()!;
+  expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+  identity += 1;
+  view.refresh();
+  expect(original.beginPressFeedback!()).toBeUndefined();
+  expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+  view.foregroundAction()!.beginPressFeedback!();
+  release();
+  expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+  available = false;
+  view.refresh();
+  expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+  view.dispose();
+});

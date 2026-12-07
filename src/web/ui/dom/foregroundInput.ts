@@ -3,7 +3,9 @@ import { foregroundKeyAction, stepFocus } from "../../../ui/focusKeys.ts";
 import type { HoldAction } from "../../input/dom/index.ts";
 import { focusTarget, recordInputModality, trackInputModality } from "./focusModality.ts";
 
-export type ForegroundAction = Readonly<Pick<HoldAction, "element" | "available" | "activate">> & {
+export type ForegroundAction = Readonly<
+  Pick<HoldAction, "element" | "available" | "activate" | "beginPressFeedback">
+> & {
   // Supply a stable logical identity when resolve recreates the activation closure.
   readonly identity?: unknown;
   // A native button already wired to the same action through its guarded click handler.
@@ -44,6 +46,11 @@ export interface ForegroundInput {
   dispose(): void;
 }
 
+export interface ForegroundInputBinding extends ForegroundInput {
+  // Notify the router after a scope or readiness change outside register/unregister.
+  refresh(): void;
+}
+
 const PRIORITY = { crash: 3, modal: 1, page: 0, recovery: 2 };
 const FOCUSABLE =
   'a[href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [tabindex]';
@@ -56,6 +63,7 @@ interface OwnedKey {
   readonly surface?: ForegroundSurface;
   readonly check: () => boolean;
   native?: ForegroundAction;
+  endFeedback?: () => void;
 }
 
 interface SecondaryPress {
@@ -122,7 +130,7 @@ function visible(element: HTMLElement, view: Window): boolean {
 export function bindForegroundInput(
   options: ForegroundInputOptions,
   document: Document,
-): ForegroundInput {
+): ForegroundInputBinding {
   const view = document.defaultView;
   if (view === null) {
     throw new Error("Foreground input requires a document window");
@@ -225,6 +233,25 @@ export function bindForegroundInput(
       focusTarget(next);
     }
   };
+  const clearFeedback = (held: OwnedKey) => {
+    const end = held.endFeedback;
+    delete held.endFeedback;
+    end?.();
+  };
+  const invalidateKey = (held: OwnedKey) => {
+    delete held.native;
+    clearFeedback(held);
+  };
+  const matchesNative = (held: OwnedKey, native: ForegroundAction, surface: ForegroundSurface) => {
+    const current = targetAction(surface, native.element);
+    return (
+      current?.native === true &&
+      sameAction(native, current) &&
+      held.native === native &&
+      native.element === document.activeElement &&
+      held.check()
+    );
+  };
   const nativePhase = (held: OwnedKey, event: KeyboardEvent) => {
     const { check, native, surface } = held;
     if (
@@ -241,14 +268,7 @@ export function bindForegroundInput(
     ) {
       return false;
     }
-    const current = targetAction(surface, native.element);
-    return (
-      current?.native === true &&
-      sameAction(native, current) &&
-      held.native === native &&
-      native.element === document.activeElement &&
-      check()
-    );
+    return matchesNative(held, native, surface);
   };
 
   const escape = (event: KeyboardEvent, id: string) => {
@@ -301,11 +321,15 @@ export function bindForegroundInput(
         if (event.type === "keyup") {
           ownedKeys.delete(id);
         }
-        if (nativePhase(held, event)) {
+        const native = nativePhase(held, event);
+        if (event.type === "keyup") {
+          clearFeedback(held);
+        }
+        if (native && held.native !== undefined) {
           event.stopImmediatePropagation();
         } else {
           if (!event.repeat) {
-            delete held.native;
+            invalidateKey(held);
           }
           consume(event);
         }
@@ -331,6 +355,9 @@ export function bindForegroundInput(
       return;
     }
     ownedKeys.delete(id);
+    if (held !== undefined) {
+      clearFeedback(held);
+    }
     if (
       input === undefined ||
       event.defaultPrevented ||
@@ -386,6 +413,22 @@ export function bindForegroundInput(
         check()
       ) {
         press.native = admitted;
+        if (admitted.beginPressFeedback !== undefined) {
+          try {
+            const end = admitted.beginPressFeedback();
+            if (end !== undefined && ownedKeys.get(id) === press && press.native === admitted) {
+              press.endFeedback = end;
+            } else {
+              end?.();
+              invalidateKey(press);
+              event.preventDefault();
+            }
+          } catch (error) {
+            invalidateKey(press);
+            event.preventDefault();
+            throw error;
+          }
+        }
         return;
       }
       event.preventDefault();
@@ -578,14 +621,49 @@ export function bindForegroundInput(
       event.stopImmediatePropagation();
     }
   };
+  const invalidateNative = () => {
+    for (const key of ownedKeys.values()) {
+      invalidateKey(key);
+    }
+  };
   const clear = () => {
+    invalidateNative();
     ownedKeys.clear();
     secondary = undefined;
     clearRelease();
   };
-  const invalidateNative = () => {
+  const refresh = () => {
     for (const key of ownedKeys.values()) {
-      delete key.native;
+      const { native, surface } = key;
+      if (
+        key.endFeedback !== undefined &&
+        (native === undefined ||
+          surface === undefined ||
+          native.element !== document.activeElement ||
+          top() !== surface ||
+          !ready(surface) ||
+          !key.check() ||
+          !native.available() ||
+          !matchesNative(key, native, surface))
+      ) {
+        invalidateKey(key);
+      }
+    }
+  };
+  const onFocusOut = (event: FocusEvent) => {
+    for (const key of ownedKeys.values()) {
+      if (key.endFeedback !== undefined && key.native?.element === event.target) {
+        invalidateKey(key);
+      }
+    }
+  };
+  const onVisibility = () => {
+    if (document.hidden) {
+      for (const key of ownedKeys.values()) {
+        if (key.endFeedback !== undefined) {
+          invalidateKey(key);
+        }
+      }
     }
   };
   const invalidateCovered = () => {
@@ -598,7 +676,7 @@ export function bindForegroundInput(
     }
     for (const key of ownedKeys.values()) {
       if (key.surface !== surface) {
-        delete key.native;
+        invalidateKey(key);
       }
     }
   };
@@ -616,7 +694,9 @@ export function bindForegroundInput(
   view.addEventListener("lostpointercapture", onPointerEnd, true);
   view.addEventListener("dragstart", onDragStart, true);
   view.addEventListener("focusin", invalidateNative, true);
+  view.addEventListener("focusout", onFocusOut, true);
   view.addEventListener("blur", clear);
+  document.addEventListener("visibilitychange", onVisibility);
 
   return {
     dispose() {
@@ -636,8 +716,11 @@ export function bindForegroundInput(
       view.removeEventListener("lostpointercapture", onPointerEnd, true);
       view.removeEventListener("dragstart", onDragStart, true);
       view.removeEventListener("focusin", invalidateNative, true);
+      view.removeEventListener("focusout", onFocusOut, true);
       view.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", onVisibility);
     },
+    refresh,
     register(surface) {
       if (disposed || surface.root.ownerDocument !== document || surfaces.has(surface)) {
         throw new RangeError("Foreground surface requires its document's active router");

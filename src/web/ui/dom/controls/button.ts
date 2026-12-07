@@ -83,6 +83,8 @@ export interface ButtonOptions {
   readonly content: ButtonContent;
   readonly appearance?: ButtonAppearance;
   readonly rule: HoldRule;
+  // Let the existing input routers paint only a press they admitted for this action.
+  readonly pressFeedback?: "owned";
   // Read the current semantic action at dispatch. Change identity when repurposing the button.
   readonly getAction: (element: HTMLButtonElement) => ButtonAction | null;
   // The initial read receives the detached button. Refresh after later state changes.
@@ -160,7 +162,23 @@ export function createButton(document: Document, options: ButtonOptions): Button
   if (appearance?.role !== undefined) {
     setButtonRole(appearance.role, element);
   }
+  const ownedFeedback = options.pressFeedback === "owned";
+  if (ownedFeedback) {
+    element.setAttribute("data-ui-press-feedback", "owned");
+  }
   let disposed = false;
+  let manualPressed = false;
+  let pressedIdentity: unknown;
+  const presses = new Set<symbol>();
+  const paintPressed = () =>
+    element.toggleAttribute("data-ui-pressed", manualPressed || presses.size > 0);
+  const clearOwnedPresses = () => {
+    if (presses.size > 0) {
+      presses.clear();
+      pressedIdentity = undefined;
+      paintPressed();
+    }
+  };
   let previousTabIndex: string | null | undefined;
   const syncTabIndex = (pointerRefusal: boolean) => {
     const tabIndex = element.getAttribute("tabindex");
@@ -223,6 +241,9 @@ export function createButton(document: Document, options: ButtonOptions): Button
       }
       reason.hidden = state.reason === undefined;
     }
+    if (!state.executable) {
+      clearOwnedPresses();
+    }
     return { ...state, pointerRefusal, refused };
   };
   const admitted = () =>
@@ -236,9 +257,13 @@ export function createButton(document: Document, options: ButtonOptions): Button
   const current = () => {
     const state = refresh();
     if (!admitted()) {
+      clearOwnedPresses();
       return null;
     }
     const action = options.getAction(element);
+    if (presses.size > 0 && (action === null || !Object.is(identity(action), pressedIdentity))) {
+      clearOwnedPresses();
+    }
     return disposed ? null : { ...state, action };
   };
   const sameAction = (expected: unknown) => {
@@ -247,6 +272,23 @@ export function createButton(document: Document, options: ButtonOptions): Button
       return null;
     }
     return state;
+  };
+  const beginPressFeedback = (expected: unknown) => {
+    if (sameAction(expected)?.executable !== true) {
+      return undefined;
+    }
+    const token = Symbol("owned button press");
+    pressedIdentity = expected;
+    presses.add(token);
+    paintPressed();
+    return () => {
+      if (presses.delete(token)) {
+        if (presses.size === 0) {
+          pressedIdentity = undefined;
+        }
+        paintPressed();
+      }
+    };
   };
   type Current = NonNullable<ReturnType<typeof current>>;
   const canDispatch = (state: Current) =>
@@ -295,6 +337,8 @@ export function createButton(document: Document, options: ButtonOptions): Button
   return {
     dispose() {
       disposed = true;
+      presses.clear();
+      pressedIdentity = undefined;
       syncTabIndex(false);
       element.removeAttribute("data-ui-pressed");
       element.removeEventListener("click", onClick, true);
@@ -315,6 +359,7 @@ export function createButton(document: Document, options: ButtonOptions): Button
           }
         },
         available: () => sameAction(expected)?.executable === true,
+        ...(ownedFeedback ? { beginPressFeedback: () => beginPressFeedback(expected) } : {}),
         element,
         identity: expected,
         native: true,
@@ -345,6 +390,9 @@ export function createButton(document: Document, options: ButtonOptions): Button
           const next = sameAction(expected);
           return next !== null && canDispatch(next);
         },
+        ...(ownedFeedback && state.executable
+          ? { beginPressFeedback: () => beginPressFeedback(expected) }
+          : {}),
         element,
         hold: () => invoke(true),
         identity: expected,
@@ -354,7 +402,11 @@ export function createButton(document: Document, options: ButtonOptions): Button
     },
     refresh() {
       if (!disposed) {
-        refresh();
+        if (presses.size > 0) {
+          current();
+        } else {
+          refresh();
+        }
       }
     },
     setContent(content) {
@@ -364,7 +416,8 @@ export function createButton(document: Document, options: ButtonOptions): Button
     },
     setPressed(pressed) {
       if (!disposed) {
-        element.toggleAttribute("data-ui-pressed", pressed);
+        manualPressed = pressed;
+        paintPressed();
       }
     },
   };

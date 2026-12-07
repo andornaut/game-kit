@@ -1122,3 +1122,32 @@ it("invalidates synchronously across modal changes without losing the held relea
     binding();
   }
 });
+
+it("clears native-click paint on drag, cancellation, readiness notification, blur and disposal", () => {
+  const show = vi.fn();
+  action = {
+    ...action,
+    beginPressFeedback: () => {
+      show(true);
+      return () => show(false);
+    },
+  };
+  for (const cancel of [
+    () => pointer("pointermove", child, { clientX: 30 }),
+    () => child.dispatchEvent(new Event("dragstart", { bubbles: true })),
+    () => pointer("pointercancel", child),
+    () => pointer("lostpointercapture", child),
+    () => stop.cancel(),
+    () => window.dispatchEvent(new Event("blur")),
+    () => stop(),
+  ]) {
+    show.mockClear();
+    pointer("pointerdown", child);
+    expect(show.mock.calls).toEqual([[true]]);
+    cancel();
+    expect(show.mock.calls).toEqual([[true], [false]]);
+    pointer("pointerup", child);
+    expect(show.mock.calls).toEqual([[true], [false]]);
+  }
+  expect(original).not.toHaveBeenCalled();
+});

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createModalInputGate } from "../../../input/modalInput.ts";
 import { mountLoadingFailure } from "../../progress/dom/loadingFailure.ts";
 import { createButton } from "./controls/button.ts";
+import { createFormRow } from "./controls/formRow.ts";
 import { createModalLayer } from "./dialogs/modalLayer.ts";
 import { trackInputModality } from "./focusModality.ts";
 import { bindForegroundInput } from "./foregroundInput.ts";
@@ -446,4 +447,96 @@ describe("foreground input", () => {
     expect(key("e")).toBe(true);
     expect(opener.activate).toHaveBeenCalledOnce();
   });
+});
+
+it("paints the current form row for native Enter and Space without synthesizing activation", () => {
+  const { input, root } = fixture();
+  const act = vi.fn();
+  const row = createFormRow(document, {
+    getAction: () => ({ activate: act }),
+    label: "Music",
+    pressFeedback: "owned",
+    rule: { holdMs: 500, slopPx: 8 },
+    switch: true,
+  });
+  cleanups.push(row.dispose);
+  root.append(row.element);
+  input.register({ resolve: () => row.foregroundAction(), root });
+  row.element.focus();
+  for (const value of ["Enter", " "]) {
+    act.mockClear();
+    expect(key(value)).toBe(false);
+    expect(row.element.hasAttribute("data-ui-pressed")).toBe(true);
+    expect(act).not.toHaveBeenCalled();
+    // happy-dom doesn't perform the browser's native key default.
+    if (value === "Enter") {
+      row.element.click();
+    }
+    expect(key(value, { repeat: true })).toBe(true);
+    expect(key(value, {}, "keyup")).toBe(false);
+    expect(row.element.hasAttribute("data-ui-pressed")).toBe(false);
+    if (value === " ") {
+      row.element.click();
+    }
+    expect(act).toHaveBeenCalledOnce();
+  }
+});
+
+it("clears Space paint and rejects the stale native release after scope or readiness changes", () => {
+  const { input, root } = fixture();
+  const act = vi.fn();
+  let ready = true;
+  const view = createButton(document, {
+    content: { kind: "text", label: "Use" },
+    getAction: () => ({ activate: act }),
+    pressFeedback: "owned",
+    rule: { holdMs: 500, slopPx: 8 },
+  });
+  cleanups.push(view.dispose);
+  root.append(view.element);
+  const unregister = input.register({ ready: () => ready, resolve: view.foregroundAction, root });
+  view.element.focus();
+  expect(key(" ")).toBe(false);
+  expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+  ready = false;
+  input.refresh();
+  expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+  ready = true;
+  expect(key(" ", {}, "keyup")).toBe(true);
+  expect(key(" ")).toBe(false);
+  const modal = document.createElement("aside");
+  document.body.append(modal);
+  input.register({ layer: "modal", root: modal })();
+  expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+  expect(key(" ", {}, "keyup")).toBe(true);
+  expect(key(" ")).toBe(false);
+  unregister();
+  expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+  expect(key(" ", {}, "keyup")).toBe(true);
+  expect(act).not.toHaveBeenCalled();
+});
+
+it("clears held keyboard paint on focus loss, window blur and router disposal", () => {
+  const { input, root } = fixture();
+  const view = createButton(document, {
+    content: { kind: "text", label: "Use" },
+    getAction: () => ({ activate: vi.fn() }),
+    pressFeedback: "owned",
+    rule: { holdMs: 500, slopPx: 8 },
+  });
+  cleanups.push(view.dispose);
+  root.append(view.element);
+  input.register({ resolve: view.foregroundAction, root });
+  for (const cancel of [
+    () => view.element.blur(),
+    () => window.dispatchEvent(new Event("blur")),
+    () => input.dispose(),
+  ]) {
+    view.element.focus();
+    expect(key(" ")).toBe(false);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+    cancel();
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+    key(" ", {}, "keyup", view.element);
+  }
 });

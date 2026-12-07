@@ -16,6 +16,8 @@ export interface HoldAction {
   readonly available: () => boolean;
   readonly activate: () => void;
   readonly hold?: () => void;
+  // Start paint for this exact action and return its idempotent release.
+  readonly beginPressFeedback?: () => (() => void) | undefined;
   // Compared with Object.is; undefined uses the element as the logical identity.
   readonly identity?: unknown;
 }
@@ -56,6 +58,7 @@ interface Gesture {
   press: HoldPress;
   timer: number | undefined;
   showing: boolean;
+  endFeedback?: () => void;
 }
 
 interface Release {
@@ -174,6 +177,11 @@ export function bindHoldActions(
     view.clearTimeout(releaseTimer);
     releaseTimer = undefined;
   };
+  const clearFeedback = (gesture: Gesture) => {
+    const end = gesture.endFeedback;
+    delete gesture.endFeedback;
+    end?.();
+  };
   const cancel = (followRelease = false) => {
     const previous = active;
     view.clearTimeout(previous?.timer);
@@ -187,9 +195,13 @@ export function bindHoldActions(
       previous.press = { ...previous.press, state: "moved" };
       active = previous;
     }
-    if (previous.showing) {
-      previous.showing = false;
-      releaseOptions?.onPressChange?.(null);
+    try {
+      clearFeedback(previous);
+    } finally {
+      if (previous.showing) {
+        previous.showing = false;
+        releaseOptions?.onPressChange?.(null);
+      }
     }
   };
   const identity = (action: HoldAction) =>
@@ -281,6 +293,9 @@ export function bindHoldActions(
         };
         heldTouch = held;
         held.change = dispatchWithFocus(gesture.element, point, dispatch);
+      }
+      if (active === gesture && gesture.endFeedback !== undefined && current(gesture) === null) {
+        clearFeedback(gesture);
       }
     }
   };
@@ -398,15 +413,41 @@ export function bindHoldActions(
         return;
       }
     }
+    if (action.beginPressFeedback !== undefined) {
+      try {
+        const end = current(gesture)?.beginPressFeedback?.();
+        if (!disposed && active === gesture && gesture.press.state === "holding") {
+          if (end !== undefined) {
+            gesture.endFeedback = end;
+          }
+        } else {
+          end?.();
+          return;
+        }
+      } catch (error) {
+        cancel();
+        throw error;
+      }
+    }
     arm(gesture);
   };
   const travel = (event: PointerEvent) => {
     const gesture = active;
-    if (
-      gesture === undefined ||
-      gesture.pointerId !== event.pointerId ||
-      gesture.press.state === "held"
-    ) {
+    if (gesture === undefined || gesture.pointerId !== event.pointerId) {
+      return;
+    }
+    if (gesture.press.state === "held") {
+      if (gesture.endFeedback !== undefined) {
+        gesture.latest = event;
+        const { rule, start } = gesture.press;
+        if (
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) > rule.slopPx ||
+          (releaseOptions === undefined && !inside(gesture.element, event.target)) ||
+          current(gesture) === null
+        ) {
+          clearFeedback(gesture);
+        }
+      }
       return;
     }
     gesture.latest = event;
@@ -416,6 +457,8 @@ export function bindHoldActions(
       (releaseOptions === undefined ? !inside(gesture.element, event.target) : !physical(gesture))
     ) {
       cancel(true);
+    } else if (gesture.endFeedback !== undefined && current(gesture) === null) {
+      clearFeedback(gesture);
     }
   };
   const activateTap = (gesture: Gesture, action: HoldAction, event: PointerEvent) => {
@@ -508,8 +551,13 @@ export function bindHoldActions(
     }
   };
   const onLostCapture = (event: PointerEvent) => {
-    if (active?.pointerId === event.pointerId && active.press.state !== "held") {
-      cancel(true);
+    const gesture = active;
+    if (gesture?.pointerId === event.pointerId) {
+      if (gesture.press.state === "held") {
+        clearFeedback(gesture);
+      } else {
+        cancel(true);
+      }
     }
   };
   const onMouseDown = (
@@ -570,9 +618,18 @@ export function bindHoldActions(
       clearRelease();
     }
   };
+  const clearActiveFeedback = () => {
+    if (active !== undefined) {
+      clearFeedback(active);
+    }
+  };
   const onVisibility = () => {
     if (document.hidden) {
-      reset();
+      if (releaseOptions !== undefined) {
+        reset();
+      } else {
+        clearActiveFeedback();
+      }
     }
   };
   document.addEventListener("pointerdown", onAnyDown, true);
@@ -585,9 +642,10 @@ export function bindHoldActions(
   document.addEventListener("lostpointercapture", onLostCapture, true);
   root.addEventListener("click", onClick, true);
   view.addEventListener("blur", reset);
+  document.addEventListener("dragstart", clearActiveFeedback, true);
+  document.addEventListener("visibilitychange", onVisibility);
   if (releaseOptions !== undefined) {
     root.addEventListener("mousedown", onMouseDown, true);
-    document.addEventListener("visibilitychange", onVisibility);
   }
   const dispose = () => {
     if (disposed) {
@@ -613,9 +671,10 @@ export function bindHoldActions(
       document.removeEventListener("lostpointercapture", onLostCapture, true);
       root.removeEventListener("click", onClick, true);
       view.removeEventListener("blur", reset);
+      document.removeEventListener("dragstart", clearActiveFeedback, true);
+      document.removeEventListener("visibilitychange", onVisibility);
       if (releaseOptions !== undefined) {
         root.removeEventListener("mousedown", onMouseDown, true);
-        document.removeEventListener("visibilitychange", onVisibility);
       }
     }
   };
