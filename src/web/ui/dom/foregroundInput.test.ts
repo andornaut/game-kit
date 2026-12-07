@@ -594,3 +594,110 @@ it.each(["start", "release"] as const)(
     expect(original.activate).not.toHaveBeenCalled();
   },
 );
+
+it.each(["Enter", " ", "e"])(
+  "paints a semantic form row and activates %s once on keydown",
+  (value) => {
+    const { input, root } = fixture();
+    const native = vi.fn();
+    const row = createFormRow(document, {
+      getAction: () => ({ activate: native }),
+      label: "Invincibility",
+      pressFeedback: "owned",
+      rule: { holdMs: 500, slopPx: 8 },
+      switch: true,
+    });
+    cleanups.push(row.dispose);
+    root.append(row.element);
+    const activate = vi.fn(() => {
+      expect(row.element.hasAttribute("data-ui-pressed")).toBe(true);
+    });
+    input.register({
+      resolve: () => ({
+        activate,
+        available: () => true,
+        beginPressFeedback: row.foregroundAction()!.beginPressFeedback!,
+        element: row.element,
+        identity: "invincibility",
+      }),
+      root,
+    });
+    row.element.focus();
+    expect(key(value)).toBe(true);
+    expect(activate).toHaveBeenCalledOnce();
+    expect(key(value, {}, "keypress")).toBe(true);
+    expect(key(value, { repeat: true })).toBe(true);
+    expect(row.element.hasAttribute("data-ui-pressed")).toBe(true);
+    expect(key(value, {}, "keyup")).toBe(true);
+    expect(row.element.hasAttribute("data-ui-pressed")).toBe(false);
+    expect(activate).toHaveBeenCalledOnce();
+    expect(native).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["identity", "readiness", "modal scope"] as const)(
+  "releases semantic paint on %s invalidation without activating again",
+  (loss) => {
+    const { input, root } = fixture();
+    const action = control(root);
+    const end = vi.fn();
+    const begin = vi.fn(() => end);
+    let identity = 0;
+    let ready = true;
+    input.register({
+      ready: () => ready,
+      resolve: () => ({ ...action, beginPressFeedback: begin, identity }),
+      root,
+    });
+    action.element.focus();
+    expect(key(" ")).toBe(true);
+    expect(begin).toHaveBeenCalledOnce();
+    expect(action.activate).toHaveBeenCalledOnce();
+    if (loss === "modal scope") {
+      const modal = document.createElement("aside");
+      document.body.append(modal);
+      input.register({ layer: "modal", root: modal })();
+    } else {
+      identity += loss === "identity" ? 1 : 0;
+      ready = loss !== "readiness";
+      input.refresh();
+    }
+    expect(end).toHaveBeenCalledOnce();
+    expect(key(" ", { repeat: true })).toBe(true);
+    expect(key(" ", {}, "keyup")).toBe(true);
+    expect(end).toHaveBeenCalledOnce();
+    expect(action.activate).toHaveBeenCalledOnce();
+  },
+);
+
+it("admits a semantic action that declines paint but rejects a replacement during begin", () => {
+  const { input, root } = fixture();
+  const action = control(root);
+  const end = vi.fn();
+  let identity = 0;
+  let replace = false;
+  input.register({
+    resolve: () => ({
+      ...action,
+      beginPressFeedback: () => {
+        if (replace) {
+          identity++;
+          return end;
+        }
+        return undefined;
+      },
+      identity,
+    }),
+    root,
+  });
+  action.element.focus();
+  expect(key(" ")).toBe(true);
+  expect(action.activate).toHaveBeenCalledOnce();
+  expect(key(" ", {}, "keyup")).toBe(true);
+  replace = true;
+  expect(key(" ")).toBe(true);
+  expect(end).toHaveBeenCalledOnce();
+  expect(key(" ", {}, "keyup")).toBe(true);
+  expect(end).toHaveBeenCalledOnce();
+  expect(action.activate).toHaveBeenCalledOnce();
+});
