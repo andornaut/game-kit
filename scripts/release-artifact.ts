@@ -99,10 +99,9 @@ import { mountGraphicsStatus, readGraphicsStatus } from '@andornaut/game-kit/run
 assert.equal(typeof mountGraphicsStatus, 'function');
 assert.deepEqual(readGraphicsStatus(null), { acceleration: 'unknown', api: 'unknown' });
 import { buildLabel } from '@andornaut/game-kit/runtime/web/buildLabel';
-import { shortCommit, UNKNOWN_COMMIT } from '@andornaut/game-kit/build/buildVersion';
+import { isBuildId, shortCommit, UNKNOWN_COMMIT } from '@andornaut/game-kit/build/buildVersion';
 import { replacePhaserFlags } from '@andornaut/game-kit/build/phaserBuild';
 import { crashGate } from '@andornaut/game-kit/runtime/web/crash/crashModel';
-import { isBuildId } from '@andornaut/game-kit/runtime/web/pwa/buildIdentity';
 import { runServiceWorker } from '@andornaut/game-kit/runtime/web/pwa/dom/serviceWorker';
 const previousSelf = globalThis.self;
 try {

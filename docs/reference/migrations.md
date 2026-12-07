@@ -4,6 +4,16 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Retired loader, build identity and Web Storage entry points
+
+Import `isBuildId` from `build/buildVersion`. For Phaser load progress,
+`runtime/load/phaser/watchLoader` already measures the share for waited runs.
+
+Use `runtime/web/save/dom/pageSessionStore` for guarded page session storage
+and `runtime/web/save/dom/localSaveStorage` for the page's save storage. For
+custom save backends, implement the `SaveStorage` port from
+`runtime/save/storage`.
+
 ## Shared layout, input and texture options in 0.113.0
 
 Use `bounds: "scroll"` on the child of a bounded layout stack that should
