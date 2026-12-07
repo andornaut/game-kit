@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Decoded image cache in 0.115.0
+
+Use `createDecodedImageCache(document)` from `runtime/web/ui/dom/imageReady`
+when a canvas crop needs the decoded image. Share one loader per document
+lifetime. Concurrent reads share a promise, and the next read retries a failed
+URL. Continue using `createImageCache` for settle-only reveal readiness.
+
 ## Shared controls and retired entry points in 0.114.0
 
 Use `ButtonContent` with `kind: "compound"` for a visible, accessible label
