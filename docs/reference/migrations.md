@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Edge box overlap in 0.117.0
+
+Use `edgeBoxesOverlap(a, b)` from `runtime/rect` when the caller already
+stores left, right, top and bottom edges. It compares the supplied edges
+strictly and preserves their precision without allocating or converting to
+origin and size.
+
 ## Raw page visibility events in 0.116.0
 
 Use `watchVisibilitySignals({ visibilityTarget, pageHideTarget }, onSignal)`
