@@ -1,14 +1,11 @@
 import {
   type ControlAvailability,
   controlPresentation,
-  disclosurePath,
-  type DisclosureStyle,
   DIVIDER_CLEARANCE,
   type PageDividerStyle,
   validatePageDivider,
 } from "../../../../ui/controlPresentation.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
-import { createChromeSvg } from "./vectorChrome.ts";
 
 // Keep relevant unmet controls focusable and render their visible explanation. The capture guard
 // blocks unavailable clicks before normal action listeners. Custom action paths use invokeControl.
@@ -94,19 +91,4 @@ export function createPageDivider(
     writeLayoutProperties({ "--ui-page-divider-clearance": DIVIDER_CLEARANCE }, divider);
   }
   return divider;
-}
-
-// Decorative only. Its containing native button or link supplies the accessible name and
-// navigation behaviour; action buttons do not receive a disclosure mark automatically.
-export function createDisclosure(document: Document, style: DisclosureStyle): SVGSVGElement {
-  const path = disclosurePath(style);
-  const icon = createChromeSvg(document, style, [
-    { colour: style.colour, kind: "stroke", path, width: style.strokeWidth },
-  ]);
-  icon.classList.add("ui-disclosure-icon");
-  writeLayoutProperties(
-    { "--ui-disclosure-height": style.height, "--ui-disclosure-width": style.width },
-    icon,
-  );
-  return icon;
 }

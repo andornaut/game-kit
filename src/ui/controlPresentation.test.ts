@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type ControlAvailability,
   controlPresentation,
-  disclosurePath,
   DIVIDER_CLEARANCE,
   dividerBandSize,
   invokeControl,
@@ -42,28 +41,7 @@ describe("control availability", () => {
   });
 });
 
-describe("shared divider and disclosure tokens", () => {
-  it("fits a right disclosure stroke inside the caller's box without a font glyph", () => {
-    expect(disclosurePath({ colour: 0x123456, height: 14, strokeWidth: 2, width: 8 })).toEqual([
-      { x: 1, y: 1 },
-      { x: 7, y: 7 },
-      { x: 1, y: 13 },
-    ]);
-  });
-
-  it.each([
-    { height: 0 },
-    { width: Number.POSITIVE_INFINITY },
-    { strokeWidth: 8 },
-    { strokeWidth: -1 },
-    { colour: -1 },
-    { colour: 0.5 },
-  ])("rejects invalid disclosure geometry or colour: %j", (change) => {
-    expect(() =>
-      disclosurePath({ colour: 0, height: 14, strokeWidth: 2, width: 8, ...change }),
-    ).toThrow(RangeError);
-  });
-
+describe("shared divider tokens", () => {
   it("accepts caller-authored divider tokens and rejects invalid ones", () => {
     expect(() => validatePageDivider({ colour: 0, thickness: 1 })).not.toThrow();
     expect(DIVIDER_CLEARANCE).toBe(12);

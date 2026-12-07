@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { ControlAvailability } from "../../../../ui/controlPresentation.ts";
 import {
   bindButtonAvailability,
-  createDisclosure,
   createPageDivider,
   setPageDivider,
 } from "./controlPresentation.ts";
@@ -105,24 +104,5 @@ describe("shared content chrome", () => {
     }
     expect(down.getAttribute("aria-orientation")).toBeNull();
     expect(across.getAttribute("aria-orientation")).toBe("vertical");
-  });
-
-  it("creates a decorative right chevron while the native parent retains navigation semantics", () => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = "Details";
-    const icon = createDisclosure(document, {
-      colour: 0x123456,
-      height: 14,
-      strokeWidth: 2,
-      width: 8,
-    });
-    button.append(icon);
-    expect(icon.getAttribute("aria-hidden")).toBe("true");
-    expect(icon.getAttribute("focusable")).toBe("false");
-    expect(icon.getAttribute("viewBox")).toBe("0 0 8 14");
-    expect(icon.querySelector("path")?.getAttribute("d")).toBe("M1 1 L7 7 L1 13");
-    expect(button.textContent).toBe("Details");
-    expect(icon.style.getPropertyValue("--ui-disclosure-width")).toBe("8");
   });
 });
