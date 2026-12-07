@@ -9,9 +9,3 @@ export {
   parseBuildArchiveIndex,
   readBuildArchivePrefixSize,
 } from "./buildArchive.ts";
-export {
-  encodeUpdateGroupRecipePrefix,
-  parseUpdateGroupRecipes,
-  type UpdateGroupRecipe,
-  type UpdateGroupRecipes,
-} from "./buildGroupRecipes.ts";

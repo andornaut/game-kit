@@ -1,10 +1,6 @@
 import type { Plugin, ResolvedConfig } from "vite";
 
 import {
-  parseUpdateGroupRecipes,
-  type UpdateGroupRecipes,
-} from "../../../web/pwa/archive/index.ts";
-import {
   BUILD_POINTER_URL,
   buildArchivePartUrl,
   buildGroupUrl,
@@ -18,7 +14,6 @@ import {
   MAX_UPDATE_UNITS,
   packContentType,
   soundFormatOf,
-  updateGroupRecipesPath,
   validateVerifiedJsonBodies,
 } from "../../../web/pwa/index.ts";
 import {
@@ -73,11 +68,9 @@ export interface PrecachePluginOptions {
   readonly updateGroup?: (url: string) => string;
   // Install from the prebuilt groups and omit selected logical URLs from the loose output.
   readonly groupedFirstInstall?: { readonly archiveOnly: (url: string) => boolean };
-  // Use a versioned reconstruction recipe as the hosted update group transport.
-  readonly emitUpdateGroupRecipes?: true;
   // Omit the decoded archive-<sha256>-0.bin copy of each compressed group, which only pages on
   // GameKit 0.72.0 and earlier read. Set once no live client predates the compressed transport.
-  // Requires updateGroup without emitUpdateGroupRecipes.
+  // Requires updateGroup.
   readonly omitDecodedGroupCopies?: true;
   // Explicit public, URL-independent JSON families selected from final emitted discovery.
   // The fetch-json-data-v1 profile requires per-file updates.
@@ -97,13 +90,11 @@ export interface PrecachePluginOptions {
 }
 
 // Sound alternatives split from their named group by format, so a device downloads only its own
-// format's sound bytes (buildRecords' installedPointer). Static groups carry a gzip transport;
-// recipe groups keep the decoded archive as their transport, which the origin assembles.
+// format's sound bytes (buildRecords' installedPointer).
 function groupedArchives(
   updateGroup: NonNullable<PrecachePluginOptions["updateGroup"]>,
   alternatives: ReadonlySet<string>,
   listed: ReadonlyMap<string, Uint8Array>,
-  compressed: boolean,
 ): ReturnType<typeof archiveGroup>[] {
   // Iterating sorted map keys also gives each group unique member URLs in order.
   // Keyed by the name, then a space and the sound format. Names contain no space.
@@ -134,7 +125,7 @@ function groupedArchives(
   return [...groups.keys()].sort().map((key) => {
     const { soundFormat, urls } = groups.get(key)!;
     try {
-      return archiveGroup({ compressed, soundFormat }, listed, urls);
+      return archiveGroup({ soundFormat }, listed, urls);
     } catch (error) {
       throw new TypeError(`update group ${JSON.stringify(key)}: ${(error as Error).message}`, {
         cause: error,
@@ -221,7 +212,6 @@ function packFiles(
 export function precachePlugin({
   boot,
   buildId,
-  emitUpdateGroupRecipes,
   groupedFirstInstall,
   hashedFiles = () => ({ sounds: {}, urls: [] }),
   omitDecodedGroupCopies,
@@ -241,25 +231,17 @@ export function precachePlugin({
     if (updateGroup === undefined) {
       throw new TypeError("precache: groupedFirstInstall requires updateGroup");
     }
-    if (packs !== undefined || emitUpdateGroupRecipes === true || wholeBuild === true) {
+    if (packs !== undefined || wholeBuild === true) {
       throw new TypeError(
-        "precache: groupedFirstInstall cannot be combined with packs, emitUpdateGroupRecipes or wholeBuild",
+        "precache: groupedFirstInstall cannot be combined with packs or wholeBuild",
       );
     }
   }
   if (updateGroup !== undefined && wholeBuild === true) {
     throw new TypeError("precache: choose updateGroup or wholeBuild");
   }
-  if (emitUpdateGroupRecipes === true && updateGroup === undefined) {
-    throw new TypeError("precache: emitUpdateGroupRecipes requires updateGroup");
-  }
-  if (
-    omitDecodedGroupCopies === true &&
-    (updateGroup === undefined || emitUpdateGroupRecipes === true)
-  ) {
-    throw new TypeError(
-      "precache: omitDecodedGroupCopies requires updateGroup without emitUpdateGroupRecipes",
-    );
+  if (omitDecodedGroupCopies === true && updateGroup === undefined) {
+    throw new TypeError("precache: omitDecodedGroupCopies requires updateGroup");
   }
   let root: string;
   let config: ResolvedConfig;
@@ -407,12 +389,7 @@ export function precachePlugin({
         let grouped: ReturnType<typeof groupedArchives> | undefined;
         if (updateGroup !== undefined) {
           try {
-            grouped = groupedArchives(
-              updateGroup,
-              new Set(Object.values(sounds).flat()),
-              listed,
-              emitUpdateGroupRecipes !== true,
-            );
+            grouped = groupedArchives(updateGroup, new Set(Object.values(sounds).flat()), listed);
           } catch (error) {
             this.error(`precache: ${(error as Error).message}`);
           }
@@ -609,29 +586,11 @@ export function precachePlugin({
             type: "asset" as const,
           })) ?? []),
         ];
-        if (emitUpdateGroupRecipes === true && grouped !== undefined) {
-          const recipes: UpdateGroupRecipes = {
-            groups: grouped.map(({ archive, files }) => ({
-              archive,
-              files: files.map(([url, byteSize, contentType]) => [
-                url,
-                byteSize,
-                contentType,
-                sha256s.get(url)!,
-              ]),
-            })),
-            schema: 1,
-          };
-          updateAssets.push({
-            fileName: updateGroupRecipesPath(manifest.version).slice(1),
-            source: encoder.encode(JSON.stringify(parseUpdateGroupRecipes(recipes))),
-            type: "asset",
-          });
-        } else if (grouped !== undefined) {
+        if (grouped !== undefined) {
           for (const { archive, decoded, encoded } of grouped) {
             updateAssets.push({
               fileName: buildGroupUrl(archive).slice(1),
-              source: encoded!,
+              source: encoded,
               type: "asset",
             });
             // CLEANUP (added 2026-11-25): pages on GameKit 0.72.0 and earlier stage groups only

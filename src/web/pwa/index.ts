@@ -35,7 +35,6 @@ export {
   pinRecordPath,
   recordsCacheName,
   STAGED_RECORD_PATH,
-  updateGroupRecipesPath,
   type UpdateOffer,
   type UpdateState,
 } from "./buildContract.ts";
@@ -85,16 +84,6 @@ export {
   UPDATE_RETRY_MS,
   updateCheckWait,
 } from "./launchRules.ts";
-export {
-  MAX_ORIGIN_MEMBER_ARCHIVE_BYTES,
-  MAX_ORIGIN_MEMBER_ARCHIVES,
-  MAX_ORIGIN_MEMBERS,
-  type OriginMember,
-  type OriginMemberArchive,
-  originMemberArchivePath,
-  type OriginMemberIndex,
-  parseOriginMemberIndex,
-} from "./originMemberIndex.ts";
 export {
   intervalElapsed,
   PIN_PRUNE_MS,

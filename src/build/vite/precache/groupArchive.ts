@@ -47,6 +47,6 @@ export function encodeGroupArchive(
     decoded,
     encoded,
     files,
-  } = archiveGroup({ compressed: true, soundFormat }, listed, [...listed.keys()].sort());
-  return { archive: decoded, encoded: encoded!, files, group, path: buildGroupUrl(group) };
+  } = archiveGroup({ soundFormat }, listed, [...listed.keys()].sort());
+  return { archive: decoded, encoded, files, group, path: buildGroupUrl(group) };
 }

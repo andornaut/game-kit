@@ -4,7 +4,9 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Phaser UI overlay retirement
+## Retired interfaces in 0.112.0
+
+### Phaser UI overlay
 
 The experimental `runtime/view/phaser/uiCommands`, `uiComposite`,
 `uiProjection` and `uiSubmitter` entry points are retired. Use the
@@ -15,6 +17,23 @@ and `runtime/view/phaser/snapshotRemap` entry points become private.
 Use `build/phaserBuildPlugin` for reduced Phaser builds,
 `runtime/web/view/phaser/followFrameTurn` for frame fitting, and
 `runtime/view/phaser/modalBackdrop` for remapped modal backdrops.
+
+### Origin packing and update group recipes
+
+Remove `emitUpdateGroupRecipes` and serve the prebuilt archives emitted by
+`updateGroup`. Remove origin routes that consume `updateGroupRecipesPath` or
+`runtime/web/pwa/dom/updateGroupArchiveReader` once any retained deployment
+that needs them has been replaced. Group URLs and decoded archive identities
+are unchanged for existing prebuilt configurations.
+
+The standalone `build/originMemberPacks`, `runtime/web/pwa/originMemberIndex`
+and `runtime/web/pwa/dom/originMemberReader` exports are retired. To serve
+original member URLs from a prebuilt deployment, use `groupedFirstInstall`
+with `runtime/web/pwa/dom/groupArchiveMemberReader`, or keep the assets
+directly hosted. See [Serving group archive members at the origin](pwa-integration.md#serving-group-archive-members-at-the-origin).
+
+Centered unprojected Kit modal footer rows now align their face and press
+geometry to the card midpoint when the leftover width is odd.
 
 ## Shared build and browser lifecycles in 0.111.0
 

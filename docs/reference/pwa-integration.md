@@ -124,7 +124,7 @@ inside the installed game. These members stay in the build manifest and group
 archives. Keep bootstrap resources and anything the site serves directly out
 of the predicate. Keep selected members out of any separate public asset copy
 step as well. This option uses static archives and is incompatible with install
-packs, update group recipes, and whole-build archives.
+packs and whole-build archives.
 
 Sound alternatives form their own group per format under the name
 `updateGroup` returns, and the pointer tags each such group with its
@@ -187,50 +187,6 @@ const reader = createGroupArchiveMemberReader(
   pointer,
 );
 ```
-
-## Packed origin files
-
-Use `build/originMemberPacks` to collect selected original paths in
-content-addressed gzip archives. Explicit aliases must use the same bytes and
-media type. The returned schema-1 index at `runtime/web/pwa/originMemberIndex`
-records archive and member SHA-256, byte sizes, member offsets and media types.
-Emit the returned archives at their supplied paths. Both encoded and decoded
-archive sizes are bounded at 24 MiB.
-
-At the origin, pass the index and an archive body storage callback to
-`createOriginMemberReader` from `runtime/web/pwa/dom/originMemberReader`.
-Resolve the request pathname with `reader.read(path)`. An unknown path returns
-`undefined` so the host can try ordinary current-build assets. A known path
-with a missing or invalid archive rejects. The host owns HTTP method and
-cache policy and controls how failures are served.
-
-Origin packing works for direct HTTP requests without a service worker. It
-preserves the logical URL inventory and leaves update mode and update counts
-unchanged.
-
-## Reconstructing update archives at the origin
-
-Set `emitUpdateGroupRecipes: true` alongside `updateGroup` in
-`build/precachePlugin`. Starting in 0.69.0, this emits one JSON recipe at
-`updateGroupRecipesPath(version)` from `runtime/web/pwa/buildContract` and
-omits the raw archive files. The pointer, manifest and requested archive
-URLs stay the same, and recipe groups keep the decoded archive as their
-transport because the origin assembles it. Omit the flag to serve the emitted
-archives directly.
-
-For a version whose backing files are selected, pass its recipe to
-`createUpdateGroupArchiveReader({ readMember }, recipe)` from
-`runtime/web/pwa/dom/updateGroupArchiveReader`. The callback reads an exact
-body stream from that version’s immutable storage or verified origin member
-reader. Use that storage directly to avoid routing back into the assembler.
-`reader.read(path)` reconstructs a known archive at its existing URL after
-checking member and archive bytes. Unknown paths return `undefined`. Known
-paths with missing or invalid bytes reject.
-
-Qualify the assembled route against the current build before deployment.
-The host owns method handling and HTTP cache policy. Publish only the
-current build’s required backing files and one representation of each
-archive. Local caches still preserve the active build during staging.
 
 ## Verified JSON body reuse
 

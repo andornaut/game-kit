@@ -23,7 +23,6 @@ import {
   buildManifestUrl,
   type BuildPointer,
   GROUP_ARCHIVE_IDENTITY,
-  updateGroupRecipesPath,
 } from "../../../web/pwa/buildContract.ts";
 import {
   installedManifest,
@@ -102,7 +101,6 @@ interface Build {
   readonly boot?: PrecachePluginOptions["boot"];
   readonly packs?: PrecachePluginOptions["packs"];
   readonly buildId?: string | undefined;
-  readonly emitUpdateGroupRecipes?: PrecachePluginOptions["emitUpdateGroupRecipes"];
   readonly groupedFirstInstall?: PrecachePluginOptions["groupedFirstInstall"];
   readonly verifiedJsonBodies?: PrecachePluginOptions["verifiedJsonBodies"];
   readonly lateEmitted?: Readonly<Record<string, string>>;
@@ -146,7 +144,6 @@ function fileMap(manifest: BuildManifest) {
 async function precache({
   boot,
   buildId,
-  emitUpdateGroupRecipes,
   emitted = {},
   groupedFirstInstall,
   hashedFiles,
@@ -180,7 +177,6 @@ async function precache({
       precachePlugin({
         ...(boot === undefined ? {} : { boot }),
         buildId,
-        ...(emitUpdateGroupRecipes === undefined ? {} : { emitUpdateGroupRecipes }),
         ...(groupedFirstInstall === undefined ? {} : { groupedFirstInstall }),
         ...(hashedFiles === undefined ? {} : { hashedFiles }),
         ...(omitDecodedGroupCopies === undefined ? {} : { omitDecodedGroupCopies }),
@@ -400,38 +396,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       ...nextSite,
       hashedFiles: () => ({ sounds: {}, urls: ["/art/a.svg", "/art/body.fnt", "/art/z.svg"] }),
     });
-    const withRecipes = await precache({
-      ...options,
-      ...nextSite,
-      emitUpdateGroupRecipes: true,
-      hashedFiles: () => ({ sounds: {}, urls: ["/art/a.svg", "/art/body.fnt", "/art/z.svg"] }),
-    });
-    const recipeName = updateGroupRecipesPath(next.manifest.version).slice(1);
-    expect(next.output.has(recipeName)).toBe(false);
-    expect([...withRecipes.output.keys()].filter((name) => !next.output.has(name))).toEqual([
-      recipeName,
-    ]);
-    const groupPartNames = new Set(
-      next.pointer.groups!.flatMap((group) => [
-        buildGroupUrl(group).slice(1),
-        buildArchivePartUrl(group, 0).slice(1),
-      ]),
-    );
-    expect([...next.output.keys()].filter((name) => !withRecipes.output.has(name)).sort()).toEqual(
-      [...groupPartNames].sort(),
-    );
-    // Only the pointer's group transports differ, checked below.
-    const pointerName = BUILD_POINTER_URL.slice(1);
-    expect(
-      new Map(
-        [...withRecipes.output].filter(([name]) => name !== recipeName && name !== pointerName),
-      ),
-    ).toEqual(
-      new Map(
-        [...next.output].filter(([name]) => !groupPartNames.has(name) && name !== pointerName),
-      ),
-    );
-
     expect(initial.pointer.buildId).not.toBe(next.pointer.buildId);
     expect(initial.pointer.version).not.toBe(next.pointer.version);
     expect(initial.pointer).not.toHaveProperty("archive");
@@ -447,29 +411,20 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     expect(bytesOf(next, art!)).toEqual(bytesOf(initial, art!));
     const identity = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
     const files = fileMap(next.manifest);
-    // Recipe groups keep the decoded archive as their transport.
-    expect(withRecipes.pointer.groups).toEqual(
-      next.pointer.groups!.map(({ byteSize, schema, sha256 }) => ({ byteSize, schema, sha256 })),
-    );
-    const recipes = withRecipes.pointer.groups!.map((group) => {
+    const urls = next.pointer.groups!.map((group) => {
       const bytes = bytesOf(next, group);
-      expect(group).toEqual({ byteSize: bytes.byteLength, schema: 1, sha256: sha256(bytes) });
+      expect(group.byteSize).toBe(bytes.byteLength);
+      expect(group.sha256).toBe(sha256(bytes));
       const index = parseBuildArchiveIndex(identity, bytes.byteLength, bytes);
-      const entries = index.files.map(({ byteSize, contentType, offset, url }) => {
+      return index.files.map(({ byteSize, contentType, offset, url }) => {
         if (url === "/art/body.fnt") {
           expect(contentType).toBe("text/xml; charset=utf-8");
         }
         const digest = sha256(bytes.subarray(offset, offset + byteSize));
         expect({ byteSize, sha256: digest, url }).toEqual(files.get(url));
-        return [url, byteSize, contentType, digest] as const;
+        return url;
       });
-      return { archive: group, files: entries };
     });
-    expect(JSON.parse(Buffer.from(withRecipes.output.get(recipeName)!).toString())).toEqual({
-      groups: recipes,
-      schema: 1,
-    });
-    const urls = recipes.map(({ files }) => files.map(([url]) => url));
     expect(urls[0]).toContain("/");
     expect(urls[1]).toEqual(["/art/a.svg", "/art/body.fnt", "/art/z.svg"]);
     expect(urls.flat().sort()).toEqual([...files.keys()].sort());
@@ -553,9 +508,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       first.output.get(buildGroupUrl(art).slice(1)),
     );
     expect(art.encodedByteSize).toBeLessThan(art.byteSize / 10);
-    // The version follows the groups' decoded identities, not their transport.
-    const recipes = await precache({ ...options, emitUpdateGroupRecipes: true });
-    expect(recipes.manifest.version).toBe(first.manifest.version);
   });
 
   it("omits only the decoded group copies when asked, keeping pointer and manifest", async () => {
@@ -1073,31 +1025,21 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       { groupedFirstInstall: { archiveOnly: () => false } },
       "precache: groupedFirstInstall requires updateGroup",
     ],
-    ...(
-      [
-        { packs: { maxBytes: 1024 } },
-        { emitUpdateGroupRecipes: true },
-        { wholeBuild: true },
-      ] as const
-    ).map((options): [string, Build, string] => [
-      `grouped first install with ${Object.keys(options)[0]}`,
-      { ...options, groupedFirstInstall: { archiveOnly: () => false }, updateGroup: () => "group" },
-      "precache: groupedFirstInstall cannot be combined with packs, emitUpdateGroupRecipes or wholeBuild",
-    ]),
+    ...([{ packs: { maxBytes: 1024 } }, { wholeBuild: true }] as const).map(
+      (options): [string, Build, string] => [
+        `grouped first install with ${Object.keys(options)[0]}`,
+        {
+          ...options,
+          groupedFirstInstall: { archiveOnly: () => false },
+          updateGroup: () => "group",
+        },
+        "precache: groupedFirstInstall cannot be combined with packs or wholeBuild",
+      ],
+    ),
     [
       "omitted decoded group copies without update groups",
       { omitDecodedGroupCopies: true },
-      "precache: omitDecodedGroupCopies requires updateGroup without emitUpdateGroupRecipes",
-    ],
-    [
-      "omitted decoded group copies with update group recipes",
-      { emitUpdateGroupRecipes: true, omitDecodedGroupCopies: true, updateGroup: () => "group" },
-      "precache: omitDecodedGroupCopies requires updateGroup without emitUpdateGroupRecipes",
-    ],
-    [
-      "update group recipes without update groups",
-      { emitUpdateGroupRecipes: true },
-      "precache: emitUpdateGroupRecipes requires updateGroup",
+      "precache: omitDecodedGroupCopies requires updateGroup",
     ],
     [
       "grouped and whole-build modes together",

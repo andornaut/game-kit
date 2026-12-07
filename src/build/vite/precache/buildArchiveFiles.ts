@@ -103,19 +103,19 @@ export function archiveFiles(
 
 const GROUP_ID = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
 
-// A group's decoded bytes and identity are shared by gzip output and origin recipes.
+// A group's decoded bytes identify both its gzip transport and its compatibility copy.
 export function archiveGroup(
-  context: { readonly compressed: boolean; readonly soundFormat: string | undefined },
+  context: { readonly soundFormat: string | undefined },
   listed: ReadonlyMap<string, Uint8Array>,
   sortedUrls: readonly string[],
 ): {
   archive: BuildGroupReference;
   decoded: Uint8Array;
-  encoded: Uint8Array | undefined;
+  encoded: Uint8Array;
   files: readonly BuildArchiveFile[];
 } {
-  const { compressed, soundFormat } = context;
-  if (compressed && soundFormat === "") {
+  const { soundFormat } = context;
+  if (soundFormat === "") {
     throw new RangeError("A group sound format must not be empty");
   }
   const { archive, files, parts } = archiveFiles(
@@ -125,8 +125,8 @@ export function archiveGroup(
     BUILD_ARCHIVE_PART_BYTES,
   );
   const decoded = parts[0]!;
-  const encoded = compressed ? deterministicGzip(decoded) : undefined;
-  if (encoded !== undefined && encoded.byteLength > BUILD_ARCHIVE_PART_BYTES) {
+  const encoded = deterministicGzip(decoded);
+  if (encoded.byteLength > BUILD_ARCHIVE_PART_BYTES) {
     throw new RangeError(
       `compressed archive exceeds ${BUILD_ARCHIVE_PART_BYTES} bytes. Split the group`,
     );
@@ -134,7 +134,8 @@ export function archiveGroup(
   return {
     archive: {
       ...archive,
-      ...(encoded === undefined ? {} : { encodedByteSize: encoded.byteLength, encoding: "gzip" }),
+      encodedByteSize: encoded.byteLength,
+      encoding: "gzip",
       ...(soundFormat === undefined ? {} : { soundFormat }),
     },
     decoded,

@@ -101,7 +101,6 @@
     "src/web/pwa/index.ts",
     "src/web/pwa/installState.ts",
     "src/web/pwa/launchRules.ts",
-    "src/web/pwa/originMemberIndex.ts",
     "src/web/pwa/routerRules.ts",
     "src/web/pwa/storagePersistence.ts",
     "src/web/pwa/verifiedJsonBody.ts",
