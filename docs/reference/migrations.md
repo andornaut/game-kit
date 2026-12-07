@@ -4,6 +4,18 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Shared build and browser lifecycles in 0.111.0
+
+Additive. Use `build/mapBounded` for ordered results from bounded asynchronous
+work. Pass the build's existing concurrency limit.
+
+Use `runtime/web/ui/dom/fpsReadout` to bind sampling to an existing counter
+element. Pass the caller's interval and optional text formatter.
+
+`watchPageHideSignals` in `runtime/web/pwa/dom/visibility` delivers each hidden
+visibility change and each pagehide. Use it for actions such as save flushing
+and input invalidation. Keep `watchVisibility` for deduped visibility state.
+
 ## Pager press feedback and RGBA helpers in 0.110.0
 
 Set `pressFeedback: "owned"` on a Pager to use the existing press feedback
