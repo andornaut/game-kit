@@ -372,10 +372,13 @@ export function bindForegroundInput(
       return;
     }
     const nativeConfirm = key === "enter" || key === " ";
+    const tab = event.key === "Tab";
+    const reserved =
+      nativeConfirm || tab || event.key === "Escape" || event.key.startsWith("Arrow");
     const classify = options.classifySemanticKey;
     const eligible = !event.defaultPrevented && !event.isComposing && event.keyCode !== 229;
     const semanticAlias =
-      !nativeConfirm &&
+      !reserved &&
       (event.repeat && held !== undefined
         ? held.semanticAlias === true
         : eligible && !modified(event, true) && classify?.(event) === "press");
@@ -385,12 +388,12 @@ export function bindForegroundInput(
       : classify !== undefined && !nativeConfirm && logical === "press"
         ? undefined
         : logical;
-    const tab = event.key === "Tab";
     if (event.repeat && held !== undefined) {
       consume(event);
       const { surface } = held;
       if (
         surface !== undefined &&
+        held.semanticAlias !== true &&
         !event.isComposing &&
         !modified(event) &&
         (input === "next" || input === "previous") &&

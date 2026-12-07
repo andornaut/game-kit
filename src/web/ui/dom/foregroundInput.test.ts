@@ -725,6 +725,7 @@ it("classifies shifted physical aliases immediately without sharing native confi
   for (const [code, value] of [
     ["KeyE", "É"],
     ["KeyF", "А"],
+    ["KeyF", "A"],
   ]) {
     expect(key(value!, { code: code!, shiftKey: true })).toBe(true);
     expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
@@ -735,7 +736,7 @@ it("classifies shifted physical aliases immediately without sharing native confi
     expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
   }
   expect(key("e", { code: "KeyQ" })).toBe(false);
-  expect(activate).toHaveBeenCalledTimes(2);
+  expect(activate).toHaveBeenCalledTimes(3);
   expect(click).not.toHaveBeenCalled();
   expect(document.activeElement).not.toBe(other.element);
 });
@@ -880,4 +881,47 @@ it("does not dispatch a physical alias if resolution briefly opens a higher surf
   expect(key("é", { code: "KeyE" })).toBe(true);
   expect(key("é", { code: "KeyE" }, "keyup")).toBe(true);
   expect(row.activate).not.toHaveBeenCalled();
+});
+
+it("reserves actual navigation, dismissal and native confirmation ahead of a permissive classifier", () => {
+  const classifySemanticKey = vi.fn(() => "press" as const);
+  const { input, root } = fixture({ classifySemanticKey });
+  const first = { ...control(root), native: true as const };
+  const second = { ...control(root), native: true as const };
+  const dismiss = vi.fn();
+  const targets = () => [first.element, second.element];
+  input.register({
+    dismiss: () => ({ ...first, activate: dismiss }),
+    resolveKey: (target) => [first, second].find(({ element }) => element === target),
+    root,
+    tabTargets: targets,
+    targets,
+  });
+
+  first.element.focus();
+  for (const [value, code, shiftKey, focused] of [
+    ["Tab", "Tab", false, second.element],
+    ["Tab", "Tab", true, first.element],
+    ["ArrowDown", "ArrowDown", false, second.element],
+    ["ArrowLeft", "ArrowLeft", false, first.element],
+    ["ArrowRight", "ArrowRight", false, second.element],
+    ["ArrowUp", "ArrowUp", false, first.element],
+  ] as const) {
+    expect(key(value, { code, shiftKey })).toBe(true);
+    expect(document.activeElement).toBe(focused);
+    key(value, { code, shiftKey }, "keyup");
+  }
+
+  expect(key("Escape", { code: "Escape" })).toBe(true);
+  expect(dismiss).toHaveBeenCalledOnce();
+  for (const [value, code] of [
+    ["Enter", "NumpadEnter"],
+    [" ", "Space"],
+  ] as const) {
+    expect(key(value, { code })).toBe(false);
+    expect(key(value, { code }, "keyup")).toBe(false);
+  }
+  expect(classifySemanticKey).not.toHaveBeenCalled();
+  expect(first.activate).not.toHaveBeenCalled();
+  expect(second.activate).not.toHaveBeenCalled();
 });

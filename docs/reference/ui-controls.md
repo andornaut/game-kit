@@ -18,7 +18,7 @@ Editors, composition, native controls and keys explicitly reserved by the surfac
 handling. Supply `preserveKey` where a control owns directional movement. Escape uses the top
 surface's eligible Skip or dismissal. The game supplies the fallback and eligibility rules.
 
-Pass `classifySemanticKey` to replace the default logical press aliases. It reads a `ForegroundSemanticKey` with `code`, `key` and `shiftKey` and returns `"press"` for an alias or `undefined`. For example, `({ code }) => code === "KeyE" || code === "KeyF" ? "press" : undefined` follows physical keys across keyboard layouts. Classified aliases activate once on admitted keydown and can use Shift. Native Enter and Space, navigation, editing and composition retain their existing handling.
+Pass `classifySemanticKey` to replace the default logical press aliases. It reads a `ForegroundSemanticKey` with `code`, `key` and `shiftKey` and returns `"press"` for an alias or `undefined`. For example, `({ code }) => code === "KeyE" || code === "KeyF" ? "press" : undefined` follows physical keys across keyboard layouts. Classified aliases activate once on admitted keydown and can use Shift. Enter, Space, Tab, arrows and Escape keep their built-in handling. A classified physical alias takes precedence over a printable letter shortcut. Editing and composition keep their existing handling.
 
 A surface can provide `resolveKey(target)` for keyboard confirmation. Otherwise the router uses `resolve`. When `resolveKey` is supplied, a missing action ends that lookup. Secondary pointers still use `resolve`. A Settings page can register its common dialog once and use its existing nearest-root resolver and guard for the focused control. Keep caller-owned keys with `preserveKey`.
 
