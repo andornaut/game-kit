@@ -32,6 +32,40 @@ interface Retained {
 
 const ignore = () => undefined;
 
+function beginDecode(document: Document, url: string) {
+  const image = document.createElement("img");
+  image.src = url;
+  return { decoded: image.decode(), image };
+}
+
+// Each loader owns the images it creates in this document. Requests for the same URL string
+// share a promise. A failed decode rejects with its original error and the next request retries.
+export function createDecodedImageCache(
+  document: Document,
+): (url: string) => Promise<HTMLImageElement> {
+  const retained = new Map<string, Promise<HTMLImageElement>>();
+  return (url) => {
+    const existing = retained.get(url);
+    if (existing !== undefined) {
+      return existing;
+    }
+    try {
+      const { decoded, image } = beginDecode(document, url);
+      const request = decoded.then(
+        () => image,
+        (error: unknown) => {
+          retained.delete(url);
+          throw error;
+        },
+      );
+      retained.set(url, request);
+      return request;
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  };
+}
+
 // The image cache for document's art. URLs are deduplicated as given, so each must be the one the
 // CSS resolves to.
 export function createImageCache(document: Document): ImageCache {
@@ -39,9 +73,8 @@ export function createImageCache(document: Document): ImageCache {
   const settle = (url: string): Promise<void> => {
     let entry = retained.get(url);
     if (entry === undefined) {
-      const image = document.createElement("img");
-      image.src = url;
-      entry = { image, settled: image.decode().then(ignore, ignore) };
+      const { decoded, image } = beginDecode(document, url);
+      entry = { image, settled: decoded.then(ignore, ignore) };
       retained.set(url, entry);
     }
     return entry.settled;

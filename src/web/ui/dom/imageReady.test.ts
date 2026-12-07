@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createImageCache, PENDING_ATTRIBUTE, revealWhenDecoded } from "./imageReady.ts";
+import {
+  createDecodedImageCache,
+  createImageCache,
+  PENDING_ATTRIBUTE,
+  revealWhenDecoded,
+} from "./imageReady.ts";
 
 // Each decode waits until the test settles it by its image's src.
-let decodes: Map<string, { fail: () => void; finish: () => void }>;
+let decodes: Map<string, { fail: (error?: Error) => void; finish: () => void }>;
 let requested: string[];
 
 beforeEach(() => {
@@ -16,7 +21,7 @@ beforeEach(() => {
     const url = this.getAttribute("src") ?? "";
     requested.push(url);
     return new Promise<void>((resolve, reject) => {
-      decodes.set(url, { fail: () => reject(new Error(url)), finish: resolve });
+      decodes.set(url, { fail: (error = new Error(url)) => reject(error), finish: resolve });
     });
   });
 });
@@ -54,6 +59,47 @@ describe("createImageCache", () => {
     decodes.get("b.png")!.fail();
     expect([afterOne, await settled(decoded)]).toEqual([false, true]);
     await expect(decoded).resolves.toBeUndefined();
+    await cache.decoded(["b.png"]);
+    expect(requested).toEqual(["a.png", "b.png"]);
+  });
+});
+
+describe("createDecodedImageCache", () => {
+  it("shares an in-flight request and retains its decoded image within the owning document", async () => {
+    const load = createDecodedImageCache(document);
+    const otherDocument = document.implementation.createHTMLDocument();
+    const loadOther = createDecodedImageCache(otherDocument);
+    const request = load("sprite.png");
+    expect(load("sprite.png")).toBe(request);
+    expect(await settled(request)).toBe(false);
+    decodes.get("sprite.png")!.finish();
+    const image = await request;
+    expect(image.ownerDocument).toBe(document);
+    expect(await load("sprite.png")).toBe(image);
+
+    const other = loadOther("sprite.png");
+    decodes.get("sprite.png")!.finish();
+    expect((await other).ownerDocument).toBe(otherDocument);
+    expect(await other).not.toBe(image);
+    expect(requested).toEqual(["sprite.png", "sprite.png"]);
+  });
+
+  it("evicts only the rejected URL and preserves the original error for concurrent callers", async () => {
+    const load = createDecodedImageCache(document);
+    const kept = load("kept.png");
+    const first = load("retry.png");
+    const second = load("retry.png");
+    const error = new Error("decode failed");
+    decodes.get("kept.png")!.finish();
+    decodes.get("retry.png")!.fail(error);
+    await expect(first).rejects.toBe(error);
+    await expect(second).rejects.toBe(error);
+    const retry = load("retry.png");
+    expect(retry).not.toBe(first);
+    decodes.get("retry.png")!.finish();
+    expect((await retry).getAttribute("src")).toBe("retry.png");
+    expect(load("kept.png")).toBe(kept);
+    expect(requested).toEqual(["kept.png", "retry.png", "retry.png"]);
   });
 });
 
