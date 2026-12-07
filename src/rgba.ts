@@ -1,12 +1,16 @@
 type RgbRemapper = (colour: number) => number;
+type RgbRemapOptions = {
+  readonly remap: RgbRemapper;
+  readonly preserveTransparentRgb?: boolean;
+};
 
 // Remaps RGBA colours (0xRRGGBB) in place and leaves alpha alone. The default remaps hidden RGB.
 // With preserveTransparentRgb, alpha-zero pixels bypass the mapper and its cache.
 // Each distinct remapped colour is mapped once, and a run reuses the last result without a lookup.
-export function remapRgb(
-  mapping: RgbRemapper | { readonly remap: RgbRemapper; readonly preserveTransparentRgb?: boolean },
-  pixels: Uint8ClampedArray,
-): void {
+export function remapRgb(mapping: RgbRemapOptions, pixels: Uint8ClampedArray): void;
+// Keep the original callable argument visible to Parameters and typed mocks.
+export function remapRgb(mapping: RgbRemapper, pixels: Uint8ClampedArray): void;
+export function remapRgb(mapping: RgbRemapper | RgbRemapOptions, pixels: Uint8ClampedArray): void {
   const isMapper = typeof mapping === "function";
   const remap = isMapper ? mapping : mapping.remap;
   const preserveTransparentRgb = !isMapper && mapping.preserveTransparentRgb === true;

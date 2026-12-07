@@ -65,11 +65,15 @@ describe("remapRgb", () => {
     const alphas = [0, 128, 0, 255, 1, 255];
     const pixels = new Uint8ClampedArray(rgba([CREAM, WHITE, WHITE, GREY, WHITE, WHITE], alphas));
     const seen: number[] = [];
-    const remap = (colour: number) => {
+    const remap: Parameters<typeof remapRgb>[0] = (colour) => {
       seen.push(colour);
       return darken(colour);
     };
-    remapRgb(preserve === undefined ? remap : { preserveTransparentRgb: preserve, remap }, pixels);
+    if (preserve === undefined) {
+      remapRgb(remap, pixels);
+    } else {
+      remapRgb({ preserveTransparentRgb: preserve, remap }, pixels);
+    }
     expect({ asked: seen, pixels: [...pixels] }).toEqual({ asked, pixels: rgba(expected, alphas) });
   });
 });
