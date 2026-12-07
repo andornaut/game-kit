@@ -236,7 +236,11 @@ export function bindForegroundInput(
   const clearFeedback = (held: OwnedKey) => {
     const end = held.endFeedback;
     delete held.endFeedback;
-    end?.();
+    try {
+      end?.();
+    } catch (error) {
+      view.reportError(error);
+    }
   };
   const invalidateKey = (held: OwnedKey) => {
     delete held.native;
@@ -319,11 +323,12 @@ export function bindForegroundInput(
     if (event.type !== "keydown") {
       if (held !== undefined) {
         if (event.type === "keyup") {
-          ownedKeys.delete(id);
-        }
-        const native = nativePhase(held, event);
-        if (event.type === "keyup") {
+          // Leave the key reachable while releasing paint so a reentrant invalidation can find it.
           clearFeedback(held);
+        }
+        const native = nativePhase(held, event) && ownedKeys.get(id) === held;
+        if (event.type === "keyup" && ownedKeys.get(id) === held) {
+          ownedKeys.delete(id);
         }
         if (native && held.native !== undefined) {
           event.stopImmediatePropagation();
@@ -416,17 +421,16 @@ export function bindForegroundInput(
         if (admitted.beginPressFeedback !== undefined) {
           try {
             const end = admitted.beginPressFeedback();
-            if (end !== undefined && ownedKeys.get(id) === press && press.native === admitted) {
+            if (end !== undefined) {
               press.endFeedback = end;
-            } else {
-              end?.();
-              invalidateKey(press);
-              event.preventDefault();
             }
           } catch (error) {
-            invalidateKey(press);
+            view.reportError(error);
+          }
+          // Paint is optional. Revalidate the native action in case the callback changed it.
+          if (!nativePhase(press, event) || ownedKeys.get(id) !== press) {
             event.preventDefault();
-            throw error;
+            invalidateKey(press);
           }
         }
         return;
@@ -636,9 +640,8 @@ export function bindForegroundInput(
     for (const key of ownedKeys.values()) {
       const { native, surface } = key;
       if (
-        key.endFeedback !== undefined &&
-        (native === undefined ||
-          surface === undefined ||
+        native?.beginPressFeedback !== undefined &&
+        (surface === undefined ||
           native.element !== document.activeElement ||
           top() !== surface ||
           !ready(surface) ||
@@ -652,7 +655,7 @@ export function bindForegroundInput(
   };
   const onFocusOut = (event: FocusEvent) => {
     for (const key of ownedKeys.values()) {
-      if (key.endFeedback !== undefined && key.native?.element === event.target) {
+      if (key.native?.beginPressFeedback !== undefined && key.native.element === event.target) {
         invalidateKey(key);
       }
     }
@@ -660,7 +663,7 @@ export function bindForegroundInput(
   const onVisibility = () => {
     if (document.hidden) {
       for (const key of ownedKeys.values()) {
-        if (key.endFeedback !== undefined) {
+        if (key.native?.beginPressFeedback !== undefined) {
           invalidateKey(key);
         }
       }

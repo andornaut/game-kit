@@ -180,7 +180,11 @@ export function bindHoldActions(
   const clearFeedback = (gesture: Gesture) => {
     const end = gesture.endFeedback;
     delete gesture.endFeedback;
-    end?.();
+    try {
+      end?.();
+    } catch (error) {
+      view.reportError(error);
+    }
   };
   const cancel = (followRelease = false) => {
     const previous = active;
@@ -195,13 +199,10 @@ export function bindHoldActions(
       previous.press = { ...previous.press, state: "moved" };
       active = previous;
     }
-    try {
-      clearFeedback(previous);
-    } finally {
-      if (previous.showing) {
-        previous.showing = false;
-        releaseOptions?.onPressChange?.(null);
-      }
+    clearFeedback(previous);
+    if (previous.showing) {
+      previous.showing = false;
+      releaseOptions?.onPressChange?.(null);
     }
   };
   const identity = (action: HoldAction) =>
@@ -416,17 +417,15 @@ export function bindHoldActions(
     if (action.beginPressFeedback !== undefined) {
       try {
         const end = current(gesture)?.beginPressFeedback?.();
-        if (!disposed && active === gesture && gesture.press.state === "holding") {
-          if (end !== undefined) {
-            gesture.endFeedback = end;
-          }
-        } else {
-          end?.();
-          return;
+        if (end !== undefined) {
+          gesture.endFeedback = end;
         }
       } catch (error) {
-        cancel();
-        throw error;
+        view.reportError(error);
+      }
+      if (disposed || active !== gesture || gesture.press.state !== "holding") {
+        clearFeedback(gesture);
+        return;
       }
     }
     arm(gesture);
@@ -514,9 +513,15 @@ export function bindHoldActions(
         rememberRelease({ element: gesture.element, pointerId: gesture.pointerId }, event);
       }
     }
-    if (active === gesture) {
-      cancel();
+    if (active !== gesture) {
+      return;
     }
+    // The visual release may synchronously invalidate this gesture.
+    clearFeedback(gesture);
+    if (active !== gesture) {
+      return;
+    }
+    cancel();
     if (tap && !disposed && revision === downRevision) {
       const action = current(gesture);
       if (action !== null && !disposed && revision === downRevision) {

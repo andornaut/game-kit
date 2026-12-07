@@ -1151,3 +1151,14 @@ it("clears native-click paint on drag, cancellation, readiness notification, blu
   }
   expect(original).not.toHaveBeenCalled();
 });
+
+it("keeps the release click suppressed when clearing paint cancels the owned tap", () => {
+  bindRelease();
+  const end = vi.fn(() => stop.cancel());
+  action = { ...action, beginPressFeedback: () => end };
+  pointer("pointerdown", child);
+  pointer("pointerup", child);
+  expect(end).toHaveBeenCalledOnce();
+  expect(click(child, 4).defaultPrevented).toBe(true);
+  expect(original).not.toHaveBeenCalled();
+});

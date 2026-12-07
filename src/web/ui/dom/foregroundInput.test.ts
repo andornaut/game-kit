@@ -540,3 +540,57 @@ it("clears held keyboard paint on focus loss, window blur and router disposal", 
     key(" ", {}, "keyup", view.element);
   }
 });
+
+it.each(["Enter", " "])("keeps native %s when admitted feedback declines paint", (value) => {
+  const { input, root } = fixture();
+  const action = {
+    ...control(root),
+    beginPressFeedback: vi.fn(() => undefined),
+    native: true as const,
+  };
+  action.element.addEventListener("click", action.activate);
+  input.register({ resolve: () => action, root });
+  action.element.focus();
+  expect(key(value)).toBe(false);
+  expect(action.beginPressFeedback).toHaveBeenCalledOnce();
+  if (value === "Enter") {
+    action.element.click();
+  }
+  expect(key(value, {}, "keyup")).toBe(false);
+  if (value === " ") {
+    action.element.click();
+  }
+  expect(action.activate).toHaveBeenCalledOnce();
+});
+
+it.each(["start", "release"] as const)(
+  "blocks native Space when feedback %s changes the admitted action",
+  (phase) => {
+    const { input, root } = fixture();
+    const original = control(root);
+    let identity = "original";
+    const replace = () => {
+      identity = "replacement";
+    };
+    const end = vi.fn(() => {
+      if (phase === "release") {
+        replace();
+      }
+    });
+    const begin = () => {
+      if (phase === "start") {
+        replace();
+      }
+      return end;
+    };
+    input.register({
+      resolve: () => ({ ...original, beginPressFeedback: begin, identity, native: true }),
+      root,
+    });
+    original.element.focus();
+    expect(key(" ")).toBe(phase === "start");
+    expect(key(" ", {}, "keyup")).toBe(true);
+    expect(end).toHaveBeenCalledOnce();
+    expect(original.activate).not.toHaveBeenCalled();
+  },
+);
