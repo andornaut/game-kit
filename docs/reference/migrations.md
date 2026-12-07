@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Public helper changes in 0.120.0
+
+- Removed `splitBalancedGraphemes` from `runtime/lines`. Use `wrapWords` for whole-word layout.
+- Removed `createDisclosure`, `disclosurePath`, `DisclosureStyle` and the decorative chevron CSS. The control presentation modules still provide availability and dividers.
+- Use `fillNamesWith(resolve, line)` from `runtime/lines` for lazy placeholder lookup or caller-owned coercion. Existing `fillNames(line, values)` calls continue to work.
+
 ## Turned slider coordinates in 0.119.0
 
 Pass `frameTurn: () => turn` to the DOM slider to interpret pointer steps
