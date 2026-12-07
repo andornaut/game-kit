@@ -34,6 +34,7 @@ describe("layout tree validation", () => {
     for (const sizing of [
       undefined,
       { mode: "equal" },
+      { mode: "fill" },
       { mode: "intrinsic" },
       { mode: "tracks", tracks: [{ kind: "fixed", size: 0 }] },
       { mode: "tracks", tracks: [{ kind: "intrinsic" }] },

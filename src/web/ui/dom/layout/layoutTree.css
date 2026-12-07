@@ -30,6 +30,7 @@
 }
 
 .ui-layout-columns[data-ui-layout-sizing="equal"],
+.ui-layout-columns[data-ui-layout-sizing="fill"],
 .ui-layout-columns[data-ui-layout-sizing="tracks"] {
   width: 100%;
 }
@@ -41,6 +42,11 @@
 
 .ui-layout-stack {
   grid-template-columns: minmax(max-content, 1fr);
+}
+
+/* Let an explicitly filling action row negotiate within its stack's actual width. */
+.ui-layout-stack:has(> .ui-layout-columns[data-ui-layout-sizing="fill"]) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ui-layout-stack > * {

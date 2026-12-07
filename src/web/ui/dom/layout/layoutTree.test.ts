@@ -129,6 +129,11 @@ describe("caller component composition", () => {
     expect(element.style.getPropertyValue("--ui-layout-tracks")).toBe(
       "calc(3.5 * var(--ui-unit, 1) * 1px) minmax(0, 1fr)",
     );
+    mounted.update({ ...tree, sizing: { mode: "fill" } });
+    expect(element.getAttribute("data-ui-layout-sizing")).toBe("fill");
+    expect(element.style.getPropertyValue("--ui-layout-tracks")).toBe(
+      "repeat(2, minmax(max-content, 1fr))",
+    );
     mounted.update({ ...tree, sizing: { mode: "intrinsic" } });
     expect(element.style.getPropertyValue("--ui-layout-tracks")).toBe("repeat(2, max-content)");
     mounted.update(tree);

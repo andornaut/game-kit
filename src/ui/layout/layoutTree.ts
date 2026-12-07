@@ -11,7 +11,7 @@ export type LayoutColumnTrack =
   | { readonly kind: "fixed"; readonly size: number };
 
 export type LayoutColumnSizing =
-  | { readonly mode: "equal" | "intrinsic" }
+  | { readonly mode: "equal" | "fill" | "intrinsic" }
   | { readonly mode: "tracks"; readonly tracks: readonly LayoutColumnTrack[] };
 
 export type ComponentNode<S extends LayoutSchema> = {
@@ -57,7 +57,7 @@ function validateColumnSizing(
   if (sizing === null || typeof sizing !== "object") {
     throw new RangeError("Invalid column sizing");
   }
-  if (sizing.mode === "equal" || sizing.mode === "intrinsic") {
+  if (sizing.mode === "equal" || sizing.mode === "fill" || sizing.mode === "intrinsic") {
     if (Object.hasOwn(sizing, "tracks")) {
       throw new RangeError("Column tracks require tracks mode");
     }

@@ -63,7 +63,11 @@ function columnTracks(count: number, sizing: LayoutColumnSizing): string {
     return "none";
   }
   if (sizing.mode !== "tracks") {
-    const track = sizing.mode === "equal" ? "minmax(0, 1fr)" : "max-content";
+    const track = {
+      equal: "minmax(0, 1fr)",
+      fill: "minmax(max-content, 1fr)",
+      intrinsic: "max-content",
+    }[sizing.mode];
     return `repeat(${count}, ${track})`;
   }
   return sizing.tracks

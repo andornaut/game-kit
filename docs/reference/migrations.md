@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Fill rows inside action stacks in 0.107.0
+
+Additive. `allocateActionRowWidths({ width, gap }, minima)` in `runtime/ui/actionGroup`
+allocates a full row or returns `undefined` if it cannot fit. DOM layout tree columns
+can use `sizing: { mode: "fill" }` for the same responsive behavior with natural
+child widths. Use a bounded parent stack and keep the caller's existing overflow
+fallback. Other column modes, action group defaults and independent pagers are unchanged.
+
 ## Measured form value stacks in 0.106.0
 
 Additive. Each row passed to `formRowsGeometry` or `FormRowsView.place` can supply a
