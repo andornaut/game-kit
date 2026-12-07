@@ -445,3 +445,9 @@ Callers supply font faces, source metrics, image sources, surfaces and lifecycle
 | `view/phaser/uiComposite`  | Checks same-frame default-framebuffer readback, including GL errors, flips rows and normalizes declared alpha. Excludes requested owners before UI replay and applies the supplied remap once. Masks, effects, gradients and non-normal blends are unsupported.                                                                                                                          |
 
 Parents own the inert sibling canvas, render-event wiring, modal plane placement and combined visual verification.
+
+## FPS readout
+
+Import `bindFpsReadout` from `@andornaut/game-kit/runtime/web/ui/dom/fpsReadout`. Pass an existing element and `{ sample, intervalMs, format? }` as `bindFpsReadout(options, element)`. The interval is a positive 32-bit integer in milliseconds. The default renders the rounded FPS as a number. Supply `format(roundedFps)` for local units or text.
+
+Call `setVisible(setting)` with the initial setting and on changes. The binding starts hidden, samples immediately on show, and refreshes on the element's document clock while shown. Repeated calls with the same visibility preserve the current interval. Call `dispose()` to stop sampling and hide the readout. The caller retains the element and owns its host, label, accessibility attributes and styling.
