@@ -74,6 +74,7 @@
     "./build/groupArchive": "./src/build/vite/precache/groupArchive.ts",
     "./build/hashedIcons": "./src/build/hashedIcons.ts",
     "./build/hashedIconsPlugin": "./src/build/vite/hashedIconsPlugin.ts",
+    "./build/mapBounded": "./src/build/mapBounded.ts",
     "./build/originMemberPacks": "./src/build/vite/precache/originMemberPacks.ts",
     "./build/phaserBuild": "./src/build/phaserBuild.ts",
     "./build/phaserBuildPlugin": "./src/build/vite/phaserBuild/phaserBuildPlugin.ts",

@@ -16,6 +16,7 @@
     "src/build/buildManifest.ts",
     "src/build/buildVersion.ts",
     "src/build/hashedIcons.ts",
+    "src/build/mapBounded.ts",
     "src/build/phaserBuild.ts",
     "src/build/precacheList.ts",
     "src/build/securityHeaders.ts",

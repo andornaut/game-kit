@@ -6,6 +6,16 @@ but never test helpers.
 
 See [API namespaces and migration](../guides/using-game-kit.md#api-namespaces-and-migration).
 
+## Bounded asynchronous work
+
+Import `mapBounded` from `@andornaut/game-kit/build/mapBounded`. Call
+`mapBounded(limit, mapper, items)` with a finite positive integer limit.
+At most that many mapper calls are pending, and results follow input order.
+An empty input returns an empty array. The first mapper failure rejects the
+result and stops that worker. Other workers can still take new items, so the
+rejection does not mean all mapper work has finished. Callers supply their own
+limit, including any file-read cap.
+
 ## Work items
 
 | ID      | Title                                        | Link                             |
