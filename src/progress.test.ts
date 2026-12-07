@@ -6,7 +6,6 @@ import {
   indeterminateTravel,
   progressBarLayout,
   type ProgressBarStyle,
-  progressDisplayLayout,
 } from "./progress.ts";
 
 const style: ProgressBarStyle = {
@@ -111,48 +110,5 @@ describe("indeterminateSegment", () => {
     { cycleMs: 1000, segment: 1.5 },
   ])("rejects motion %o", (bad) => {
     expect(() => indeterminateSegment(bad, 100, 0)).toThrow(RangeError);
-  });
-});
-
-describe("progressDisplayLayout", () => {
-  it("draws nothing while hidden", () => {
-    expect(progressDisplayLayout(style, motion, frame, { kind: "hidden" })).toBeUndefined();
-  });
-
-  it("draws a measured share as progressBarLayout does", () => {
-    expect(progressDisplayLayout(style, motion, frame, { kind: "measured", value: 0.5 })).toEqual(
-      progressBarLayout(style, frame, 0.5),
-    );
-  });
-
-  it("carries a measured display's opacity on the measured layout", () => {
-    expect(
-      progressDisplayLayout(style, motion, frame, { kind: "measured", opacity: 0.4, value: 1 }),
-    ).toEqual({ ...progressBarLayout(style, frame, 1), opacity: 0.4 });
-  });
-
-  it.each([
-    [2, 1],
-    [-1, 0],
-    [NaN, 1],
-  ])("clamps opacity %s to %s", (opacity, clamped) => {
-    const layout = progressDisplayLayout(style, motion, frame, {
-      kind: "measured",
-      opacity,
-      value: 1,
-    });
-    expect(layout?.opacity).toBe(clamped);
-  });
-
-  it("places every fill band on the travelling segment without a percentage", () => {
-    const layout = progressDisplayLayout(style, motion, frame, {
-      elapsedMs: 400,
-      kind: "indeterminate",
-    });
-    expect(layout?.value).toBeUndefined();
-    expect(layout?.fills).toEqual([
-      { height: 1, width: 25, x: 36, y: 21 },
-      { height: 1, width: 25, x: 36, y: 22 },
-    ]);
   });
 });

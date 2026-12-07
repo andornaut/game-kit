@@ -1,4 +1,3 @@
-import { assertNever } from "./assertNever.ts";
 import { clamp01 } from "./numbers.ts";
 import type { Rect } from "./rect.ts";
 
@@ -33,14 +32,6 @@ export interface ProgressMotion {
   readonly cycleMs: number;
   readonly segment: number;
 }
-
-// What a loading bar shows at one moment: nothing, a measured share, or work of unknown total
-// elapsedMs after the segment began travelling. A measured display's opacity, when present, is
-// in [0, 1] and multiplies the whole bar, as while a finished bar fades out; absent means opaque.
-export type ProgressDisplay =
-  | { readonly kind: "hidden" }
-  | { readonly kind: "indeterminate"; readonly elapsedMs: number }
-  | { readonly kind: "measured"; readonly opacity?: number; readonly value: number };
 
 // Throws a RangeError on a frameAlpha or trackAlpha that is nonfinite or outside [0, 1].
 export function checkProgressBarStyle(style: ProgressBarStyle): void {
@@ -142,34 +133,4 @@ export function indeterminateSegment(
   const lead = Math.floor(phase * steps);
   const x = Math.max(0, lead - length);
   return { width: Math.min(track, lead) - x, x };
-}
-
-// The layout a loading bar draws for display, or undefined while hidden. A measured display's
-// opacity carries into the layout, clamped to [0, 1], nonfinite as opaque. Reduced motion does
-// not change the indeterminate segment.
-export function progressDisplayLayout(
-  style: ProgressBarStyle,
-  motion: ProgressMotion,
-  frame: Rect,
-  display: ProgressDisplay,
-): ProgressBarLayout | undefined {
-  switch (display.kind) {
-    case "hidden":
-      return undefined;
-    case "measured": {
-      const layout = progressBarLayout(style, frame, display.value);
-      const { opacity } = display;
-      if (opacity === undefined) {
-        return layout;
-      }
-      return { ...layout, opacity: Number.isFinite(opacity) ? clamp01(opacity) : 1 };
-    }
-    case "indeterminate": {
-      const track = trackOf(style, frame);
-      const span = indeterminateSegment(motion, track.width, display.elapsedMs);
-      return layoutOf(style, frame, track, span, undefined);
-    }
-    default:
-      return assertNever(display);
-  }
 }
