@@ -34,8 +34,30 @@ const ODD_FOOTER = {
 
 const value = (element: HTMLElement, name: string) => element.style.getPropertyValue(name);
 
+function layoutBox(
+  element: HTMLElement,
+  size: { readonly height: number; readonly width: number },
+  measured?: () => void,
+): void {
+  vi.spyOn(element, "getClientRects").mockImplementation(() => {
+    measured?.();
+    return [size] as unknown as DOMRectList;
+  });
+  const computed = vi.mocked(window.getComputedStyle);
+  const read = computed.getMockImplementation?.() ?? window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) =>
+    target === element
+      ? ({
+          boxSizing: "border-box",
+          height: `${size.height}px`,
+          width: `${size.width}px`,
+        } as CSSStyleDeclaration)
+      : read(target, pseudo),
+  );
+}
+
 function height(element: HTMLElement, px: number): void {
-  vi.spyOn(element, "getBoundingClientRect").mockReturnValue({ height: px } as DOMRect);
+  layoutBox(element, { height: px, width: 0 });
 }
 
 // A UI root with a HUD layer holding the opener and a card layer holding the frame, its close
@@ -649,9 +671,8 @@ describe("a header start slot", () => {
       element.append(part);
     }
     const measuring: boolean[] = [];
-    vi.spyOn(frame.startSlot, "getBoundingClientRect").mockImplementation(() => {
+    layoutBox(frame.startSlot, size, () => {
       measuring.push(frame.startSlot.hasAttribute("data-ui-modal-measuring"));
-      return size as DOMRect;
     });
     return { element, measuring };
   }
@@ -851,8 +872,6 @@ describe("frames without start content", () => {
   }[];
 
   function baselineFrames() {
-    const height = (element: HTMLElement, px: number) =>
-      vi.spyOn(element, "getBoundingClientRect").mockReturnValue({ height: px } as DOMRect);
     const screen = { height: 540, width: 960, x: 0, y: 0 };
     const face = { height: 24, width: 24, x: 6, y: 6 };
     const cases: { frame: unknown; html: string; name: string; units: unknown }[] = [];

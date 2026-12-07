@@ -13,6 +13,7 @@ import {
 } from "../../../../ui/actions/actionGroup.ts";
 import type { ButtonRole, ButtonSize } from "../../../../ui/actions/buttonLayout.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
+import { layoutBorderBoxSize } from "../layoutSize.ts";
 import { readUnit } from "../viewUnits.ts";
 import { placedBoxes } from "./placedRows.ts";
 
@@ -408,30 +409,10 @@ export function createActionGroup(
     measure(elements) {
       assertLive();
       const unit = readUnit(element);
-      const view = element.ownerDocument.defaultView;
       element.setAttribute(ACTION_MEASURING_ATTRIBUTE, "");
       try {
         return elements.map((child) => {
-          if (view === null || child.getClientRects().length === 0) {
-            return { height: 0, width: 0 };
-          }
-          // Use the resolved layout dimensions. Viewport rectangles include ancestor transforms.
-          const style = view.getComputedStyle(child);
-          const pixels = (value: string) => (value.endsWith("px") ? Number.parseFloat(value) : 0);
-          let width = pixels(style.width);
-          let height = pixels(style.height);
-          if (style.boxSizing !== "border-box") {
-            width +=
-              pixels(style.paddingLeft) +
-              pixels(style.paddingRight) +
-              pixels(style.borderLeftWidth) +
-              pixels(style.borderRightWidth);
-            height +=
-              pixels(style.paddingTop) +
-              pixels(style.paddingBottom) +
-              pixels(style.borderTopWidth) +
-              pixels(style.borderBottomWidth);
-          }
+          const { height, width } = layoutBorderBoxSize(child);
           // A rounding allowance keeps an exact length from rounding up a whole unit.
           const whole = (length: number) => Math.max(0, Math.ceil(length / unit - 1e-6));
           return { height: whole(height), width: whole(width) };

@@ -20,6 +20,7 @@ import {
 import { listenOutsideTaps, type PressGuard } from "../domPress.ts";
 import { focusTarget } from "../focusModality.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
+import { layoutBorderBoxSize } from "../layoutSize.ts";
 import { readUnit } from "../viewUnits.ts";
 import type { ModalLayer } from "./modalLayer.ts";
 
@@ -199,7 +200,7 @@ function wholeLength(length: number, unit: number): number {
 }
 
 function wholeHeight(element: HTMLElement, unit: number): number {
-  return wholeLength(element.getBoundingClientRect().height, unit);
+  return wholeLength(layoutBorderBoxSize(element).height, unit);
 }
 
 // Takes the start slot out of the header and the game's content out of the slot.
@@ -532,12 +533,15 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         if (start.width === undefined || start.height === undefined) {
           const startUnit = readUnit(card);
           startSlot.setAttribute(MEASURING, "");
-          const measured = startSlot.getBoundingClientRect();
-          startSlot.removeAttribute(MEASURING);
-          measuredStart = {
-            height: start.height ?? wholeLength(measured.height, startUnit),
-            width: start.width ?? wholeLength(measured.width, startUnit),
-          };
+          try {
+            const measured = layoutBorderBoxSize(startSlot);
+            measuredStart = {
+              height: start.height ?? wholeLength(measured.height, startUnit),
+              width: start.width ?? wholeLength(measured.width, startUnit),
+            };
+          } finally {
+            startSlot.removeAttribute(MEASURING);
+          }
         }
       }
       const placedContext = sized(measuredStart);

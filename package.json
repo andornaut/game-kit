@@ -195,6 +195,7 @@
     "./runtime/web/ui/dom/hudDisc.css": "./src/web/ui/dom/controls/hudDisc.css",
     "./runtime/web/ui/dom/imageReady": "./src/web/ui/dom/imageReady.ts",
     "./runtime/web/ui/dom/layoutProperties": "./src/web/ui/dom/layoutProperties.ts",
+    "./runtime/web/ui/dom/layoutSize": "./src/web/ui/dom/layoutSize.ts",
     "./runtime/web/ui/dom/layoutTree": "./src/web/ui/dom/layout/layoutTree.ts",
     "./runtime/web/ui/dom/layoutTree.css": "./src/web/ui/dom/layout/layoutTree.css",
     "./runtime/web/ui/dom/modalFrame": "./src/web/ui/dom/dialogs/modalFrame.ts",

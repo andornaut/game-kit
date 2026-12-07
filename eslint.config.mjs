@@ -126,6 +126,7 @@ const DIRECT_MODULES = {
     "focusModality",
     "foregroundInput",
     "layoutProperties",
+    "layoutSize",
     "nativeButton",
     "refusalCue",
     "sheetFrames",

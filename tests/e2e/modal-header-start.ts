@@ -191,6 +191,13 @@ async function open(page: Page, spec: Spec) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+async function routeFixture(page: Page, origin: string) {
+  await page.route(origin, (route) => route.fulfill({ body: markup, contentType: "text/html" }));
+  await page.route(`${origin}fixture.css`, (route) =>
+    route.fulfill({ body: fixtureCss, contentType: "text/css" }),
+  );
+}
+
 // Lays out spec on a fresh page and records its report and screenshots, normal and forced.
 async function record(page: Page, spec: Spec) {
   await open(page, spec);
@@ -278,10 +285,7 @@ try {
   const browser = await chromium.launch({ args: ["--disable-dev-shm-usage"], channel: "chromium" });
   try {
     const page = await browser.newPage({ viewport: LANDSCAPE });
-    await page.route(origin, (route) => route.fulfill({ body: markup, contentType: "text/html" }));
-    await page.route(`${origin}fixture.css`, (route) =>
-      route.fulfill({ body: fixtureCss, contentType: "text/css" }),
-    );
+    await routeFixture(page, origin);
     const plain = new Map<string, Awaited<ReturnType<typeof record>>>();
     for (const spec of PLAIN) {
       // One page lays out each frame in turn.
@@ -514,10 +518,93 @@ try {
     assert.equal(released, plain.get("plain")!.report.html);
     assert((await page.screenshot()).equals(plain.get("plain")!.png), "released screenshot");
 
+    // 7. A touch-portrait turn must preserve the same layout boxes and fractional title height.
+    const touch = await browser.newPage({ hasTouch: true });
+    await routeFixture(touch, origin);
+    const measureTurn = async (viewport: { width: number; height: number }) => {
+      await open(touch, { ...station, viewport });
+      await touch.addStyleTag({
+        url: new URL("/src/web/view/frameTurnLandscapeGame.css?direct", origin).href,
+      });
+      return touch.evaluate(async () => {
+        const module = "/src/web/ui/dom/dialogs/modalFrame.ts";
+        const sizeModule = "/src/web/ui/dom/layoutSize.ts";
+        const { createModalFrame } = (await import(
+          module
+        )) as typeof import("../../src/web/ui/dom/dialogs/modalFrame.ts");
+        const { layoutBorderBoxSize } = (await import(
+          sizeModule
+        )) as typeof import("../../src/web/ui/dom/layoutSize.ts");
+        const frame = createModalFrame(document, { id: "pause", title: "Paused" });
+        const host = document.getElementById("cards")!;
+        const unit = 13 / 12;
+        host.style.setProperty("--ui-unit", String(unit));
+        frame.title.style.lineHeight = "20.55px";
+        const body = document.createElement("div");
+        body.style.height = "169.656px";
+        frame.content.append(body);
+        const start = document.createElement("div");
+        start.style.cssText = "width:70.2px; height:16.6px";
+        frame.startSlot.style.cssText =
+          "box-sizing:content-box; padding:1.125px 1.375px; border:1px solid";
+        const back = document.createElement("button");
+        back.textContent = "Back";
+        const close = document.createElement("button");
+        frame.footer.element.append(back);
+        host.append(frame.element);
+        const { footer, units } = frame.layout(
+          {
+            close: { face: { x: 6, y: 6, width: 24, height: 24 } },
+            content: { x: 0, y: 0, width: 720, height: 360 },
+            families: { medium: 500 },
+            family: "medium",
+          },
+          {
+            close,
+            footer: {
+              actions: [{ element: back, role: "primary", size: { width: 76, height: 48 } }],
+            },
+            start: { content: start },
+          },
+        );
+        const localTitleHeight = layoutBorderBoxSize(frame.title).height;
+        const integerTitleHeight = Math.ceil(frame.title.offsetHeight / unit);
+        const viewportTitleHeight = frame.title.getBoundingClientRect().height;
+        frame.card.hidden = true;
+        const hiddenTitle = layoutBorderBoxSize(frame.title);
+        return {
+          footer: footer?.actions.map((action) => (action.hidden ? undefined : action.press)),
+          hiddenTitle,
+          integerTitleHeight,
+          localTitleHeight,
+          transform: getComputedStyle(document.body).transform,
+          units,
+          viewportTitleHeight,
+        };
+      });
+    };
+    const unturned = await measureTurn({ width: 844, height: 390 });
+    const turned = await measureTurn({ width: 390, height: 844 });
+    assert.equal(unturned.transform, "none");
+    assert.match(turned.transform, /^matrix\(0, 1, -1, 0,/);
+    assert(turned.viewportTitleHeight > 300);
+    assert.equal(turned.localTitleHeight, unturned.localTitleHeight);
+    assert.equal(turned.integerTitleHeight, 20);
+    assert.equal(turned.units.title.height, 19);
+    assert.equal(turned.units.body.height, 157);
+    assert.equal(turned.units.start?.width, 70);
+    assert.equal(turned.units.start?.height, 20);
+    assert.deepEqual(turned.hiddenTitle, { height: 0, width: 0 });
+    assert.equal(turned.units.scrolls, false);
+    assert.deepEqual(turned.units, unturned.units);
+    assert.deepEqual(turned.footer, unturned.footer);
+    results.turned = { turned, unturned };
+    await touch.close();
+
     console.log(
       JSON.stringify({ browser: browser.version(), plain: [...plain.keys()], results }, null, 1),
     );
-    console.log("PASS modal header start: 6 cases");
+    console.log("PASS modal header start: 7 cases");
   } finally {
     await browser.close();
   }
