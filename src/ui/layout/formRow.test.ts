@@ -4,6 +4,7 @@ import type { Rect } from "../../rect.ts";
 import { ACTION_GAPS, type ActionProjection } from "../actions/actionGroup.ts";
 import {
   FORM_ROW_ATTRIBUTES,
+  FORM_ROW_ICON_TEXT_GAP,
   type FormRowLayout,
   formRowPresentation,
   type FormRowsContext,
@@ -220,6 +221,28 @@ const VIEWPORTS = [
 ];
 
 describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
+  it("moves only the text edge when the icon gap changes", () => {
+    const before = formRowsGeometry(LIST, ROWS);
+    const after = formRowsGeometry({ ...LIST, iconTextGap: FORM_ROW_ICON_TEXT_GAP }, ROWS);
+    const iconless = {
+      columnGap: LIST.columnGap,
+      height: LIST.height,
+      switch: LIST.switch!,
+      value: { track: 40 },
+    };
+    for (const [index, row] of after.rows.entries()) {
+      const original = before.rows[index]!;
+      expect(row.label.x - original.label.x).toBe(4);
+      expect(row.label.width).toBe(original.label.width - 4);
+      expect(row.icon).toEqual(original.icon);
+      expect(row.value).toEqual(original.value);
+      expect(row.lane).toEqual(original.lane);
+    }
+    expect(formRowsGeometry({ ...iconless, iconTextGap: FORM_ROW_ICON_TEXT_GAP }, ROWS)).toEqual(
+      formRowsGeometry(iconless, ROWS),
+    );
+  });
+
   it("separates painted field groups while retaining overlap between their hit boxes", () => {
     const layout = { ...LIST, spacing: { dividerThickness: 1, pairGap: 6, rowGap: 25 } };
     const rows = [{ painted: { bottom: 21, top: 2 } }, { painted: { bottom: 46, top: 17 } }];

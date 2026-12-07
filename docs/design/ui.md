@@ -116,6 +116,10 @@ paired gap relative to visible ink and lets an icon align to the first label wit
 the alignment of the other columns. Clear the measurements by calling the method without
 arguments.
 
+Use `FORM_ROW_ICON_TEXT_GAP` as `iconTextGap` for icon-led forms. This adds 8 logical px
+between the icon slot and the text column. `columnGap` still separates text from the value
+column. Keep slider track insets aligned with the same text start when the form uses aligned tracks.
+
 Placed rows can supply vertical painted bounds relative to their hit boxes. The stack spaces
 the painted groups and keeps control bounds independent. Optional dividers are decorative and
 centered in the projected space between adjacent visible rows.
@@ -233,3 +237,4 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0114 | Copy graphics diagnostics without a success message                                 | [gk-0114.md](../work/gk-0114.md) |
 | gk-0115 | Recognize PowerVR D-Series DXT graphics                                             | [gk-0115.md](../work/gk-0115.md) |
 | gk-0116 | Share spacing for form rows and dividers                                            | [gk-0116.md](../work/gk-0116.md) |
+| gk-0117 | Share the form icon-to-text gap                                                     | [gk-0117.md](../work/gk-0117.md) |

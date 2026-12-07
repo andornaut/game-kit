@@ -37,6 +37,16 @@
   grid-template-columns: [label] minmax(0, 1fr) [value] var(--ui-form-value-track, max-content);
 }
 
+:where(.ui-form-rows[data-ui-form-icon-text-gap]:not([data-ui-form-projected])) {
+  grid-template-columns:
+    [icon] calc(var(--ui-form-icon-slot) * var(--ui-form-length))
+    calc(var(--ui-form-icon-text-gap) * var(--ui-form-length))
+    [label] minmax(0, 1fr)
+    calc(var(--ui-form-row-column-gap) * var(--ui-form-length))
+    [value] var(--ui-form-value-track, max-content);
+  column-gap: 0;
+}
+
 /* A row spans the list and shares its columns. Without subgrid it keeps the same columns, sized
    per row. */
 :where(.ui-form-row) {

@@ -45,11 +45,15 @@ export const FORM_ROW_SPACING = { pairGap: 8, rowGap: 25 } as const satisfies Fo
 // Minimum width and height of a fitted form control in actual CSS pixels.
 export const FORM_ROW_MIN_TARGET_CSS_PX = 24;
 
+// Between the icon slot and the text column, in logical units.
+export const FORM_ROW_ICON_TEXT_GAP = 8;
+
 export interface FormRowLayout {
   // The row's least height; content can grow it.
   readonly height: number;
-  // Between the icon, label and value columns.
+  // Between label and value, and between the icon slot and label unless overridden.
   readonly columnGap: number;
+  readonly iconTextGap?: number;
   // Between rows; ACTION_GAPS.standard.stack by default.
   readonly gap?: number;
   // When supplied, replaces the legacy gap and value.gap for the stack.
@@ -110,6 +114,7 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
   }
   whole("height", layout.height);
   whole("columnGap", layout.columnGap);
+  whole("iconTextGap", layout.iconTextGap);
   whole("gap", layout.gap);
   whole("spacing.rowGap", layout.spacing?.rowGap);
   whole("spacing.pairGap", layout.spacing?.pairGap);
@@ -148,6 +153,9 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
     "--ui-form-value-gap": layout.spacing?.pairGap ?? value?.gap ?? 0,
     "--ui-form-value-offset": value?.offset ?? 0,
   };
+  if (icon !== undefined && layout.iconTextGap !== undefined) {
+    properties["--ui-form-icon-text-gap"] = layout.iconTextGap;
+  }
   if (layout.spacing !== undefined) {
     properties["--ui-form-label-gap"] = layout.spacing.pairGap;
   }
@@ -272,7 +280,8 @@ export function formRowsGeometry(
     throw new RangeError("A placed form row list needs a fixed value.track");
   }
   const pad = { bottom: 0, left: 0, right: 0, top: 0, ...padding };
-  const labelX = pad.left + (icon === undefined ? 0 : icon.slot + columnGap);
+  const iconTextGap = layout.iconTextGap ?? columnGap;
+  const labelX = pad.left + (icon === undefined ? 0 : icon.slot + iconTextGap);
   const valueX = width - pad.right - track;
   if (valueX - columnGap < labelX) {
     throw new RangeError("The form row's columns exceed its width");

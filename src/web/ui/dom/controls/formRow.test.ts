@@ -4,7 +4,11 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { FORM_ROW_ATTRIBUTES, FORM_ROW_SPACING } from "../../../../ui/layout/formRow.ts";
+import {
+  FORM_ROW_ATTRIBUTES,
+  FORM_ROW_ICON_TEXT_GAP,
+  FORM_ROW_SPACING,
+} from "../../../../ui/layout/formRow.ts";
 import * as refusalCue from "../refusalCue.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import {
@@ -109,16 +113,26 @@ describe("createFormRows", () => {
   it("writes the layout on the list and clears lengths a later layout leaves out", () => {
     const rows = createFormRows(
       document,
-      { columnGap: 4, height: 48, icon: { size: 16, slot: 16 } },
+      {
+        columnGap: 4,
+        height: 48,
+        icon: { size: 16, slot: 16 },
+        iconTextGap: FORM_ROW_ICON_TEXT_GAP,
+      },
       { className: "game-rows" },
     );
     expect(rows.element.className).toBe(`game-rows ${FORM_ROWS_CLASS}`);
     expect(rows.element.getAttribute(FORM_ROW_ATTRIBUTES.icons)).toBe("slot");
     expect(rows.element.style.getPropertyValue("--ui-form-icon-slot")).toBe("16");
+    expect(rows.element.getAttribute("data-ui-form-icon-text-gap")).toBe("");
+    expect(rows.element.style.getPropertyValue("--ui-form-icon-text-gap")).toBe("8");
+    expect(rows.element.style.getPropertyValue("--ui-form-row-column-gap")).toBe("4");
     rows.setLayout({ columnGap: 4, height: 48, value: { state: "end" } });
     expect(rows.element.getAttribute(FORM_ROW_ATTRIBUTES.icons)).toBe("none");
     expect(rows.element.getAttribute(FORM_ROW_ATTRIBUTES.state)).toBe("end");
     expect(rows.element.style.getPropertyValue("--ui-form-icon-slot")).toBe("");
+    expect(rows.element.getAttribute("data-ui-form-icon-text-gap")).toBeNull();
+    expect(rows.element.style.getPropertyValue("--ui-form-icon-text-gap")).toBe("");
     expect(() => rows.setLayout({ columnGap: 0.5, height: 48 })).toThrow(RangeError);
     expect(rows.element.getAttribute(FORM_ROW_ATTRIBUTES.state)).toBe("end");
   });

@@ -39,6 +39,7 @@ export const FORM_ROW_STATE_CLASS = "ui-form-row-state";
 export const SWITCH_CLASS = "ui-switch";
 export const FORM_ROW_FACE_CLASS = "ui-form-row-face";
 const FORM_ROWS_DIVIDERS_ATTRIBUTE = "data-ui-form-dividers";
+const FORM_ROWS_ICON_TEXT_GAP_ATTRIBUTE = "data-ui-form-icon-text-gap";
 const FORM_ROWS_SPACING_ATTRIBUTE = "data-ui-form-spacing";
 export const FORM_ROWS_PROJECTED_ATTRIBUTE = "data-ui-form-projected";
 export const FORM_ROW_ACTION_ATTRIBUTE = "data-ui-form-action";
@@ -191,6 +192,10 @@ export function createFormRows(
       element.setAttribute(name, value);
     }
     element.toggleAttribute(FORM_ROWS_SPACING_ATTRIBUTE, next.spacing !== undefined);
+    element.toggleAttribute(
+      FORM_ROWS_ICON_TEXT_GAP_ATTRIBUTE,
+      next.icon !== undefined && next.iconTextGap !== undefined,
+    );
     current = next;
     placing?.write();
   };

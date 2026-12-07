@@ -30,7 +30,7 @@ function unprojectedCss(file: string, length: string): string {
   return readFileSync(join(import.meta.dirname, "controls", file), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(
-      /[^{}]*(projected|data-ui-form-(action|press-dip|spacing|dividers))[^{}]*\{[^{}]*\}/g,
+      /[^{}]*(projected|data-ui-form-(action|press-dip|spacing|dividers|icon-text-gap))[^{}]*\{[^{}]*\}/g,
       "",
     )
     .replace(new RegExp(`\\s*${length}:[^;]*;`, "g"), "")

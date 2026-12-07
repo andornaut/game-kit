@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Form icon-to-text spacing in 0.104.0
+
+Additive. Import `FORM_ROW_ICON_TEXT_GAP` from `runtime/ui/formRow` and pass it as
+`FormRowLayout.iconTextGap` for the shared 8 logical px between the icon slot and text.
+This applies to both flowing and projected forms. Existing `columnGap` still separates
+text from the control and remains the icon gap fallback. Iconless rows keep their insets.
+
 ## Shared form spacing in 0.103.0
 
 Additive. Pass `FORM_ROW_SPACING` from `runtime/ui/formRow` as the stack's `spacing`.
