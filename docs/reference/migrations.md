@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Phaser camera fitting in 0.118.0
+
+Use `readCameraFit(base, scale)` and `bindCameraViewport` from
+`runtime/view/phaser/cameraFit` to read the live scale manager and apply
+caller-selected viewport, zoom and scroll. Call `refresh()` for a game-owned
+mode change. The camera binding removes its listener on scene shutdown or
+explicit disposal.
+
 ## Edge box overlap in 0.117.0
 
 Use `edgeBoxesOverlap(a, b)` from `runtime/rect` when the caller already
