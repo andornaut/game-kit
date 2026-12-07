@@ -144,6 +144,7 @@
     "./runtime/units": "./src/units.ts",
     "./runtime/view/modalDim": "./src/view/modalDim.ts",
     "./runtime/view/pagePoint": "./src/view/pagePoint.ts",
+    "./runtime/view/phaser/cameraFit": "./src/view/phaser/cameraFit.ts",
     "./runtime/view/phaser/modalBackdrop": "./src/view/phaser/modalBackdrop.ts",
     "./runtime/view/phaser/textureFilter": "./src/view/phaser/textureFilter.ts",
     "./runtime/view/phaser/tilemapCull": "./src/view/phaser/tilemapCull.ts",

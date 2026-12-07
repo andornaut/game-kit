@@ -12,6 +12,7 @@
     "src/testing/phaser/sceneStub.ts",
     "src/text/phaser/phaserBitmapFont.ts",
     "src/text/phaser/registerPixelFont.ts",
+    "src/view/phaser/cameraFit.ts",
     "src/view/phaser/modalBackdrop.ts",
     "src/view/phaser/snapshotRemap.ts",
     "src/view/phaser/textureFilter.ts",
