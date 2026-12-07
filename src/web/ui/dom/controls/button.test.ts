@@ -108,6 +108,52 @@ it("keeps the native element, face and focus when changing named content and pre
   expect(view.holdAction()).toBeNull();
 });
 
+it("exposes compound nodes and retains them through refresh and content changes", () => {
+  const number = document.createTextNode("3 ");
+  const title = document.createElement("span");
+  title.textContent = "Forest";
+  const image = document.createElement("img");
+  image.alt = "";
+  const compound = { children: [number, image, title], kind: "compound" } as const;
+  const activate = vi.fn();
+  const view = createButton(document, {
+    appearance: { contentClassName: "stage-content", face: {}, layout: "caller" },
+    content: compound,
+    getAction: () => ({ activate }),
+    rule,
+  });
+  const { element, face } = view;
+  const slot = face.firstElementChild!;
+  document.body.append(element);
+  element.focus();
+  view.refresh();
+  expect([...slot.childNodes]).toEqual([number, image, title]);
+  expect(title.parentElement).toBe(slot);
+  expect(slot.className).toBe("stage-content");
+  expect(slot.hasAttribute("aria-hidden")).toBe(false);
+  expect(element.hasAttribute("aria-label")).toBe(false);
+  element.click();
+  expect(activate).toHaveBeenCalledOnce();
+
+  view.setContent({ kind: "icon", name: "Close" });
+  expect(element.getAttribute("aria-label")).toBe("Close");
+  expect(slot.getAttribute("aria-hidden")).toBe("true");
+  view.setContent(compound);
+  expect(element.hasAttribute("aria-label")).toBe(false);
+  expect(slot.hasAttribute("aria-hidden")).toBe(false);
+  expect(() => view.setContent({ kind: "text", label: " " })).toThrow(RangeError);
+  expect(slot.lastChild).toBe(title);
+  view.setContent({ kind: "text", label: "Resume" });
+  expect(slot.className).toBe("stage-content ui-control-label");
+  view.setContent(compound);
+  expect(slot.className).toBe("stage-content");
+  expect(slot.firstChild).toBe(number);
+  expect(slot.lastChild).toBe(title);
+  expect(face.firstElementChild).toBe(slot);
+  expect(document.activeElement).toBe(element);
+  view.dispose();
+});
+
 it("rechecks native disabled, visible refusal, omission and inherited isolation at invocation", () => {
   let state: ButtonState = {};
   const activate = vi.fn();

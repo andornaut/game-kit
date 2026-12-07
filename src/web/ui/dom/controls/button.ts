@@ -47,7 +47,9 @@ export function refuseButton<Control extends HTMLElement>(
 
 export type ButtonContent =
   | { readonly kind: "text"; readonly label: string }
-  | { readonly kind: "icon"; readonly name: string; readonly icon?: Element };
+  | { readonly kind: "icon"; readonly name: string; readonly icon?: Element }
+  // Caller-owned noninteractive nodes that supply the native name. Mark decorative nodes as such.
+  | { readonly kind: "compound"; readonly children: readonly (Element | Text)[] };
 
 export interface ButtonAppearance {
   readonly className?: string;
@@ -111,25 +113,31 @@ export interface ButtonView {
 }
 
 function updateContent(content: ButtonContent, slot: HTMLElement, element: HTMLButtonElement) {
-  const name = content.kind === "text" ? content.label : content.name;
-  if (name.trim() === "") {
-    throw new RangeError("A standard button requires a nonempty accessible name");
+  if (content.kind !== "compound") {
+    const name = content.kind === "text" ? content.label : content.name;
+    if (name.trim() === "") {
+      throw new RangeError("A standard button requires a nonempty accessible name");
+    }
   }
-  if (content.kind === "text") {
-    element.removeAttribute("aria-label");
-    slot.removeAttribute("aria-hidden");
-    slot.classList.add("ui-control-label");
-    slot.textContent = content.label;
-  } else {
+  if (content.kind === "icon") {
     element.setAttribute("aria-label", content.name);
     slot.setAttribute("aria-hidden", "true");
     slot.classList.remove("ui-control-label");
     slot.replaceChildren(...(content.icon === undefined ? [] : [content.icon]));
+    return;
   }
+  if (content.kind === "text") {
+    slot.textContent = content.label;
+  } else {
+    slot.replaceChildren(...content.children);
+  }
+  element.removeAttribute("aria-label");
+  slot.removeAttribute("aria-hidden");
+  slot.classList.toggle("ui-control-label", content.kind === "text");
 }
 
-// Text and icon content are decorative DOM inside one native action. Keep form and continuous
-// controls on their own paths. The caller owns placement, skin and the delegated root guard.
+// Content lives inside one native action. Keep form and continuous controls on their own paths.
+// The caller owns placement, skin and the delegated root guard.
 export function createButton(document: Document, options: ButtonOptions): ButtonView {
   const { appearance, rule } = options;
   const { holdMs, slopPx } = rule;
