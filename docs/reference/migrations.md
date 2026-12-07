@@ -4,6 +4,15 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Build-time RGBA image helpers
+
+GameKit's `build/rgbaImage` is retired. Import `blankImage` and `blitExtruded` from
+`@andornaut/art-kit/build/rgbaImage`. `blankImage(width, height)` keeps the same signature.
+Change `blitExtruded(source, from, extrude, target, at, bounds)` to
+`blitExtruded({ from, extrude, at, bounds }, source, target)`. Omit the `bounds` field
+to keep its default of `from`. The shared `RgbaImage` type remains available from
+`@andornaut/game-kit/runtime/art/rgbaImage`.
+
 ## Semantic foreground press feedback in 0.109.0
 
 Additive. A semantic foreground action can forward the opted-in control's

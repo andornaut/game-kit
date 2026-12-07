@@ -138,7 +138,8 @@ for (const unexported of ['runtime/web/pwa/verifiedJsonBody', 'web/pwa/verifiedJ
   'runtime/web/pwa/precacheManifest', 'runtime/web/pwa/updateReady',
   'runtime/web/pwa/downloadProgress', 'runtime/web/pwa/serviceWorkerUrl',
   'runtime/web/pwa/dom/offlinePlay', 'runtime/web/pwa/dom/updateReady',
-  'runtime/web/pwa/assetGroups', 'runtime/web/pwa/precacheGroups']) {
+  'runtime/web/pwa/assetGroups', 'runtime/web/pwa/precacheGroups',
+  'build/rgbaImage', 'art/rgbaImage']) {
   assert.throws(() => import.meta.resolve('@andornaut/game-kit/' + unexported), {
     code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
   });
@@ -194,7 +195,6 @@ for (const [canonical, legacy] of [
   ['build/phaserBuild', 'web/build/phaserBuild'],
   ['build/securityHeaders', 'web/headers/securityHeaders'],
   ['build/precacheList', 'web/pwa/precacheList'],
-  ['build/rgbaImage', 'art/rgbaImage'],
   ['test/storageFixture', 'testing/storageFixture'],
   ['test/dom/failingLocalStorage', 'testing/dom/failingLocalStorage'],
   ['test/phaser/sceneStub', 'testing/phaser/sceneStub'],

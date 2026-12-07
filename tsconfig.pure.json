@@ -18,7 +18,6 @@
     "src/build/hashedIcons.ts",
     "src/build/phaserBuild.ts",
     "src/build/precacheList.ts",
-    "src/build/rgbaImage.ts",
     "src/build/securityHeaders.ts",
     "src/clock/fixedStep.ts",
     "src/clock/frameCap.ts",
