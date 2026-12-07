@@ -139,6 +139,58 @@ function whole(name: string, value: number, least = 0): void {
   }
 }
 
+// Fills the row while keeping each action at least its minimum width. Returns undefined when the
+// minima and gaps do not fit. Any odd units go to later actions among the smallest widths.
+export function allocateActionRowWidths(
+  context: { readonly width: number; readonly gap: number },
+  minimumWidths: readonly number[],
+): readonly number[] | undefined {
+  const { gap, width } = context;
+  const widths = [...minimumWidths];
+  for (const length of [width, gap, ...widths]) {
+    if (!Number.isSafeInteger(length) || length < 0) {
+      throw new RangeError("Action row lengths must be nonnegative safe integers");
+    }
+  }
+  if (widths.length === 0) {
+    return widths;
+  }
+
+  let remaining = widths.reduce(
+    (space, minimum) => space - minimum,
+    width - (widths.length - 1) * gap,
+  );
+  if (remaining < 0) {
+    return undefined;
+  }
+
+  // Raise the smallest widths together until the next minimum joins them or the space runs out.
+  const sorted = [...widths].sort((a, b) => a - b);
+  let level = sorted[0]!;
+  let count = 1;
+  for (; count < sorted.length; count += 1) {
+    const next = sorted[count]!;
+    const cost = (next - level) * count;
+    if (cost > remaining) {
+      break;
+    }
+    remaining -= cost;
+    level = next;
+  }
+  level += Math.floor(remaining / count);
+  let remainder = remaining % count;
+  for (let index = widths.length - 1; index >= 0; index -= 1) {
+    if (widths[index]! <= level) {
+      widths[index] = level;
+      if (remainder > 0) {
+        widths[index] = level + 1;
+        remainder -= 1;
+      }
+    }
+  }
+  return widths;
+}
+
 function resolveGap(selection: ActionGapSelection): ActionGap {
   if (typeof selection === "string") {
     if (!Object.hasOwn(ACTION_GAPS, selection)) {

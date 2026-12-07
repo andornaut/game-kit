@@ -6,6 +6,7 @@ import {
   ACTION_GAPS,
   type ActionGroupContext,
   type ActionItem,
+  allocateActionRowWidths,
   arrangeActionGrid,
   arrangeActions,
   type PlacedAction,
@@ -32,6 +33,46 @@ function placed<K, T>(arrangement: { actions: readonly unknown[] }, key: K): Pla
   }
   return found;
 }
+
+describe("allocateActionRowWidths", () => {
+  it("returns no widths for an empty row and fills the room for a single action", () => {
+    expect(allocateActionRowWidths({ gap: 12, width: 0 }, [])).toEqual([]);
+    expect(allocateActionRowWidths({ gap: 12, width: 8 }, [0])).toEqual([8]);
+  });
+
+  it("shares the room equally when minima fit and gives an odd unit to the last action", () => {
+    expect(allocateActionRowWidths({ gap: 4, width: 98 }, [30, 12, 20])).toEqual([30, 30, 30]);
+    expect(allocateActionRowWidths({ gap: 4, width: 99 }, [30, 12, 20])).toEqual([30, 30, 31]);
+  });
+
+  it("keeps larger minima and gives the remainder to later actions among the smallest widths", () => {
+    const minima = Object.freeze([10, 45, 20, 5, 32]);
+    expect(allocateActionRowWidths({ gap: 3, width: 160 }, minima)).toEqual([23, 45, 24, 24, 32]);
+    expect(allocateActionRowWidths({ gap: 3, width: 124 }, minima)).toEqual(minima);
+  });
+
+  it("returns undefined when the minima and gaps exceed the available width", () => {
+    expect(allocateActionRowWidths({ gap: 3, width: 12 }, [5, 5])).toBeUndefined();
+    expect(allocateActionRowWidths({ gap: 13, width: 12 }, [0, 0])).toBeUndefined();
+    expect(allocateActionRowWidths({ gap: 0, width: 12 }, [13])).toBeUndefined();
+  });
+
+  it("keeps the sum exact at the safe-integer limit and detects minima beyond the available sum", () => {
+    const width = Number.MAX_SAFE_INTEGER;
+    const half = Math.floor(width / 2);
+    expect(allocateActionRowWidths({ gap: 0, width }, [0, 0])).toEqual([half, half + 1]);
+    expect(allocateActionRowWidths({ gap: 0, width }, [width, 1])).toBeUndefined();
+  });
+
+  it.each([-1, 1.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects %s as a width, gap or minimum",
+    (invalid) => {
+      expect(() => allocateActionRowWidths({ gap: 0, width: invalid }, [])).toThrow(RangeError);
+      expect(() => allocateActionRowWidths({ gap: invalid, width: 0 }, [])).toThrow(RangeError);
+      expect(() => allocateActionRowWidths({ gap: 1, width: 0 }, [1, invalid])).toThrow(RangeError);
+    },
+  );
+});
 
 describe("arrangeActions", () => {
   it("takes the shared gap tokens", () => {
