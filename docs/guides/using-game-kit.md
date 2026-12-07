@@ -58,7 +58,7 @@ For the retired aliases, use `runtime/<legacy-path>` except for the build and te
 
 The test paths replace only the `testing/` prefix. The paths `test/storageFixture`, `test/dom/failingLocalStorage` and `test/phaser/sceneStub` map to their existing implementations.
 
-Use `runtime/art/rgbaImage` for the shared `RgbaImage` type. See the [build-time RGBA migration](../reference/migrations.md#build-time-rgba-image-helpers) for raster helpers. Build manifest construction and validation use `build/buildManifest`. The build identity and installed-build contracts use `runtime/web/pwa/buildIdentity` and `runtime/web/pwa/buildContract`.
+Use `runtime/art/rgbaImage` for the shared `RgbaImage` type. See the [0.110.0 migration](../reference/migrations.md#pager-press-feedback-and-rgba-helpers-in-01100) for raster helpers. Build manifest construction and validation use `build/buildManifest`. The build identity and installed-build contracts use `runtime/web/pwa/buildIdentity` and `runtime/web/pwa/buildContract`.
 
 Apply the mapping to JavaScript and TypeScript imports, test mocks and configuration, and stylesheet imports. Change the old build-info reference to `/// <reference types="@andornaut/game-kit/build/buildInfo" />`. This declaration-only export still provides `__APP_VERSION__`, `__BUILD_ID__` and `__COMMIT__`. Historical migration notes use the subpaths current at the time. The [source inventory](development.md#modules-and-environments) uses implementation paths relative to `src/`.
 

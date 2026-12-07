@@ -4,7 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Build-time RGBA image helpers
+## Pager press feedback and RGBA helpers in 0.110.0
+
+Set `pressFeedback: "owned"` on a Pager to use the existing press feedback
+of both step buttons. Route each button through the current input resolvers.
+
+`runtime/rgba` accepts `remapRgb({ remap, preserveTransparentRgb: true }, pixels)`
+to leave alpha-zero pixels intact.
 
 GameKit's `build/rgbaImage` is retired. Import `blankImage` and `blitExtruded` from
 `@andornaut/art-kit/build/rgbaImage`. `blankImage(width, height)` keeps the same signature.
