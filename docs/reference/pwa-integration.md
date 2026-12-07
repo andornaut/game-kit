@@ -27,6 +27,14 @@ to remove both listeners. The caller owns save flushing, input cancellation,
 and any separate blur or pointer listeners. Use `watchVisibility` from the
 same module for coalesced visibility state changes.
 
+Use `watchVisibilitySignals({ visibilityTarget: document }, onSignal)` when
+the caller needs every native `visibilitychange`, including repeated or
+visible signals. Supply `pageHideTarget: window` to receive `pagehide` as well.
+The callback receives the original event during dispatch. Registration and
+`pageshow` deliver no signal. Call the returned function to remove the
+subscription. Keep any initial reset, blur listener, or event-specific action
+in the caller.
+
 ## Build output
 
 `build/precachePlugin` builds the worker entry through Vite's isolated worker pipeline as one self-contained classic script, which embeds no manifest. Shared page modules cannot split it into ESM chunks, and the build rejects worker imports or additional emitted files. Games keep classic registration through `createLaunch`.

@@ -51,3 +51,19 @@ export function watchPageHideSignals(
     eventTarget.removeEventListener("pagehide", hide);
   };
 }
+
+// Delivers every visibilitychange and, when supplied, each pagehide on the other target.
+// The callback receives the original event during dispatch. The return value removes the listeners.
+export function watchVisibilitySignals(
+  targets: { readonly visibilityTarget: EventTarget; readonly pageHideTarget?: EventTarget | null },
+  onSignal: (event: Event) => void,
+): () => void {
+  const { pageHideTarget, visibilityTarget } = targets;
+  const listener = (event: Event) => onSignal(event);
+  visibilityTarget.addEventListener("visibilitychange", listener);
+  pageHideTarget?.addEventListener("pagehide", listener);
+  return () => {
+    visibilityTarget.removeEventListener("visibilitychange", listener);
+    pageHideTarget?.removeEventListener("pagehide", listener);
+  };
+}

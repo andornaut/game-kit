@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { type VisibilitySource, watchPageHideSignals, watchVisibility } from "./visibility.ts";
+import {
+  type VisibilitySource,
+  watchPageHideSignals,
+  watchVisibility,
+  watchVisibilitySignals,
+} from "./visibility.ts";
 
 class FakeDocument extends EventTarget implements VisibilitySource {
   visibilityState: DocumentVisibilityState;
@@ -105,5 +110,63 @@ describe("watchPageHideSignals", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     page.dispatchEvent(new Event("pagehide"));
     expect(onHide).not.toHaveBeenCalled();
+  });
+});
+
+describe("watchVisibilitySignals", () => {
+  it("delivers each native visibilitychange during dispatch, including repeated states", () => {
+    const document = new FakeDocument("visible");
+    const seen: Event[] = [];
+    const stop = watchVisibilitySignals({ visibilityTarget: document }, (event) => {
+      seen.push(event);
+    });
+    expect(seen).toEqual([]);
+
+    const states = ["visible", "hidden", "hidden", "visible", "visible"] as const;
+    for (const [index, state] of states.entries()) {
+      document.visibilityState = state;
+      const event = new Event("visibilitychange");
+      document.dispatchEvent(event);
+      expect(seen).toHaveLength(index + 1);
+      expect(seen[index]).toBe(event);
+    }
+
+    document.dispatchEvent(new Event("pagehide"));
+    document.dispatchEvent(new Event("pageshow"));
+    stop();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(seen).toHaveLength(states.length);
+  });
+
+  it("forwards pagehide from the supplied target and disposes both listeners", () => {
+    const visibilityTarget = new EventTarget();
+    const pageHideTarget = new EventTarget();
+    const onSignal = vi.fn<(event: Event) => void>();
+    const stop = watchVisibilitySignals({ pageHideTarget, visibilityTarget }, onSignal);
+    pageHideTarget.dispatchEvent(new Event("pageshow"));
+    expect(onSignal).not.toHaveBeenCalled();
+
+    const hide = new Event("pagehide");
+    pageHideTarget.dispatchEvent(hide);
+    expect(onSignal.mock.calls[0]?.[0]).toBe(hide);
+    visibilityTarget.dispatchEvent(new Event("visibilitychange"));
+    expect(onSignal).toHaveBeenCalledTimes(2);
+    stop();
+    pageHideTarget.dispatchEvent(new Event("pagehide"));
+    visibilityTarget.dispatchEvent(new Event("visibilitychange"));
+    expect(onSignal).toHaveBeenCalledTimes(2);
+  });
+
+  it("supports a missing page target and independently disposable subscriptions", () => {
+    const visibilityTarget = new EventTarget();
+    const onSignal = vi.fn();
+    const stop = watchVisibilitySignals({ pageHideTarget: null, visibilityTarget }, onSignal);
+    const stopOther = watchVisibilitySignals({ visibilityTarget }, onSignal);
+    visibilityTarget.dispatchEvent(new Event("visibilitychange"));
+    expect(onSignal).toHaveBeenCalledTimes(2);
+    stop();
+    visibilityTarget.dispatchEvent(new Event("visibilitychange"));
+    expect(onSignal).toHaveBeenCalledTimes(3);
+    stopOther();
   });
 });
