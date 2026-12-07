@@ -226,6 +226,11 @@ export function mountLayout<S extends LayoutSchema>(
         children(instance.element, path, instance.groups.get("") ?? new Map(), node.children),
       );
     }
+    if (node.bounds !== undefined) {
+      instance.element.setAttribute("data-ui-layout-bounds", node.bounds);
+    } else if (instance.node.bounds !== undefined) {
+      instance.element.removeAttribute("data-ui-layout-bounds");
+    }
     instance.node = node;
     return instance;
   };

@@ -69,3 +69,32 @@
 .ui-layout-columns[data-ui-layout-align="baseline"] {
   align-items: baseline;
 }
+
+/* The caller provides the bounded room. Unmarked siblings, such as a pager below a scrolling
+   stack child, keep their natural size. Opted-in children stretch to their available track. */
+[data-ui-layout-bounds] {
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+}
+
+:is(.ui-layout-row, .ui-layout-columns)[data-ui-layout-bounds] {
+  width: auto;
+}
+
+.ui-layout-row[data-ui-layout-bounds="shrink"] {
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.ui-layout-columns[data-ui-layout-bounds="shrink"]:not([data-ui-layout-sizing]) {
+  grid-template-columns: repeat(var(--ui-layout-columns), minmax(0, 1fr));
+}
+
+.ui-layout-stack[data-ui-layout-bounds="shrink"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-ui-layout-bounds="scroll"] {
+  overflow: auto;
+  overscroll-behavior-block: contain;
+}

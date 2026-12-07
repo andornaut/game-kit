@@ -107,6 +107,37 @@ afterEach(() => {
 });
 
 describe("caller component composition", () => {
+  it("updates bounds on existing nodes and rejects invalid bounds before changing them", () => {
+    const { buttons, components, host } = fixture();
+    const leaf = button("choice");
+    const tree = { children: [leaf], gap: 8, key: "group", kind: "stack", padding: 4 } as const;
+    const mounted = mountLayout({ components, host }, tree);
+    const stack = host.firstElementChild as HTMLElement;
+    const choice = buttons[0]!;
+    choice.focus();
+    expect(stack.hasAttribute("data-ui-layout-bounds")).toBe(false);
+    expect(choice.hasAttribute("data-ui-layout-bounds")).toBe(false);
+
+    mounted.update({ ...tree, bounds: "shrink", children: [{ ...leaf, bounds: "scroll" }] });
+    expect(stack.dataset.uiLayoutBounds).toBe("shrink");
+    expect(choice.dataset.uiLayoutBounds).toBe("scroll");
+    expect(() =>
+      mounted.update({
+        ...tree,
+        children: [{ ...leaf, bounds: "overflow" as "scroll" }],
+      }),
+    ).toThrow(/Unknown layout bounds/);
+    expect(stack.dataset.uiLayoutBounds).toBe("shrink");
+    expect(choice.dataset.uiLayoutBounds).toBe("scroll");
+
+    mounted.update(tree);
+    expect(stack.hasAttribute("data-ui-layout-bounds")).toBe(false);
+    expect(choice.hasAttribute("data-ui-layout-bounds")).toBe(false);
+    expect(host.firstElementChild).toBe(stack);
+    expect(document.activeElement).toBe(choice);
+    expect(components.button.create).toHaveBeenCalledTimes(1);
+  });
+
   it("changes column sizing through custom properties while preserving keyed components and focus", () => {
     const { buttons, components, disposeButton, host } = fixture();
     const tree = {
@@ -437,9 +468,11 @@ describe("physical measurements and overflow", () => {
           style.getPropertyValue("align-items") === "center",
       ),
     ).toBe(true);
-    for (const { style } of rules) {
+    for (const { selectorText, style } of rules) {
+      expect(style.getPropertyValue("overflow")).toBe(
+        selectorText === '[data-ui-layout-bounds="scroll"]' ? "auto" : "",
+      );
       for (const name of [
-        "overflow",
         "overflow-x",
         "overflow-y",
         "font-size",

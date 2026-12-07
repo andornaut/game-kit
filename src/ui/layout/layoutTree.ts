@@ -4,6 +4,11 @@ export type LayoutSchema = Record<string, { readonly props: unknown; readonly sl
 export type LayoutPath = readonly string[];
 export type LayoutAlignment = "top" | "center" | "baseline";
 
+// Use the caller's bounded room as a stretchable, zero-minimum item. Shrink also lets default
+// container tracks narrow. Scroll keeps its own content scrollable. Supply the block limit
+// on the host or an ancestor, and keep a pager or other fixed content as a separate sibling.
+export type LayoutBounds = "shrink" | "scroll";
+
 export type LayoutColumnTrack =
   | { readonly kind: "fraction" }
   | { readonly kind: "intrinsic" }
@@ -26,7 +31,7 @@ export type ComponentNode<S extends LayoutSchema> = {
   };
 }[keyof S & string];
 
-export type LayoutNode<S extends LayoutSchema> =
+export type LayoutNode<S extends LayoutSchema> = { readonly bounds?: LayoutBounds } & (
   | ComponentNode<S>
   | ({
       readonly key: string;
@@ -37,7 +42,8 @@ export type LayoutNode<S extends LayoutSchema> =
     } & (
       | { readonly kind: "row" | "stack"; readonly sizing?: never }
       | { readonly kind: "columns"; readonly sizing?: LayoutColumnSizing }
-    ));
+    ))
+);
 
 export type LayoutSlots<S extends LayoutSchema> = {
   readonly [K in keyof S]: readonly S[K]["slots"][];
@@ -120,6 +126,9 @@ export function validateLayoutTree<S extends LayoutSchema>(
         throw new RangeError("Cyclic layout tree");
       }
       ancestors.add(node);
+      if (node.bounds !== undefined && node.bounds !== "shrink" && node.bounds !== "scroll") {
+        throw new RangeError("Unknown layout bounds");
+      }
       if (node.kind !== "columns" && Object.hasOwn(node, "sizing")) {
         throw new RangeError("Column sizing is only supported on columns");
       }
