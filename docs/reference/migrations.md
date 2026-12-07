@@ -4,6 +4,22 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Shared layout, input and texture options in 0.113.0
+
+Use `bounds: "scroll"` on the child of a bounded layout stack that should
+scroll. Keep fixed controls such as a pager in a separate sibling. Use
+`bounds: "shrink"` for a child that can fit without its own scroll region.
+
+Use `classifySemanticKey` to choose physical confirmation aliases and
+`resolveKey` when keyboard actions have a different resolver from pointer
+actions. Existing bindings keep their defaults. See
+[Foreground input](ui-controls.md#foreground-input).
+
+Use `setTextureFilters({ textures, skipUnchanged: true }, filters)` for
+loaded image and atlas passes that can skip verified unchanged sources.
+Keep the default call for passes that must reapply the filters after a
+render texture resize.
+
 ## Retired interfaces in 0.112.0
 
 ### Phaser UI overlay
