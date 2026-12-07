@@ -434,19 +434,6 @@ const unguard = [shopStock, jobList, projectList].map((list) =>
 );
 ```
 
-## High-density game UI
-
-Callers supply font faces, source metrics, image sources, surfaces and lifecycle policy, and keep game-owned input, hierarchy and clocks.
-
-| Module                     | Contract                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `view/phaser/uiProjection` | Maps the canvas CSS size and an explicit device pixel ratio to an integer backing size.                                                                                                                                                                                                                                                                                                  |
-| `view/phaser/uiSubmitter`  | `createUiRecorder` atomically registers sibling roots through public Phaser render roles, after the caller's font readiness promise, and rejects unsupported groups without partial routing. Refresh and disposal restore only still-owned roles. Glyph pens and baselines come from public glyph data and submitted quads, keeping signed bearings without measuring or reflowing text. |
-| `view/phaser/uiCommands`   | `presentUi` replays ordered text runs, raster quads and uniform triangles with camera viewport clips. Tinted `ImageBitmap` and `HTMLImageElement` quads are cached (256 entries, 4 Mi pixels) and evicted through `releaseSurface`, canvas sources are tinted on every draw. `releaseUiTintCache(ports)` releases the rest at teardown.                                                  |
-| `view/phaser/uiComposite`  | Checks same-frame default-framebuffer readback, including GL errors, flips rows and normalizes declared alpha. Excludes requested owners before UI replay and applies the supplied remap once. Masks, effects, gradients and non-normal blends are unsupported.                                                                                                                          |
-
-Parents own the inert sibling canvas, render-event wiring, modal plane placement and combined visual verification.
-
 ## FPS readout
 
 Import `bindFpsReadout` from `@andornaut/game-kit/runtime/web/ui/dom/fpsReadout`. Pass an existing element and `{ sample, intervalMs, format? }` as `bindFpsReadout(options, element)`. The interval is a positive 32-bit integer in milliseconds. The default renders the rounded FPS as a number. Supply `format(roundedFps)` for local units or text.

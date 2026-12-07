@@ -4,6 +4,18 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Phaser UI overlay retirement
+
+The experimental `runtime/view/phaser/uiCommands`, `uiComposite`,
+`uiProjection` and `uiSubmitter` entry points are retired. Use the
+[DOM UI controls](ui-controls.md) for interfaces over the game canvas.
+
+The `build/phaserSource`, `runtime/view/fitCheck`, `runtime/view/settleFit`
+and `runtime/view/phaser/snapshotRemap` entry points become private.
+Use `build/phaserBuildPlugin` for reduced Phaser builds,
+`runtime/web/view/phaser/followFrameTurn` for frame fitting, and
+`runtime/view/phaser/modalBackdrop` for remapped modal backdrops.
+
 ## Shared build and browser lifecycles in 0.111.0
 
 Additive. Use `build/mapBounded` for ordered results from bounded asynchronous

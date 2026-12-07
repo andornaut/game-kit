@@ -17,11 +17,6 @@
     "src/view/phaser/snapshotRemap.ts",
     "src/view/phaser/textureFilter.ts",
     "src/view/phaser/tilemapCull.ts",
-    "src/view/phaser/uiCommands.ts",
-    "src/view/phaser/uiComposite.ts",
-    "src/view/phaser/uiGlyphPen.ts",
-    "src/view/phaser/uiProjection.ts",
-    "src/view/phaser/uiSubmitter.ts",
     "src/web/view/phaser/followFrameTurn.ts"
   ]
 }

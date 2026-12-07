@@ -47,7 +47,6 @@ For the retired aliases, use `runtime/<legacy-path>` except for the build and te
 | `build/gameConfig`            | `web/build/vite/gameConfig`              |
 | `build/gitHead`               | `web/build/vite/gitHead`                 |
 | `build/phaserBuildPlugin`     | `web/build/vite/phaserBuildPlugin`       |
-| `build/phaserSource`          | `web/build/vite/phaserSource`            |
 | `build/phaserUses`            | `web/build/vite/phaserUses`              |
 | `build/securityHeaders`       | `web/headers/securityHeaders`            |
 | `build/securityHeadersPlugin` | `web/headers/vite/securityHeadersPlugin` |
