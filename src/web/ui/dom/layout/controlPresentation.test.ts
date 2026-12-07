@@ -96,6 +96,17 @@ describe("shared content chrome", () => {
     expect(root.outerHTML).toBe(before);
   });
 
+  it("opts into the same clearance for horizontal and vertical dividers", () => {
+    const down = createPageDivider(document, { clearance: true });
+    const across = createPageDivider(document, { clearance: true, orientation: "vertical" });
+    for (const rule of [down, across]) {
+      expect(rule.hasAttribute("data-ui-page-divider-clearance")).toBe(true);
+      expect(rule.style.getPropertyValue("--ui-page-divider-clearance")).toBe("12");
+    }
+    expect(down.getAttribute("aria-orientation")).toBeNull();
+    expect(across.getAttribute("aria-orientation")).toBe("vertical");
+  });
+
   it("creates a decorative right chevron while the native parent retains navigation semantics", () => {
     const button = document.createElement("button");
     button.type = "button";

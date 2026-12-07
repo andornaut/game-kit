@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Divider clearance in 0.105.0
+
+Additive. `runtime/ui/controlPresentation` exports `DIVIDER_CLEARANCE` and
+`dividerBandSize(thickness)` for 12 logical px of clearance on each side of the stroke.
+The DOM `createPageDivider` accepts `{ clearance: true, orientation: "vertical" }`.
+Horizontal remains the default orientation. Use the standalone size for callers that
+lay out their own divider bands. Existing callers retain their current footprint.
+
 ## Form icon-to-text spacing in 0.104.0
 
 Additive. Import `FORM_ROW_ICON_TEXT_GAP` from `runtime/ui/formRow` and pass it as

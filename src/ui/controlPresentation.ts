@@ -11,6 +11,9 @@ export interface ControlPresentation {
   readonly visible: boolean;
 }
 
+// Reserved logical units from either edge of a divider stroke to the adjacent content.
+export const DIVIDER_CLEARANCE = 12;
+
 export interface PageDividerStyle {
   readonly colour: number;
   readonly thickness: number;
@@ -47,6 +50,12 @@ export function invokeControl(state: ControlAvailability, action: () => void): b
   }
   action();
   return true;
+}
+
+// Total cross-axis room for a divider with the shared clearance on both sides.
+export function dividerBandSize(thickness: number): number {
+  positive("Divider thickness", thickness);
+  return thickness + 2 * DIVIDER_CLEARANCE;
 }
 
 export function validatePageDivider(style: PageDividerStyle): void {

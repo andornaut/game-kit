@@ -4,6 +4,8 @@ import {
   type ControlAvailability,
   controlPresentation,
   disclosurePath,
+  DIVIDER_CLEARANCE,
+  dividerBandSize,
   invokeControl,
   validatePageDivider,
 } from "./controlPresentation.ts";
@@ -64,8 +66,13 @@ describe("shared divider and disclosure tokens", () => {
 
   it("accepts caller-authored divider tokens and rejects invalid ones", () => {
     expect(() => validatePageDivider({ colour: 0, thickness: 1 })).not.toThrow();
+    expect(DIVIDER_CLEARANCE).toBe(12);
+    expect(dividerBandSize(1)).toBe(25);
+    expect(dividerBandSize(2)).toBe(26);
+    expect(dividerBandSize(1.5)).toBe(25.5);
     for (const thickness of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => validatePageDivider({ colour: 0, thickness })).toThrow(RangeError);
+      expect(() => dividerBandSize(thickness)).toThrow(RangeError);
     }
     expect(() => validatePageDivider({ colour: 0x1000000, thickness: 1 })).toThrow(RangeError);
   });

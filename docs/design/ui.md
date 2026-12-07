@@ -104,6 +104,20 @@ layer and modal input gate.
 - A projected frame arranges the kit footer action group with its own projection from the footer
   room's corner.
 
+## Divider clearance
+
+Use `DIVIDER_CLEARANCE` and `dividerBandSize(thickness)` from
+`runtime/ui/controlPresentation` to reserve 12 logical px on each side, perpendicular to
+the stroke. A one-unit stroke reserves 25 units and a two-unit stroke reserves 26.
+Use the band as the between-row gap for placed forms with dividers. The caller measures
+adjacent painted groups, preserves the rule span and accounts for any additional ink inset
+when fitting content. Text within those groups keeps its existing alignment.
+
+`createPageDivider(document, { clearance: true, orientation })` from
+`runtime/web/ui/dom/controlPresentation` reserves the same band in normal DOM flow. Use
+`orientation: "vertical"` for columns. Leave clearance off when the parent already reserves
+the band. The theme still supplies stroke width and colour through `setPageDivider`.
+
 ## Switch, form rows, pager and HUD disc
 
 Use `FORM_ROW_SPACING` for the shared form spacing. It prefers 25 logical px between
@@ -238,3 +252,4 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0115 | Recognize PowerVR D-Series DXT graphics                                             | [gk-0115.md](../work/gk-0115.md) |
 | gk-0116 | Share spacing for form rows and dividers                                            | [gk-0116.md](../work/gk-0116.md) |
 | gk-0117 | Share the form icon-to-text gap                                                     | [gk-0117.md](../work/gk-0117.md) |
+| gk-0118 | Share visible divider clearance                                                     | [gk-0118.md](../work/gk-0118.md) |

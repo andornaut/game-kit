@@ -1,4 +1,4 @@
-/* Page and modal content share one inherited divider token. HUD separators are independent. */
+/* The theme supplies the stroke, independent of the cross-axis clearance. */
 .ui-page-divider {
   box-sizing: border-box;
   flex: none;
@@ -8,6 +8,32 @@
   padding: 0;
   border: 0;
   background: var(--ui-page-divider-colour);
+}
+
+.ui-page-divider[aria-orientation="vertical"] {
+  align-self: stretch;
+  width: calc(var(--ui-page-divider-thickness) * var(--ui-unit, 1) * 1px);
+  height: auto;
+}
+
+.ui-page-divider[data-ui-page-divider-clearance] {
+  --ui-page-divider-clearance-px: calc(var(--ui-page-divider-clearance) * var(--ui-unit, 1) * 1px);
+  --ui-page-divider-band-px: calc(
+    var(--ui-page-divider-thickness) * var(--ui-unit, 1) * 1px + 2 *
+      var(--ui-page-divider-clearance-px)
+  );
+  background-clip: content-box;
+  pointer-events: none;
+}
+
+.ui-page-divider[data-ui-page-divider-clearance]:not([aria-orientation="vertical"]) {
+  height: var(--ui-page-divider-band-px);
+  padding-block: var(--ui-page-divider-clearance-px);
+}
+
+.ui-page-divider[data-ui-page-divider-clearance][aria-orientation="vertical"] {
+  width: var(--ui-page-divider-band-px);
+  padding-inline: var(--ui-page-divider-clearance-px);
 }
 
 .ui-disclosure-icon {
