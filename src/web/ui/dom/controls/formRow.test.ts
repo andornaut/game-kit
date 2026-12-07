@@ -57,6 +57,74 @@ const click = (element: HTMLElement, detail: 0 | 1) =>
   element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
 
 describe("createFormRows", () => {
+  it("centres measured switch stacks before snapping and keeps the same hit boxes on toggle", () => {
+    const list = createFormRows(document, {
+      columnGap: 4,
+      height: 48,
+      spacing: FORM_ROW_SPACING,
+      switch: { height: 16, width: 24 },
+      value: { height: 30, track: 36 },
+    });
+    let checked = false;
+    const first = createFormRow(document, {
+      getAction: () => ({
+        activate: () => {
+          checked = !checked;
+        },
+      }),
+      getState: () => ({ checked, value: checked ? "On" : "Off" }),
+      label: "FPS counter",
+      rule,
+      switch: true,
+    });
+    const second = createFormRow(document, {
+      getAction: () => null,
+      getState: () => ({ checked: true, value: "On" }),
+      label: "Reduced motion",
+      rule,
+      switch: true,
+    });
+    list.element.append(first.element, second.element);
+    document.body.append(list.element);
+    first.element.focus();
+    const snap = (edge: number) => Math.round(edge * 1.5);
+    const context = { artPixel: 2, project: { x: snap, y: snap }, width: 280 };
+    const place = () =>
+      list.place(context, [
+        {
+          element: first.element,
+          painted: { bottom: 47, top: 0 },
+          valueHeight: checked ? 31.40625 : 31,
+        },
+        { element: second.element, valueHeight: 31.40625 },
+      ]);
+    const offset = (row: HTMLElement) => row.style.getPropertyValue("--ui-form-value-offset");
+    const before = place();
+    expect([offset(first.element), offset(second.element)]).toEqual(["13", "12"]);
+    expect(before.units.rows[1]!.stack.height).toBe(31.40625);
+    expect(before.placed.rows[0]!.switch!.height).toBe(32);
+    click(first.element, 0);
+    first.refresh();
+    const after = place();
+    expect([offset(first.element), offset(second.element)]).toEqual(["12", "12"]);
+    expect(first.element.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(first.element);
+    expect(after.placed.rows.map(({ row }) => row)).toEqual(
+      before.placed.rows.map(({ row }) => row),
+    );
+
+    expect(() =>
+      list.place(context, [{ element: first.element, valueHeight: Number.NaN }]),
+    ).toThrow(RangeError);
+    expect(offset(first.element)).toBe("12");
+    list.place(context, [first, second]);
+    expect(offset(first.element)).toBe("14");
+    expect(first.element.hasAttribute("data-ui-form-measured-value")).toBe(false);
+    first.dispose();
+    second.dispose();
+    list.element.remove();
+  });
+
   it("shares caller-supplied spacing across text and state in flow and projected rows", () => {
     const layout = {
       columnGap: 4,

@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Measured form value stacks in 0.106.0
+
+Additive. Each row passed to `formRowsGeometry` or `FormRowsView.place` can supply a
+fractional `valueHeight` in logical units. Update it after measuring the current state
+and re-place the existing row. Stack centering keeps that precision until projection.
+The row's hit area and legacy list-wide stack sizing are unchanged.
+
 ## Divider clearance in 0.105.0
 
 Additive. `runtime/ui/controlPresentation` exports `DIVIDER_CLEARANCE` and

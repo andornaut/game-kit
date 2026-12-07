@@ -194,6 +194,8 @@ export interface FormRowPaintedBounds {
 }
 
 export interface FormRowsRow {
+  // Intrinsic value stack height at the current fit, in logical units. May be fractional.
+  readonly valueHeight?: number;
   readonly painted?: FormRowPaintedBounds;
   readonly height?: number;
   readonly switch?: boolean;
@@ -215,6 +217,7 @@ export interface FormRowsContext {
   readonly width: number;
   readonly rows: readonly FormRowsRow[];
   readonly origin?: Point;
+  // Measured value stacks can pass fractional vertical edges. Output remains whole pixels.
   readonly project?: ActionProjection;
   readonly artPixel?: number;
 }
@@ -342,7 +345,19 @@ export function formRowsGeometry(
       x,
       y: line.y,
     });
-    const stackHeight = value?.height ?? (entry.switch === true ? (layout.switch?.height ?? 0) : 0);
+    const measuredHeight = entry.valueHeight;
+    if (measuredHeight !== undefined && (!Number.isFinite(measuredHeight) || measuredHeight < 0)) {
+      throw new RangeError("Measured value height must be finite and nonnegative");
+    }
+    const stackHeight =
+      measuredHeight ?? value?.height ?? (entry.switch === true ? (layout.switch?.height ?? 0) : 0);
+    const stackY =
+      measuredHeight !== undefined && align === "center"
+        ? line.y + (line.height - stackHeight) / 2
+        : down(line, stackHeight, value?.offset);
+    // The separate units pass returns measured edges before snapping. Explicit projection
+    // still checks the output grid, including when the switch keeps its art-locked size.
+    const measuredUnits = measuredHeight !== undefined && context.project === undefined;
     if (entry.switch === true && layout.switch === undefined) {
       throw new RangeError("A switch row needs the layout's switch size");
     }
@@ -350,9 +365,20 @@ export function formRowsGeometry(
       height: stackHeight,
       width: track,
       x: valueX,
-      y: down(line, stackHeight, value?.offset),
+      y: stackY,
     };
     const sw = layout.switch;
+    const switchRect =
+      entry.switch !== true || sw === undefined
+        ? undefined
+        : {
+            ...sw,
+            x:
+              (value?.state ?? "center") === "end"
+                ? valueX + track - sw.width
+                : valueX + Math.floor((track - sw.width) / 2),
+            y: stackY,
+          };
     const left = (lane?.inset?.left ?? 0) + pad.left;
     const laneWidth = contentWidth - (lane?.inset?.left ?? 0) - (lane?.inset?.right ?? 0);
     if (lane !== undefined && laneWidth < 0) {
@@ -390,7 +416,7 @@ export function formRowsGeometry(
       label: at(across(labelX, valueX - columnGap - labelX)),
       line: at({ ...line, width: contentWidth }),
       row,
-      stack: at(stack),
+      stack: measuredUnits ? shift(stack) : at(stack),
       value: at(across(valueX, track)),
       ...(icon === undefined
         ? {}
@@ -403,17 +429,16 @@ export function formRowsGeometry(
             }),
             slot: at(across(pad.left, icon.slot)),
           }),
-      ...(entry.switch !== true || sw === undefined
+      ...(switchRect === undefined
         ? {}
         : {
-            switch: art({
-              ...sw,
-              x:
-                (value?.state ?? "center") === "end"
-                  ? valueX + track - sw.width
-                  : valueX + Math.floor((track - sw.width) / 2),
-              y: stack.y,
-            }),
+            switch: measuredUnits
+              ? shift({
+                  ...switchRect,
+                  height: switchRect.height * (artPixel ?? 1),
+                  width: switchRect.width * (artPixel ?? 1),
+                })
+              : art(switchRect),
           }),
       ...(lane === undefined
         ? {}

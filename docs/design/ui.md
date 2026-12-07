@@ -134,6 +134,10 @@ Use `FORM_ROW_ICON_TEXT_GAP` as `iconTextGap` for icon-led forms. This adds 8 lo
 between the icon slot and the text column. `columnGap` still separates text from the value
 column. Keep slider track insets aligned with the same text start when the form uses aligned tracks.
 
+Supply a placed row's measured `valueHeight` in logical units after font, wrap and state fit.
+It may be fractional. The stack is centred before projection and re-placed on the same row
+when the measurement changes. Omit it to keep the list-wide `value.height` behavior.
+
 Placed rows can supply vertical painted bounds relative to their hit boxes. The stack spaces
 the painted groups and keeps control bounds independent. Optional dividers are decorative and
 centered in the projected space between adjacent visible rows.
@@ -253,3 +257,4 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0116 | Share spacing for form rows and dividers                                            | [gk-0116.md](../work/gk-0116.md) |
 | gk-0117 | Share the form icon-to-text gap                                                     | [gk-0117.md](../work/gk-0117.md) |
 | gk-0118 | Share visible divider clearance                                                     | [gk-0118.md](../work/gk-0118.md) |
+| gk-0119 | Center measured value stacks per form row                                           | [gk-0119.md](../work/gk-0119.md) |

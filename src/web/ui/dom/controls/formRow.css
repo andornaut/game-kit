@@ -236,7 +236,11 @@
   height: calc(var(--ui-form-icon-height) * var(--ui-form-length));
 }
 
-:where(.ui-form-rows[data-ui-form-projected] [role="switch"] > .ui-form-row-value) {
+:where(
+  .ui-form-rows[data-ui-form-projected]
+    :is([role="switch"], [data-ui-form-measured-value])
+    > .ui-form-row-value
+) {
   align-self: start;
   margin-top: calc(var(--ui-form-value-offset, 0) * var(--ui-form-length));
 }

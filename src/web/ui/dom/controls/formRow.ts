@@ -42,6 +42,7 @@ const FORM_ROWS_DIVIDERS_ATTRIBUTE = "data-ui-form-dividers";
 const FORM_ROWS_ICON_TEXT_GAP_ATTRIBUTE = "data-ui-form-icon-text-gap";
 const FORM_ROWS_SPACING_ATTRIBUTE = "data-ui-form-spacing";
 export const FORM_ROWS_PROJECTED_ATTRIBUTE = "data-ui-form-projected";
+const FORM_ROW_MEASURED_VALUE_ATTRIBUTE = "data-ui-form-measured-value";
 export const FORM_ROW_ACTION_ATTRIBUTE = "data-ui-form-action";
 export const FORM_ROW_PRESS_DIP_ATTRIBUTE = "data-ui-form-press-dip";
 
@@ -50,6 +51,7 @@ export const FORM_ROW_PRESS_DIP_ATTRIBUTE = "data-ui-form-press-dip";
 // keeps the icons, switches and slider art at their art size from their projected corners. The
 // list element's corner is at the projected origin.
 export interface DomFormRowsContext {
+  // Measured value stacks can pass fractional vertical edges. Output remains whole pixels.
   readonly project: ActionProjection;
   readonly width: number;
   readonly origin?: Point;
@@ -64,6 +66,7 @@ export interface PlacedFormRowEntry {
   readonly gap?: number;
   readonly height?: number;
   readonly painted?: FormRowPaintedBounds;
+  readonly valueHeight?: number;
 }
 
 export interface FormRowsView {
@@ -114,6 +117,7 @@ export function createFormRows(
         ...(row.gap === undefined ? {} : { gap: row.gap }),
         ...(row.height === undefined ? {} : { height: row.height }),
         ...(row.painted === undefined ? {} : { painted: row.painted }),
+        ...(row.valueHeight === undefined ? {} : { valueHeight: row.valueHeight }),
       })),
       width: context.width,
     };
@@ -169,6 +173,10 @@ export function createFormRows(
         }
         shown.forEach((row, i) => {
           placedBoxes.set(row.element, placed.rows[i]!.row);
+          row.element.toggleAttribute(
+            FORM_ROW_MEASURED_VALUE_ATTRIBUTE,
+            row.valueHeight !== undefined,
+          );
           if (next.spacing === undefined) {
             row.element.style.removeProperty("--ui-form-label-gap");
           }
