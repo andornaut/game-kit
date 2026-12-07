@@ -29,13 +29,13 @@ describe("rampDown", () => {
   });
 });
 
-// Flat RGBA bytes, each pixel's alpha its position plus one, so a test sees alpha kept.
-function rgba(colours: readonly number[]): number[] {
+// Flat RGBA bytes, with distinct alpha values by default.
+function rgba(colours: readonly number[], alphas?: readonly number[]): number[] {
   return colours.flatMap((colour, index) => [
     (colour >> 16) & 0xff,
     (colour >> 8) & 0xff,
     colour & 0xff,
-    index + 1,
+    alphas?.[index] ?? index + 1,
   ]);
 }
 
@@ -55,5 +55,21 @@ describe("remapRgb", () => {
       return darken(colour);
     }, pixels);
     expect({ asked: seen, pixels: [...pixels] }).toEqual({ asked, pixels: rgba(expected) });
+  });
+
+  it.each([
+    [undefined, [GREY, CREAM, CREAM, INK, CREAM, CREAM], [CREAM, WHITE, GREY]],
+    [false, [GREY, CREAM, CREAM, INK, CREAM, CREAM], [CREAM, WHITE, GREY]],
+    [true, [CREAM, CREAM, WHITE, INK, CREAM, CREAM], [WHITE, GREY]],
+  ] as const)("handles hidden RGB with preservation=%s", (preserve, expected, asked) => {
+    const alphas = [0, 128, 0, 255, 1, 255];
+    const pixels = new Uint8ClampedArray(rgba([CREAM, WHITE, WHITE, GREY, WHITE, WHITE], alphas));
+    const seen: number[] = [];
+    const remap = (colour: number) => {
+      seen.push(colour);
+      return darken(colour);
+    };
+    remapRgb(preserve === undefined ? remap : { preserveTransparentRgb: preserve, remap }, pixels);
+    expect({ asked: seen, pixels: [...pixels] }).toEqual({ asked, pixels: rgba(expected, alphas) });
   });
 });

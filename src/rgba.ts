@@ -1,11 +1,22 @@
-// Remaps RGBA pixel data in place, each pixel's colour (0xRRGGBB) to what remap gives for it,
-// leaving alpha alone. Each distinct colour is remapped once, and a run of one colour reuses the
-// previous pixel's result without a cache lookup.
-export function remapRgb(remap: (colour: number) => number, pixels: Uint8ClampedArray): void {
+type RgbRemapper = (colour: number) => number;
+
+// Remaps RGBA colours (0xRRGGBB) in place and leaves alpha alone. The default remaps hidden RGB.
+// With preserveTransparentRgb, alpha-zero pixels bypass the mapper and its cache.
+// Each distinct remapped colour is mapped once, and a run reuses the last result without a lookup.
+export function remapRgb(
+  mapping: RgbRemapper | { readonly remap: RgbRemapper; readonly preserveTransparentRgb?: boolean },
+  pixels: Uint8ClampedArray,
+): void {
+  const isMapper = typeof mapping === "function";
+  const remap = isMapper ? mapping : mapping.remap;
+  const preserveTransparentRgb = !isMapper && mapping.preserveTransparentRgb === true;
   const cache = new Map<number, number>();
   let last = -1;
   let mapped = 0;
   for (let i = 0; i + 3 < pixels.length; i += 4) {
+    if (preserveTransparentRgb && pixels[i + 3] === 0) {
+      continue;
+    }
     const colour = ((pixels[i] ?? 0) << 16) | ((pixels[i + 1] ?? 0) << 8) | (pixels[i + 2] ?? 0);
     if (colour !== last) {
       const cached = cache.get(colour);
