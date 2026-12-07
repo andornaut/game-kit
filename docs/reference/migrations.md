@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Frame-driven progress retirement in 0.121.0
+
+Removed `createProgressDisplay` from `runtime/progressState` and
+`progressDisplayLayout` and `ProgressDisplay` from `runtime/progress`.
+Use `createDomProgressBar` with progress snapshots for a loading display.
+`createLayeredProgress` and the measured `progressBarLayout` remain available.
+
 ## Public helper changes in 0.120.0
 
 - Removed `splitBalancedGraphemes` from `runtime/lines`. Use `wrapWords` for whole-word layout.
