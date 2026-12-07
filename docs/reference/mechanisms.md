@@ -71,3 +71,10 @@ Node and edge construction, window clipping and the canonical line format are do
 - `numbers.clamp(minimum, maximum, value)` does not reorder bounds and propagates NaN. `lerp` does not clamp. See `src/numbers.ts`.
 - `text/bitmapFont.advanceWidth` measures pen advance, including trailing whitespace. `inkWidth` measures inked columns. See `src/text/bitmapFont.ts`.
 - `runtime/lines.splitBalancedGraphemes(measure, text)` returns two nonempty strings at a Unicode grapheme boundary, preserving the exact input. It measures every complete prefix/suffix pair and minimizes maximum width, then width difference, then boundary position. Empty or single-grapheme input returns `undefined` without measuring. Measurements must be finite and nonnegative or it throws `RangeError`. Callback errors propagate. The caller can apply it to overwide words after `wrapWords`. It supplies no width limit or font policy and requires `Intl.Segmenter`.
+
+## View coordinates
+
+`runtime/view/pagePoint.pageToGame(turn, canvasBox, gameSize, client)` maps client coordinates to
+game coordinates for turns of 0, 90 or -90 degrees. Pass a measured canvas box in client CSS
+pixels with finite, positive width and height. Defer mapping while either measured span is zero.
+The result is unclamped, including points outside the canvas.
