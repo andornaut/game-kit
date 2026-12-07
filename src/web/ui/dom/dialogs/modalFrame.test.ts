@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createModalInputGate } from "../../../../input/modalInput.ts";
+import { createPressContext } from "../controls/actionGroup.ts";
 import { trackInputModality } from "../focusModality.ts";
 import {
   createModalFrame,
@@ -24,6 +25,12 @@ const PLAIN = {
   family: "medium",
 } as const;
 const CONTEXT = { ...PLAIN, close: { face: { height: 24, width: 24, x: 6, y: 6 } } } as const;
+const ODD_FOOTER = {
+  ...PLAIN,
+  content: { ...PLAIN.content, x: 23 },
+  families: { ...PLAIN.families, medium: 501 },
+  insets: { side: 18 },
+} as const;
 
 const value = (element: HTMLElement, name: string) => element.style.getPropertyValue(name);
 
@@ -135,6 +142,113 @@ describe("createModalFrame", () => {
     expect(value(close, "--ui-modal-close-x")).toBe("470");
     expect(value(close, "--ui-modal-close-y")).toBe("6");
     expect(value(close, "--ui-modal-close-outset-right")).toBe("12");
+  });
+
+  it("centres a natural-width row on an odd-width card and keeps its focus and hit geometry", () => {
+    const { frame, leave, stay } = page();
+    frame.footer.element.prepend(leave);
+    const stayAction = {
+      element: stay,
+      role: "secondary",
+      size: { height: 48, width: 76 },
+    } as const;
+    const leaveAction = {
+      element: leave,
+      role: "primary",
+      size: { height: 48, width: 80 },
+    } as const;
+    const sizes = { body: 100, title: { height: 28 } };
+    const { footer, frame: layout } = frame.layout(ODD_FOOTER, {
+      ...sizes,
+      footer: { actions: [leaveAction, stayAction] },
+    });
+    expect(footer?.actions).toMatchObject([
+      { face: { width: 80, x: 238.5 }, order: 1 },
+      { face: { width: 76, x: 146.5 }, order: 0 },
+    ]);
+    const left = Number(value(stay, "--ui-action-x"));
+    const right = Number(value(leave, "--ui-action-x")) + 80;
+    expect(layout.footer!.x + (left + right) / 2).toBe(layout.card.x + layout.card.width / 2);
+    expect([...frame.footer.element.children]).toEqual([stay, leave]);
+    stay.focus();
+    leave.hidden = true;
+    const single = {
+      ...sizes,
+      footer: { actions: [leaveAction, stayAction], context: { press: { margin: 12 } } },
+    };
+    const { footer: solo } = frame.layout(ODD_FOOTER, single);
+    expect(solo?.actions[1]).toMatchObject({ face: { x: 194.5 }, press: { x: 182.5 } });
+    expect(document.activeElement).toBe(stay);
+    frame.layout({ ...ODD_FOOTER, families: PLAIN.families }, single);
+    expect(value(stay, "--ui-action-x")).toBe("194");
+  });
+
+  it("uses the fractional face in the shared press context", () => {
+    const { frame, root, stay } = page();
+    const neighbor = document.createElement("button");
+    root.append(neighbor);
+    const boxAt = (
+      element: HTMLElement,
+      left: number,
+      top: number,
+      width: number,
+      height: number,
+    ) =>
+      vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
+        height,
+        left,
+        top,
+        width,
+      } as DOMRect);
+    boxAt(root, 0, 0, 960, 540);
+    boxAt(frame.footer.element, 40, 100, 465, 48);
+    boxAt(neighbor, 215, 100, 10, 48);
+    const presses = createPressContext(root);
+    presses.add(frame.footer);
+    presses.add(neighbor);
+    frame.layout(ODD_FOOTER, {
+      body: 100,
+      footer: {
+        actions: [{ element: stay, role: "primary", size: { height: 48, width: 76 } }],
+        context: { press: { margin: 12 } },
+      },
+      title: { height: 28 },
+    });
+    expect(value(stay, "--ui-action-outset-left")).toBe("5.5");
+    presses.apply();
+    expect(value(stay, "--ui-action-outset-left")).toBe("5.5");
+    presses.dispose();
+    expect(value(stay, "--ui-action-outset-left")).toBe("12");
+  });
+
+  it("keeps whole-unit stack, pinned, middle-slot and projected footer placement", () => {
+    const { frame, stay } = page();
+    const action = { element: stay, role: "primary", size: { height: 48, width: 76 } } as const;
+    const sizes = { body: 100, title: { height: 28 } };
+    const middle = document.createElement("div");
+    frame.footer.element.append(middle);
+    const x = () => value(stay, "--ui-action-x");
+    frame.layout(ODD_FOOTER, {
+      ...sizes,
+      footer: { actions: [action], context: { axis: "stack" } },
+    });
+    expect(x()).toBe("194");
+    frame.layout(ODD_FOOTER, { ...sizes, footer: { actions: [{ ...action, edge: "end" }] } });
+    expect(x()).toBe("389");
+    frame.layout(ODD_FOOTER, {
+      ...sizes,
+      footer: {
+        actions: [action],
+        context: { middle: { element: middle, size: { height: 48, width: 50 } } },
+      },
+    });
+    expect(x()).toBe("389");
+    expect(value(middle, "--ui-action-x")).toBe("207");
+    frame.layout(
+      { ...ODD_FOOTER, project: { x: (edge) => edge * 2, y: (edge) => edge * 2 } },
+      { ...sizes, footer: { actions: [action] } },
+    );
+    expect(x()).toBe("388");
   });
 
   it("passes the footer's align through, so edges pins two actions at the room's edges", () => {

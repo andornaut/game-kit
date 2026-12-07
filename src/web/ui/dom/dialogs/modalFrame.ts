@@ -74,7 +74,7 @@ export type DomModalFrameContext = Omit<ModalFrameContext, "start">;
 // variant and, projected, its place.
 export type ModalFooterContext = Omit<
   DomActionGroupContext,
-  "origin" | "project" | "variant" | "width"
+  "footerCenterX" | "origin" | "project" | "variant" | "width"
 >;
 
 export interface ModalFrameParts {
@@ -550,13 +550,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         }
         throw error;
       }
-      const arrangement =
-        kit === undefined || project !== undefined
-          ? undefined
-          : group.arrange({ ...kit.context, variant: "footer", width: rooms.footer }, kit.actions);
-      // A projected kit footer's height in units, for the frame's layout before projection.
-      const footerUnits =
-        kit === undefined || project === undefined ? undefined : arrangeFooter(kit, rooms.footer);
+      const footerUnits = kit === undefined ? undefined : arrangeFooter(kit, rooms.footer);
       // The widths and insets first, so the title wraps and the content flows at their rooms.
       if (project === undefined) {
         writeLayoutProperties(
@@ -574,7 +568,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       const placed = sizes(
         givenTitle ?? (titled ? wholeHeight(title, unit) : 0),
         parts.body ?? Math.max(0, wholeHeight(content, unit) - inset),
-        owned?.height ?? (arrangement ?? footerUnits)?.group.height,
+        owned?.height ?? footerUnits?.group.height,
       );
       const frame = placeModalFrame(placedContext, placed);
       const units =
@@ -680,7 +674,19 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
           close,
         );
       }
-      const footerArrangement = arrangement ?? projectedFooter;
+      // Place the unprojected footer after the slot, so its press context reads the new position.
+      const footerArrangement =
+        kit === undefined || project !== undefined || frame.footer === undefined
+          ? projectedFooter
+          : group.arrange(
+              {
+                ...kit.context,
+                footerCenterX: frame.card.x + frame.card.width / 2 - frame.footer.x,
+                variant: "footer",
+                width: frame.footer.width,
+              },
+              kit.actions,
+            );
       return {
         ...(footerArrangement === undefined ? {} : { footer: footerArrangement }),
         frame,

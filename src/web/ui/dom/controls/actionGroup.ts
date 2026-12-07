@@ -60,6 +60,8 @@ export type DomActionGroupContext = Omit<
   ActionGroupContext<HTMLElement>,
   "middle" | "placeText"
 > & {
+  // Exact horizontal centre in the group's base px, for an unprojected centred footer row.
+  readonly footerCenterX?: number;
   readonly middle?: { readonly element: HTMLElement; readonly size: ButtonSize };
 };
 
@@ -227,6 +229,50 @@ function checkOrigin(context: { readonly origin?: unknown; readonly project?: un
   }
 }
 
+function centerFooter(
+  context: DomActionGroupContext,
+  arrangement: ActionArrangement<HTMLElement>,
+  actions: readonly DomAction[],
+): ActionArrangement<HTMLElement> {
+  const { align, footerCenterX, middle, project } = context;
+  if (
+    footerCenterX === undefined ||
+    project !== undefined ||
+    middle !== undefined ||
+    arrangement.variant !== "footer" ||
+    arrangement.axis !== "row"
+  ) {
+    return arrangement;
+  }
+  const visible = actions.filter(({ element }) => !element.hidden);
+  if (
+    visible.length === 0 ||
+    visible.length > (align === "edges" ? 1 : 2) ||
+    visible.some(({ edge }) => edge !== undefined)
+  ) {
+    return arrangement;
+  }
+  const faces = arrangement.actions.flatMap((action) => (action.hidden ? [] : [action.face]));
+  const left = Math.min(...faces.map(({ x }) => x));
+  const right = Math.max(...faces.map(({ width, x }) => x + width));
+  const offset = footerCenterX - (left + right) / 2;
+  if (offset === 0) {
+    return arrangement;
+  }
+  return {
+    ...arrangement,
+    actions: arrangement.actions.map((action) =>
+      action.hidden
+        ? action
+        : {
+            ...action,
+            face: { ...action.face, x: action.face.x + offset },
+            press: { ...action.press, x: action.press.x + offset },
+          },
+    ),
+  };
+}
+
 export function createActionGroup(
   document: Document,
   options: { readonly className?: string } = {},
@@ -322,11 +368,18 @@ export function createActionGroup(
     arrange(context, actions) {
       assertLive();
       checkOrigin(context);
-      const { middle, ...rest } = context;
+      const { footerCenterX, middle, ...rest } = context;
+      if (footerCenterX !== undefined && !Number.isFinite(footerCenterX)) {
+        throw new RangeError("An action footer's centre must be finite");
+      }
       const items = children(actions, middle?.element);
-      const arrangement = arrangeActions(
-        { ...rest, ...(middle === undefined ? {} : { middle: middle.size }) },
-        items,
+      const arrangement = centerFooter(
+        context,
+        arrangeActions(
+          { ...rest, ...(middle === undefined ? {} : { middle: middle.size }) },
+          items,
+        ),
+        actions,
       );
       place(arrangement, actions, context.project !== undefined, middle);
       return arrangement;
