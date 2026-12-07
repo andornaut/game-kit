@@ -30,3 +30,24 @@ export function watchVisibility(
     eventTarget.removeEventListener("pageshow", recheck);
   };
 }
+
+// Calls onHide for every hidden visibilitychange and every pagehide. The returned function
+// removes both listeners. eventTarget is the page's window.
+export function watchPageHideSignals(
+  eventTarget: EventTarget,
+  visibilitySource: VisibilitySource,
+  onHide: () => void,
+): () => void {
+  const hide = () => onHide();
+  const visibilityChanged = () => {
+    if (visibilitySource.visibilityState === "hidden") {
+      hide();
+    }
+  };
+  visibilitySource.addEventListener("visibilitychange", visibilityChanged);
+  eventTarget.addEventListener("pagehide", hide);
+  return () => {
+    visibilitySource.removeEventListener("visibilitychange", visibilityChanged);
+    eventTarget.removeEventListener("pagehide", hide);
+  };
+}

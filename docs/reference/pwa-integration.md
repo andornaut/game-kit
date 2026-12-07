@@ -16,6 +16,17 @@ returned `failure` view owns its teardown. Supply `failure.presentation` or
 `failure.layout` in the preparation options to fit the existing game frame. The capability error has no
 Retry action. Recoverable failures still use the installer's Retry.
 
+## Page hide signals
+
+Use `watchPageHideSignals(window, document, onHide)` from
+`runtime/web/pwa/dom/visibility` when an operation needs every hide signal.
+It calls `onHide()` on each `visibilitychange` that reports hidden and each
+`pagehide`, even when the document still reports visible. Registration,
+visible changes, and `pageshow` do not invoke it. Call the returned function
+to remove both listeners. The caller owns save flushing, input cancellation,
+and any separate blur or pointer listeners. Use `watchVisibility` from the
+same module for coalesced visibility state changes.
+
 ## Build output
 
 `build/precachePlugin` builds the worker entry through Vite's isolated worker pipeline as one self-contained classic script, which embeds no manifest. Shared page modules cannot split it into ESM chunks, and the build rejects worker imports or additional emitted files. Games keep classic registration through `createLaunch`.
