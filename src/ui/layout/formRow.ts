@@ -68,6 +68,8 @@ export interface FormRowLayout {
   readonly value?: {
     // The word's right side bearing, for "end" placement.
     readonly bearing?: number;
+    // Centre the whole value stack in a start-aligned row in normal flow.
+    readonly flowAlign?: "center";
     // Between the switch and the state word.
     readonly gap?: number;
     // The value stack's top below the row's content top when aligned to the start.
@@ -108,6 +110,9 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
   const state = value?.state ?? "center";
   if (align !== "center" && align !== "start") {
     throw new RangeError("Unknown form row alignment");
+  }
+  if (value?.flowAlign !== undefined && value.flowAlign !== "center") {
+    throw new RangeError("Unknown form value flow alignment");
   }
   if (state !== "center" && state !== "end") {
     throw new RangeError("Unknown state word placement");

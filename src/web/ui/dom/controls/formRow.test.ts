@@ -178,6 +178,19 @@ describe("createFormRows", () => {
     second.dispose();
   });
 
+  it("can center the flowing value stack independently and clear the opt-in", () => {
+    const layout = { align: "start", columnGap: 4, height: 48, value: { state: "end" } } as const;
+    const rows = createFormRows(document, layout);
+    const attribute = "data-ui-form-flow-value-center";
+    expect(rows.element.hasAttribute(attribute)).toBe(false);
+    rows.setLayout({ ...layout, value: { ...layout.value, flowAlign: "center" } });
+    expect(rows.element.hasAttribute(attribute)).toBe(true);
+    expect(rows.element.getAttribute(FORM_ROW_ATTRIBUTES.align)).toBe("start");
+    expect(rows.element.getAttribute(FORM_ROW_ATTRIBUTES.state)).toBe("end");
+    rows.setLayout(layout);
+    expect(rows.element.hasAttribute(attribute)).toBe(false);
+  });
+
   it("writes the layout on the list and clears lengths a later layout leaves out", () => {
     const rows = createFormRows(
       document,

@@ -41,6 +41,7 @@ export const FORM_ROW_FACE_CLASS = "ui-form-row-face";
 const FORM_ROWS_DIVIDERS_ATTRIBUTE = "data-ui-form-dividers";
 const FORM_ROWS_ICON_TEXT_GAP_ATTRIBUTE = "data-ui-form-icon-text-gap";
 const FORM_ROWS_SPACING_ATTRIBUTE = "data-ui-form-spacing";
+const FORM_ROWS_FLOW_VALUE_CENTER_ATTRIBUTE = "data-ui-form-flow-value-center";
 export const FORM_ROWS_PROJECTED_ATTRIBUTE = "data-ui-form-projected";
 const FORM_ROW_MEASURED_VALUE_ATTRIBUTE = "data-ui-form-measured-value";
 export const FORM_ROW_ACTION_ATTRIBUTE = "data-ui-form-action";
@@ -200,6 +201,10 @@ export function createFormRows(
       element.setAttribute(name, value);
     }
     element.toggleAttribute(FORM_ROWS_SPACING_ATTRIBUTE, next.spacing !== undefined);
+    element.toggleAttribute(
+      FORM_ROWS_FLOW_VALUE_CENTER_ATTRIBUTE,
+      next.value?.flowAlign === "center",
+    );
     element.toggleAttribute(
       FORM_ROWS_ICON_TEXT_GAP_ATTRIBUTE,
       next.icon !== undefined && next.iconTextGap !== undefined,

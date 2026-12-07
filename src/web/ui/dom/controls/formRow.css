@@ -167,6 +167,17 @@
   margin-top: calc(var(--ui-form-value-offset, 0) * var(--ui-form-length));
 }
 
+:where(
+  .ui-form-rows[data-ui-form-align="start"][data-ui-form-flow-value-center]:not(
+      [data-ui-form-projected]
+    )
+    > .ui-form-row
+    > .ui-form-row-value
+) {
+  align-self: center;
+  margin-top: 0;
+}
+
 :where(.ui-form-row-state) {
   white-space: nowrap;
   text-align: end;
