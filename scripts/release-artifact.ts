@@ -138,7 +138,7 @@ for (const unexported of ['runtime/web/pwa/verifiedJsonBody', 'web/pwa/verifiedJ
   'runtime/web/pwa/downloadProgress', 'runtime/web/pwa/serviceWorkerUrl',
   'runtime/web/pwa/dom/offlinePlay', 'runtime/web/pwa/dom/updateReady',
   'runtime/web/pwa/assetGroups', 'runtime/web/pwa/precacheGroups',
-  'build/rgbaImage', 'art/rgbaImage']) {
+  'build/rgbaImage', 'art/rgbaImage', 'runtime/art/rgbaImage']) {
   assert.throws(() => import.meta.resolve('@andornaut/game-kit/' + unexported), {
     code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
   });
@@ -182,8 +182,6 @@ import { validateLayoutTree } from '@andornaut/game-kit/runtime/ui/layoutTree';
 import { mountLoadingFailure } from '@andornaut/game-kit/runtime/web/progress/dom/loadingFailure';
 validateLayoutTree({}, {kind:'columns',key:'columns',gap:0,padding:0,sizing:{mode:'equal'},children:[]});
 assert.equal(typeof mountLoadingFailure, 'function');
-import * as imageTypes from '@andornaut/game-kit/runtime/art/rgbaImage';
-assert.deepEqual(Object.keys(imageTypes), []);
 assert.equal(isBuildId('a'.repeat(40)), true);
 assert.equal(isBuildId('a'.repeat(40) + String.fromCharCode(10)), false);
 for (const [canonical, legacy] of [
@@ -295,7 +293,6 @@ export function guardListDrags(list: HTMLElement): () => void {
 export function factoryActionPorts(bind: HoldActionBinding): [
   Pick<LoadingFailureContext,'bindHoldAction'>,Pick<CrashScreenOptions,'bindHoldAction'>,
 ] { return [{bindHoldAction:bind},{bindHoldAction:bind}]; }
-import type { RgbaImage } from '@andornaut/game-kit/runtime/art/rgbaImage';
 import type {
   BuildManifest, LaunchProgress, NetworkPlayNotice, UpdateOffer, UpdateState,
 } from '@andornaut/game-kit/runtime/web/pwa/buildContract';
@@ -316,7 +313,6 @@ export const profiledBodyOptions: Pick<PrecachePluginOptions, 'verifiedJsonBodie
   verifiedJsonBodies: () => [{urls:profiledFamily.urls,responseProfile:'fetch-json-data-v1'}],
 };
 import { storageFixture } from '@andornaut/game-kit/test/storageFixture';
-export const image: RgbaImage = { data: new Uint8Array(4), height: 1, width: 1 };
 export const manifest: BuildManifest = {
   boot: [], buildId: 'unknown', files: [], schema: 1, sounds: {}, version: 'proof',
 };

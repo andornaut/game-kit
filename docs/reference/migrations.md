@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Retired loader, build identity and Web Storage entry points
+## Retired public entry points
 
 Import `isBuildId` from `build/buildVersion`. For Phaser load progress,
 `runtime/load/phaser/watchLoader` already measures the share for waited runs.
@@ -13,6 +13,14 @@ Use `runtime/web/save/dom/pageSessionStore` for guarded page session storage
 and `runtime/web/save/dom/localSaveStorage` for the page's save storage. For
 custom save backends, implement the `SaveStorage` port from
 `runtime/save/storage`.
+
+Use `prepareBrowserLaunch` and `createLaunch` from
+`runtime/web/pwa/dom/launch` for browser installation and updates. The
+prepared context supplies the installer and build store.
+
+For progress UI, use `runtime/web/progress/dom/progressBar`. Custom renderers
+can draw from `progressBarLayout` and `progressDisplayLayout` in
+`runtime/progress`. Import `RgbaImage` from `@andornaut/art-kit/build/rgbaImage`.
 
 ## Shared layout, input and texture options in 0.113.0
 

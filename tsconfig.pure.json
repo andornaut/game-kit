@@ -11,7 +11,6 @@
     "src/arrays.ts",
     "src/art/aseprite.ts",
     "src/art/index.ts",
-    "src/art/rgbaImageTypes.ts",
     "src/assertNever.ts",
     "src/build/buildManifest.ts",
     "src/build/buildVersion.ts",
