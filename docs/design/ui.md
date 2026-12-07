@@ -259,5 +259,6 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0118 | Share visible divider clearance                                                     | [gk-0118.md](../work/gk-0118.md) |
 | gk-0119 | Center measured value stacks per form row                                           | [gk-0119.md](../work/gk-0119.md) |
 | gk-0120 | Fill rows within action stacks by content minima                                    | [gk-0120.md](../work/gk-0120.md) |
+| gk-0121 | Center unprojected modal footer actions                                             | [gk-0121.md](../work/gk-0121.md) |
 | gk-0122 | Paint standard controls from owned presses                                          | [gk-0122.md](../work/gk-0122.md) |
 | gk-0123 | Paint semantic foreground presses                                                   | [gk-0123.md](../work/gk-0123.md) |
