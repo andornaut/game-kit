@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Raw page visibility events in 0.116.0
+
+Use `watchVisibilitySignals({ visibilityTarget, pageHideTarget }, onSignal)`
+from `runtime/web/pwa/dom/visibility` for code that must handle every actual
+visibility event. Pass a page-hide target only if the same callback also
+handles `pagehide`. Keep save, input and frame-reset decisions in the caller,
+and dispose the subscription with its owner.
+
 ## Decoded image cache in 0.115.0
 
 Use `createDecodedImageCache(document)` from `runtime/web/ui/dom/imageReady`
