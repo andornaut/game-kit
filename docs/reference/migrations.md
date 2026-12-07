@@ -4,7 +4,24 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Retired public entry points
+## Shared controls and retired entry points in 0.114.0
+
+Use `ButtonContent` with `kind: "compound"` for a visible, accessible label
+made from several DOM nodes. An optional `admitNativeClick` lets a spatial
+pointer owner reject compatibility clicks while preserving the native
+keyboard action. See [standard game buttons](ui-controls.md#standard-game-buttons).
+
+Use `FormRowLayout.value.flowAlign: "center"` to center the value stack in
+a start-aligned flowing row. Projected rows keep their measured placement.
+
+### Removed package paths
+
+- `runtime/load/fileShare`
+- `runtime/web/pwa/buildIdentity`
+- `runtime/web/pwa/dom/buildInstaller` and `runtime/web/pwa/dom/buildStore`
+- `runtime/web/save/sessionStore` and `runtime/web/save/storage`
+- `runtime/progress/phaser/drawProgressBar`
+- `runtime/art/rgbaImage`
 
 Import `isBuildId` from `build/buildVersion`. For Phaser load progress,
 `runtime/load/phaser/watchLoader` already measures the share for waited runs.
