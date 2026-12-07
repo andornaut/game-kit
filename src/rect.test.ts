@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { clampInto, containsPoint, insetRect, rectAboveIn, rectsOverlap } from "./rect.ts";
+import {
+  clampInto,
+  containsPoint,
+  type EdgeBox,
+  edgeBoxesOverlap,
+  insetRect,
+  rectAboveIn,
+  rectsOverlap,
+} from "./rect.ts";
 
 describe("containsPoint", () => {
   const rect = { height: 20, width: 10, x: 5, y: 40 };
@@ -31,6 +39,30 @@ describe("rectsOverlap", () => {
       expect(rectsOverlap(rect, other)).toBe(expected);
       expect(rectsOverlap(other, rect)).toBe(expected);
     }
+  });
+});
+
+describe("edgeBoxesOverlap", () => {
+  const box: EdgeBox = { bottom: 4, left: 0, right: 4, top: 0 };
+
+  it.each<[string, EdgeBox, boolean]>([
+    ["overlapping edges", { bottom: 6, left: 3, right: 6, top: 3 }, true],
+    ["touching sides", { bottom: 4, left: 4, right: 6, top: 0 }, false],
+    ["zero-area box strictly inside", { bottom: 2, left: 2, right: 2, top: 2 }, true],
+    ["zero-area box on an edge", { bottom: 2, left: 4, right: 4, top: 2 }, false],
+    ["inverted vertical edges", { bottom: 2, left: 1, right: 3, top: 8 }, false],
+  ])("compares %s as supplied", (_, other, expected) => {
+    expect(edgeBoxesOverlap(box, other)).toBe(expected);
+    expect(edgeBoxesOverlap(other, box)).toBe(expected);
+  });
+
+  it("keeps touching fractional edges exact without reconstructing the bottom", () => {
+    const upper: EdgeBox = { bottom: 0.1, left: 0, right: 1, top: -0.2 };
+    const lower: EdgeBox = { bottom: 0.4, left: 0, right: 1, top: 0.1 };
+    const height = upper.bottom - upper.top;
+    expect(upper.top + height).toBe(0.10000000000000003);
+    expect(edgeBoxesOverlap(upper, lower)).toBe(false);
+    expect(edgeBoxesOverlap(lower, upper)).toBe(false);
   });
 });
 

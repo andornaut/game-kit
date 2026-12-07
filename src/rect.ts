@@ -12,6 +12,14 @@ export interface Rect {
   y: number;
 }
 
+// Box edges in the caller's coordinate units.
+export interface EdgeBox {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
 // The left and top edges are inside the rect, the right and bottom edges outside.
 export function containsPoint(rect: Rect, x: number, y: number): boolean {
   return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
@@ -20,6 +28,11 @@ export function containsPoint(rect: Rect, x: number, y: number): boolean {
 // Whether two rects share any pixel.
 export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+// Compares the supplied edges directly. Touching edges do not overlap.
+export function edgeBoxesOverlap(a: EdgeBox, b: EdgeBox): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 // The rect shrunk by the same amount on every side.
