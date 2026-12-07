@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { FORM_ROW_ATTRIBUTES } from "../../../../ui/layout/formRow.ts";
+import { FORM_ROW_ATTRIBUTES, FORM_ROW_SPACING } from "../../../../ui/layout/formRow.ts";
 import * as refusalCue from "../refusalCue.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import {
@@ -53,6 +53,59 @@ const click = (element: HTMLElement, detail: 0 | 1) =>
   element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
 
 describe("createFormRows", () => {
+  it("shares caller-supplied spacing across text and state in flow and projected rows", () => {
+    const layout = {
+      columnGap: 4,
+      gap: 8,
+      height: 48,
+      spacing: { ...FORM_ROW_SPACING, dividerThickness: 1 },
+      switch: { height: 16, width: 24 },
+      value: { gap: 10, track: 36 },
+    };
+    const rows = createFormRows(document, layout);
+    const createRow = () =>
+      createFormRow(document, {
+        getAction: () => null,
+        getState: () => ({ checked: false, value: "Off" }),
+        label: "Sound",
+        note: "Adjust what plays in the game.",
+        rule,
+        switch: true,
+      });
+    // In flow the list publishes both gaps, even when old callers supply legacy lengths.
+    expect(rows.element.style.getPropertyValue("--ui-form-rows-gap")).toBe("25");
+    expect(rows.element.style.getPropertyValue("--ui-form-label-gap")).toBe("8");
+    expect(rows.element.style.getPropertyValue("--ui-form-value-gap")).toBe("8");
+
+    const row = createRow();
+    const second = createRow();
+    rows.element.append(row.element, second.element);
+    const scale = (value: number) => Math.round(value * 1.5);
+    const project = { x: scale, y: scale };
+    const context = { project, width: 280 };
+    rows.place(context, [row, second]);
+    expect(row.element.style.getPropertyValue("--ui-form-label-gap")).toBe("12");
+    expect(row.element.style.getPropertyValue("--ui-form-value-gap")).toBe("12");
+    row.setInkSpacing({ controlStateInsetPx: 3, iconTopPx: 2, labelNoteInsetPx: 8 });
+    expect(row.element.style.getPropertyValue("--ui-form-note-inset-px")).toBe("8");
+    expect(row.element.style.getPropertyValue("--ui-form-state-inset-px")).toBe("3");
+    expect(row.element.style.getPropertyValue("--ui-form-icon-top-px")).toBe("2");
+    expect(row.element.hasAttribute("data-ui-form-icon-ink")).toBe(true);
+    expect(() => row.setInkSpacing({ labelNoteInsetPx: Number.NaN })).toThrow(RangeError);
+    expect(row.element.style.getPropertyValue("--ui-form-note-inset-px")).toBe("8");
+    row.setInkSpacing();
+    expect(row.element.style.getPropertyValue("--ui-form-note-inset-px")).toBe("");
+    expect(row.element.style.getPropertyValue("--ui-form-state-inset-px")).toBe("");
+    expect(row.element.hasAttribute("data-ui-form-icon-ink")).toBe(false);
+    const divider = rows.element.querySelector(".ui-form-row-divider");
+    expect(divider?.getAttribute("aria-hidden")).toBe("true");
+    second.element.hidden = true;
+    rows.place(context, [row, second]);
+    expect(rows.element.querySelector(".ui-form-row-divider")).toBeNull();
+    row.dispose();
+    second.dispose();
+  });
+
   it("writes the layout on the list and clears lengths a later layout leaves out", () => {
     const rows = createFormRows(
       document,

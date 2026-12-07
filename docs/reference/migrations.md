@@ -4,6 +4,16 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Shared form spacing in 0.103.0
+
+Additive. Pass `FORM_ROW_SPACING` from `runtime/ui/formRow` as the stack's `spacing`.
+It prefers 25 logical px between painted groups and keeps both visible paired gaps at 8.
+Use one reduced `rowGap` for compact fit. Verify targets against
+`FORM_ROW_MIN_TARGET_CSS_PX` on both axes. Placed rows accept measured `painted` bounds
+and an optional stack `dividerThickness` centers the rule between adjacent shown rows.
+The DOM row's `setInkSpacing` applies measured text and icon offsets after caller fit.
+Existing callers opt in when ready.
+
 ## Footer action edges in 0.101.0
 
 Additive. A footer action takes `edge: "start" | "end"` (type `ActionEdge`), also through the

@@ -220,6 +220,23 @@ const VIEWPORTS = [
 ];
 
 describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
+  it("separates painted field groups while retaining overlap between their hit boxes", () => {
+    const layout = { ...LIST, spacing: { dividerThickness: 1, pairGap: 6, rowGap: 25 } };
+    const rows = [{ painted: { bottom: 21, top: 2 } }, { painted: { bottom: 46, top: 17 } }];
+    const { list, rows: placed } = formRowsGeometry(layout, { rows, width: 280 });
+    expect(placed.map(({ row }) => [row.y, row.height])).toEqual([
+      [0, 48],
+      [29, 48],
+    ]);
+    expect(placed[1]!.row.y + rows[1]!.painted.top - rows[0]!.painted.bottom).toBe(25);
+    expect(list.height).toBe(77);
+    expect(placed[0]!.dividerBefore).toBeUndefined();
+    expect(placed[1]!.dividerBefore).toEqual({ height: 1, width: 264, x: 8, y: 33 });
+    const project = { x: (value: number) => value * 2, y: (value: number) => value * 2 };
+    const scaled = formRowsGeometry(layout, { project, rows, width: 280 });
+    expect(scaled.rows[1]!.dividerBefore).toEqual({ height: 2, width: 528, x: 16, y: 66 });
+  });
+
   it("spaces rows by the list's gap and each row's own, none above the first", () => {
     // Archie's Settings: a separator and its clearance between rows, 17 in all.
     const settings = formRowsGeometry({ ...LIST, gap: 17 }, ROWS);

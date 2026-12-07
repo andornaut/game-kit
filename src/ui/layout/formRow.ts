@@ -30,6 +30,21 @@ export interface FormRowSides {
   readonly top: number;
 }
 
+export interface FormRowSpacing {
+  // Between adjacent painted bounds in placed rows, or row boxes without measurements.
+  readonly rowGap: number;
+  // Shared gap between the boxes in each label/note and control/state pair.
+  readonly pairGap: number;
+  // Decorative rule between placed rows only. Omit to leave dividers off.
+  readonly dividerThickness?: number;
+}
+
+// Preferred spacing in logical units. A compact form may reduce rowGap for the whole stack.
+export const FORM_ROW_SPACING = { pairGap: 8, rowGap: 25 } as const satisfies FormRowSpacing;
+
+// Minimum width and height of a fitted form control in actual CSS pixels.
+export const FORM_ROW_MIN_TARGET_CSS_PX = 24;
+
 export interface FormRowLayout {
   // The row's least height; content can grow it.
   readonly height: number;
@@ -37,6 +52,8 @@ export interface FormRowLayout {
   readonly columnGap: number;
   // Between rows; ACTION_GAPS.standard.stack by default.
   readonly gap?: number;
+  // When supplied, replaces the legacy gap and value.gap for the stack.
+  readonly spacing?: FormRowSpacing;
   readonly padding?: FormRowSides;
   readonly align?: FormRowAlign;
   // The icon column's width and the icon's side; offset is its top below the row's content top
@@ -94,6 +111,15 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
   whole("height", layout.height);
   whole("columnGap", layout.columnGap);
   whole("gap", layout.gap);
+  whole("spacing.rowGap", layout.spacing?.rowGap);
+  whole("spacing.pairGap", layout.spacing?.pairGap);
+  whole("spacing.dividerThickness", layout.spacing?.dividerThickness, 1);
+  if (
+    layout.spacing?.dividerThickness !== undefined &&
+    layout.spacing.dividerThickness > layout.spacing.rowGap
+  ) {
+    throw new RangeError("A form divider must fit between rows");
+  }
   for (const side of ["bottom", "left", "right", "top"] as const) {
     whole(`padding.${side}`, padding?.[side]);
   }
@@ -117,11 +143,14 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
     "--ui-form-row-padding-left": padding?.left ?? 0,
     "--ui-form-row-padding-right": padding?.right ?? 0,
     "--ui-form-row-padding-top": padding?.top ?? 0,
-    "--ui-form-rows-gap": layout.gap ?? ACTION_GAPS.standard.stack,
+    "--ui-form-rows-gap": layout.spacing?.rowGap ?? layout.gap ?? ACTION_GAPS.standard.stack,
     "--ui-form-state-bearing": value?.bearing ?? 0,
-    "--ui-form-value-gap": value?.gap ?? 0,
+    "--ui-form-value-gap": layout.spacing?.pairGap ?? value?.gap ?? 0,
     "--ui-form-value-offset": value?.offset ?? 0,
   };
+  if (layout.spacing !== undefined) {
+    properties["--ui-form-label-gap"] = layout.spacing.pairGap;
+  }
   if (icon !== undefined) {
     properties["--ui-form-icon-offset"] = icon.offset ?? 0;
     properties["--ui-form-icon-size"] = icon.size;
@@ -150,7 +179,14 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
 // height, the gap under it, the lane's height and its insets from the content sides), a
 // one-action row's face size, its press dip, and the gap above it from the previous row (the
 // layout's gap by default; none above the first).
+export interface FormRowPaintedBounds {
+  // Vertical edges of the painted field group, relative to the top of the hit area.
+  readonly top: number;
+  readonly bottom: number;
+}
+
 export interface FormRowsRow {
+  readonly painted?: FormRowPaintedBounds;
   readonly height?: number;
   readonly switch?: boolean;
   readonly lane?: {
@@ -178,6 +214,7 @@ export interface FormRowsContext {
 export interface PlacedFormRow {
   // The row's box: its face and press target, exactly its height.
   readonly row: Rect;
+  readonly dividerBefore?: Rect;
   // Inside the padding.
   readonly content: Rect;
   // The first line, which holds the icon, label and value: the content, or above a slider's lane.
@@ -228,7 +265,8 @@ export function formRowsGeometry(
     checkArtPixel(artPixel);
   }
   const { align = "center", columnGap, icon, padding, value } = layout;
-  const listGap = layout.gap ?? ACTION_GAPS.standard.stack;
+  const listGap = layout.spacing?.rowGap ?? layout.gap ?? ACTION_GAPS.standard.stack;
+  const dividerThickness = layout.spacing?.dividerThickness;
   const track = value?.track;
   if (track === undefined) {
     throw new RangeError("A placed form row list needs a fixed value.track");
@@ -248,13 +286,25 @@ export function formRowsGeometry(
   const at = (rect: Rect): Rect => projectRect(project, shift(rect));
   const art = (rect: Rect): Rect => projectArtRect(project, artPixel, shift(rect));
   let y = 0;
+  let extent = 0;
+  let previousPaintedBottom = 0;
   rows.forEach((entry, i) => {
     whole("row gap", entry.gap);
-    if (i > 0) {
-      y += entry.gap ?? listGap;
-    }
     const height = entry.height ?? layout.height;
     whole("row height", height);
+    const { bottom, top } = entry.painted ?? { bottom: height, top: 0 };
+    whole("painted.top", top);
+    whole("painted.bottom", bottom, top);
+    if (bottom > height || (entry.painted !== undefined && top === bottom)) {
+      throw new RangeError("Painted field bounds must fit inside the row");
+    }
+    if (i > 0) {
+      const nextY = previousPaintedBottom + (entry.gap ?? listGap) - top;
+      if (nextY < y) {
+        throw new RangeError("Form row hit areas must start in row order");
+      }
+      y = nextY;
+    }
     whole("pressDip", entry.pressDip);
     if (pad.top + pad.bottom > height) {
       throw new RangeError("A form row's padding exceeds its height");
@@ -300,9 +350,34 @@ export function formRowsGeometry(
       throw new RangeError("A slider lane's insets exceed its row");
     }
     const row = at({ height, width, x: 0, y });
+    let dividerBefore: Rect | undefined;
+    if (i > 0 && dividerThickness !== undefined) {
+      if ((entry.gap ?? listGap) < dividerThickness) {
+        throw new RangeError("A form divider must fit between rows");
+      }
+      const start = project.y(origin.y + previousPaintedBottom);
+      const end = project.y(origin.y + y + top);
+      const gap = end - start;
+      if (gap > 0) {
+        const preferred = Math.max(
+          1,
+          project.y(origin.y + previousPaintedBottom + dividerThickness) - start,
+        );
+        // Match interval parity to keep the clearances equal on the projected grid.
+        const ruleHeight = Math.min(gap, preferred + (Math.abs(gap - preferred) % 2));
+        const x = project.x(origin.x + pad.left);
+        dividerBefore = {
+          height: ruleHeight,
+          width: project.x(origin.x + width - pad.right) - x,
+          x,
+          y: start + (gap - ruleHeight) / 2,
+        };
+      }
+    }
     const dip = entry.pressDip;
     placed.push({
       content: at({ ...content, width: contentWidth }),
+      ...(dividerBefore === undefined ? {} : { dividerBefore }),
       label: at(across(labelX, valueX - columnGap - labelX)),
       line: at({ ...line, width: contentWidth }),
       row,
@@ -359,7 +434,8 @@ export function formRowsGeometry(
                 : dip * artPixel,
           }),
     });
-    y += height;
+    previousPaintedBottom = y + bottom;
+    extent = Math.max(extent, y + height);
   });
-  return { list: at({ height: y, width, x: 0, y: 0 }), rows: placed };
+  return { list: at({ height: extent, width, x: 0, y: 0 }), rows: placed };
 }

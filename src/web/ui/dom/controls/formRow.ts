@@ -3,6 +3,7 @@ import type { ActionProjection } from "../../../../ui/actions/actionGroup.ts";
 import type { ButtonRole } from "../../../../ui/actions/buttonLayout.ts";
 import {
   type FormRowLayout,
+  type FormRowPaintedBounds,
   formRowPresentation,
   type FormRowsGeometry,
   formRowsGeometry,
@@ -37,6 +38,8 @@ export const FORM_ROW_VALUE_CLASS = "ui-form-row-value";
 export const FORM_ROW_STATE_CLASS = "ui-form-row-state";
 export const SWITCH_CLASS = "ui-switch";
 export const FORM_ROW_FACE_CLASS = "ui-form-row-face";
+const FORM_ROWS_DIVIDERS_ATTRIBUTE = "data-ui-form-dividers";
+const FORM_ROWS_SPACING_ATTRIBUTE = "data-ui-form-spacing";
 export const FORM_ROWS_PROJECTED_ATTRIBUTE = "data-ui-form-projected";
 export const FORM_ROW_ACTION_ATTRIBUTE = "data-ui-form-action";
 export const FORM_ROW_PRESS_DIP_ATTRIBUTE = "data-ui-form-press-dip";
@@ -59,6 +62,7 @@ export interface PlacedFormRowEntry {
   readonly element: HTMLElement;
   readonly gap?: number;
   readonly height?: number;
+  readonly painted?: FormRowPaintedBounds;
 }
 
 export interface FormRowsView {
@@ -87,6 +91,7 @@ export function createFormRows(
   const element = document.createElement("div");
   element.className = `${options.className ?? ""} ${FORM_ROWS_CLASS}`.trim();
   let written: readonly string[] = [];
+  let dividers: readonly HTMLElement[] = [];
   let current = layout;
   let placement: { context: DomFormRowsContext; rows: readonly PlacedFormRowEntry[] } | undefined;
   const placeRows = (
@@ -107,6 +112,7 @@ export function createFormRows(
         ...rowHooks.get(row.element)!.entry(),
         ...(row.gap === undefined ? {} : { gap: row.gap }),
         ...(row.height === undefined ? {} : { height: row.height }),
+        ...(row.painted === undefined ? {} : { painted: row.painted }),
       })),
       width: context.width,
     };
@@ -130,16 +136,41 @@ export function createFormRows(
           : { lane: { ...(artPixel === undefined ? {} : { artPixel }), project, units: lane } }),
       });
     });
+    const nextDividers = placed.rows.flatMap(({ dividerBefore }) => {
+      if (dividerBefore === undefined) {
+        return [];
+      }
+      const divider = document.createElement("span");
+      divider.className = "ui-form-row-divider";
+      divider.setAttribute("aria-hidden", "true");
+      writeLayoutProperties(
+        {
+          "--ui-form-divider-height": dividerBefore.height,
+          "--ui-form-divider-left": dividerBefore.x - placed.list.x,
+          "--ui-form-divider-top": dividerBefore.y - placed.list.y,
+          "--ui-form-divider-width": dividerBefore.width,
+        },
+        divider,
+      );
+      return [divider];
+    });
     return {
       result: { placed, units },
       write() {
         writeLayoutProperties(tracks, element);
+        dividers.forEach((divider) => divider.remove());
+        dividers = nextDividers;
+        element.toggleAttribute(FORM_ROWS_DIVIDERS_ATTRIBUTE, dividers.length > 0);
+        element.append(...dividers);
         element.setAttribute(FORM_ROWS_PROJECTED_ATTRIBUTE, "");
         for (const row of rows) {
           placedBoxes.delete(row.element);
         }
         shown.forEach((row, i) => {
           placedBoxes.set(row.element, placed.rows[i]!.row);
+          if (next.spacing === undefined) {
+            row.element.style.removeProperty("--ui-form-label-gap");
+          }
           writes[i]!();
         });
       },
@@ -159,6 +190,7 @@ export function createFormRows(
     for (const [name, value] of Object.entries(attributes)) {
       element.setAttribute(name, value);
     }
+    element.toggleAttribute(FORM_ROWS_SPACING_ATTRIBUTE, next.spacing !== undefined);
     current = next;
     placing?.write();
   };
@@ -205,7 +237,8 @@ function listTracks(placed: FormRowsGeometry): Record<string, string> {
   );
   const rows = placed.rows.map((entry, i) => {
     const next = placed.rows[i + 1];
-    return px(next === undefined ? entry.row.height : next.row.y - entry.row.y);
+    const end = next?.row.y ?? placed.list.y + placed.list.height;
+    return px(end - entry.row.y);
   });
   return { "--ui-form-columns": columns.join(" "), "--ui-form-rows": rows.join(" ") };
 }
@@ -221,6 +254,9 @@ function rowLengths(
   const { content, face, icon, line, row, stack, value } = placed;
   const bottom = (rect: { height: number; y: number }) => rect.y + rect.height;
   const valueRight = units.value.x + units.value.width;
+  const pairGap = layout.spacing?.pairGap;
+  const labelTop = units.label.y;
+  const projectedPairGap = project.y(labelTop + (pairGap ?? 0)) - project.y(labelTop);
   const lengths: Record<string, number> = {
     "--ui-form-row-height": row.height,
     "--ui-form-row-padding-bottom": bottom(row) - bottom(content),
@@ -235,6 +271,9 @@ function rowLengths(
     "--ui-switch-height": 0,
     "--ui-switch-width": 0,
   };
+  if (pairGap !== undefined) {
+    lengths["--ui-form-label-gap"] = projectedPairGap;
+  }
   if (icon !== undefined) {
     lengths["--ui-form-icon-height"] = icon.height;
     lengths["--ui-form-icon-offset"] = icon.y - line.y;
@@ -244,7 +283,10 @@ function rowLengths(
     const end = bottom(units.switch);
     lengths["--ui-form-switch-end"] =
       value.x + value.width - (placed.switch.x + placed.switch.width);
-    lengths["--ui-form-value-gap"] = project.y(end + (layout.value?.gap ?? 0)) - project.y(end);
+    lengths["--ui-form-value-gap"] =
+      pairGap === undefined
+        ? project.y(end + (layout.value?.gap ?? 0)) - project.y(end)
+        : projectedPairGap;
     lengths["--ui-switch-height"] = placed.switch.height;
     lengths["--ui-switch-width"] = placed.switch.width;
   }
@@ -296,6 +338,15 @@ export interface FormRowOptions extends Omit<ButtonOptions, "appearance" | "cont
   readonly className?: string;
 }
 
+// Caller measurements in CSS px at the current text scale. A pair inset is the sum of
+// the empty space below the first part's ink and above the second part's ink.
+export interface FormRowInkSpacing {
+  readonly labelNoteInsetPx?: number;
+  readonly controlStateInsetPx?: number;
+  // Position of the icon box from the top of the row's padded content.
+  readonly iconTopPx?: number;
+}
+
 export interface FormRowView {
   readonly element: HTMLButtonElement;
   readonly label: HTMLElement;
@@ -308,6 +359,8 @@ export interface FormRowView {
   readonly face?: HTMLElement;
   setLabel(label: string): void;
   setNote(note: string | undefined): void;
+  // Corrects optical spacing inside a stack with explicit spacing. Omit to clear.
+  setInkSpacing(spacing?: FormRowInkSpacing): void;
   refresh(): void;
   setPressed(pressed: boolean): void;
   holdAction: ButtonView["holdAction"];
@@ -457,6 +510,27 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     label: labelSlot,
     note,
     refresh: () => view.refresh(),
+    setInkSpacing(spacing) {
+      const { controlStateInsetPx, iconTopPx, labelNoteInsetPx } = spacing ?? {};
+      const properties = {
+        ...(controlStateInsetPx === undefined
+          ? {}
+          : { "--ui-form-state-inset-px": controlStateInsetPx }),
+        ...(iconTopPx === undefined ? {} : { "--ui-form-icon-top-px": iconTopPx }),
+        ...(labelNoteInsetPx === undefined ? {} : { "--ui-form-note-inset-px": labelNoteInsetPx }),
+      };
+      writeLayoutProperties(properties, view.element);
+      for (const property of [
+        "--ui-form-icon-top-px",
+        "--ui-form-note-inset-px",
+        "--ui-form-state-inset-px",
+      ]) {
+        if (!Object.hasOwn(properties, property)) {
+          view.element.style.removeProperty(property);
+        }
+      }
+      view.element.toggleAttribute("data-ui-form-icon-ink", iconTopPx !== undefined);
+    },
     setLabel(next) {
       view.setContent({ kind: "text", label: next });
       markLabel();

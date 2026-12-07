@@ -29,7 +29,10 @@ const markup = (...elements: Element[]) => elements.map((e) => e.outerHTML).join
 function unprojectedCss(file: string, length: string): string {
   return readFileSync(join(import.meta.dirname, "controls", file), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/[^{}]*(projected|data-ui-form-action|data-ui-form-press-dip)[^{}]*\{[^{}]*\}/g, "")
+    .replace(
+      /[^{}]*(projected|data-ui-form-(action|press-dip|spacing|dividers))[^{}]*\{[^{}]*\}/g,
+      "",
+    )
     .replace(new RegExp(`\\s*${length}:[^;]*;`, "g"), "")
     .replace(/[^{}]*\{\s*\}/g, "")
     .replaceAll(`var(${length}) * -1`, "var(--ui-unit, 1) * -1px")

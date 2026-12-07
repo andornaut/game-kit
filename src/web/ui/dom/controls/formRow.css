@@ -112,6 +112,11 @@
   overflow-wrap: anywhere;
 }
 
+/* An explicit two-column spacing contract leaves legacy form markup and CSS alone. */
+:where(.ui-form-rows[data-ui-form-spacing] .ui-form-row-text) {
+  gap: calc(var(--ui-form-label-gap) * var(--ui-form-length));
+}
+
 :where(.ui-form-row-label, .ui-form-row-state) {
   display: block;
   font-size: calc(var(--ui-text-label-size) * var(--ui-unit, 1) * 1px);
@@ -278,4 +283,32 @@
     > :not(.ui-button-face)
 ) {
   translate: 0 calc(var(--ui-form-row-press-dip, 0) * var(--ui-form-length));
+}
+
+:where(.ui-form-rows[data-ui-form-dividers]) {
+  position: relative;
+}
+
+:where(.ui-form-rows[data-ui-form-dividers] > .ui-form-row-divider) {
+  position: absolute;
+  top: calc(var(--ui-form-divider-top) * 1px);
+  left: calc(var(--ui-form-divider-left) * 1px);
+  width: calc(var(--ui-form-divider-width) * 1px);
+  height: calc(var(--ui-form-divider-height) * 1px);
+  background: var(--ui-page-divider-colour, currentColor);
+  pointer-events: none;
+}
+
+/* Apply the shared pair gap to the visible ink when the caller knows its metrics. */
+:where(.ui-form-rows[data-ui-form-spacing] .ui-form-row-note) {
+  margin-block-start: calc(var(--ui-form-note-inset-px, 0) * -1px);
+}
+
+:where(.ui-form-rows[data-ui-form-spacing] .ui-form-row-state) {
+  margin-block-start: calc(var(--ui-form-state-inset-px, 0) * -1px);
+}
+
+:where(.ui-form-rows[data-ui-form-spacing] > [data-ui-form-icon-ink] > .ui-form-row-icon) {
+  align-self: start;
+  margin-top: calc(var(--ui-form-icon-top-px) * 1px);
 }

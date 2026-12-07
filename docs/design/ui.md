@@ -106,6 +106,20 @@ layer and modal input gate.
 
 ## Switch, form rows, pager and HUD disc
 
+Use `FORM_ROW_SPACING` for the shared form spacing. It prefers 25 logical px between
+painted groups and 8 logical px for each visible label-to-note and control-to-state gap.
+For compact fit, reduce `rowGap` uniformly across the form while keeping the paired gap.
+Keep fitted form controls at least `FORM_ROW_MIN_TARGET_CSS_PX` (24 CSS px) in both
+dimensions and retain larger targets when they fit. A caller with measured text or bitmap ink can pass
+the CSS pixel insets to `FormRowView.setInkSpacing` after fitting the font. This keeps the
+paired gap relative to visible ink and lets an icon align to the first label without changing
+the alignment of the other columns. Clear the measurements by calling the method without
+arguments.
+
+Placed rows can supply vertical painted bounds relative to their hit boxes. The stack spaces
+the painted groups and keeps control bounds independent. Optional dividers are decorative and
+centered in the projected space between adjacent visible rows.
+
 These build on the layout base: standard buttons, action group tokens and placement, and the
 theme slots.
 
@@ -218,3 +232,4 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0107 | Reveal manual graphics diagnostics in scrollable Settings                           | [gk-0107.md](../work/gk-0107.md) |
 | gk-0114 | Copy graphics diagnostics without a success message                                 | [gk-0114.md](../work/gk-0114.md) |
 | gk-0115 | Recognize PowerVR D-Series DXT graphics                                             | [gk-0115.md](../work/gk-0115.md) |
+| gk-0116 | Share spacing for form rows and dividers                                            | [gk-0116.md](../work/gk-0116.md) |
