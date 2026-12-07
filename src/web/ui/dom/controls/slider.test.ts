@@ -232,6 +232,86 @@ describe("createSlider", () => {
     expect(element.hasAttribute("data-ui-pressed")).toBe(false);
   });
 
+  it.each([0, 90, -90] as const)("maps projected touch steps and slop at a %s° turn", (turn) => {
+    const { change, commit, rows, slider } = fixture({
+      frameTurn: () => turn,
+      layout: { art: ART, gap: 2, height: 56, line: 20 },
+    });
+    rows.setLayout({
+      columnGap: 4,
+      height: 48,
+      icon: { size: 16, slot: 16 },
+      value: { track: 32 },
+    });
+    const { units } = rows.place({ project: { x: (x) => x * 3, y: (y) => y * 3 }, width: 280 }, [
+      slider,
+    ]);
+    const laneWidth = units.rows[0]!.lane!.width;
+    const length = laneWidth * 3;
+    const left = 100;
+    const top = 50;
+    const width = turn === 0 ? length : 30;
+    const height = turn === 0 ? 30 : length;
+    vi.mocked(slider.track.getBoundingClientRect).mockReturnValue({
+      bottom: top + height,
+      height,
+      left,
+      right: left + width,
+      toJSON: () => ({}),
+      top,
+      width,
+      x: left,
+      y: top,
+    });
+    const point = (along: number, across = 15) => {
+      const pointerType = "touch";
+      if (turn === 90) {
+        return { pointerType, x: left + width - across, y: top + along };
+      }
+      if (turn === -90) {
+        return { pointerType, x: left + across, y: top + length - along };
+      }
+      return { pointerType, x: left + along, y: top + across };
+    };
+    const atStep = (step: number) => (5 + ((laneWidth - 10) * step) / 20) * 3;
+    const { element } = slider;
+    pointer("pointerdown", element, point(atStep(4)));
+    pointer("pointermove", document, point(atStep(4) + 10));
+    expect(change).not.toHaveBeenCalled();
+    pointer("pointermove", document, point(atStep(6)));
+    expect(change).toHaveBeenLastCalledWith(6);
+    pointer("pointerup", document, point(atStep(9)));
+    expect(commit).toHaveBeenCalledExactlyOnceWith(9);
+
+    pointer("pointerdown", element, point(atStep(13)));
+    pointer("pointerup", document, point(atStep(13)));
+    expect(commit).toHaveBeenLastCalledWith(13);
+    change.mockClear();
+    commit.mockClear();
+    pointer("pointerdown", element, point(atStep(3)));
+    pointer("pointermove", document, point(atStep(3) + 4, 35));
+    pointer("pointerup", document, point(atStep(3) + 4, 35));
+    expect(change).not.toHaveBeenCalled();
+
+    pointer("pointerdown", element, point(atStep(3)));
+    pointer("pointermove", document, point(atStep(7)));
+    pointer("pointercancel", document, point(atStep(12)));
+    expect(change).toHaveBeenCalledExactlyOnceWith(7);
+    expect(commit).not.toHaveBeenCalled();
+    expect(element.hasAttribute("data-ui-pressed")).toBe(false);
+  });
+
+  it("ends an active press without committing if the page turn changes", () => {
+    let turn: 0 | 90 = 0;
+    const { change, commit, slider } = fixture({ frameTurn: () => turn });
+    pointer("pointerdown", slider.element, { x: at(3) });
+    turn = 90;
+    pointer("pointerup", document, { x: at(8) });
+    expect(change).toHaveBeenCalledExactlyOnceWith(3);
+    expect(commit).not.toHaveBeenCalled();
+    expect(slider.element.hasAttribute("data-ui-pressed")).toBe(false);
+  });
+
   it("keeps a refused slider's value and plays the refusal cue on a press or a step key", () => {
     vi.useFakeTimers();
     const { change, commit, set, slider } = fixture({

@@ -9,6 +9,7 @@ import {
   sliderStepAt,
   sliderStepForKey,
 } from "../../../../ui/layout/slider.ts";
+import { type FrameTurn, pageToGame } from "../../../../view/index.ts";
 import { focusTarget } from "../focusModality.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES, refuse } from "../refusalCue.ts";
@@ -78,6 +79,8 @@ export interface SliderOptions {
   readonly commit?: (step: number) => void;
   // Base px a touch travels before it drags sideways or is left to scroll.
   readonly slop: number;
+  // Clockwise page turn in client space. Defaults to zero. A turn change cancels an active press.
+  readonly frameTurn?: () => FrameTurn;
   // A caller guard, such as readiness or a modal scope: false ignores presses and keys and ends a
   // drag.
   readonly active?: () => boolean;
@@ -114,6 +117,7 @@ function span(document: Document, className: string): HTMLElement {
 interface Press {
   readonly id: number;
   readonly start: { readonly x: number; readonly y: number };
+  readonly turn: FrameTurn;
   // A touch is pending until it travels slop or lifts; vertical is left to scroll.
   mode: "pending" | "sliding" | "vertical" | "refused";
 }
@@ -355,19 +359,24 @@ export function createSlider(document: Document, options: SliderOptions): Slider
     }
   };
 
-  // Page px per unit: --ui-unit, or on a placed lane its drawn track over its width in units,
-  // which holds through a transform such as a device-pixel root's scale.
-  const pageUnit = () => {
-    const units = placement?.lane?.units.width;
-    const drawn = units === undefined ? 0 : track.getBoundingClientRect().width;
-    return drawn > 0 ? drawn / units! : readUnit(element);
-  };
-  // The step at a pointer's x, from the track as drawn: its width is a whole number of units.
-  const stepAt = (event: PointerEvent) => {
-    const unit = pageUnit();
+  const frameTurn = () => options.frameTurn?.() ?? 0;
+  // Measure along the track's local horizontal axis even when the page turns.
+  const trackSpan = (turn: FrameTurn) => {
     const box = track.getBoundingClientRect();
-    const width = Math.max(layout.art.thumb.width, Math.round(box.width / unit));
-    return sliderStepAt({ art: layout.art, steps, width }, (event.clientX - box.left) / unit);
+    const length = turn === 0 ? box.width : box.height;
+    const units = placement?.lane?.units.width;
+    const unit = units !== undefined && length > 0 ? length / units : readUnit(element);
+    return { box, length, unit };
+  };
+  const stepAt = (turn: FrameTurn, event: PointerEvent) => {
+    const { box, length, unit } = trackSpan(turn);
+    const width = Math.max(layout.art.thumb.width, Math.round(length / unit));
+    const client = { x: event.clientX, y: event.clientY };
+    const along =
+      turn === 0 || length === 0
+        ? client.x - box.left
+        : pageToGame(turn, box, { height: box.width, width: length }, client).x;
+    return sliderStepAt({ art: layout.art, steps, width }, along / unit);
   };
   let press: Press | undefined;
   const listening = { capture: true } as const;
@@ -386,7 +395,7 @@ export function createSlider(document: Document, options: SliderOptions): Slider
   const slide = (current: Press, event: PointerEvent) => {
     current.mode = "sliding";
     focusTarget(element);
-    if (apply(stepAt(event))) {
+    if (apply(stepAt(current.turn, event))) {
       element.setAttribute("data-ui-pressed", "");
     } else {
       current.mode = "refused";
@@ -397,22 +406,24 @@ export function createSlider(document: Document, options: SliderOptions): Slider
     if (current === undefined || event.pointerId !== current.id) {
       return;
     }
-    if (!admitted()) {
+    if (!admitted() || current.turn !== frameTurn()) {
       end(true);
       return;
     }
     if (current.mode === "pending") {
-      const unit = pageUnit();
+      const { unit } = trackSpan(current.turn);
       const dx = Math.abs(event.clientX - current.start.x);
       const dy = Math.abs(event.clientY - current.start.y);
+      const along = current.turn === 0 ? dx : dy;
+      const across = current.turn === 0 ? dy : dx;
       if (Math.max(dx, dy) > options.slop * unit) {
-        if (dy >= dx) {
+        if (across >= along) {
           current.mode = "vertical";
         } else {
           slide(current, event);
         }
       }
-    } else if (current.mode === "sliding" && !apply(stepAt(event))) {
+    } else if (current.mode === "sliding" && !apply(stepAt(current.turn, event))) {
       current.mode = "refused";
     }
   }
@@ -421,11 +432,11 @@ export function createSlider(document: Document, options: SliderOptions): Slider
     if (current === undefined || event.pointerId !== current.id) {
       return;
     }
-    const cancelled = event.type === "pointercancel" || !admitted();
+    const cancelled = event.type === "pointercancel" || !admitted() || current.turn !== frameTurn();
     if (!cancelled && current.mode === "pending") {
       slide(current, event);
     } else if (!cancelled && current.mode === "sliding") {
-      apply(stepAt(event));
+      apply(stepAt(current.turn, event));
     }
     end(cancelled);
   }
@@ -437,6 +448,7 @@ export function createSlider(document: Document, options: SliderOptions): Slider
       id: event.pointerId,
       mode: "pending",
       start: { x: event.clientX, y: event.clientY },
+      turn: frameTurn(),
     };
     press = current;
     document.addEventListener("pointermove", onMove, listening);
