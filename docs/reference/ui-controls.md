@@ -657,4 +657,4 @@ Import `bindFpsReadout` from `@andornaut/game-kit/runtime/web/ui/dom/fpsReadout`
 
 Call `setVisible(setting)` with the initial setting and on changes. The binding starts hidden, samples immediately on show, and refreshes on the element's document clock while shown. Repeated calls with the same visibility preserve the current interval. Call `dispose()` to stop sampling and hide the readout. The caller retains the element and owns its host, label, accessibility attributes and styling.
 
-`FPS_COUNTER_TEXT` from the same module is the Settings toggle's shared copy: `label` ("FPS counter") and `note` ("Shows FPS in the bottom right."), the help text below the label.
+`FPS_COUNTER_TEXT` from the pure `@andornaut/game-kit/runtime/ui/fpsCounter` is the Settings toggle's shared copy: `label` ("FPS counter") and `note` ("Shows FPS in the bottom right."), the help text below the label. A game's settings model and layout import it there, outside its DOM layers. `fpsReadout` re-exports the same object.

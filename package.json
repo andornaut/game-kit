@@ -152,6 +152,7 @@
     "./runtime/ui/buttonLayout": "./src/ui/actions/buttonLayout.ts",
     "./runtime/ui/controlPresentation": "./src/ui/controlPresentation.ts",
     "./runtime/ui/focusKeys": "./src/ui/focusKeys.ts",
+    "./runtime/ui/fpsCounter": "./src/ui/fpsCounter.ts",
     "./runtime/ui/formRow": "./src/ui/layout/formRow.ts",
     "./runtime/ui/hitAreas": "./src/ui/actions/hitAreas.ts",
     "./runtime/ui/hudDisc": "./src/ui/actions/hudDisc.ts",

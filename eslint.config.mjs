@@ -131,6 +131,7 @@ const DIRECT_MODULES = {
   ui: [
     "controlPresentation",
     "focusKeys",
+    "fpsCounter",
     "projection",
     "refusal",
     "touchChrome",

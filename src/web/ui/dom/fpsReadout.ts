@@ -1,8 +1,5 @@
-// The FPS counter's Settings label and the help text below it, the same in every game.
-export const FPS_COUNTER_TEXT = {
-  label: "FPS counter",
-  note: "Shows FPS in the bottom right.",
-} as const;
+// The shared Settings words live in the pure ui/fpsCounter, for callers without the DOM.
+export { FPS_COUNTER_TEXT } from "../../../ui/fpsCounter.ts";
 
 export interface FpsReadoutOptions {
   readonly sample: () => number;

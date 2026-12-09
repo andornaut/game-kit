@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 
+import { FPS_COUNTER_TEXT as PURE_FPS_COUNTER_TEXT } from "../../../ui/fpsCounter.ts";
 import { bindFpsReadout, FPS_COUNTER_TEXT } from "./fpsReadout.ts";
 
 afterEach(() => {
@@ -99,9 +100,6 @@ it("discards a sample that disposes the readout", () => {
   expect(element.textContent).toBe("");
 });
 
-it("words the FPS counter setting as shared policy fixes it", () => {
-  expect(FPS_COUNTER_TEXT).toEqual({
-    label: "FPS counter",
-    note: "Shows FPS in the bottom right.",
-  });
+it("re-exports the pure FPS counter words", () => {
+  expect(FPS_COUNTER_TEXT).toBe(PURE_FPS_COUNTER_TEXT);
 });

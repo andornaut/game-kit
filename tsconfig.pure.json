@@ -79,6 +79,7 @@
     "src/ui/actions/spacing.ts",
     "src/ui/controlPresentation.ts",
     "src/ui/focusKeys.ts",
+    "src/ui/fpsCounter.ts",
     "src/ui/layout/formRow.ts",
     "src/ui/layout/layoutTree.ts",
     "src/ui/layout/modalFrame.ts",
