@@ -196,6 +196,7 @@
     "./runtime/web/pwa/dom/visibility": "./src/web/pwa/dom/visibility.ts",
     "./runtime/web/pwa/dom/wakeLock": "./src/web/pwa/dom/wakeLock.ts",
     "./runtime/web/pwa/installState": "./src/web/pwa/installState.ts",
+    "./runtime/web/pwa/installSteps": "./src/web/pwa/installSteps.ts",
     "./runtime/web/pwa/storagePersistence": "./src/web/pwa/storagePersistence.ts",
     "./runtime/web/save/dom/localSaveStorage": "./src/web/save/dom/localSaveStorage.ts",
     "./runtime/web/save/dom/pageLocalStore": "./src/web/save/dom/pageLocalStore.ts",
