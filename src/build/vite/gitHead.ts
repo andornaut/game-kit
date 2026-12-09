@@ -11,7 +11,8 @@ export interface GitSourceState {
   readonly head: string;
 }
 
-// Shared HEAD/status evidence for app metadata and grouped precache validation.
+// Shared HEAD/status evidence for app metadata and grouped precache validation. Outside a
+// readable repository, env's SOURCE_REVISION_VARIABLE and SOURCE_CLEAN_VARIABLE attest it.
 export function gitBuildMetadata(
   dir: string,
   env: Readonly<Record<string, string | undefined>>,

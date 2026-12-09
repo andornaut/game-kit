@@ -87,7 +87,8 @@ export async function outsideEnvironment(
 // service worker's precache gets it from the browser's HTTP cache. chunkGroups adds the game's
 // own chunks the same way. __APP_VERSION__ and __COMMIT__ (declared by build/vite/buildInfo) are
 // fixed per commit, so two builds of one commit match. The commit is CI_COMMIT_VARIABLE in
-// process.env, else the repository's HEAD.
+// process.env, else the repository's HEAD, else SOURCE_REVISION_VARIABLE when no repository is
+// readable.
 export async function gameViteConfig<Modules>(
   options: GameViteOptions<Modules>,
 ): Promise<ViteUserConfig> {

@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { gitHead, gitSourceState } from "./gitHead.ts";
+import { SOURCE_CLEAN_VARIABLE, SOURCE_REVISION_VARIABLE } from "../buildVersion.ts";
+import { gitBuildMetadata, gitHead, gitSourceState } from "./gitHead.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "git-head-"));
 afterAll(() => rmSync(scratch, { force: true, recursive: true }));
@@ -57,6 +58,33 @@ describe("gitSourceState", () => {
     try {
       expect(() => gitHead(outside)).toThrow();
       expect(() => gitSourceState(outside)).toThrow();
+    } finally {
+      rmSync(outside, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("gitBuildMetadata", () => {
+  const OTHER_SHA = "16d17c38a1b2c3d4e5f60718293a4b5c6d7e8f90";
+  const attested = { [SOURCE_CLEAN_VARIABLE]: "true", [SOURCE_REVISION_VARIABLE]: OTHER_SHA };
+
+  it("takes a readable repository over the source attestation", () => {
+    const changed = repository("attested-dirty");
+    writeFileSync(join(changed, "tracked.txt"), "two\n");
+    expect(gitBuildMetadata(changed, attested)).toEqual({
+      buildId: undefined,
+      commit: gitHead(changed).slice(0, 8),
+    });
+  });
+
+  it("takes the source attestation outside a repository", () => {
+    const outside = mkdtempSync(join(tmpdir(), "git-head-attested-"));
+    try {
+      expect(gitBuildMetadata(outside, attested)).toEqual({
+        buildId: OTHER_SHA,
+        commit: OTHER_SHA.slice(0, 8),
+      });
+      expect(gitBuildMetadata(outside, {}).buildId).toBeUndefined();
     } finally {
       rmSync(outside, { force: true, recursive: true });
     }

@@ -31,7 +31,28 @@ trimmed. `gitSourceState(dir)` returns `{ head, dirty }`: `head` as `gitHead`
 returns it, and `dirty` true when tracked files differ from HEAD, when nonignored
 untracked files exist, or when `git status` cannot be read. Both throw when git
 is missing or `dir` is not in a repository. `gitBuildMetadata(dir, env)` builds
-the `BuildMetadata` that `gameViteConfig` captures from the same state.
+the `BuildMetadata` that `gameViteConfig` captures and `precachePlugin` checks its
+`buildId` against, through `build/buildVersion`'s `buildMetadata`.
+
+`BuildMetadata`'s `commit` is the first 8 characters of `WORKERS_CI_COMMIT_SHA`
+(`CI_COMMIT_VARIABLE`) when it is a full hash, else of the source's head, else
+`dev`. Its `buildId` is the source's full head when the source is clean and, with
+`WORKERS_CI_COMMIT_SHA` set, equal to it; otherwise it is `undefined`.
+
+Git's state is the source whenever `gitSourceState` can read it. Only when it
+throws, as in a container that masks `.git`, does the build environment's
+attestation stand in:
+
+- `GAME_KIT_SOURCE_REVISION` (`SOURCE_REVISION_VARIABLE`): the full 40-character
+  commit hash the build tree was snapshotted from.
+- `GAME_KIT_SOURCE_CLEAN` (`SOURCE_CLEAN_VARIABLE`): `true` when that snapshot
+  matched the commit with no tracked changes and no nonignored untracked files,
+  `false` otherwise.
+
+The pair is the source `{ head, dirty }` with `dirty` the inverse of the clean
+flag. A revision that is not a full hash, or a clean flag other than exactly
+`true` or `false`, discards the whole attestation, so the build has no `buildId`.
+Set both only where the snapshot was proven; the Kit cannot verify them.
 
 ## Dependency closure
 
