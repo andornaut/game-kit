@@ -4,6 +4,19 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Action root fixes in 0.126.0
+
+- `bindActionGroupFit` takes one live binding per group: a second throws until the first is
+  disposed, and the group's `dispose()` disposes its binding. Bind once per group and call
+  `fit()` from the game's layout passes; a game that bound and disposed a fit per pass binds once.
+- `createActionRoot`: a `bind` listener on an ancestor no longer answers a click whose target is
+  inside a bound control nested in its element; only the nearest bound control acts. A game
+  deletes an `admitClick` that refused those clicks; `admitClick` still refuses other clicks.
+- `ModalFrameParts.footer.actions` takes `ArrangeAction`s, so a hidden footer action needs no
+  `size`. A game deletes the placeholder size it gave hidden footer actions.
+- Native buttons confirm through the browser's button activation: Enter on keydown, Space on
+  keyup. Do not override `resolveForeground` for this; update tests to the native timing.
+
 ## Cloudflare build, focus ring and shared game APIs in 0.125.0
 
 Breaking. Land Game Kit 0.125.0, `cloudflare.config.ts` and the Delivery Kit 10.0.0 delivery
@@ -80,9 +93,6 @@ workflow pin in one commit; do not bump Game Kit alone.
 - `bindActionGroupFit` and `mountModalCard` refit when fonts finish loading and when an element
   inside them is shown or hidden; `watchRefits(fit, subtree)` does the same for a game's own
   measured layouts. Remove the game's own refits around Kit groups and cards.
-- `bindActionGroupFit` takes one live binding per group: a second throws until the first is
-  disposed, and the group's `dispose()` disposes its binding. Bind once per group and call
-  `fit()` from the game's layout passes; a game that bound and disposed a fit per pass binds once.
 - `easeProgress` adds `"quadIn"` and `"quadOut"`; `viewPoint(fit, point, view?)` inverts
   `viewShift`; `createFrameCuts()` caches `cutFrame` results.
 - `keepPressesFromCanvas(element)` (`runtime/web/input/dom/canvasPresses`) stops `mousedown` and
@@ -93,11 +103,6 @@ workflow pin in one commit; do not bump Game Kit alone.
   refuses clicks the root does not admit, as a root-built control does. The root's click guard and
   hold dispatcher replace a game's own on surfaces the root covers; a second hold dispatcher fires
   holds twice.
-- `createActionRoot`: a `bind` listener on an ancestor no longer answers a click whose target is
-  inside a bound control nested in its element; only the nearest bound control acts. A game
-  deletes an `admitClick` that refused those clicks; `admitClick` still refuses other clicks.
-- `ModalFrameParts.footer.actions` takes `ArrangeAction`s, so a hidden footer action needs no
-  `size`. A game deletes the placeholder size it gave hidden footer actions.
 - `FPS_COUNTER_TEXT` is in `runtime/ui/fpsCounter` for non-DOM layers; `runtime/web/ui/dom/fpsReadout`
   still re-exports it.
 - `mountGraphicsStatus` takes `bindHoldAction`: pass the root's `actions.bindHoldAction` so the
