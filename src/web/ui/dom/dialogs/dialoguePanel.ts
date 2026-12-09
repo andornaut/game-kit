@@ -325,9 +325,11 @@ export interface HostedDialogueContext {
   readonly width: number;
   // The lead column's width.
   readonly lead: number;
-  // Between the lead column and the choices and paging, and between the choices and the paging.
-  // Default MODAL_FRAME.gap, as in the framed panel.
+  // Between the lead column and the choices and paging. Default MODAL_FRAME.gap, as in the framed
+  // panel.
   readonly gap?: number;
+  // Between the choices and the paging row under them. Default gap.
+  readonly rowGap?: number;
   // The paging row's width in its paging host, which it needs; without a paging host the row
   // takes the room beside the lead column.
   readonly paging?: number;
@@ -394,6 +396,7 @@ export function createHostedDialoguePanel(
     element,
     layout(context) {
       const { gap = MODAL_FRAME.gap, lead, paging: pagingWidth, width } = context;
+      const { rowGap = gap } = context;
       const room = width - lead - gap;
       const hosted = pagingHost !== undefined;
       if (hosted !== (pagingWidth !== undefined)) {
@@ -401,8 +404,9 @@ export function createHostedDialoguePanel(
       }
       const row = pagingWidth ?? room;
       if (
-        ![gap, lead, row, width].every(Number.isInteger) ||
+        ![gap, lead, row, rowGap, width].every(Number.isInteger) ||
         gap < 0 ||
+        rowGap < 0 ||
         lead < 1 ||
         room < 0 ||
         row < 1
@@ -413,7 +417,11 @@ export function createHostedDialoguePanel(
       }
       const actions = pagingActions({ group: paging, row }, previous, next);
       writeLayoutProperties(
-        { "--ui-dialogue-lead": lead, "--ui-dialogue-panel-gap": gap },
+        {
+          "--ui-dialogue-lead": lead,
+          "--ui-dialogue-panel-gap": gap,
+          "--ui-dialogue-panel-row-gap": rowGap,
+        },
         element,
       );
       const arrangement = paging.arrange({ variant: "footer", width: row }, actions);

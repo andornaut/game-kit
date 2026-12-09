@@ -306,11 +306,17 @@ describe("createHostedDialoguePanel", () => {
     expect(forward).toMatchObject({ face: { width: 80, x: 312 }, key: next });
     expect(view.element.style.getPropertyValue("--ui-dialogue-lead")).toBe("200");
     expect(view.element.style.getPropertyValue("--ui-dialogue-panel-gap")).toBe("8");
+    expect(view.element.style.getPropertyValue("--ui-dialogue-panel-row-gap")).toBe("8");
     next.hidden = true;
     expect(view.layout({ gap: 16, lead: 200, width: 600 }).actions[1]).toMatchObject({
       hidden: true,
     });
     expect(view.element.style.getPropertyValue("--ui-dialogue-panel-gap")).toBe("16");
+    expect(view.element.style.getPropertyValue("--ui-dialogue-panel-row-gap")).toBe("16");
+    // A row gap of its own between the choices and the paging row leaves the room across alone.
+    expect(view.layout({ gap: 16, lead: 200, rowGap: 8, width: 600 }).group.width).toBe(384);
+    expect(view.element.style.getPropertyValue("--ui-dialogue-panel-gap")).toBe("16");
+    expect(view.element.style.getPropertyValue("--ui-dialogue-panel-row-gap")).toBe("8");
   });
 
   it("wraps a Next wider than the paging row at its width, the row stacking across it", () => {
@@ -345,6 +351,8 @@ describe("createHostedDialoguePanel", () => {
     const { view } = hosted();
     expect(() => view.layout({ lead: 200, width: 208 })).toThrow(RangeError);
     expect(() => view.layout({ lead: 200.5, width: 600 })).toThrow(RangeError);
+    expect(() => view.layout({ lead: 200, rowGap: -1, width: 600 })).toThrow(RangeError);
+    expect(() => view.layout({ lead: 200, rowGap: 0.5, width: 600 })).toThrow(RangeError);
   });
 
   it("leaves the host on dispose, keeping the game's buttons", () => {
@@ -595,7 +603,12 @@ describe("createHostedDialoguePanel", () => {
     const rule = /:where\(\.ui-dialogue-panel\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toContain("--ui-modal-length: calc(var(--ui-unit, 1) * 1px);");
     expect(rule).toContain("calc(var(--ui-dialogue-lead) * var(--ui-modal-length))");
-    expect(rule).toContain("gap: calc(var(--ui-dialogue-panel-gap) * var(--ui-modal-length));");
+    expect(rule).toContain(
+      "row-gap: calc(var(--ui-dialogue-panel-row-gap) * var(--ui-modal-length));",
+    );
+    expect(rule).toContain(
+      "column-gap: calc(var(--ui-dialogue-panel-gap) * var(--ui-modal-length));",
+    );
     expect(css).toMatch(
       /:where\(\.ui-dialogue-panel\[data-ui-dialogue-paging="hosted"\]\) \{\s*grid-template-rows: minmax\(0, 1fr\);/,
     );
