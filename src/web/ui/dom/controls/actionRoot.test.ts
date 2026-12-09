@@ -264,7 +264,7 @@ describe("createActionRoot", () => {
     expect(activate).toHaveBeenCalledOnce();
   });
 
-  it("binds a pager's steps, a form row and a HUD disc", () => {
+  it("binds a pager's steps, a form row, a HUD disc and a close button", () => {
     const root = actionRoot();
     const state = { next: true, page: 0, pages: 2, previous: false };
     const step = vi.fn();
@@ -288,6 +288,12 @@ describe("createActionRoot", () => {
     tap(row.element);
     hold(disc.element);
     expect(run).toHaveBeenCalledTimes(2);
+    const close = root.closeButton({ getAction: () => ({ activate: run }), name: "Close" });
+    host.append(close.element);
+    expect(close.element.classList).toContain("ui-close-button");
+    expect(close.element.getAttribute("aria-label")).toBe("Close");
+    tap(close.element);
+    expect(run).toHaveBeenCalledTimes(3);
     root.assertBound();
     pager.dispose();
     expect(() => root.assertBound()).toThrow("no action binding");

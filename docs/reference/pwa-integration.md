@@ -222,6 +222,43 @@ activity when opted in. Keep `onProgress` for first install and ordinary boot, f
 carries the version across a successful Apply. If the record cannot be used, boot reports
 normally. Automatic and save-required activation use their existing reporting.
 
+## Update offer card
+
+`mountUpdateOfferCard(context, offer)` from `runtime/web/pwa/dom/updateOfferCard` is the in-session **Update now** card every game shows over whatever screen is up. It follows an `UpdateOfferState` ([update offer presentation](integration-contracts.md#offline-play-and-saves)): a visible offer opens it and the card closes when the offer goes. It is a `createModalFrame` card (`role="alertdialog"`, no body) laid out by `mountModalCard`, with secondary **Cancel** on the left, primary **Update now** on the right and the close X last, each built through the game's action root (`actions.button` and `actions.closeButton`).
+
+- **Context.** `actions` (the game's `createActionRoot`), `host` (a child layer of the modal layer's root, inside the action root), `layer` (the game's `createModalLayer`), `card` (`mountModalCard`'s context without `parts`, with the close geometry in `card.frame.close`), `pause()` and `save()`. Optional: `appearance` (`button` for both buttons' `ButtonAppearance`, whose role the card sets; `close` for the close control's `className`, `faceClassName`, `glyph` and `shape`; `frame` for `cardClassName`, `skinClassName`, `titleClassName` and `backdropCover`), `id` (default `"update-offer"`), `input` (the modal input gate the open card takes a scope on), `outsideTap` (a backdrop tap dismisses; needs `input`), `restore` (the frame's fallback focus target) and `text`.
+- **Pause and focus.** `pause()` runs as the card opens and returns the release, called after it closes. Keep any pause already in effect inside it. Closing restores the focus to the opener, else `restore()`.
+- **Dismissal.** Cancel, the X, Escape, P, back and, with `outsideTap`, a backdrop tap call the offer's `dismiss()`. Play continues on this build and the next cold launch applies the staged one.
+- **Update now.** Calls `offer.accept(save)`. While `accepting`, the card stays visible and takes no input (`setEnabled(false)`), and no control acts. A failure the state keeps for a retry (`failure: "retry"`) shows `text.failure` as the title and takes input again.
+- **Words.** `UPDATE_OFFER_TEXT` from `runtime/web/pwa/updateOfferText` holds `title` (Update available), `failure` (The update could not finish. Try again.), `cancel` (Cancel), `accept` (Update now) and `close` (Close). Pass `text` to replace any of them.
+- **View.** `frame` is the `ModalFrameView`, `fit()` fits the open card again, `isOpen()` reports it, and `dispose()` closes an open card, releases its pause and removes it. Mount it once the game can show it, such as after boot, since an offer already visible opens it at once.
+
+```ts
+import { createUpdateOfferState } from "@andornaut/game-kit/runtime/web/pwa/dom/launch";
+import { mountUpdateOfferCard } from "@andornaut/game-kit/runtime/web/pwa/dom/updateOfferCard";
+
+const offer = createUpdateOfferState({ failure: "retry" });
+// After boot hands over:
+mountUpdateOfferCard(
+  {
+    actions,
+    card: {
+      content: () => safeArea(),
+      families: MODAL_WIDTHS,
+      family: "small",
+      frame: { close: CARD_CLOSE },
+      refit: [{ target: window, type: VIEW_SCALE_EVENT }],
+    },
+    host: modalRoot,
+    input: gate,
+    layer,
+    pause: () => holdPlay(game),
+    save: settleSaves,
+  },
+  offer,
+);
+```
+
 ## Optional whole-build updates
 
 Set `wholeBuild: true` in `precachePlugin` to download a complete archive when

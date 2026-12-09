@@ -31,6 +31,7 @@
     "src/web/pwa/dom/launch/registerRouter.ts",
     "src/web/pwa/dom/launch/replayState.ts",
     "src/web/pwa/dom/launch/updateOffer.ts",
+    "src/web/pwa/dom/launch/updateOfferCard.ts",
     "src/web/pwa/dom/pageBackNavigation.ts",
     "src/web/pwa/dom/routing/buildArchiveRouter.ts",
     "src/web/pwa/dom/routing/serviceWorker.ts",

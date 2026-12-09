@@ -109,6 +109,7 @@
     "src/web/pwa/installSteps.ts",
     "src/web/pwa/launchRules.ts",
     "src/web/pwa/routerRules.ts",
+    "src/web/pwa/updateOfferText.ts",
     "src/web/pwa/storagePersistence.ts",
     "src/web/pwa/verifiedJsonBody.ts",
     "src/web/save/index.ts",

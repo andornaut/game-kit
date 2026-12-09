@@ -9,6 +9,7 @@ import { watchVisibilitySignals } from "../../../pwa/dom/visibility.ts";
 import { guardClicks } from "../domPress.ts";
 import type { ForegroundAction } from "../foregroundInput.ts";
 import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
+import { type CloseButtonOptions, createCloseButton } from "./closeButton.ts";
 import { createFormRow, type FormRowOptions, type FormRowView } from "./formRow.ts";
 import { createHudDisc, type HudDiscOptions, type HudDiscView } from "./hudDisc.ts";
 import { createPager, type PagerOptions, type PagerView } from "./pager.ts";
@@ -16,7 +17,8 @@ import { createPager, type PagerOptions, type PagerView } from "./pager.ts";
 // One action root per game UI root: the single binding through which every discrete control
 // under it is pressed, tapped, held and confirmed from the keyboard. It installs the kit hold
 // dispatcher (holdActions) and the click guard (domPress guardClicks) on root, keeps an action
-// registry, and builds the kit's buttons, form rows, HUD discs and pagers already bound to it.
+// registry, and builds the kit's buttons, close buttons, form rows, HUD discs and pagers already
+// bound to it.
 // A nested root owns its subtree. Every root above an element must still admit it.
 
 // The discrete controls assertBound requires to be bound, unless the context names its own.
@@ -96,6 +98,8 @@ export interface RootControlOptions {
 }
 
 export type RootButtonOptions = Omit<ButtonOptions, "pressFeedback" | "rule"> & RootControlOptions;
+export type RootCloseButtonOptions = Omit<CloseButtonOptions, "pressFeedback" | "rule"> &
+  RootControlOptions;
 export type RootFormRowOptions = Omit<FormRowOptions, "pressFeedback" | "rule"> &
   RootControlOptions;
 export type RootHudDiscOptions = Omit<HudDiscOptions, "pressFeedback" | "rule"> &
@@ -114,6 +118,7 @@ export interface ActionRoot {
   // The loading-failure and crash-screen port: binds their original element and action.
   readonly bindHoldAction: HoldActionBinding;
   button(options: RootButtonOptions): ButtonView;
+  closeButton(options: RootCloseButtonOptions): ButtonView;
   formRow(options: RootFormRowOptions): FormRowView;
   hudDisc(options: RootHudDiscOptions): HudDiscView;
   pager(options: RootPagerOptions): PagerView;
@@ -545,6 +550,12 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
       );
     },
     cancel,
+    closeButton: (options) => {
+      const { getAction, pointer, pressFeedback, ...rest } = options;
+      return control({ getAction, pointer, pressFeedback }, (shared) =>
+        createCloseButton(document, { ...rest, ...shared }),
+      );
+    },
     dispose() {
       if (!record.active) {
         return;
