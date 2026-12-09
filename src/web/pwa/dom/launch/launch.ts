@@ -188,6 +188,11 @@ export interface Launch {
 }
 
 export { UPDATE_CHECK_MS, UPDATE_RETRY_MAX_MS, UPDATE_RETRY_MS } from "../../index.ts";
+export {
+  createLaunchFailureState,
+  type LaunchFailureSnapshot,
+  type LaunchFailureState,
+} from "./installFailure.ts";
 
 // How long a completed first install waits for the router to control the page before reloading.
 export const CONTROL_WAIT_MS = 10_000;

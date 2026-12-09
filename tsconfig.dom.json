@@ -19,6 +19,7 @@
     "src/web/pwa/dom/backReloadTail.ts",
     "src/web/pwa/dom/exitApp.ts",
     "src/web/pwa/dom/launch/installButton.ts",
+    "src/web/pwa/dom/launch/installFailure.ts",
     "src/web/pwa/dom/launch/installFlow.ts",
     "src/web/pwa/dom/launch/launch.ts",
     "src/web/pwa/dom/launch/launchGroups.ts",
