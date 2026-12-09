@@ -113,8 +113,9 @@ export interface GraphicsStatusOptions {
   // in a span, or the game's own element, which it moves into the row.
   readonly build?: string | HTMLElement;
   // Binds the default copy button, such as to the game's action root (ActionRoot.bindHoldAction),
-  // or root-free (actionRoot's bindHoldAction) when the status is built before its root, so its
-  // presses and native clicks pass the owning root's admission. A createCopyAction control is the
+  // or root-free (actionRoot's bindHoldAction) when the status is built before or outside its
+  // root, so its presses and native clicks pass the owning root's admission and it holds at the
+  // Kit's 500 ms with no root above it. A createCopyAction control is the
   // caller's to bind.
   readonly bindHoldAction?: HoldActionBinding;
   readonly getContext: () => GraphicsContext | null | undefined;

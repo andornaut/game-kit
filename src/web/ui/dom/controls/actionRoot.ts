@@ -1,4 +1,4 @@
-import type { PressGuard } from "../../../../input/index.ts";
+import type { HoldRule, PressGuard } from "../../../../input/index.ts";
 import {
   bindHoldActions,
   type HoldAction,
@@ -22,10 +22,12 @@ import { createPager, type PagerOptions, type PagerView } from "./pager.ts";
 // Ownership is by DOM ancestry at press time: the nearest live root above a bound element, or the
 // root that shared a scope around it, dispatches, admits and guards it, whichever root made the
 // binding and whether one did. A root's dispose() ends the bindings it made; root-free bindings
-// (bindAction, bindActionView, bindHoldAction) last until their disposers. A nested root owns its
-// subtree. Every root above an element must still admit it. A native click that an element's own
-// listener answers (bindView, bindActionView, bindHoldAction, click: "element") passes the owning
-// root's admission in document capture first, as a root-built control's click does.
+// (bindAction, bindActionView, bindHoldAction) last until their disposers. A root-free binding with
+// no live root above it at a press holds on its own, through one hold dispatcher per document,
+// under its RootFreeHold rule. A nested root owns its subtree. Every root above an element must
+// still admit it. A native click that an element's own listener answers (bindView,
+// bindActionView, bindHoldAction, click: "element") passes the owning root's admission in document
+// capture first, as a root-built control's click does.
 
 // The discrete controls assertBound requires to be bound, unless the context names its own.
 export const DISCRETE_CONTROLS = [
@@ -34,6 +36,19 @@ export const DISCRETE_CONTROLS = [
   '[role="button"], [role="checkbox"], [role="radio"], [role="switch"]',
   "[data-action]",
 ].join(", ");
+
+// The Kit's hold rule for a root-free binding with no live root above it: a press held 500 ms
+// within 10 CSS px holds.
+export const DEFAULT_HOLD_MS = 500;
+export const DEFAULT_SLOP_PX = 10;
+
+// A root-free binding's own hold rule, used only while no live root is above it.
+export interface RootFreeHold {
+  // In milliseconds. Defaults to DEFAULT_HOLD_MS.
+  readonly holdMs?: number;
+  // The slop in client CSS px at element, read at each press. Defaults to DEFAULT_SLOP_PX.
+  readonly slopPx?: (element: HTMLElement) => number;
+}
 
 export interface ActionRootPointerRelease {
   // Observe presses on this target instead of root, such as the document for a canvas region.
@@ -108,7 +123,10 @@ export interface RootControlOptions {
 // What bindView and bindActionView take with a view: who owns its pointer presses.
 export type RootViewOptions = Pick<RootControlOptions, "pointer">;
 
-type ViewArguments = readonly [ActionView] | readonly [RootViewOptions, ActionView];
+// What bindActionView takes with a view: RootViewOptions and the root-free hold rule.
+export type RootFreeViewOptions = RootViewOptions & RootFreeHold;
+
+type ViewArguments = readonly [ActionView] | readonly [RootFreeViewOptions, ActionView];
 
 export type RootButtonOptions = Omit<ButtonOptions, "pressFeedback" | "rule"> & RootControlOptions;
 export type RootCloseButtonOptions = Omit<CloseButtonOptions, "pressFeedback" | "rule"> &
@@ -170,6 +188,8 @@ interface Entry {
   // The root that made the binding, or undefined for a root-free one. It owns the binding's
   // lifetime only: the press-time owner is found by ancestry.
   readonly record: RootRecord | undefined;
+  // A root-free binding's hold rule, for its holds with no live root above it.
+  readonly rule?: (element: HTMLElement) => HoldRule;
   readonly view?: ActionView;
 }
 
@@ -245,8 +265,15 @@ function add(entry: Entry, release: () => void = () => undefined): Entry {
   if (entries.has(entry.element)) {
     throw new Error("A control must have one action binding");
   }
+  const free = entry.rule === undefined ? undefined : holdFree(entry.element.ownerDocument);
   entries.set(entry.element, entry);
-  releases.set(entry, release);
+  releases.set(entry, () => {
+    try {
+      release();
+    } finally {
+      free?.();
+    }
+  });
   entry.record?.bound.add(entry);
   return entry;
 }
@@ -262,6 +289,156 @@ function remove(entry: Entry): void {
     entries.delete(entry.element);
   }
   release();
+}
+
+// The nearest bound element at target and its entry, inside boundary when one is given. A root
+// inside boundary, or any root without one, owns the subtree under it: undefined there.
+function nearest(
+  context: {
+    readonly boundary: HTMLElement | undefined;
+    readonly view: Window & typeof globalThis;
+  },
+  target: EventTarget | null,
+): Entry | undefined {
+  const { boundary, view } = context;
+  if (!(target instanceof view.Node)) {
+    return undefined;
+  }
+  const within = (node: HTMLElement) => boundary === undefined || boundary.contains(node);
+  for (
+    let node: HTMLElement | null =
+      target instanceof view.HTMLElement ? target : target.parentElement;
+    node !== null && within(node);
+    node = node.parentElement
+  ) {
+    const entry = entries.get(node);
+    if (entry !== undefined) {
+      return entry.action?.hitTarget !== "self" || node === target ? entry : undefined;
+    }
+    if (node !== boundary && records.has(node)) {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+// The hold descriptor for a press on entry under rule, if it may act now. beforeHold runs as a
+// hold fires, before its action.
+function holdOf(
+  context: {
+    readonly beforeHold: ((element: HTMLElement) => void) | undefined;
+    readonly rule: (element: HTMLElement) => HoldRule;
+  },
+  entry: Entry,
+): HoldAction | null {
+  if (entry.pointer === "caller" || !live(entry)) {
+    return null;
+  }
+  const { action, element } = entry;
+  const held = (run: () => void) => () => {
+    context.beforeHold?.(element);
+    if (live(entry)) {
+      run();
+    }
+  };
+  if (action === undefined) {
+    const descriptor = entry.view!.holdAction();
+    if (descriptor === null) {
+      return null;
+    }
+    return {
+      ...descriptor,
+      activate: () => {
+        if (live(entry)) {
+          descriptor.activate();
+        }
+      },
+      available: () => live(entry) && descriptor.available(),
+      hold: held(descriptor.hold ?? descriptor.activate),
+      rule: context.rule(element),
+    };
+  }
+  const begin = action.beginPressFeedback;
+  return {
+    activate: () => {
+      if (live(entry) && action.available()) {
+        action.activate();
+      }
+    },
+    available: () => live(entry) && action.available(),
+    ...(begin === undefined
+      ? {}
+      : { beginPressFeedback: () => (live(entry) ? begin() : undefined) }),
+    element,
+    hold: held(() => {
+      if (action.available()) {
+        (action.hold ?? action.activate)();
+      }
+    }),
+    identity: action.identity ?? entry,
+    ...(action.ownAriaDisabled === undefined ? {} : { ownAriaDisabled: action.ownAriaDisabled }),
+    rule: context.rule(element),
+  };
+}
+
+// Root-free holds: one dispatcher per document, at its document element, while any root-free
+// binding there lasts. It takes a press only on a root-free binding with no live root above it, so
+// a root's own dispatcher and this one never both hold one press. Its gate admits every press:
+// the binding's availability and visibility decide.
+const FREE_GUARD: PressGuard = { gate: { accepts: () => true, capture: () => () => true } };
+const freeHolds = new WeakMap<Document, { count: number; readonly stop: () => void }>();
+
+// Keeps document's root-free dispatcher while the returned release is not called.
+function holdFree(document: Document): (() => void) | undefined {
+  const view = document.defaultView;
+  if (view === null) {
+    return undefined;
+  }
+  let free = freeHolds.get(document);
+  if (free === undefined) {
+    const stop = bindHoldActions(
+      {
+        guard: FREE_GUARD,
+        resolve: (target) => {
+          const entry = nearest({ boundary: undefined, view }, target);
+          const rule = entry?.rule;
+          return entry === undefined || rule === undefined || owner(entry.element) !== undefined
+            ? null
+            : holdOf({ beforeHold: undefined, rule }, entry);
+        },
+      },
+      document.documentElement,
+    );
+    free = { count: 0, stop };
+    freeHolds.set(document, free);
+  }
+  const held = free;
+  held.count += 1;
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    held.count -= 1;
+    if (held.count === 0 && freeHolds.get(document) === held) {
+      freeHolds.delete(document);
+      held.stop();
+    }
+  };
+}
+
+function checkHoldMs(holdMs: number): void {
+  if (!Number.isFinite(holdMs) || holdMs < 0) {
+    throw new RangeError("Hold duration must be finite and nonnegative");
+  }
+}
+
+// A root-free binding's hold rule: options over the Kit's.
+function freeRule(options: RootFreeHold): (element: HTMLElement) => HoldRule {
+  const { holdMs = DEFAULT_HOLD_MS, slopPx = () => DEFAULT_SLOP_PX } = options;
+  checkHoldMs(holdMs);
+  return (element) => ({ holdMs, slopPx: slopPx(element) });
 }
 
 // Whether a bound element, in any root or none, lies between target and element: the nearest
@@ -283,15 +460,21 @@ function nested(target: EventTarget | null, element: HTMLElement): boolean {
   return false;
 }
 
-// Binds action on element for made, or root-free when made is undefined.
-function bindEntry(made: RootRecord | undefined, action: RootAction, element: HTMLElement) {
+// The maker of a binding: the root that made it, or none and its root-free hold rule.
+type Maker =
+  | { readonly made: RootRecord; readonly rule?: never }
+  | { readonly made?: never; readonly rule: (element: HTMLElement) => HoldRule };
+
+// Binds action on element for its maker.
+function bindEntry(maker: Maker, action: RootAction, element: HTMLElement) {
   const listens = action.click !== "element";
   const entry: Entry = {
     action,
     element,
     ownClick: !listens,
     pointer: action.pointer ?? "root",
-    record: made,
+    record: maker.made,
+    ...(maker.rule === undefined ? {} : { rule: maker.rule }),
   };
   const onClick = (event: MouseEvent) => {
     if (
@@ -319,47 +502,70 @@ function bindEntry(made: RootRecord | undefined, action: RootAction, element: HT
 }
 
 function bindEntryView(made: RootRecord | undefined, args: ViewArguments): () => void {
-  const [options, view]: readonly [RootViewOptions, ActionView] =
+  const [options, view]: readonly [RootFreeViewOptions, ActionView] =
     args.length === 1 ? [{}, args[0]] : args;
   const entry = add({
     element: view.element,
     ownClick: true,
     pointer: options.pointer ?? "root",
     record: made,
+    ...(made === undefined ? { rule: freeRule(options) } : {}),
     view,
   });
   return () => remove(entry);
 }
 
 // Binds action on element with no root: at each press the nearest live action root above element
-// owns it, as if that root had bound it. With none, element acts on its own and takes no holds.
+// owns it, as if that root had bound it. With none, element acts on its own: native clicks and
+// keys as before, and holds under options (RootFreeHold, the Kit's 500 ms and 10 px by default).
 // An element takes one binding, root-free or not.
-export function bindAction(action: RootAction, element: HTMLElement): () => void {
-  return bindEntry(undefined, action, element);
+export function bindAction(action: RootAction, element: HTMLElement): () => void;
+export function bindAction(
+  options: RootFreeHold,
+  action: RootAction,
+  element: HTMLElement,
+): () => void;
+export function bindAction(
+  ...args: readonly [RootAction, HTMLElement] | readonly [RootFreeHold, RootAction, HTMLElement]
+): () => void {
+  const [options, action, element] = args.length === 2 ? [{}, ...args] : args;
+  return bindEntry({ rule: freeRule(options) }, action, element);
 }
 
 // Registers a kit view with no root, keeping its native click handler: the nearest live action
-// root above it at each press dispatches its holds and keys and admits its clicks. options.pointer
-// "caller" leaves its pointer taps and holds to the caller's own gesture, as bindView's does.
+// root above it at each press dispatches its holds and keys and admits its clicks, and with none
+// it holds under options as bindAction does. options.pointer "caller" leaves its pointer taps and
+// holds to the caller's own gesture, as bindView's does.
 export function bindActionView(view: ActionView): () => void;
-export function bindActionView(options: RootViewOptions, view: ActionView): () => void;
+export function bindActionView(options: RootFreeViewOptions, view: ActionView): () => void;
 export function bindActionView(...args: ViewArguments): () => void {
   return bindEntryView(undefined, args);
 }
 
-// The root-free HoldActionBinding, for a control a Kit factory builds before its root exists:
-// GraphicsStatusOptions, LoadingFailureContext and CrashScreenOptions.
-export const bindHoldAction: HoldActionBinding = (action) =>
-  bindAction(
+// The root-free HoldActionBinding, for a control a Kit factory builds outside or before its root:
+// GraphicsStatusOptions, LoadingFailureContext and CrashScreenOptions, which the latter two use by
+// default. options sets its hold rule with no root above it, as bindAction's does.
+export function bindHoldAction(action: Parameters<HoldActionBinding>[0]): () => void;
+export function bindHoldAction(
+  options: RootFreeHold,
+  action: Parameters<HoldActionBinding>[0],
+): () => void;
+export function bindHoldAction(
+  ...args:
+    | readonly [Parameters<HoldActionBinding>[0]]
+    | readonly [RootFreeHold, Parameters<HoldActionBinding>[0]]
+): () => void {
+  const [options, action] = args.length === 1 ? [{}, ...args] : args;
+  return bindAction(
+    options,
     { activate: action.activate, available: action.available, click: "element" },
     action.element,
   );
+}
 
 export function createActionRoot(context: ActionRootContext, root: HTMLElement): ActionRoot {
   const { holdMs } = context;
-  if (!Number.isFinite(holdMs) || holdMs < 0) {
-    throw new RangeError("Hold duration must be finite and nonnegative");
-  }
+  checkHoldMs(holdMs);
   const document = root.ownerDocument;
   const view = document.defaultView;
   if (view === null) {
@@ -374,81 +580,15 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
   // The nearest bound element at target inside this root, stopping at a nested root, if this root
   // owns it now.
   const find = (target: EventTarget | null): Entry | undefined => {
-    if (!(target instanceof view.Node)) {
-      return undefined;
-    }
-    const start = target instanceof view.HTMLElement ? target : target.parentElement;
-    for (
-      let node: HTMLElement | null = start;
-      node !== null && root.contains(node);
-      node = node.parentElement
-    ) {
-      const entry = entries.get(node);
-      if (entry !== undefined) {
-        return owner(node) === record && (entry.action?.hitTarget !== "self" || node === target)
-          ? entry
-          : undefined;
-      }
-      if (node !== root && records.has(node)) {
-        return undefined;
-      }
-    }
-    return undefined;
+    const entry = nearest({ boundary: root, view }, target);
+    return entry !== undefined && owner(entry.element) === record ? entry : undefined;
   };
 
   const rule = (element: HTMLElement) => ({ holdMs, slopPx: context.slopPx(element) });
-  // A hold runs beforeHold, then its action while the binding is live.
-  const held = (entry: Entry, run: () => void) => () => {
-    context.beforeHold?.(entry.element);
-    if (live(entry)) {
-      run();
-    }
-  };
 
   const resolveHold = (target: EventTarget | null): HoldAction | null => {
     const entry = find(target);
-    if (entry === undefined || entry.pointer === "caller" || !live(entry)) {
-      return null;
-    }
-    const { action, element } = entry;
-    if (action === undefined) {
-      const descriptor = entry.view!.holdAction();
-      if (descriptor === null) {
-        return null;
-      }
-      return {
-        ...descriptor,
-        activate: () => {
-          if (live(entry)) {
-            descriptor.activate();
-          }
-        },
-        available: () => live(entry) && descriptor.available(),
-        hold: held(entry, descriptor.hold ?? descriptor.activate),
-        rule: rule(element),
-      };
-    }
-    const begin = action.beginPressFeedback;
-    return {
-      activate: () => {
-        if (live(entry) && action.available()) {
-          action.activate();
-        }
-      },
-      available: () => live(entry) && action.available(),
-      ...(begin === undefined
-        ? {}
-        : { beginPressFeedback: () => (live(entry) ? begin() : undefined) }),
-      element,
-      hold: held(entry, () => {
-        if (action.available()) {
-          (action.hold ?? action.activate)();
-        }
-      }),
-      identity: action.identity ?? entry,
-      ...(action.ownAriaDisabled === undefined ? {} : { ownAriaDisabled: action.ownAriaDisabled }),
-      rule: rule(element),
-    };
+    return entry === undefined ? null : holdOf({ beforeHold: context.beforeHold, rule }, entry);
   };
 
   const resolveForeground = (target: EventTarget): ForegroundAction | null => {
@@ -527,7 +667,8 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     return resolveHold(physical);
   };
 
-  const bind = (action: RootAction, element: HTMLElement) => bindEntry(record, action, element);
+  const bind = (action: RootAction, element: HTMLElement) =>
+    bindEntry({ made: record }, action, element);
 
   // A kit control built on this root: its rule reads the slop at its element, and its action
   // is the caller's only while its owning root admits the control.

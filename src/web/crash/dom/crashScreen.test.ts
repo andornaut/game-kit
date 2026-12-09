@@ -58,7 +58,10 @@ const descendants = (element: FakeElement): FakeElement[] => [
   ...element.children.flatMap(descendants),
 ];
 
+// The fake page has no DOM for the default root-free hold binding, which
+// tests/e2e/crash-reload-hold.ts checks in Chromium.
 const OPTIONS = {
+  bindHoldAction: () => () => undefined,
   buildLabel: "v1.0.0 · 0123abcd",
   colours: {
     background: "#ffffff",
@@ -309,7 +312,12 @@ it("selects the details for a manual copy where the clipboard is missing", async
 it("uses the shared crash words where the game supplies none", () => {
   const fake = fakePage();
   installCrashScreen(
-    { buildLabel: OPTIONS.buildLabel, colours: OPTIONS.colours, dev: false },
+    {
+      bindHoldAction: OPTIONS.bindHoldAction,
+      buildLabel: OPTIONS.buildLabel,
+      colours: OPTIONS.colours,
+      dev: false,
+    },
     fake.page,
   );
   fake.error(privateError());

@@ -2,6 +2,7 @@ import { isNonnegative, isRecord } from "../../../json.ts";
 import { LOADING_FAILURE_TEXT, type LoadingAttemptState } from "../../../load/index.ts";
 import { colourProperty, type TextRole, type UiColourRole } from "../../../ui/uiTheme.ts";
 import type { HoldActionBinding } from "../../input/dom/index.ts";
+import { bindHoldAction } from "../../ui/dom/controls/actionRoot.ts";
 import type { ForegroundInput } from "../../ui/dom/foregroundInput.ts";
 import { createNativeButton } from "../../ui/dom/nativeButton.ts";
 import { paintRetryFocus } from "./retryFocus.ts";
@@ -71,6 +72,8 @@ export interface LoadingFailurePresentation<Width extends number | "content" = n
 type Presentation = LoadingFailurePresentation<number | "content">;
 
 export interface LoadingFailureContext<Width extends number | "content" = number> {
+  // Binds Retry. Default: the root-free bindHoldAction (web/ui/dom/controls/actionRoot), which
+  // holds it for the Kit's 500 ms with no action root above the card.
   readonly bindHoldAction?: HoldActionBinding;
   readonly foregroundInput?: ForegroundInput;
   readonly layout?: LoadingFailureLayout;
@@ -673,7 +676,7 @@ export function mountLoadingFailure(
       root: element,
     });
     if (events !== undefined) {
-      stopHold = context.bindHoldAction?.(events.action);
+      stopHold = (context.bindHoldAction ?? bindHoldAction)(events.action);
     }
   } catch (error) {
     view.dispose();

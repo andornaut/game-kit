@@ -9,6 +9,7 @@
 // touch press marks its button data-ui-pressed until the touch lifts, cancels or moves off it,
 // since a touch shows no :active before it lifts.
 import type { HoldActionBinding } from "../../input/dom/index.ts";
+import { bindHoldAction } from "../../ui/dom/controls/actionRoot.ts";
 import { bindScroller } from "../../ui/dom/controls/scroller.ts";
 import { copyText } from "../../ui/dom/copyText.ts";
 import { focusDefault, trackInputModality } from "../../ui/dom/focusModality.ts";
@@ -43,6 +44,8 @@ export interface CrashColours {
 export type CrashReloadPlacement = "actions" | "panel";
 
 export interface CrashScreenOptions {
+  // Binds Reload and Copy. Default: the root-free bindHoldAction (web/ui/dom/controls/actionRoot),
+  // which holds them for the Kit's 500 ms with no action root above the screen.
   readonly bindHoldAction?: HoldActionBinding;
   // A line naming the build (web/buildLabel), above the details.
   readonly buildLabel: string;
@@ -228,10 +231,7 @@ function showCrashScreen(page: CrashPage, options: CrashScreenOptions, report: C
       root: screen,
     });
     for (const action of actions) {
-      const stop = options.bindHoldAction?.(action);
-      if (stop !== undefined) {
-        stops.push(stop);
-      }
+      stops.push((options.bindHoldAction ?? bindHoldAction)(action));
     }
   } catch (error) {
     for (const stop of stops) {

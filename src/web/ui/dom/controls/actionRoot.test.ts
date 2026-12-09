@@ -10,6 +10,8 @@ import {
   bindActionView,
   bindHoldAction,
   createActionRoot,
+  DEFAULT_HOLD_MS,
+  DEFAULT_SLOP_PX,
 } from "./actionRoot.ts";
 import { createButton } from "./button.ts";
 
@@ -298,11 +300,15 @@ describe("createActionRoot", () => {
       "one action binding",
     );
     host.append(element, copy, view.element);
-    // No root above them: each acts on its own and takes no hold.
+    // No root above them: each acts on its own, its keys as before and its holds at the Kit's.
     click(element, 0);
     click(copy, 0);
     click(view.element, 0);
     expect([run, own, viewAction].map((spy) => spy.mock.calls.length)).toEqual([1, 1, 1]);
+    for (const target of [element, copy, view.element]) {
+      expect(hold(target).defaultPrevented).toBe(true);
+    }
+    expect([run, own, viewAction].map((spy) => spy.mock.calls.length)).toEqual([2, 2, 2]);
     const first = actionRoot(host, { slopPx: () => 4 });
     expect(actionRootOf(element)).toBe(first);
     expect(first.resolveHold(view.element)?.rule).toEqual({ holdMs: 500, slopPx: 4 });
@@ -314,12 +320,12 @@ describe("createActionRoot", () => {
       hold(target);
       expect(first.resolveForeground(target)).toBeNull();
     }
-    expect([run, own, viewAction].map((spy) => spy.mock.calls.length)).toEqual([1, 1, 1]);
+    expect([run, own, viewAction].map((spy) => spy.mock.calls.length)).toEqual([2, 2, 2]);
     current = true;
     hold(element);
     hold(copy);
     tap(view.element);
-    expect([run, own, viewAction].map((spy) => spy.mock.calls.length)).toEqual([2, 2, 2]);
+    expect([run, own, viewAction].map((spy) => spy.mock.calls.length)).toEqual([3, 3, 3]);
     // A rebuilt root owns them in turn; the disposed one ended none of them.
     first.dispose();
     const second = actionRoot();
@@ -331,12 +337,138 @@ describe("createActionRoot", () => {
     expect(second.resolveHold(view.element)).toBeNull();
     scope.close();
     click(element, 0);
-    expect(run).toHaveBeenCalledTimes(3);
+    expect(run).toHaveBeenCalledTimes(4);
     for (const stop of stops) {
       stop();
     }
     expect(second.resolveHold(view.element)).toBeNull();
     expect(() => second.assertBound()).toThrow("no action binding");
+  });
+
+  it("holds a root-free binding with no root above it once, at the Kit's rule or its own", () => {
+    const activate = vi.fn();
+    const held = vi.fn();
+    const element = document.createElement("div");
+    element.setAttribute("role", "button");
+    const own = document.createElement("button");
+    host.append(element, own);
+    const stops = [
+      bindAction({ activate, available: () => true, hold: held }, element),
+      bindHoldAction(
+        { holdMs: 800, slopPx: () => 2 },
+        { activate, available: () => true, element: own },
+      ),
+    ];
+    expect(DEFAULT_HOLD_MS).toBe(500);
+    // The Kit's 500 ms: not before it, once at it, and its release click does nothing.
+    pointer("pointerdown", element);
+    vi.advanceTimersByTime(499);
+    expect(held).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(held).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(2000);
+    pointer("pointerup", element);
+    expect(click(element).defaultPrevented).toBe(true);
+    expect([activate, held].map((spy) => spy.mock.calls.length)).toEqual([0, 1]);
+    // A tap and a key act once each through the binding's click.
+    tap(element);
+    click(element, 0);
+    expect(activate).toHaveBeenCalledTimes(2);
+    // Within the Kit's 10 px slop the press holds; past it, it does not.
+    pointer("pointerdown", element);
+    pointer("pointermove", element, { clientX: 8 + DEFAULT_SLOP_PX });
+    vi.advanceTimersByTime(500);
+    pointer("pointerup", element);
+    pointer("pointerdown", element);
+    pointer("pointermove", element, { clientX: 9 + DEFAULT_SLOP_PX });
+    vi.advanceTimersByTime(500);
+    pointer("pointerup", element);
+    expect(held).toHaveBeenCalledTimes(2);
+    // The binding's own rule: 800 ms, and 2 px of slop.
+    own.addEventListener("click", activate);
+    activate.mockClear();
+    expect(hold(own).defaultPrevented).toBe(false);
+    expect(activate).toHaveBeenCalledOnce();
+    pointer("pointerdown", own);
+    vi.advanceTimersByTime(800);
+    pointer("pointerup", own);
+    expect(click(own).defaultPrevented).toBe(true);
+    expect(activate).toHaveBeenCalledTimes(2);
+    pointer("pointerdown", own);
+    pointer("pointermove", own, { clientX: 11 });
+    vi.advanceTimersByTime(800);
+    pointer("pointerup", own);
+    expect(activate).toHaveBeenCalledTimes(2);
+    expect(() => bindAction({ holdMs: -1 }, { activate, available: () => true }, host)).toThrow(
+      RangeError,
+    );
+    for (const stop of stops) {
+      stop();
+    }
+    // Unbound, a press holds nothing.
+    pointer("pointerdown", element);
+    vi.advanceTimersByTime(500);
+    pointer("pointerup", element);
+    expect(held).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a root-free binding's holds to the root above it, never holding twice", () => {
+    const root = actionRoot(host, { holdMs: 700 });
+    const activate = vi.fn();
+    const element = document.createElement("div");
+    element.setAttribute("role", "button");
+    host.append(element);
+    const stop = bindAction({ holdMs: 300 }, { activate, available: () => true }, element);
+    // The root's 700 ms, not the binding's 300 ms, and one activation for the press.
+    pointer("pointerdown", element);
+    vi.advanceTimersByTime(300);
+    expect(activate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(400);
+    pointer("pointerup", element);
+    expect(click(element).defaultPrevented).toBe(true);
+    expect(activate).toHaveBeenCalledOnce();
+    // The root's admission refuses its holds, and the root-free dispatcher takes none instead.
+    current = false;
+    hold(element);
+    vi.advanceTimersByTime(700);
+    expect(activate).toHaveBeenCalledOnce();
+    current = true;
+    // Disposed, the root leaves the binding to hold on its own at its rule.
+    root.dispose();
+    pointer("pointerdown", element);
+    vi.advanceTimersByTime(300);
+    pointer("pointerup", element);
+    expect(click(element).defaultPrevented).toBe(true);
+    expect(activate).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("holds only the nearest root-free binding, and one outside a root whose admission is down", () => {
+    const outer = document.createElement("div");
+    const inner = document.createElement("button");
+    const game = document.createElement("section");
+    const recovery = document.createElement("button");
+    outer.append(inner);
+    host.append(outer, game, recovery);
+    actionRoot(game);
+    const outerAction = vi.fn();
+    const innerAction = vi.fn();
+    const reload = vi.fn();
+    const stops = [
+      bindAction({ activate: outerAction, available: () => true }, outer),
+      bindAction({ activate: innerAction, available: () => true }, inner),
+      bindHoldAction({ activate: reload, available: () => true, element: recovery }),
+    ];
+    hold(inner);
+    expect([outerAction, innerAction].map((spy) => spy.mock.calls.length)).toEqual([0, 1]);
+    // The game's root refuses everything, as a crashed game's does; recovery sits outside it.
+    current = false;
+    gate.open();
+    hold(recovery);
+    expect(reload).toHaveBeenCalledOnce();
+    for (const stop of stops) {
+      stop();
+    }
   });
 
   it("moves a root's control under another root with its ancestry", () => {

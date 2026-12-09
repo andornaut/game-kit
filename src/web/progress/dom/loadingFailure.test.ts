@@ -1107,6 +1107,36 @@ describe("mountLoadingFailure", () => {
 });
 
 describe("loading failure hold binding", () => {
+  it("holds Retry for the Kit's 500 ms by default with no action root above it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const parent = document.createElement("div");
+    document.body.append(parent);
+    const retry = vi.fn(async () => undefined);
+    const view = mountLoadingFailure({ onRetry: retry }, parent);
+    const button = view.element.querySelector("button")!;
+    const send = (type: string) =>
+      button.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, button: 0, isPrimary: true, pointerId: 1 }),
+      );
+    try {
+      view.update({ attempt: 1, error: new Error("load failed"), kind: "failed" });
+      send("pointerdown");
+      vi.advanceTimersByTime(499);
+      expect(retry).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(retry).toHaveBeenCalledOnce();
+      send("pointerup");
+      button.dispatchEvent(
+        new PointerEvent("click", { bubbles: true, cancelable: true, detail: 1, pointerId: 1 }),
+      );
+      expect(retry).toHaveBeenCalledOnce();
+    } finally {
+      view.dispose();
+      parent.remove();
+      vi.useRealTimers();
+    }
+  });
+
   it("routes the real Retry closure through holds with busy and disposal guards", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const parent = document.createElement("div");
