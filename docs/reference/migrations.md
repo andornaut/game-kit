@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Focus ring, switch centring and Cloudflare build in 0.125.0
+## Cloudflare build, focus ring and shared game APIs in 0.125.0
 
 Breaking. Land Game Kit 0.125.0, `cloudflare.config.ts` and the Delivery Kit 10.0.0 delivery
 workflow pin in one commit; do not bump Game Kit alone.
@@ -55,6 +55,42 @@ workflow pin in one commit; do not bump Game Kit alone.
 - New `focusDefault` in `runtime/web/ui/dom/focusModality`. The modal layer, a modal frame's
   non-modal open and the crash screen focus their default control through it, so on a touch
   device nothing (in a modal layer card, the card itself) is focused until a key is pressed.
+- `groupedFirstInstall.archiveOnly` is optional; `deferDynamicImports: true` archives every listed
+  file the site reaches only through a dynamic import. `deferredBundleFiles(bundle, roots)`
+  (`build/precacheList`) and `bundleRoots(bundle)` (`build/precachePlugin`) expose the same sets.
+  A game deletes its own deferred-chunk scan. The grouped bootstrap check also follows `url()`
+  links in built stylesheets, so a stylesheet-linked file chosen as archive-only fails the build.
+- `gameViteConfig` takes `chunkGroups: { name, test }[]` (`ChunkGroup`), added after the Phaser
+  group in the client environment. A game that patched Rolldown's `codeSplitting.groups` deletes
+  that plugin.
+- `publicFilesPlugin` fails the build for a URL with a file extension that a page or stylesheet
+  names when neither the output nor `public/` holds it. Routes and URLs only a script names are
+  still skipped. Named URLs are read without query or fragment.
+- `webManifestPlugin`'s `token` defaults to `DEFAULT_WEB_MANIFEST_TOKEN` (`"%HOME_DESCRIPTION%"`).
+- `mountUpdateOfferCard` (`runtime/web/pwa/dom/updateOfferCard`) is the in-session update card,
+  with `UPDATE_OFFER_TEXT` (`runtime/web/pwa/updateOfferText`) for its words; a game moves its
+  pause and wake-lock handling into `pause` and deletes its own update dialog.
+- `createHeldKeys` (`runtime/input/heldKeys`) and `bindHeldKeys` (`runtime/web/input/dom/heldKeys`)
+  replace a game's held gameplay-key set; pass the modal input gate as `accepts` or `subscribe`.
+- `setFocusRingInset(true, scroller)` (`FOCUS_RING_INSET_ATTRIBUTE`) draws the focus ring inside
+  the control edge under a scroller that clips overflow.
+- `bindActionGroupFit` and `mountModalCard` refit when fonts finish loading and when an element
+  inside them is shown or hidden; `watchRefits(fit, subtree)` does the same for a game's own
+  measured layouts. Remove the game's own refits around Kit groups and cards.
+- `easeProgress` adds `"quadIn"` and `"quadOut"`; `viewPoint(fit, point, view?)` inverts
+  `viewShift`; `createFrameCuts()` caches `cutFrame` results.
+- `keepPressesFromCanvas(element)` (`runtime/web/input/dom/canvasPresses`) stops `mousedown` and
+  `touchstart` from bubbling to the canvas. `createModalFrame` applies it to its root, so a
+  bubble-phase `mousedown` or `touchstart` listener on window or document no longer sees a press
+  that starts on a modal frame. Remove a game's own propagation stops on Kit modal frames.
+- `createActionRoot`: a control bound with `bindView`, `bindHoldAction` or `click: "element"` now
+  refuses clicks the root does not admit, as a root-built control does. The root's click guard and
+  hold dispatcher replace a game's own on surfaces the root covers; a second hold dispatcher fires
+  holds twice.
+- `FPS_COUNTER_TEXT` is in `runtime/ui/fpsCounter` for non-DOM layers; `runtime/web/ui/dom/fpsReadout`
+  still re-exports it.
+- `mountGraphicsStatus` takes `bindHoldAction`: pass the root's `actions.bindHoldAction` so the
+  default Copy refuses under modals.
 
 ## Shared game APIs in 0.124.0
 
