@@ -87,6 +87,74 @@ export function createImageCache(document: Document): ImageCache {
   };
 }
 
+export interface CssImage {
+  readonly url: string;
+  // The <img> the url came from, with images: true.
+  readonly image?: HTMLImageElement;
+}
+
+export interface CssImageOptions {
+  // Reads computed styles. The default is root's window; without getComputedStyle each element's
+  // own inline style is read instead.
+  readonly view?: Pick<Window, "getComputedStyle">;
+  // The image properties read, in this order on each element. Default ["backgroundImage"].
+  readonly properties?: readonly ("backgroundImage" | "borderImageSource")[];
+  // List each <img>'s currentSrc, or src when that is empty, with the element, first, in document
+  // order and without deduplication. Default false.
+  readonly images?: boolean;
+  // "skip" passes over an element inside [hidden], or whose own computed display is none or
+  // visibility hidden; its descendants are still read. Default "include", for art read before a
+  // reveal.
+  readonly hidden?: "include" | "skip";
+  // Pass over an element that matches this selector or lies inside one.
+  readonly exclude?: string;
+  // Resolve each url() against this base to an absolute URL. Default: the string as computed,
+  // which matches the image cache keys.
+  readonly baseURI?: string;
+}
+
+const CSS_URL = /url\(["']?([^"')]+)["']?\)/g;
+
+// The art root and every element in it draw, in document order: each url() in a layered value,
+// deduplicated, with no scheme filter, so blob: art is included.
+export function cssImageUrls(options: CssImageOptions, root: Element): CssImage[] {
+  const view = options.view ?? root.ownerDocument.defaultView;
+  const properties = options.properties ?? ["backgroundImage"];
+  const skipped = [options.hidden === "skip" ? "[hidden]" : undefined, options.exclude]
+    .filter((selector) => selector !== undefined)
+    .join(", ");
+  const images: CssImage[] = [];
+  const urls = new Set<string>();
+  for (const element of [root, ...root.querySelectorAll("*")]) {
+    if (skipped !== "" && element.closest(skipped) !== null) {
+      continue;
+    }
+    const computed = view?.getComputedStyle?.(element);
+    if (
+      options.hidden === "skip" &&
+      (computed?.display === "none" || computed?.visibility === "hidden")
+    ) {
+      continue;
+    }
+    if (options.images === true && element.tagName === "IMG") {
+      const image = element as HTMLImageElement;
+      const url = image.currentSrc || image.src;
+      if (url) {
+        images.push({ image, url });
+      }
+    }
+    const inline = (element as Partial<ElementCSSInlineStyle>).style;
+    for (const property of properties) {
+      const value = computed?.[property] ?? inline?.[property] ?? "";
+      for (const match of value.matchAll(CSS_URL)) {
+        const url = match[1]!;
+        urls.add(options.baseURI === undefined ? url : new URL(url, options.baseURI).href);
+      }
+    }
+  }
+  return [...images, ...[...urls].map((url) => ({ url }))];
+}
+
 const pending = new WeakMap<Element, () => void>();
 
 // Sets data-ui-pending on layer at once, until urls (or the list a promise of them resolves to)

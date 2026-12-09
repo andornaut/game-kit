@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDecodedImageCache,
   createImageCache,
+  cssImageUrls,
   PENDING_ATTRIBUTE,
   revealWhenDecoded,
 } from "./imageReady.ts";
@@ -184,5 +185,127 @@ describe("revealWhenDecoded", () => {
     expect([await first.revealed, pending(layer)]).toEqual([false, true]);
     decodes.get("b.png")!.finish();
     expect([await second.revealed, pending(layer)]).toEqual([true, false]);
+  });
+});
+
+describe("cssImageUrls", () => {
+  // Computed styles keyed by element; anything unset reads as an imageless visible block.
+  let styles: Map<Element, Partial<Record<string, string>>>;
+  const view = {
+    getComputedStyle: (element: Element) =>
+      ({
+        backgroundImage: "none",
+        borderImageSource: "none",
+        display: "block",
+        visibility: "visible",
+        ...styles.get(element),
+      }) as unknown as CSSStyleDeclaration,
+  };
+  const add = (parent: Element, tag: string, style: Partial<Record<string, string>> = {}) => {
+    const element = parent.ownerDocument.createElement(tag);
+    parent.append(element);
+    styles.set(element, style);
+    return element;
+  };
+
+  // root > a (layered), hidden > b, img, dup, gone (display none) > inner, faded (visibility
+  // hidden), splash (excluded) > deep, framed (border image)
+  let root: HTMLElement;
+  let picture: HTMLImageElement;
+  let sharp: HTMLImageElement;
+  beforeEach(() => {
+    styles = new Map();
+    root = document.createElement("div");
+    styles.set(root, { backgroundImage: 'url("root.png")' });
+    add(root, "span", { backgroundImage: 'url("a.png"), url(blob:https://game.test/cut)' });
+    add(add(root, "div"), "i", { backgroundImage: "url('b.png')" }).parentElement!.hidden = true;
+    picture = add(root, "img") as HTMLImageElement;
+    picture.src = "https://game.test/art/picture.png";
+    sharp = add(root, "img") as HTMLImageElement;
+    sharp.src = "https://game.test/art/sharp.png";
+    Object.defineProperty(sharp, "currentSrc", { value: "https://game.test/art/sharp@2x.png" });
+    add(root, "p", { backgroundImage: 'url("a.png")' });
+    add(add(root, "section", { backgroundImage: "url(gone.png)", display: "none" }), "b", {
+      backgroundImage: "url(inner.png)",
+    });
+    add(root, "em", { backgroundImage: "url(faded.png)", visibility: "hidden" });
+    add(add(root, "div", { backgroundImage: "url(splash.png)" }), "u", {
+      backgroundImage: "url(deep.png)",
+    }).parentElement!.id = "boot-splash";
+    add(root, "div", { borderImageSource: 'url("frame.png")' });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // Archie's defaults: every element's computed background image, hidden ones included.
+  it("defaults to every computed background image under root, as computed and deduplicated", () => {
+    const read = vi.spyOn(window, "getComputedStyle").mockImplementation(view.getComputedStyle);
+    expect(cssImageUrls({}, root)).toEqual(
+      [
+        "root.png",
+        "a.png",
+        "blob:https://game.test/cut",
+        "b.png",
+        "gone.png",
+        "inner.png",
+        "faded.png",
+        "splash.png",
+        "deep.png",
+      ].map((url) => ({ url })),
+    );
+    expect(read).toHaveBeenCalledTimes(styles.size);
+  });
+
+  it("reads inline styles where the document has no window", () => {
+    const detached = document.implementation.createHTMLDocument("");
+    expect(detached.defaultView).toBeNull();
+    const art = detached.createElement("div");
+    art.style.backgroundImage = 'url("one.png")';
+    const child = detached.createElement("span");
+    child.style.backgroundImage = "url(two.png), url(one.png)";
+    art.append(child);
+    expect(cssImageUrls({}, art).map(({ url }) => url)).toEqual(["one.png", "two.png"]);
+  });
+
+  // Ada's options: images first, both properties, absolute URLs, hidden and excluded art skipped.
+  it("lists images first and skips hidden and excluded elements with Ada's options", () => {
+    const options = {
+      baseURI: "https://game.test/play/",
+      exclude: "#boot-splash, .ada-loading, #boot-progress",
+      hidden: "skip",
+      images: true,
+      properties: ["backgroundImage", "borderImageSource"],
+      view,
+    } as const;
+    expect(cssImageUrls(options, root)).toEqual([
+      { image: picture, url: "https://game.test/art/picture.png" },
+      { image: sharp, url: "https://game.test/art/sharp@2x.png" },
+      ...[
+        "https://game.test/play/root.png",
+        "https://game.test/play/a.png",
+        "blob:https://game.test/cut",
+        "https://game.test/play/inner.png",
+        "https://game.test/play/frame.png",
+      ].map((url) => ({ url })),
+    ]);
+  });
+
+  it("reads the properties in the order given and excludes without skipping hidden art", () => {
+    const urls = cssImageUrls(
+      { exclude: "#boot-splash", properties: ["borderImageSource", "backgroundImage"], view },
+      root,
+    ).map(({ url }) => url);
+    expect(urls).toEqual([
+      "root.png",
+      "a.png",
+      "blob:https://game.test/cut",
+      "b.png",
+      "gone.png",
+      "inner.png",
+      "faded.png",
+      "frame.png",
+    ]);
   });
 });
