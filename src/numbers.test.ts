@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clamp, clamp01, clampFromMinimum, lerp, modulo } from "./numbers.ts";
+import { approach, clamp, clamp01, clampFromMinimum, lerp, modulo } from "./numbers.ts";
 
 describe("clamp01", () => {
   it.each([
@@ -125,5 +125,31 @@ describe("modulo", () => {
     ] as const) {
       expect(modulo(modulus, value)).toBeNaN();
     }
+  });
+});
+
+// Verbatim game copy, the oracle: Chibi src/rules/bird/bird.ts approach.
+function chibiApproach(speed: number, target: number, step: number): number {
+  return speed < target ? Math.min(target, speed + step) : Math.max(target, speed - step);
+}
+
+describe("approach", () => {
+  it("matches Chibi's copy bit for bit", () => {
+    const values = [-Infinity, -3.5, -0, 0, 0.1, 0.3, 1, 2.75, Infinity, Number.NaN];
+    for (const target of values) {
+      for (const step of [0, 0.2, 1, 5, -1, Infinity]) {
+        for (const value of values) {
+          const kit = approach(target, step, value);
+          expect(Object.is(kit, chibiApproach(value, target, step))).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("moves by at most step and stops on target", () => {
+    expect(approach(10, 3, 2)).toBe(5);
+    expect(approach(10, 3, 9)).toBe(10);
+    expect(approach(-4, 1.5, 0)).toBe(-1.5);
+    expect(approach(-4, 10, 0)).toBe(-4);
   });
 });

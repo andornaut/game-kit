@@ -20,6 +20,12 @@ export function lerp(from: number, to: number, fraction: number): number {
   return from + (to - from) * fraction;
 }
 
+// value moved toward target by at most step: target once within step of it. A negative step
+// moves value away from target.
+export function approach(target: number, step: number, value: number): number {
+  return value < target ? Math.min(target, value + step) : Math.max(target, value - step);
+}
+
 // ((value % modulus) + modulus) % modulus, never throwing. A finite value and a positive finite
 // modulus give a result in [0, modulus), +0 for -0 and for negative multiples. A NaN or infinite
 // argument, or a zero modulus, gives NaN. A negative modulus gives a result in (modulus, 0].

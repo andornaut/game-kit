@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cssHex, cssHexAlpha, hexColour } from "./colour.ts";
+import { cssHex, cssHexAlpha, hexColour, mixRgb } from "./colour.ts";
 
 // Verbatim game copies, the oracles.
 // Archie src/ui/palette.ts colourFromHex and cssHex.
@@ -63,5 +63,77 @@ describe("hexColour", () => {
     }
     expect(hexColour("##123456")).toBeNaN();
     expect(hexColour("#12zz")).toBe(0x12);
+  });
+});
+
+// Verbatim game copies, the oracles.
+// Ada src/art/destructionArt.ts mixColor.
+function adaMixColor(from: number, to: number, amount: number): number {
+  const channel = (shift: number) => {
+    const a = (from >> shift) & 255;
+    const b = (to >> shift) & 255;
+    return Math.round(a + (b - a) * amount) << shift;
+  };
+  return channel(16) | channel(8) | channel(0);
+}
+// Ada src/art/shipJets.ts layerColor, with the layer's colours as parameters.
+function adaLayerColor(from: number, to: number, f: number): number {
+  let color = 0;
+  for (const shift of [16, 8, 0]) {
+    const a = (from >> shift) & 255;
+    const b = (to >> shift) & 255;
+    color |= Math.round(a + (b - a) * f) << shift;
+  }
+  return color;
+}
+// Ada src/ui/statusPill.ts blendHex.
+function adaBlendHex(from: string, to: string, amount: number): string {
+  const a = Number.parseInt(from.slice(1), 16);
+  const b = Number.parseInt(to.slice(1), 16);
+  const channel = (shift: number) => {
+    const x = (a >> shift) & 255;
+    const y = (b >> shift) & 255;
+    return Math.round(x + (y - x) * amount);
+  };
+  return `#${[16, 8, 0].map((shift) => channel(shift).toString(16).padStart(2, "0")).join("")}`;
+}
+// Ada art/tools/ship-model.ts mix.
+function adaShipModelMix(a: string, b: string, t: number): string {
+  const [p, q] = [a, b].map((c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16)));
+  return `#${p!
+    .map((c, i) =>
+      Math.round(c + (q![i]! - c) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+describe("mixRgb", () => {
+  const fractions = [0, 0.1, 0.16, 1 / 3, 0.45, 0.5, 0.65, 0.999, 1];
+
+  it("matches Ada's numeric copies bit for bit, fractions outside 0 to 1 included", () => {
+    for (const from of COLOURS) {
+      for (const to of COLOURS) {
+        for (const fraction of [...fractions, -0.5, 1.5]) {
+          expect(mixRgb(from, to, fraction)).toBe(adaMixColor(from, to, fraction));
+          expect(mixRgb(from, to, fraction)).toBe(adaLayerColor(from, to, fraction));
+        }
+      }
+    }
+  });
+
+  it("matches Ada's #rrggbb copies through hexColour and cssHex", () => {
+    for (const from of COLOURS) {
+      for (const to of COLOURS) {
+        for (const fraction of fractions) {
+          const [a, b] = [cssHex(from), cssHex(to)];
+          const mixed = cssHex(mixRgb(hexColour(a), hexColour(b), fraction));
+          expect(mixed).toBe(adaBlendHex(a, b, fraction));
+          expect(mixed).toBe(adaShipModelMix(a, b, fraction));
+        }
+      }
+    }
+    expect(mixRgb(0x000000, 0xffffff, 0.5)).toBe(0x808080);
   });
 });

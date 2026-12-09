@@ -1,4 +1,4 @@
-// 0xrrggbb colours as CSS text and back.
+// 0xrrggbb colours as CSS text and back, and their sRGB channel blend.
 
 // A 0xrrggbb colour as CSS #rrggbb, lowercase. The colour is not checked: an integer above
 // 0xffffff gives more than six digits, and a negative or fractional one gives its toString(16).
@@ -18,4 +18,16 @@ export function cssHexAlpha(alpha: number, colour: number): string {
 // Malformed text gives parseInt's result: NaN, or the value of its leading hex digits.
 export function hexColour(text: string): number {
   return Number.parseInt(text.replace(/^#/, ""), 16);
+}
+
+// The 0xrrggbb colour fraction of the way from from to to, each 8-bit channel
+// Math.round(a + (b - a) x fraction) in its place, with no colour space conversion. A fraction
+// outside 0 to 1 can carry a channel past 8 bits into its neighbour.
+export function mixRgb(from: number, to: number, fraction: number): number {
+  const channel = (shift: number) => {
+    const a = (from >> shift) & 255;
+    const b = (to >> shift) & 255;
+    return Math.round(a + (b - a) * fraction) << shift;
+  };
+  return channel(16) | channel(8) | channel(0);
 }
