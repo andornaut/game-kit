@@ -42,8 +42,9 @@ export interface ScrollerOptions {
   // scroller's room.
   readonly fit?: () => unknown;
   // true marks the scroller with SCROLL_RING_ROOM_ATTRIBUTE: it keeps the focus ring's depth as
-  // padding inside each edge and grows outward by as much, so its content stays where it is
-  // placed. false removes the mark; undefined leaves it as it is.
+  // room inside each edge, around the game's own padding (--ui-scroll-padding), and grows outward
+  // by as much, so its content stays where it is placed. false removes the mark; undefined leaves
+  // it as it is.
   readonly ringRoom?: boolean;
 }
 

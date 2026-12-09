@@ -6,7 +6,10 @@
 // focus after a key (focusTarget) brings into view shows its whole outside ring inside the
 // scroller's clip. The scroller takes tabindex -1, so Tab from the control before it lands on its
 // first row, never on the scroller itself, and a text-only scroller after it takes tabindex 0 and
-// its own tab stop. A pointer's press on the scroller's room focuses it and draws no ring.
+// its own tab stop. A pointer's press on the scroller's room focuses it and draws no ring. A game
+// scroller placed by its insets, with its own padding and box-sizing rule and the same padding as
+// --ui-scroll-padding, keeps its content box when ring room is added: the Kit's padding (the
+// room plus the game's) and content-box sizing win, and the box grows outward by the room.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +21,8 @@ const VIEW = { height: 200, left: 40, top: 40, width: 240 };
 const ROWS = 8;
 // Bands of 2 and 1 base px at --ui-unit 2.
 const DEPTH = 6;
+// The game panel's own padding.
+const PADDING = 10;
 
 const markup = `<!doctype html>
   <link rel="stylesheet" href="/src/web/ui/dom/ui.css?direct">
@@ -40,12 +45,17 @@ const markup = `<!doctype html>
     #before { position: absolute; left: 320px; top: 40px; }
     #words { position: absolute; left: 320px; top: 100px; width: 140px; height: 100px;
       overflow: auto; color: #ffffff; }
+    .game-panel { position: absolute; left: 320px; top: 220px; right: 20px; bottom: 20px;
+      box-sizing: border-box; padding: ${PADDING}px; --ui-scroll-padding: ${PADDING}px;
+      overflow: auto; scrollbar-width: none; color: #ffffff; }
+    .game-panel::-webkit-scrollbar { display: none; }
   </style>
   <main id="root">
     <button id="before" type="button">Before</button>
     <div id="view"></div>
     <div id="rows"></div>
     <div id="words"></div>
+    <div class="game-panel" id="panel"></div>
   </main>`;
 
 interface Shown {
@@ -173,6 +183,72 @@ try {
         `${name}: the content box stays at the view and the box grows by the ring`,
       );
 
+      // A game panel with its own padding and box-sizing adopts ring room without moving its
+      // content box; its box grows outward by the room.
+      // eslint-disable-next-line no-await-in-loop
+      const panel = await page.evaluate(async () => {
+        const scrollerPath = "/src/web/ui/dom/controls/scroller.ts";
+        const { markScroller } = (await import(
+          scrollerPath
+        )) as typeof import("../../src/web/ui/dom/controls/scroller.ts");
+        const element = document.getElementById("panel")!;
+        element.textContent = "A panel of words taller than its box. ".repeat(12);
+        const measure = () => {
+          const style = getComputedStyle(element);
+          const edge = element.getBoundingClientRect();
+          const px = (value: string) => Number.parseFloat(value);
+          const padding = [
+            style.paddingTop,
+            style.paddingRight,
+            style.paddingBottom,
+            style.paddingLeft,
+          ].map(px);
+          return {
+            border: { bottom: edge.bottom, left: edge.left, right: edge.right, top: edge.top },
+            boxSizing: style.boxSizing,
+            content: {
+              bottom: edge.bottom - padding[2]!,
+              left: edge.left + padding[3]!,
+              right: edge.right - padding[1]!,
+              top: edge.top + padding[0]!,
+            },
+            padding,
+          };
+        };
+        const ownScrolls = markScroller({}, element);
+        const own = { ...measure(), scrolls: ownScrolls };
+        const roomScrolls = markScroller({ ringRoom: true }, element);
+        return { own, room: { ...measure(), scrolls: roomScrolls } };
+      });
+      const grown = (box: Shown["clip"], by: number) => ({
+        bottom: box.bottom + by,
+        left: box.left - by,
+        right: box.right + by,
+        top: box.top - by,
+      });
+      assert.deepEqual(
+        panel.own,
+        {
+          border: { bottom: 300, left: 320, right: 460, top: 220 },
+          boxSizing: "border-box",
+          content: grown({ bottom: 300, left: 320, right: 460, top: 220 }, -PADDING),
+          padding: [PADDING, PADDING, PADDING, PADDING],
+          scrolls: true,
+        },
+        `${name}: the game panel without ring room`,
+      );
+      assert.deepEqual(
+        panel.room,
+        {
+          border: grown(panel.own.border, DEPTH),
+          boxSizing: "content-box",
+          content: panel.own.content,
+          padding: Array.from({ length: 4 }, () => PADDING + DEPTH),
+          scrolls: true,
+        },
+        `${name}: ring room keeps the panel's content box and grows its box by the room`,
+      );
+
       const steps: { how: string; shown: Shown }[] = [];
       const record = async (how: string, label: string, shot?: string) => {
         await page.waitForTimeout(80);
@@ -259,6 +335,7 @@ try {
       );
       results[name] = {
         browser: browser.version(),
+        panel,
         placed,
         pressed,
         steps: steps.length,
@@ -278,7 +355,7 @@ try {
   console.log(JSON.stringify(results, null, 1));
   console.log(
     "PASS scroller ring room: content at the view, whole outside ring on Tab, Shift+Tab and " +
-      "focusTarget in Chromium, Firefox and WebKit",
+      "focusTarget, a game panel's padding kept, in Chromium, Firefox and WebKit",
   );
 } finally {
   await server.close();

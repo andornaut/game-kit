@@ -204,15 +204,19 @@ describe("ui.css", () => {
     expect(rule).toContain("scroll-margin: var(--ui-scroll-ring-room);");
   });
 
-  it("grows a ring room scroller outward by the ring's depth as padding, the reserve after it", () => {
+  it("grows a ring room scroller outward by the ring's depth around the game's padding", () => {
     const room = /:where\(\[data-ui-scroll-ring-room\]\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(room).toContain("box-sizing: content-box;");
+    // Padding and box-sizing win over the game's rules, so the margin never applies without them.
+    expect(room).toContain("box-sizing: content-box !important;");
     expect(room).toContain("margin: calc(-1 * var(--ui-scroll-ring-room));");
-    expect(room).toContain("padding: var(--ui-scroll-ring-room);");
+    expect(room).toContain(
+      "padding: calc(var(--ui-scroll-ring-room) + var(--ui-scroll-padding, 0px)) !important;",
+    );
     const end =
       /:where\(\[data-ui-scroll-ring-room\]\[data-ui-scrolls\]\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(end.replace(/\s+/g, " ")).toContain(
-      "padding-inline-end: calc( var(--ui-scroll-ring-room) + var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px );",
+      "padding-inline-end: calc( var(--ui-scroll-ring-room) + var(--ui-scroll-padding, 0px) + " +
+        "var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px ) !important;",
     );
   });
 

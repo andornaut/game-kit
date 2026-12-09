@@ -176,9 +176,10 @@
   }
 }
 
-/* With ring room the bands fill the room around the content box in the outside ring's order,
-   band 1 next to the content, so the ring sits where a control's would and the content never
-   lies over it until it scrolls into the room. */
+/* With ring room the bands fill the room inside the edge in the outside ring's order, band 1
+   innermost, next to the content box or the game's padding (--ui-scroll-padding), so the ring
+   sits where a control's would and the content never lies over it until it scrolls into the
+   room. */
 :where([data-ui-scroll-ring-room][data-ui-scrolls]:focus-visible)::before {
   box-shadow:
     inset 0 0 0 calc(var(--ui-focus-ring-3-width, 0) * var(--ui-unit, 1) * 1px)
@@ -199,22 +200,26 @@
   }
 }
 
-/* A scroller with ring room (markScroller ringRoom) keeps the focus ring's whole depth as padding
+/* A scroller with ring room (markScroller ringRoom) keeps the focus ring's whole depth as room
    inside each edge, the reserve after it at its end, so a ring outside a row at the list's edge
-   stays inside its clip and its own ring never lies over its content. Its content box stays
-   where the game places it: the box grows outward by the room on every side, through content-box
-   sizing and a negative margin of the same depth. A game rule that sets the scroller's box-sizing
-   or margin wins. */
+   stays inside its clip and its own ring never lies under its content until it scrolls into the
+   room. The Kit owns its padding and box-sizing, so they always match its margin: its padding on
+   every side is the room plus --ui-scroll-padding, a length the game sets for its own padding (0
+   by default), and its width and height and their limits size its content box. Its content box
+   stays where the game places it: the box grows outward by the room on every side through a
+   negative margin of the same depth. A game rule that sets the scroller's margin replaces that
+   growth, and the room then moves the content box in by its depth. */
 :where([data-ui-scroll-ring-room]) {
-  box-sizing: content-box;
+  box-sizing: content-box !important;
   margin: calc(-1 * var(--ui-scroll-ring-room));
-  padding: var(--ui-scroll-ring-room);
+  padding: calc(var(--ui-scroll-ring-room) + var(--ui-scroll-padding, 0px)) !important;
 }
 
 :where([data-ui-scroll-ring-room][data-ui-scrolls]) {
   padding-inline-end: calc(
-    var(--ui-scroll-ring-room) + var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px
-  );
+    var(--ui-scroll-ring-room) + var(--ui-scroll-padding, 0px) + var(--ui-scroll-reserve, 0) *
+      var(--ui-unit, 1) * 1px
+  ) !important;
 }
 
 /* The refusal cue (refusalCue). It overrides the colour of the control and of each label in it
