@@ -178,6 +178,7 @@
     "./runtime/web/crash/crashModel": "./src/web/crash/crashModel.ts",
     "./runtime/web/crash/dom/crash.css": "./src/web/crash/dom/crash.css",
     "./runtime/web/crash/dom/crashScreen": "./src/web/crash/dom/crashScreen.ts",
+    "./runtime/web/input/dom/canvasPresses": "./src/web/ui/dom/canvasPresses.ts",
     "./runtime/web/input/dom/coarsePointer": "./src/web/input/dom/coarsePointer.ts",
     "./runtime/web/input/dom/foregroundInput": "./src/web/ui/dom/foregroundInput.ts",
     "./runtime/web/input/dom/heldKeys": "./src/web/ui/dom/heldKeys.ts",

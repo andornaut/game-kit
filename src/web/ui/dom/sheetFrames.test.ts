@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cutFrame, NINE_SLICE_PART_CLASS, nineSliceElements, setNineSlice } from "./sheetFrames.ts";
+import {
+  createFrameCuts,
+  cutFrame,
+  NINE_SLICE_PART_CLASS,
+  nineSliceElements,
+  setNineSlice,
+} from "./sheetFrames.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -15,6 +21,45 @@ function stubCanvas(blob: Blob | null, context = { drawImage: vi.fn() }) {
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => callback(blob));
   return context;
 }
+
+describe("createFrameCuts", () => {
+  it("cuts each key once, again after a rejection, and revokes what it forgets", async () => {
+    const cuts = createFrameCuts();
+    const cut = vi.fn(() => Promise.resolve("blob:a"));
+    const first = cuts.get("a", cut);
+    expect(cuts.get("a", cut)).toBe(first);
+    expect(await first).toBe("blob:a");
+    expect(cut).toHaveBeenCalledOnce();
+    const failing = vi.fn(() => Promise.reject(new Error("no canvas")));
+    await expect(cuts.get("b", failing)).rejects.toThrow("no canvas");
+    await expect(cuts.get("b", failing)).rejects.toThrow("no canvas");
+    expect(failing).toHaveBeenCalledTimes(2);
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    cuts.clear();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(revoke).toHaveBeenCalledWith("blob:a");
+    cuts.get("a", cut);
+    expect(cut).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a newer cut when an older rejected one settles after a clear", async () => {
+    const cuts = createFrameCuts();
+    let reject!: (error: Error) => void;
+    const old = cuts.get(
+      "a",
+      () =>
+        new Promise<string>((_resolve, rejecting) => {
+          reject = rejecting;
+        }),
+    );
+    cuts.clear();
+    const newer = cuts.get("a", () => Promise.resolve("blob:new"));
+    reject(new Error("late"));
+    await expect(old).rejects.toThrow("late");
+    expect(cuts.get("a", () => Promise.resolve("blob:other"))).toBe(newer);
+  });
+});
 
 describe("cutFrame", () => {
   it("draws the frame's rect alone onto a canvas its size and returns its blob: URL", async () => {

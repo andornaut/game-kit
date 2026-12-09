@@ -37,6 +37,42 @@ export async function cutFrame(
   return URL.createObjectURL(blob);
 }
 
+// Cut frames kept by key, so each is cut once while the page shows it.
+export interface FrameCuts {
+  // The frame cut under key: cut()'s promise the first time and the same promise after. A cut
+  // that rejects is forgotten, so the next request for key cuts it again.
+  get(key: string, cut: () => Promise<string>): Promise<string>;
+  // Forgets every cut and revokes each blob: URL one resolves to, once nothing shows them.
+  clear(): void;
+}
+
+// An empty FrameCuts, such as one for the page's lifetime around cutFrame.
+export function createFrameCuts(): FrameCuts {
+  const cuts = new Map<string, Promise<string>>();
+  return {
+    clear() {
+      for (const cut of cuts.values()) {
+        cut.then(URL.revokeObjectURL, () => undefined);
+      }
+      cuts.clear();
+    },
+    get(key, cut) {
+      const known = cuts.get(key);
+      if (known !== undefined) {
+        return known;
+      }
+      const made = cut();
+      cuts.set(key, made);
+      made.catch(() => {
+        if (cuts.get(key) === made) {
+          cuts.delete(key);
+        }
+      });
+      return made;
+    },
+  };
+}
+
 // Sets a cut frame on element as --<name>-image (its url()) and --<name>-slice (its insets, as
 // border-image-slice numbers), for .ui-frame's --ui-frame-image and --ui-frame-slice to read.
 export function setNineSlice(

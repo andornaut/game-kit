@@ -140,6 +140,7 @@ const DIRECT_MODULES = {
   "ui/actions": ["actionGroup", "buttonLayout", "hitAreas", "hudDisc", "pager"],
   "ui/layout": ["formRow", "layoutTree", "modalFrame", "nineSlice", "slider"],
   "web/ui/dom": [
+    "canvasPresses",
     "copyText",
     "domPress",
     "focusModality",

@@ -11,6 +11,7 @@ import {
   placeModalFrame,
 } from "../../../../ui/layout/modalFrame.ts";
 import { textRoleClass } from "../../../../ui/uiTheme.ts";
+import { keepPressesFromCanvas } from "../canvasPresses.ts";
 import {
   type ActionGroupView,
   createActionGroup,
@@ -340,6 +341,8 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
     return created;
   };
   const root = element("div", MODAL_FRAME_CLASS);
+  // A press on the frame, its backdrop or its card never reaches the game canvas's engine.
+  const releasePresses = keepPressesFromCanvas(root);
   const backdrop = element("div", MODAL_BACKDROP_CLASS);
   if (options.backdropCover === "viewport") {
     backdrop.setAttribute(MODAL_BACKDROP_COVER_ATTRIBUTE, "viewport");
@@ -657,6 +660,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       session?.close();
       disposed = true;
       group.dispose();
+      releasePresses();
       if (close !== undefined) {
         releaseClose(close);
       }

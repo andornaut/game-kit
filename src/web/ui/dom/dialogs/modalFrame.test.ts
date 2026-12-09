@@ -112,6 +112,23 @@ afterEach(() => {
 });
 
 describe("createModalFrame", () => {
+  it("keeps presses on the frame from the canvas engine's window listeners until disposed", () => {
+    const { frame } = page();
+    const bubbled = vi.fn();
+    window.addEventListener("mousedown", bubbled);
+    window.addEventListener("touchstart", bubbled);
+    const press = (target: Element, type: string) =>
+      target.dispatchEvent(new Event(type, { bubbles: true }));
+    press(frame.backdrop, "mousedown");
+    press(frame.content, "touchstart");
+    expect(bubbled).not.toHaveBeenCalled();
+    frame.dispose();
+    press(frame.backdrop, "mousedown");
+    expect(bubbled).toHaveBeenCalledOnce();
+    window.removeEventListener("mousedown", bubbled);
+    window.removeEventListener("touchstart", bubbled);
+  });
+
   it("builds a named dialog with its skin under its parts", () => {
     const { frame } = page();
     expect(frame.card.getAttribute("role")).toBe("dialog");
