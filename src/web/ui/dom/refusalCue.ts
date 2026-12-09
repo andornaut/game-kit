@@ -1,20 +1,11 @@
-// The refusal cue for a control that cannot act. For steps steps of stepMs each its text turns red
-// on every even step, and for the same time the control shakes shake base px, one stroke every
-// shakeMs, in one of two shapes: alternate holds left and right in turn, and yoyo glides out to
-// the right and back. A negative shake mirrors it. With reduced motion it holds red for the same
-// time and does not move. The cue sets attributes and custom properties only; ui.css draws it, in
-// the --ui-refusal-colour the game sets, on the control and on each label inside it that carries
-// data-ui-refusal-label.
+import type { RefusalCue } from "../../../ui/refusal.ts";
 
-export interface RefusalCue {
-  readonly shake: number;
-  // Alternate when undefined.
-  readonly shakeShape?: "alternate" | "yoyo";
-  // One stroke's time; stepMs when undefined.
-  readonly shakeMs?: number;
-  readonly stepMs: number;
-  readonly steps: number;
-}
+export type { RefusalCue } from "../../../ui/refusal.ts";
+
+// Plays the refusal cue (ui/refusal) on an HTML control. The cue sets attributes and custom
+// properties only; ui.css draws it, in the --ui-refusal-colour the game sets, on the control and
+// on each label inside it that carries data-ui-refusal-label. A control drawn on a canvas takes
+// the same cue's pose from ui/refusal refusalPose.
 
 export const REFUSAL_ATTRIBUTES = {
   label: "data-ui-refusal-label",

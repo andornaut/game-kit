@@ -153,6 +153,7 @@
     "./runtime/ui/layoutTree": "./src/ui/layout/layoutTree.ts",
     "./runtime/ui/modalFrame": "./src/ui/layout/modalFrame.ts",
     "./runtime/ui/pager": "./src/ui/actions/pager.ts",
+    "./runtime/ui/refusal": "./src/ui/refusal.ts",
     "./runtime/ui/slider": "./src/ui/layout/slider.ts",
     "./runtime/ui/spacing": "./src/ui/actions/spacing.ts",
     "./runtime/ui/uiTheme": "./src/ui/uiTheme.ts",

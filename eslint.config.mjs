@@ -128,7 +128,7 @@ const areaGlob = (area) => (isFile(area) || isTree(area) ? `src/${area}` : `src/
 // Grouped areas name the modules that other areas can import directly. Other directory
 // areas retain their existing index.ts boundary.
 const DIRECT_MODULES = {
-  ui: ["controlPresentation", "focusKeys", "projection", "uiTheme", "vectorChrome"],
+  ui: ["controlPresentation", "focusKeys", "projection", "refusal", "uiTheme", "vectorChrome"],
   "ui/actions": ["actionGroup", "buttonLayout", "hitAreas", "hudDisc", "pager"],
   "ui/layout": ["formRow", "layoutTree", "modalFrame", "slider"],
   "web/ui/dom": [
