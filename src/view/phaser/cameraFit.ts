@@ -1,21 +1,9 @@
 import type { Cameras, Scene } from "phaser";
 
 import type { Point, Rect } from "../../rect.ts";
-import { type RenderFit, renderFit } from "../index.ts";
+import type { CameraFitScale, RenderFit } from "../index.ts";
 
-type CameraFitScale = {
-  readonly gameSize: RenderFit["backing"];
-  readonly zoom: number;
-};
-
-// Phaser's gameSize is the device-pixel backing and scale.zoom is CSS pixels per device pixel.
-export function readCameraFit(base: RenderFit["backing"], scale: CameraFitScale): RenderFit {
-  const { gameSize, zoom } = scale;
-  return renderFit(base, 1 / zoom, {
-    height: gameSize.height * zoom,
-    width: gameSize.width * zoom,
-  });
-}
+export { readCameraFit } from "../index.ts";
 
 interface CameraViewportContext {
   readonly scene: {

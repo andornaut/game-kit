@@ -44,3 +44,18 @@ export function renderFit(base: Size, r: number, css: Size): RenderFit {
 export function densityTexels(zoom: number, logical: number): number {
   return Math.max(1, Math.round(logical * zoom));
 }
+
+export type CameraFitScale = {
+  readonly gameSize: RenderFit["backing"];
+  readonly zoom: number;
+};
+
+// A Phaser scale manager's gameSize is the device-pixel backing and its zoom is CSS pixels per
+// device pixel. Pure, so callers outside Phaser modules can read the fit.
+export function readCameraFit(base: RenderFit["backing"], scale: CameraFitScale): RenderFit {
+  const { gameSize, zoom } = scale;
+  return renderFit(base, 1 / zoom, {
+    height: gameSize.height * zoom,
+    width: gameSize.width * zoom,
+  });
+}

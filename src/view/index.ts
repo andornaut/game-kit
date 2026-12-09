@@ -1,5 +1,11 @@
 // What other areas import from view/; consumers import the package exports.
 export { needsRefit } from "./fitCheck.ts";
 export { type FrameTurn, pageToGame } from "./pagePoint.ts";
-export { type RenderFit, renderFit, renderScale } from "./renderScale.ts";
+export {
+  type CameraFitScale,
+  readCameraFit,
+  type RenderFit,
+  renderFit,
+  renderScale,
+} from "./renderScale.ts";
 export { settleFit } from "./settleFit.ts";
