@@ -21,7 +21,7 @@ const theme = `
     --ui-button-focus-fill: #f1dba7; --ui-button-focus-text: #3e352b; }
   #root > div:first-child { display: flex; gap: var(--ui-button-gap); }
   .ui-control-button { color: #f1dba7; background: #54442c; border: 3px solid #211b14;
-    box-shadow: inset 0 -4px #35291a; }
+    box-shadow: inset 0 -4px #35291a; --ui-focus-ring-edge: 3px; }
   .ui-control-button:active { box-shadow: inset 0 4px #35291a; }
   .ui-control-button[aria-pressed=true] { background: #46645b; --ui-button-focus-fill: #a6c9b9; }
   .ui-control-button:disabled { opacity: .55; }
@@ -71,6 +71,105 @@ const hostCss = `
   button { width: 1px !important; font-size: 1px !important;
   pointer-events: none !important; } button:focus-visible { outline: none !important; }`;
 
+// The shared buttons: an opener of a strict modal card whose Cancel face is a child of its button,
+// a selected icon button and a disabled button, under one hold root.
+const sharedFixture = async () => {
+  const path = "/src/web/ui/dom/dialogs/modalLayer.ts";
+  const { createModalLayer } = (await import(
+    path
+  )) as typeof import("../../src/web/ui/dom/dialogs/modalLayer.ts");
+  const buttonPath = "/src/web/ui/dom/controls/button.ts";
+  const { createButton } = (await import(
+    buttonPath
+  )) as typeof import("../../src/web/ui/dom/controls/button.ts");
+  const holdPath = "/src/web/input/dom/holdActions.ts";
+  const { bindHoldActions } = (await import(
+    holdPath
+  )) as typeof import("../../src/web/input/dom/holdActions.ts");
+  const gatePath = "/src/input/modalInput.ts";
+  const { createModalInputGate } = (await import(
+    gatePath
+  )) as typeof import("../../src/input/modalInput.ts");
+  const root = document.querySelector<HTMLElement>("#root")!;
+  const dialog = document.querySelector<HTMLElement>("#dialog")!;
+  const actions = document.querySelector<HTMLElement>("#actions")!;
+  const modal = createModalLayer(root);
+  const views = new Map<Element, ReturnType<typeof createButton>>();
+  const add = (parent: HTMLElement, id: string, options: Parameters<typeof createButton>[1]) => {
+    const view = createButton(document, options);
+    view.element.id = id;
+    parent.append(view.element);
+    views.set(view.element, view);
+    return view.element;
+  };
+  const rule = { holdMs: 180, slopPx: 8 };
+  let dismiss: () => void;
+  const cancel = add(dialog, "cancel", {
+    appearance: { className: "fixture-face-button", face: {} },
+    content: { kind: "text", label: "Cancel" },
+    getAction: () => ({ activate: () => dismiss() }),
+    rule,
+  });
+  const open = () => {
+    dialog.hidden = false;
+    const close = modal.open(
+      { close: () => dismiss(), focus: cancel, isolation: "dialog" },
+      dialog,
+    );
+    dismiss = () => {
+      close();
+      dialog.hidden = true;
+    };
+  };
+  add(actions, "opener", {
+    content: { kind: "text", label: "Open" },
+    getAction: () => ({ activate: open }),
+    rule,
+  });
+  let activations = 0;
+  const svg = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(svg, "svg");
+  icon.setAttribute("width", "72");
+  icon.setAttribute("height", "32");
+  const faceArt = document.createElementNS(svg, "path");
+  faceArt.setAttribute("fill", "#18374d");
+  faceArt.setAttribute("d", "M0 0h72v32H0z");
+  const mark = document.createElementNS(svg, "path");
+  mark.setAttribute("fill", "#f1dba7");
+  mark.setAttribute("d", "M28 15h16v3H28z M34 9h4v15h-4z");
+  icon.append(faceArt, mark);
+  add(actions, "selected", {
+    content: { icon, kind: "icon", name: "Selected" },
+    getAction: () => ({
+      activate: () => {
+        root.dataset.activations = String(++activations);
+      },
+    }),
+    getState: () => ({ selected: true, toggled: true }),
+    rule,
+  });
+  add(actions, "disabled", {
+    content: { kind: "text", label: "Disabled" },
+    getAction: () => ({
+      activate: () => {
+        throw new Error("Disabled button activated");
+      },
+    }),
+    getState: () => ({ availability: { kind: "disabled" } }),
+    rule,
+  });
+  bindHoldActions(
+    {
+      guard: { gate: createModalInputGate() },
+      resolve: (target) => {
+        const button = target instanceof Element ? target.closest("button") : null;
+        return button === null ? null : (views.get(button)?.holdAction() ?? null);
+      },
+    },
+    root,
+  );
+};
+
 function control(locator: Locator) {
   return locator.evaluate((element) => {
     const { height, width, x, y } = element.getBoundingClientRect();
@@ -94,6 +193,20 @@ function control(locator: Locator) {
       opacity: css.opacity,
       outline: { colour: css.outlineColor, style: css.outlineStyle, width: css.outlineWidth },
       pointerEvents: css.pointerEvents,
+      // The focus ring on the ring host's ::after (a standard button's face, else the element),
+      // as its spread shadows or, in forced colours, its outline; else the element's own outline.
+      ring: (() => {
+        const after = getComputedStyle(face ?? element, "::after");
+        if (after.content === "none" || after.content === "normal") {
+          return css.outlineStyle === "none"
+            ? "none"
+            : `outline ${css.outlineWidth} ${css.outlineColor}`;
+        }
+        return after.outlineStyle === "none"
+          ? after.boxShadow
+          : `outline ${after.outlineWidth} ${after.outlineColor}`;
+      })(),
+      ringEdge: getComputedStyle(face ?? element, "::after").top,
       selected: element.getAttribute("aria-pressed") === "true",
       shadow: css.boxShadow,
     };
@@ -129,6 +242,11 @@ function retryWidth(locator: Locator) {
   });
 }
 
+// A one-band focus ring as Chromium computes its three spread shadows.
+const ringOf = (colour: string, px: number) =>
+  [colour, "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]
+    .map((c) => `${c} 0px 0px 0px ${px}px`)
+    .join(", ");
 const save = (page: Page, name: string) =>
   existsSync("/outputs") ? page.screenshot({ path: join("/outputs", `${name}.png`) }) : undefined;
 const nextPaint = (page: Page) =>
@@ -193,113 +311,23 @@ try {
       route.fulfill({ body: partsCss, contentType: "text/css" }),
     );
     await page.goto(origin);
-    await page.evaluate(async () => {
-      const path = "/src/web/ui/dom/dialogs/modalLayer.ts";
-      const { createModalLayer } = (await import(
-        path
-      )) as typeof import("../../src/web/ui/dom/dialogs/modalLayer.ts");
-      const buttonPath = "/src/web/ui/dom/controls/button.ts";
-      const { createButton } = (await import(
-        buttonPath
-      )) as typeof import("../../src/web/ui/dom/controls/button.ts");
-      const holdPath = "/src/web/input/dom/holdActions.ts";
-      const { bindHoldActions } = (await import(
-        holdPath
-      )) as typeof import("../../src/web/input/dom/holdActions.ts");
-      const gatePath = "/src/input/modalInput.ts";
-      const { createModalInputGate } = (await import(
-        gatePath
-      )) as typeof import("../../src/input/modalInput.ts");
-      const root = document.querySelector<HTMLElement>("#root")!;
-      const dialog = document.querySelector<HTMLElement>("#dialog")!;
-      const actions = document.querySelector<HTMLElement>("#actions")!;
-      const modal = createModalLayer(root);
-      const views = new Map<Element, ReturnType<typeof createButton>>();
-      const add = (
-        parent: HTMLElement,
-        id: string,
-        options: Parameters<typeof createButton>[1],
-      ) => {
-        const view = createButton(document, options);
-        view.element.id = id;
-        parent.append(view.element);
-        views.set(view.element, view);
-        return view.element;
-      };
-      const rule = { holdMs: 180, slopPx: 8 };
-      let dismiss: () => void;
-      const cancel = add(dialog, "cancel", {
-        appearance: { className: "fixture-face-button", face: {} },
-        content: { kind: "text", label: "Cancel" },
-        getAction: () => ({ activate: () => dismiss() }),
-        rule,
-      });
-      const open = () => {
-        dialog.hidden = false;
-        const close = modal.open(
-          { close: () => dismiss(), focus: cancel, isolation: "dialog" },
-          dialog,
-        );
-        dismiss = () => {
-          close();
-          dialog.hidden = true;
-        };
-      };
-      add(actions, "opener", {
-        content: { kind: "text", label: "Open" },
-        getAction: () => ({ activate: open }),
-        rule,
-      });
-      let activations = 0;
-      const svg = "http://www.w3.org/2000/svg";
-      const icon = document.createElementNS(svg, "svg");
-      icon.setAttribute("width", "72");
-      icon.setAttribute("height", "32");
-      const faceArt = document.createElementNS(svg, "path");
-      faceArt.setAttribute("fill", "#18374d");
-      faceArt.setAttribute("d", "M0 0h72v32H0z");
-      const mark = document.createElementNS(svg, "path");
-      mark.setAttribute("fill", "#f1dba7");
-      mark.setAttribute("d", "M28 15h16v3H28z M34 9h4v15h-4z");
-      icon.append(faceArt, mark);
-      add(actions, "selected", {
-        content: { icon, kind: "icon", name: "Selected" },
-        getAction: () => ({
-          activate: () => {
-            root.dataset.activations = String(++activations);
-          },
-        }),
-        getState: () => ({ selected: true, toggled: true }),
-        rule,
-      });
-      add(actions, "disabled", {
-        content: { kind: "text", label: "Disabled" },
-        getAction: () => ({
-          activate: () => {
-            throw new Error("Disabled button activated");
-          },
-        }),
-        getState: () => ({ availability: { kind: "disabled" } }),
-        rule,
-      });
-      bindHoldActions(
-        {
-          guard: { gate: createModalInputGate() },
-          resolve: (target) => {
-            const button = target instanceof Element ? target.closest("button") : null;
-            return button === null ? null : (views.get(button)?.holdAction() ?? null);
-          },
-        },
-        root,
-      );
-    });
+    await page.evaluate(sharedFixture);
+    // Highlight outside forced colours, which the ring's default band takes there.
+    const plainHighlight = await systemColour(page, "Highlight");
     const opener = page.locator("#opener");
     const cancel = page.locator("#cancel");
     const iconButton = page.getByRole("button", { name: "Selected" });
     const ordinary = await control(opener);
     const selected = await control(page.locator("#selected"));
     const disabled = await control(page.locator("#disabled"));
-    await opener.click();
+    // The page has touch, which Chromium reports as a coarse primary pointer.
+    const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+    const openerBox = (await opener.boundingBox())!;
+    await page.mouse.move(openerBox.x + openerBox.width / 2, openerBox.y + openerBox.height / 2);
+    await page.mouse.down();
+    await nextPaint(page);
+    const pointerPressed = await control(opener);
+    await page.mouse.up();
     const pointerCancel = await control(cancel);
     await cancel.click();
     const pointerReturn = await control(opener);
@@ -312,7 +340,6 @@ try {
     await page.emulateMedia({ forcedColors: "active" });
     const forcedIcon = await control(iconButton);
     const highlight = await systemColour(page, "Highlight");
-    const highlightText = await systemColour(page, "HighlightText");
     await save(page, "shared-selected-icon-forced-colours");
     await page.emulateMedia({ forcedColors: "none" });
     await page.keyboard.press("Tab");
@@ -332,6 +359,35 @@ try {
     const forcedShared = await control(opener);
     await save(page, "shared-forced-colours");
     await page.emulateMedia({ forcedColors: "none" });
+    // The opt-in focus fill, which a press shows over, and a game's three-band ring.
+    await page
+      .locator("#root")
+      .evaluate((element) => element.setAttribute("data-ui-focus-fill", ""));
+    const filledReturn = await control(opener);
+    await page.keyboard.down("Space");
+    await nextPaint(page);
+    const filledPressed = await control(opener);
+    await page.keyboard.up("Space");
+    await page.keyboard.press("Escape");
+    await page.evaluate(async () => {
+      const themePath = "/src/web/ui/dom/uiTheme.ts";
+      const { setFocusFill, setFocusRing } = (await import(
+        themePath
+      )) as typeof import("../../src/web/ui/dom/uiTheme.ts");
+      const root = document.querySelector<HTMLElement>("#root")!;
+      setFocusFill(false, root);
+      setFocusRing(
+        [
+          { colour: 0x101010, width: 1 },
+          { colour: 0xead4aa, width: 2 },
+          { colour: 0x101010, width: 1 },
+        ],
+        root,
+      );
+    });
+    const banded = await control(opener);
+    await save(page, "shared-banded-ring");
+    await page.locator("#root").evaluate((element) => element.removeAttribute("style"));
 
     const point = (await iconButton.boundingBox())!;
     const x = point.x + point.width / 2;
@@ -519,14 +575,14 @@ try {
     const checkPointerPress = async (capture: string) => {
       const down = await pressRetry(capture);
       const up = await control(retry);
-      assert(up.focus && !up.focusVisible && up.outline.style === "none");
+      assert(up.focus && !up.focusVisible && up.ring === "none");
       assert(down.active && !down.focusVisible && !up.active);
       assert.notEqual(down.background, up.background);
       assert.equal(down.background, up.colour);
       assert.equal(down.colour, up.background);
       assert.equal(down.decoration, "underline");
       assert.equal(up.decoration, "none");
-      assert.equal(down.outline.style, "none");
+      assert.equal(down.ring, "none");
       assert.equal(down.border, up.border);
       assert.equal(down.shadow, up.shadow);
       assert.deepEqual(down.geometry, up.geometry);
@@ -544,11 +600,11 @@ try {
     await pressRetry();
     const retryStablePointer = await control(retry);
     assert(retryStablePointer.focus);
-    assert.equal(retryStablePointer.outline.style, "none");
     assert.equal(
-      retryStablePointer.background,
-      retryStablePointer.focusVisible ? fallback.background : retryPointer.background,
+      retryStablePointer.shadow,
+      retryStablePointer.focusVisible ? fallback.shadow : retryPointer.shadow,
     );
+    assert.equal(retryStablePointer.background, retryPointer.background);
     await page.locator("main").dispatchEvent("fixture-palette");
     await page.locator("main").dispatchEvent("fixture-open");
     const retryUpdated = await control(page.locator(".loading-failure button"));
@@ -558,8 +614,10 @@ try {
     await nextPaint(page);
     const retryReturn = await control(retry);
     assert(retryReturn.focus && retryReturn.focusVisible);
-    assert.equal(retryReturn.background, retryUpdated.colour);
-    assert.equal(retryReturn.colour, retryUpdated.background);
+    // Focus rings Retry and, without the focus fill, keeps its face.
+    assert.equal(retryReturn.background, retryUpdated.background);
+    assert.equal(retryReturn.colour, retryUpdated.colour);
+    assert(retryReturn.shadow.startsWith(ringOf(plainHighlight, 2)));
     await page.emulateMedia({ forcedColors: "active" });
     await nextPaint(page);
     const forcedFallback = await control(retry);
@@ -568,9 +626,10 @@ try {
     await nextPaint(page);
     const forcedPressed = await control(retry);
     assert(forcedPressed.active && forcedPressed.focusVisible);
-    assert.equal(forcedPressed.background, highlightText);
-    assert.equal(forcedPressed.colour, highlight);
-    assert.equal(forcedPressed.outline.style, "none");
+    assert.equal(forcedPressed.background, await systemColour(page, "ButtonText"));
+    assert.equal(forcedPressed.colour, await systemColour(page, "ButtonFace"));
+    // The ring is keyboard focus's, which the press keeps; the press adds no ring of its own.
+    assert.equal(forcedPressed.ring, forcedFallback.ring);
     assert.equal(forcedPressed.border, forcedFallback.border);
     assert.deepEqual(forcedPressed.geometry, forcedFallback.geometry);
     await save(page, "emergency-forced-pressed");
@@ -587,7 +646,7 @@ try {
     await page.keyboard.press("ArrowRight");
     await retry.focus();
     await nextPaint(page);
-    assert.equal((await control(retry)).background, highlight);
+    assert.equal((await control(retry)).background, await systemColour(page, "ButtonFace"));
     await page.locator("main").dispatchEvent("fixture-dispose");
     await nextPaint(page);
     assert.equal(
@@ -620,7 +679,7 @@ try {
     assert.equal(contentWidth.height, numeric.height);
     assert.equal(contentWidth.font, numeric.font);
     const contentFocus = await control(retry);
-    assert(contentFocus.focusVisible && contentFocus.outline.style === "none");
+    assert(contentFocus.focusVisible && contentFocus.shadow.startsWith(ringOf(plainHighlight, 2)));
     await save(page, "emergency-content-width");
 
     await page.setViewportSize({ height: 360, width: 720 });
@@ -653,10 +712,15 @@ try {
     console.log(
       JSON.stringify({
         browser: browser.version(),
+        coarse,
         ordinary,
+        pointerPressed,
         selected,
         selectedFocused,
         forcedIcon,
+        filledReturn,
+        filledPressed,
+        banded,
         disabled,
         pointerCancel,
         pointerReturn,
@@ -692,17 +756,36 @@ try {
       assert.equal(entry.pointerEvents, "auto");
       assert.notEqual(entry.font, "1px");
       assert.notEqual(entry.geometry[2], 1);
-      assert.equal(entry.outline.style, "none");
     }
-    assert.equal(fallback.background, retryPointer.colour);
-    assert.equal(fallback.colour, retryPointer.background);
+    // Keyboard focus rings Retry outside its edge in the theme's ring colour, Highlight without
+    // one, before its own shadows, and as a Highlight outline in forced colours. Without the
+    // focus fill its face stays.
+    assert.equal(
+      fallback.shadow,
+      retryPointer.shadow === "none"
+        ? ringOf(plainHighlight, 2)
+        : `${ringOf(plainHighlight, 2)}, ${retryPointer.shadow}`,
+    );
+    assert.equal(fallback.ring, "none");
+    assert.equal(forcedFallback.ring, `outline 2px ${highlight}`);
+    assert.equal(fallback.background, retryPointer.background);
+    assert.equal(fallback.colour, retryPointer.colour);
     assert.deepEqual(fallback.geometry, retryPointer.geometry);
     assert.equal(fallback.border, retryPointer.border);
-    assert.equal(fallback.shadow, retryPointer.shadow);
+    // Pointer and touch show no ring. On a touch device (a coarse primary pointer) a card opened
+    // by a press focuses the card itself, no control.
     for (const entry of [pointerCancel, pointerReturn, pointerSummary]) {
-      assert(entry.focus && !entry.focusVisible);
+      assert(!entry.focusVisible);
+      assert.equal(entry.ring, "none");
+    }
+    assert.equal(pointerCancel.focus, !coarse);
+    assert(pointerReturn.focus && pointerSummary.focus);
+    // A selected or pressed button that keyboard focus is not on draws no ring.
+    for (const entry of [selected, pointerPressed, ordinary]) {
+      assert.equal(entry.ring, "none");
       assert.equal(entry.outline.style, "none");
     }
+    assert(pointerPressed.active && !pointerPressed.focusVisible);
     for (const entry of [
       keyboardCancel,
       keyboardReturn,
@@ -712,20 +795,47 @@ try {
       selectedFocused,
     ]) {
       assert(entry.focus && entry.focusVisible);
+      assert.notEqual(entry.ring, "none");
       assert.equal(entry.outline.style, "none");
     }
+    // Outside a theme root the ring takes Highlight, 2 base px wide, at the root's unit, outside
+    // the host's edge: a bordered button sets --ui-focus-ring-edge to its border.
+    for (const entry of [keyboardCancel, keyboardReturn, pressed, selectedFocused]) {
+      assert.equal(entry.ring, ringOf(plainHighlight, 3));
+    }
+    for (const entry of [keyboardCancel, keyboardReturn]) {
+      assert.equal(entry.ringEdge, "-3px");
+    }
+    // A game's bands, from the edge out, at the root's unit.
+    assert.equal(
+      banded.ring,
+      "rgb(16, 16, 16) 0px 0px 0px 1.5px, rgb(234, 212, 170) 0px 0px 0px 4.5px, " +
+        "rgb(16, 16, 16) 0px 0px 0px 6px",
+    );
+    // The crash screen rings in its own text colour, else the theme's, outside its 3px border.
+    assert.equal(crashButton.ring, ringOf("rgb(241, 219, 167)", 2));
+    assert.equal(crashButton.ringEdge, "-3px");
+    assert.equal(crashSummary.ring, crashButton.ring);
+    // Without the focus fill, focus changes no face.
     assert.equal(keyboardCancel.background, pointerCancel.background);
-    assert.notEqual(keyboardCancel.faceFill, pointerCancel.faceFill);
-    assert.equal(keyboardReturn.background, "rgb(241, 219, 167)");
-    assert.equal(keyboardReturn.colour, "rgb(62, 53, 43)");
-    assert.equal(crashButton.background, "rgb(62, 53, 43)");
-    assert.equal(crashButton.colour, "rgb(237, 183, 99)");
+    assert.equal(keyboardCancel.faceFill, pointerCancel.faceFill);
+    assert.equal(keyboardReturn.background, ordinary.background);
+    assert.equal(keyboardReturn.colour, ordinary.colour);
+    assert.equal(crashButton.background, crashIdle.background);
+    assert.equal(crashButton.colour, crashIdle.colour);
+    // With it, focus fills the face, and a press shows over focus.
+    assert.equal(filledReturn.background, "rgb(241, 219, 167)");
+    assert.equal(filledReturn.colour, "rgb(62, 53, 43)");
+    assert.equal(filledReturn.ring, keyboardReturn.ring);
+    assert(filledPressed.active && filledPressed.focusVisible);
+    assert.equal(filledPressed.background, ordinary.background);
+    assert.equal(filledPressed.colour, ordinary.colour);
     assert.deepEqual(crashButton.geometry, crashIdle.geometry);
     assert.equal(crashButton.border, crashIdle.border);
     assert.equal(crashButton.shadow, crashIdle.shadow);
-    // The summary row fills with its text and backdrop swapped while focused, and only then.
-    assert.equal(crashSummary.background, "rgb(241, 219, 167)");
-    assert.equal(crashSummary.colour, "rgb(62, 53, 43)");
+    // Without the focus fill the summary row keeps its face when focused.
+    assert.equal(crashSummary.background, "rgba(0, 0, 0, 0)");
+    assert.equal(crashSummary.colour, "rgb(241, 219, 167)");
     assert.equal(pointerSummary.background, "rgba(0, 0, 0, 0)");
     assert.equal(pointerSummary.colour, "rgb(241, 219, 167)");
     for (const entry of [pressed, keyboardReturn, pointerReturn]) {
@@ -736,13 +846,13 @@ try {
     assert.equal(keyboardReturn.shadow, ordinary.shadow);
     assert.notEqual(selected.background, ordinary.background);
     assert(selectedFocused.selected && forcedIcon.selected);
-    assert.equal(selectedFocused.background, "rgb(166, 201, 185)");
+    assert.equal(selectedFocused.background, selected.background);
     assert.deepEqual(selectedFocused.geometry, selected.geometry);
     assert.equal(selectedFocused.border, selected.border);
     assert.equal(selectedFocused.shadow, selected.shadow);
     assert.equal(selected.iconOpacity, "1");
-    assert.equal(selectedFocused.iconOpacity, "0.65");
-    assert.equal(forcedIcon.iconOpacity, "0.65");
+    assert.equal(selectedFocused.iconOpacity, "1");
+    assert.equal(forcedIcon.iconOpacity, "1");
     assert.notEqual(disabled.opacity, ordinary.opacity);
     assert.deepEqual(crashSummary.geometry, pointerSummary.geometry);
     for (const entry of [
@@ -752,12 +862,15 @@ try {
       forcedFallback,
       forcedIcon,
     ]) {
+      // Forced colours draw the ring's depth as a Highlight outline, and focus fills nothing.
       assert(entry.focus && entry.focusVisible);
-      assert.equal(entry.outline.style, "none");
-      assert.equal(entry.forcedAdjustment, "none");
-      assert.equal(entry.background, highlight);
-      assert.equal(entry.colour, highlightText);
+      assert.match(
+        entry.ring,
+        new RegExp(`^outline \\d+(\\.\\d+)?px ${highlight.replace(/[()]/g, "\\$&")}$`),
+      );
+      assert.notEqual(entry.background, highlight);
     }
+    assert.equal(forcedShared.ring, `outline 3px ${highlight}`);
     assert.deepEqual(forcedShared.geometry, ordinary.geometry);
 
     // The kit screens outside the UI layer take the uiTheme roles and slots from the document
@@ -886,10 +999,11 @@ try {
     const unthemed = await screenStyles(screenSelectors);
     await page.evaluate(async () => {
       const themePath = "/src/web/ui/dom/uiTheme.ts";
-      const { setTextRoles, setUiColours } = (await import(
+      const { setFocusFill, setTextRoles, setUiColours } = (await import(
         themePath
       )) as typeof import("../../src/web/ui/dom/uiTheme.ts");
       const root = document.documentElement;
+      setFocusFill(true, root);
       setTextRoles(
         {
           body: { lineHeight: 20, size: 15, weight: 500 },
@@ -917,6 +1031,8 @@ try {
       );
     });
     const themed = await screenStyles(screenSelectors);
+    // On a touch device the crash screen focuses nothing by default; keys reach Reload from here.
+    await page.locator(reloadButton).focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     const focusedReload = await screenStyles([reloadButton]);
@@ -976,7 +1092,7 @@ try {
       "#notice h2": "28px/32px 800 rgb(16, 32, 48) on rgb(224, 240, 255) in rgb(16, 32, 48)",
       "#notice p": "15px/20px 500 rgb(16, 32, 48) on rgb(224, 240, 255) in rgb(16, 32, 48)",
     });
-    // The focused summary row takes the focus slots as its fill.
+    // Under the focus fill, the focused summary row, Reload and Retry take the focus slots.
     assert.match(
       focusedSummary[".crash-details summary"]!,
       / rgb\(240, 224, 208\) on rgb\(32, 48, 64\) in /,
@@ -1065,9 +1181,8 @@ try {
     });
     const decoder = await browser.newPage();
     // Pixels at points in the disc's box, at 4 px a unit; a null y is the centre row.
-    const pixels = async (id: string, points: (readonly [number, number | null])[]) => {
-      const png = await page.locator(id).screenshot({ animations: "disabled" });
-      return decoder.evaluate(
+    const decode = (png: Buffer, points: (readonly [number, number | null])[]) =>
+      decoder.evaluate(
         async ({ data, points }) => {
           const image = new Image();
           image.src = `data:image/png;base64,${data}`;
@@ -1084,7 +1199,8 @@ try {
         },
         { data: png.toString("base64"), points },
       );
-    };
+    const pixels = async (id: string, points: (readonly [number, number | null])[]) =>
+      decode(await page.locator(id).screenshot({ animations: "disabled" }), points);
     // Depths along the centre row from the left edge: the edge, the unit inside it, the next two
     // and the fill beyond.
     const ringPoints = [2, 6, 10, 14, 20].map((x) => [x, null] as const);
@@ -1096,7 +1212,7 @@ try {
       "0,255,0",
       "255,255,0",
     ];
-    const [clear, magenta, cyan, orange] = ["0,0,0", "255,0,255", "0,255,255", "255,128,0"];
+    const [clear, magenta, cyan] = ["0,0,0", "255,0,255", "0,255,255"];
     // The rim disc along the centre row: a unit outside the disc's edge, the rim, the band, the
     // ring and the fill; then the box's corner and a point inside it just outside the circle.
     const rimPoints = [
@@ -1144,6 +1260,50 @@ try {
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(() => document.activeElement?.id), "disc-inset");
     assert.deepEqual(await ringRow("#disc-inset"), [red, green, white, white, green]);
+    // Keyboard focus rings the disc as a circle outside its box, in Highlight outside a theme
+    // root, 2 base px wide, at full opacity though the face fades; a press or selection never
+    // does.
+    const discRing = (id: string) =>
+      page.evaluate((id) => {
+        const after = getComputedStyle(document.querySelector(id)!, "::after");
+        if (after.content === "none" || after.content === "normal") {
+          return "none";
+        }
+        return after.outlineStyle === "none"
+          ? `${after.boxShadow} | ${after.borderTopLeftRadius}`
+          : `outline ${after.outlineWidth} ${after.outlineColor}`;
+      }, id);
+    const discHighlight = await systemColour(page, "Highlight");
+    assert.equal(await discRing("#disc-inset"), `${ringOf(discHighlight, 8)} | 50%`);
+    assert.equal(await discRing("#disc-unset"), "none");
+    // Around the inset disc's box: 4px outside its left edge on the centre row, its corner 4px
+    // out, and its centre.
+    const discBox = (await page.locator("#disc-inset").boundingBox())!;
+    const aroundDisc = async () =>
+      decode(
+        await page.screenshot({
+          animations: "disabled",
+          clip: { height: 96, width: 96, x: discBox.x - 8, y: discBox.y - 8 },
+        }),
+        [
+          [4, 48],
+          [4, 4],
+          [48, 48],
+        ],
+      );
+    // The ring outside the box on the centre row, clear at the corner: a circle, not a square.
+    const ringPixels = await aroundDisc();
+    assert.notEqual(ringPixels[0], clear);
+    assert.equal(ringPixels[1], clear);
+    await page
+      .locator("#disc-inset")
+      .evaluate((element) => element.style.setProperty("--ui-hud-disc-opacity", "0.5"));
+    const fadedPixels = await aroundDisc();
+    assert.deepEqual(fadedPixels.slice(0, 2), ringPixels.slice(0, 2));
+    assert.notEqual(fadedPixels[2], ringPixels[2]);
+    await page
+      .locator("#disc-inset")
+      .evaluate((element) => element.style.removeProperty("--ui-hud-disc-opacity"));
     // Past the unset and zero discs to the rim disc.
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
@@ -1161,9 +1321,24 @@ try {
     });
     assert.deepEqual(await ringRow("#disc-inset"), [red, yellow, white, white, yellow]);
     assert.deepEqual(await ringRow("#disc-unset"), [red, white, white, yellow, yellow]);
-    assert.deepEqual(await rimRow(), [clear, orange, yellow, white, yellow, clear, clear]);
-    // Forced colours set the fill layer aside, rim and ring with it.
+    // A press keeps the idle rim, though the fixture sets a pressed rim colour the kit ignores.
+    assert.deepEqual(await rimRow(), [clear, magenta, yellow, white, yellow, clear, clear]);
+    assert.deepEqual(await Promise.all(["#disc-inset", "#disc-unset", "#disc-rim"].map(discRing)), [
+      "none",
+      "none",
+      "none",
+    ]);
+    await page.evaluate(() =>
+      document.querySelector("#disc-zero")!.setAttribute("data-ui-selected", ""),
+    );
+    assert.equal(await discRing("#disc-zero"), "none");
+    // Forced colours set the fill layer aside, rim and ring with it, and keep the focus ring.
     await page.emulateMedia({ forcedColors: "active" });
+    await page.locator("#disc-rim").focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    const forcedDiscRing = await discRing("#disc-rim");
+    const forcedDiscHighlight = await systemColour(page, "Highlight");
     const forcedLayer = await page.evaluate(
       () =>
         getComputedStyle(document.querySelector("#disc-rim > .ui-hud-disc-face")!, "::before")
@@ -1171,6 +1346,7 @@ try {
     );
     await page.emulateMedia({ forcedColors: "none" });
     assert.equal(forcedLayer, "none");
+    assert.equal(forcedDiscRing, `outline 8px ${forcedDiscHighlight}`);
     await decoder.close();
 
     // A pager's refused Previous shakes outside any --ui-unit at the default unit of 1, and by the
@@ -1188,9 +1364,10 @@ try {
     console.log(JSON.stringify({ shakes }));
     assert.deepEqual(shakes, ["left -3px", "left -6px"]);
 
-    // A close button changes only its face fill and glyph colour when focused or pressed. Its
-    // glyph stays opaque, and no state adds an outline, border or shadow, normal or in forced
-    // colours.
+    // A close button changes only its face fill and glyph colour when pressed, and when focused
+    // only under the focus fill. Its glyph stays opaque. Keyboard focus rings the face in the
+    // theme's ring colour (textPrimary here), as a Highlight outline in forced colours; no other
+    // state adds an outline, border or shadow.
     await page.route(`${origin}close`, (route) =>
       route.fulfill({
         body: closeMarkup,
@@ -1228,10 +1405,17 @@ try {
           return `${outlineStyle} ${boxShadow} ${borderTopWidth}`;
         });
         const { backgroundColor, color } = getComputedStyle(face);
+        const after = getComputedStyle(face, "::after");
+        const drawn = after.content !== "none" && after.content !== "normal";
         return {
           fill: backgroundColor,
           ink: color,
           opacity: getComputedStyle(glyph).opacity,
+          ring: !drawn
+            ? "none"
+            : after.outlineStyle === "none"
+              ? after.boxShadow
+              : `outline ${after.outlineWidth} ${after.outlineColor}`,
           rings,
         };
       });
@@ -1250,26 +1434,43 @@ try {
         }
       }, change);
     const ringless = ["none none 0px", "none none 0px"];
-    const closeStates = async (colours: {
-      disabled: string;
-      focusFill: string;
-      focusInk: string;
-      idleInk: string;
-      pressedFill: string;
-      pressedInk: string;
-    }) => {
+    const closeStates = async (
+      colours: {
+        disabled: string;
+        focusFill: string;
+        focusInk: string;
+        idleInk: string;
+        pressedFill: string;
+        pressedInk: string;
+        ring: string;
+      },
+      focusFill = false,
+    ) => {
       await openClose();
+      if (focusFill) {
+        await page
+          .locator("#close-root")
+          .evaluate((element) => element.setAttribute("data-ui-focus-fill", ""));
+      }
       const clearFill = "rgba(0, 0, 0, 0)";
-      const idle = { fill: clearFill, ink: colours.idleInk, opacity: "1", rings: ringless };
+      const idle = {
+        fill: clearFill,
+        ink: colours.idleInk,
+        opacity: "1",
+        ring: "none",
+        rings: ringless,
+      };
+      const ringed = { ring: colours.ring, rings: ringless };
       assert.deepEqual(await closeState(), idle);
       await page.keyboard.press("Tab");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "close");
       assert.equal(await page.locator("#close").evaluate((e) => e.matches(":focus-visible")), true);
-      const focused = { ...idle, fill: colours.focusFill, ink: colours.focusInk };
+      const focused = { ...idle, fill: colours.focusFill, ink: colours.focusInk, ...ringed };
       assert.deepEqual(await closeState(), focused);
       const pressed = { ...idle, fill: colours.pressedFill, ink: colours.pressedInk };
       await closeView("press");
-      assert.deepEqual(await closeState(), pressed);
+      // Focus keeps its ring under a press, which adds none of its own.
+      assert.deepEqual(await closeState(), { ...pressed, ...ringed });
       await closeView("blur");
       assert.deepEqual(await closeState(), pressed);
       await closeView("release");
@@ -1277,29 +1478,131 @@ try {
       await closeView("disable");
       assert.deepEqual(await closeState(), { ...idle, ink: colours.disabled });
     };
-    await closeStates({
+    const closeColours = {
       disabled: "rgb(9, 9, 9)",
-      focusFill: "rgb(10, 20, 30)",
-      focusInk: "rgb(40, 50, 60)",
+      focusFill: "rgba(0, 0, 0, 0)",
+      focusInk: "rgb(1, 2, 3)",
       idleInk: "rgb(1, 2, 3)",
       pressedFill: "rgb(70, 80, 90)",
       pressedInk: "rgb(100, 110, 120)",
-    });
+      ring: ringOf("rgb(1, 2, 3)", 2),
+    };
+    await closeStates(closeColours);
+    await closeStates(
+      { ...closeColours, focusFill: "rgb(10, 20, 30)", focusInk: "rgb(40, 50, 60)" },
+      true,
+    );
     await page.emulateMedia({ forcedColors: "active" });
-    const [forcedHighlight, forcedHighlightText] = [
-      await systemColour(page, "Highlight"),
-      await systemColour(page, "HighlightText"),
+    const [forcedButtonText, forcedButtonFace] = [
+      await systemColour(page, "ButtonText"),
+      await systemColour(page, "ButtonFace"),
     ];
-    assert.notEqual(forcedHighlight, forcedHighlightText);
+    assert.notEqual(forcedButtonText, forcedButtonFace);
     await closeStates({
       disabled: await systemColour(page, "GrayText"),
-      focusFill: forcedHighlight,
-      focusInk: forcedHighlightText,
-      idleInk: await systemColour(page, "ButtonText"),
-      pressedFill: forcedHighlight,
-      pressedInk: forcedHighlightText,
+      focusFill: "rgba(0, 0, 0, 0)",
+      focusInk: forcedButtonText,
+      idleInk: forcedButtonText,
+      pressedFill: forcedButtonText,
+      pressedInk: forcedButtonFace,
+      ring: `outline 2px ${await systemColour(page, "Highlight")}`,
     });
     await page.emulateMedia({ forcedColors: "none" });
+
+    // Only keyboard focus shows a ring. A freshly loaded screen has nothing focused, a press
+    // leaves no ring, and on a touch device (a coarse primary pointer) a card a press opens
+    // focuses the card itself, no control, until a key is pressed.
+    const focusState = (target: Page) =>
+      target.evaluate(() => {
+        const active = document.activeElement;
+        return {
+          active: active === document.body ? "body" : (active?.id ?? null),
+          coarse: matchMedia("(pointer: coarse)").matches,
+          // Every element with an outline or a drawn ::after shadow or outline.
+          ringed: [...document.querySelectorAll("*")]
+            .filter((element) => {
+              const after = getComputedStyle(element, "::after");
+              return (
+                getComputedStyle(element).outlineStyle !== "none" ||
+                (after.content !== "none" &&
+                  after.content !== "normal" &&
+                  (after.boxShadow !== "none" || after.outlineStyle !== "none"))
+              );
+            })
+            .map((element) => element.closest("button")?.id ?? element.id),
+          visible: document.querySelector(":focus-visible")?.id ?? null,
+        };
+      });
+    const checkFocusShown = async (hasTouch: boolean) => {
+      const context = await browser.newContext({
+        hasTouch,
+        viewport: { height: 520, width: 620 },
+      });
+      await context.route(origin, (route) =>
+        route.fulfill({
+          body: markup,
+          contentType: "text/html",
+          headers: { "Content-Security-Policy": csp },
+        }),
+      );
+      await context.route(`${origin}theme.css`, (route) =>
+        route.fulfill({ body: theme, contentType: "text/css" }),
+      );
+      const target = await context.newPage();
+      await target.goto(origin);
+      await target.evaluate(sharedFixture);
+      const none = { coarse: hasTouch, ringed: [], visible: null };
+      assert.deepEqual(await focusState(target), { ...none, active: "body" });
+      const press = async (id: string) => {
+        const box = (await target.locator(`#${id}`).boundingBox())!;
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        if (hasTouch) {
+          await target.touchscreen.tap(x, y);
+        } else {
+          await target.mouse.move(x, y);
+          await target.mouse.down();
+          await nextPaint(target);
+          // A held press on the selected button shows no ring.
+          assert.deepEqual((await focusState(target)).ringed, []);
+          await target.mouse.up();
+        }
+        await nextPaint(target);
+      };
+      await press("selected");
+      assert.deepEqual((await focusState(target)).ringed, []);
+      await press("opener");
+      assert.deepEqual(await focusState(target), {
+        ...none,
+        active: hasTouch ? "dialog" : "cancel",
+      });
+      await press("cancel");
+      assert.deepEqual(await focusState(target), { ...none, active: "opener" });
+      // A key opens the card on its default control with the ring, on touch devices too.
+      await target.keyboard.press("Enter");
+      await nextPaint(target);
+      assert.deepEqual(await focusState(target), {
+        ...none,
+        active: "cancel",
+        ringed: ["cancel"],
+        visible: "cancel",
+      });
+      await target.emulateMedia({ forcedColors: "active" });
+      const forcedRing = await target
+        .locator("#cancel > .ui-button-face")
+        .evaluate((face) => getComputedStyle(face, "::after").outlineColor);
+      assert.equal(forcedRing, await systemColour(target, "Highlight"));
+      await target.emulateMedia({ forcedColors: "none" });
+      await target.keyboard.press("Escape");
+      assert.deepEqual(await focusState(target), {
+        ...none,
+        active: "opener",
+        ringed: ["opener"],
+        visible: "opener",
+      });
+      await context.close();
+    };
+    await checkFocusShown(false);
+    await checkFocusShown(true);
   } finally {
     await browser.close();
   }

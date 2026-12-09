@@ -55,9 +55,21 @@
   touch-action: none;
 }
 
-/* The card takes the focus only as the fallback target of the modal layer. */
-:where(.ui-modal-card:focus) {
+/* The card takes the focus only as the fallback target of the modal layer: no ring after a
+   pointer or a script's focus, and, when a key focuses it, the focus ring's whole depth inside
+   its edge in the first band's colour, as an outline that forced colours keep. */
+:where(.ui-modal-card:focus:not(:focus-visible)) {
   outline: none;
+}
+
+:where(.ui-modal-card:focus-visible) {
+  --ui-modal-focus-depth: calc(
+    var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
+      var(--ui-focus-ring-3-width, 0)
+  );
+  outline: calc(var(--ui-modal-focus-depth) * var(--ui-unit, 1) * 1px) solid
+    var(--ui-focus-ring-1-colour, Highlight);
+  outline-offset: calc(var(--ui-modal-focus-depth) * var(--ui-unit, 1) * -1px);
 }
 
 /* The skin layer: the game's CSS face or nine-slice frame (.ui-frame) fills the card under its

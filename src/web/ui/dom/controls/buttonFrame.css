@@ -13,6 +13,8 @@
   --ui-button-frame-state-image: var(--ui-button-frame-image, none);
   --ui-button-frame-state-slice: var(--ui-button-frame-slice, 0);
   --ui-button-frame-state-width: var(--ui-button-frame-width, 0px);
+  /* A frame that is its button's face carries the focus ring outside its edge. */
+  --ui-focus-ring-edge: var(--ui-button-frame-state-width);
 
   box-sizing: border-box;
   border-style: solid;
@@ -107,9 +109,9 @@
   );
 }
 
-/* Inside the theme root, press and focus fill the frame's inside from the pressed slot and
-   controls.css's one focus fill: the frame keeps its edges and drops its centre. Focus wins over
-   press, as on a theme face. A disabled frame keeps its own centre. */
+/* Inside the theme root, a press fills the frame's inside from the pressed slot, and keyboard
+   focus under the focus fill attribute from controls.css's focus fill: the frame keeps its edges
+   and drops its centre. A press shows over focus. A disabled frame keeps its own centre. */
 :where(
   [data-ui-theme] button[data-ui-pressed]:not(:disabled, [aria-disabled="true"]) .ui-button-frame,
   [data-ui-theme] button[data-ui-pressed]:not(:disabled, [aria-disabled="true"]).ui-button-frame
@@ -119,8 +121,18 @@
 }
 
 :where(
-  [data-ui-theme] button:focus-visible:not(:disabled, [aria-disabled="true"]) .ui-button-frame,
-  [data-ui-theme] button:focus-visible:not(:disabled, [aria-disabled="true"]).ui-button-frame
+  [data-ui-theme][data-ui-focus-fill]
+    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed])
+    .ui-button-frame,
+  [data-ui-theme][data-ui-focus-fill]
+    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed]).ui-button-frame,
+  [data-ui-theme]
+    [data-ui-focus-fill]
+    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed])
+    .ui-button-frame,
+  [data-ui-theme]
+    [data-ui-focus-fill]
+    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed]).ui-button-frame
 ) {
   border-image-slice: var(--ui-button-frame-state-slice);
   background-color: var(--ui-button-focus-fill, Highlight);
@@ -145,18 +157,21 @@
     background-color: ButtonFace;
   }
 
+  /* Selection fills the inside with the selected item colour (Highlight where it is unknown),
+     and a press with the button text colour, over selection; focus shows as the focus ring. */
   :where(
-    button:is(:focus-visible, [data-ui-pressed], [data-ui-selected]):not(
-        :disabled,
-        [aria-disabled="true"]
-      )
-      .ui-button-frame,
-    button:is(:focus-visible, [data-ui-pressed], [data-ui-selected]):not(
-        :disabled,
-        [aria-disabled="true"]
-      ).ui-button-frame
+    button[data-ui-selected]:not(:disabled, [aria-disabled="true"]) .ui-button-frame,
+    button[data-ui-selected]:not(:disabled, [aria-disabled="true"]).ui-button-frame
   ) {
     background-color: Highlight;
+    background-color: SelectedItem;
+  }
+
+  :where(
+    button[data-ui-pressed]:not(:disabled, [aria-disabled="true"]) .ui-button-frame,
+    button[data-ui-pressed]:not(:disabled, [aria-disabled="true"]).ui-button-frame
+  ) {
+    background-color: ButtonText;
   }
 
   :where(

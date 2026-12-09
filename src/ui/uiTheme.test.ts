@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   colourProperties,
   colourProperty,
+  focusRingDepth,
+  focusRingProperties,
+  focusRingProperty,
+  focusRingShadow,
   gameTextRoleProperties,
   gameTextRoleReferences,
   TEXT_ROLES,
@@ -98,5 +102,39 @@ describe("game text roles", () => {
     expect(() =>
       gameTextRoleProperties({ zone: { lineHeight: 0, size: 12, weight: 400 } }),
     ).toThrow(RangeError);
+  });
+});
+
+describe("focus ring", () => {
+  it("names three bands and writes the given ones from the edge out, the rest at width 0", () => {
+    expect(focusRingProperty("colour", 1)).toBe("--ui-focus-ring-1-colour");
+    expect(() => focusRingProperty("width", 4)).toThrow(RangeError);
+    expect(
+      focusRingProperties([
+        { colour: 0x101010, width: 1 },
+        { colour: "#EAD4AA", width: 2 },
+      ]),
+    ).toEqual({
+      "--ui-focus-ring-1-colour": "#101010",
+      "--ui-focus-ring-1-width": 1,
+      "--ui-focus-ring-2-colour": "#ead4aa",
+      "--ui-focus-ring-2-width": 2,
+      "--ui-focus-ring-3-colour": "transparent",
+      "--ui-focus-ring-3-width": 0,
+    });
+    const band = { colour: 0, width: 1 };
+    expect(() => focusRingProperties([band, band, band, band])).toThrow(RangeError);
+    expect(() => focusRingProperties([{ colour: "red", width: 1 }])).toThrow(RangeError);
+    expect(() => focusRingProperties([{ colour: 0, width: Number.NaN }])).toThrow(RangeError);
+  });
+
+  it("spreads each band to the sum of its width and those inside it, at --ui-unit", () => {
+    const shadows = focusRingShadow("Highlight").split(/, (?=0 0 0)/);
+    expect(shadows).toHaveLength(3);
+    expect(shadows[0]).toBe(
+      "0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px) var(--ui-focus-ring-1-colour, Highlight)",
+    );
+    expect(shadows[2]).toContain(focusRingDepth());
+    expect(shadows[2]).toContain("var(--ui-focus-ring-3-colour, transparent)");
   });
 });

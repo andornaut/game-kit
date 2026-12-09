@@ -142,9 +142,11 @@
   color: var(--ui-colour-text-secondary, currentColor);
 }
 
+/* A note takes the row's text colour where the row's fill changes: pressed, disabled, or focused
+   under the focus fill attribute. */
 :where(
-  .ui-form-row:is(:focus-visible, [data-ui-pressed], :disabled, [aria-disabled="true"])
-    .ui-form-row-note
+  .ui-form-row:is([data-ui-pressed], :disabled, [aria-disabled="true"]) .ui-form-row-note,
+  [data-ui-focus-fill] .ui-form-row:focus-visible .ui-form-row-note
 ) {
   color: inherit;
 }

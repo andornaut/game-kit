@@ -767,3 +767,27 @@ describe("createModalLayer with live elements", () => {
     expect(pause.inert).toBe(true);
   });
 });
+
+describe("createModalLayer focus on a touch device", () => {
+  beforeEach(() => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,
+    );
+  });
+
+  it.each(["dialog", undefined] as const)(
+    "focuses the card, no control, until a key (isolation %s)",
+    (isolation) => {
+      const close = vi.fn();
+      layer.open(
+        { close, focus: parts.first, ...(isolation === undefined ? {} : { isolation }) },
+        parts.dialog,
+      );
+      expect(document.activeElement).toBe(parts.dialog);
+      key("Escape");
+      expect(close).toHaveBeenCalledOnce();
+      key("Tab");
+      expect(document.activeElement).toBe(parts.first);
+    },
+  );
+});

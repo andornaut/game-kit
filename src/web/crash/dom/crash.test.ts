@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { focusRingDepth, focusRingShadow } from "../../../ui/uiTheme.ts";
+
 const EDGES = ["top", "right", "bottom", "left"] as const;
 
 // The crash screen turns with a page frame inside <body>, so it keeps clear of the frame's own
@@ -77,23 +79,42 @@ describe("crash.css", () => {
     expect(stack).not.toMatch(/background: var\(--crash-ink\)/);
   });
 
-  // Focus fills the summary row, as it does a button, in forced colours too; nothing outlines it.
-  it("fills the focused summary row and never outlines it", () => {
-    const summary = [...flat.matchAll(/\.crash-details summary:focus-visible \{([^{}]*)\}/g)].map(
-      ([, body]) => body ?? "",
+  // Keyboard focus rings the buttons and the summary row outside their edge, in the screen's text
+  // colour where no theme sets one, and forced colours as a Highlight outline. The focus fill is
+  // opt-in and never shows over a press, and a press never rings.
+  it("rings keyboard focus, fills it only under the focus fill, and rings no press", () => {
+    const rings = [
+      ...flat.matchAll(
+        /\.crash-button:focus-visible::after, \.crash-details summary:focus-visible::after \{([^{}]*)\}/g,
+      ),
+    ].map(([, body]) => body ?? "");
+    expect(rings).toHaveLength(2);
+    const [ring, forced] = rings as [string, string];
+    expect(ring).toContain(
+      `box-shadow: ${focusRingShadow(
+        "var(--ui-colour-focus-ring, var(--ui-colour-text-primary, var(--crash-text)))",
+      )};`,
     );
-    expect(summary).toHaveLength(2);
-    const [base, forced] = summary as [string, string];
-    expect(base).toContain("outline: none");
-    expect(base).toContain(
+    expect(ring).toContain("inset: calc(-1 * var(--ui-focus-ring-edge, 0px));");
+    expect(forced).toContain(`outline: ${focusRingDepth()} solid Highlight;`);
+    expect(flat).toContain("--ui-focus-ring-edge: 3px;");
+    const summary =
+      /\[data-ui-focus-fill\] \.crash-details summary:focus-visible:not\(:active\) \{([^{}]*)\}/.exec(
+        flat,
+      );
+    expect(summary?.[1]).toContain(
       "background-color: var(--ui-colour-button-focus-face, var(--ui-colour-text-primary, var(--crash-text)))",
     );
-    expect(base).toContain(
-      "color: var(--ui-colour-button-focus-text, var(--ui-colour-card-face, var(--crash-background)))",
+    expect(flat).toContain(
+      "[data-ui-focus-fill] .crash-button:focus-visible:not(:active, [data-ui-pressed]) {",
     );
-    expect(forced).toContain("background-color: Highlight");
-    expect(forced).toContain("color: HighlightText");
-    expect(forced).toContain("forced-color-adjust: none");
-    expect(flat).not.toMatch(/outline: (?!none)/);
+    for (const [, selector, body] of flat.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      if (/background-color/.test(body ?? "") && /:focus-visible/.test(selector ?? "")) {
+        expect(selector).toContain("[data-ui-focus-fill]");
+      }
+      if (/:active|data-ui-pressed/.test(selector ?? "")) {
+        expect(body).not.toMatch(/\boutline:(?! none)|--ui-focus-ring/);
+      }
+    }
   });
 });

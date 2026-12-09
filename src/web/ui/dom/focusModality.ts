@@ -4,6 +4,8 @@
 // modality is tracked from keydown (keyboard) and pointerdown (pointer; touchstart where the
 // browser has no pointer events), in the capture phase, so a listener that stops the event does
 // not hide it. focusTarget hides the ring until a key is pressed and after any later press.
+// focusDefault, for a screen's default control on open, also leaves the focus where it is on a
+// touch device until a key is pressed, so nothing there is focused by default.
 
 export type InputModality = "keyboard" | "pointer";
 
@@ -75,4 +77,21 @@ export function focusTarget(element: HTMLElement): void {
   }
   const options: ModalFocusOptions = { focusVisible: false, preventScroll: true };
   element.focus(options);
+}
+
+// Focuses a screen's default control on open: as focusTarget after keyboard input or where the
+// primary pointer is fine, and not at all where it is coarse (a touch device) before any key, so
+// a touch device has nothing focused by default. Returns whether it focused element. Tab and the
+// arrow keys still reach the control from there.
+export function focusDefault(element: HTMLElement): boolean {
+  const document = element.ownerDocument;
+  trackInputModality(document);
+  if (
+    inputModality(document) !== "keyboard" &&
+    document.defaultView?.matchMedia?.("(pointer: coarse)").matches === true
+  ) {
+    return false;
+  }
+  focusTarget(element);
+  return true;
 }

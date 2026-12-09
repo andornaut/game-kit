@@ -109,9 +109,10 @@
 }
 
 /* Copy diagnostics is an underlined text action, whoever creates its control: two classes, so it
-   wins over a single-class button skin. Keyboard focus and a press thicken the underline, which
-   is its focus indicator. */
+   wins over a single-class button skin. Keyboard focus draws the theme's focus ring around it,
+   and a press thickens the underline. */
 .game-kit-graphics-status .game-kit-graphics-copy {
+  position: relative;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -123,7 +124,51 @@
   cursor: pointer;
 }
 
-.game-kit-graphics-status .game-kit-graphics-copy:is(:focus-visible, [data-ui-pressed]) {
+.game-kit-graphics-status .game-kit-graphics-copy:focus-visible {
   outline: none;
+}
+
+.game-kit-graphics-status .game-kit-graphics-copy:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--ui-focus-ring-edge, 0px));
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px)
+      var(--ui-focus-ring-1-colour, Highlight),
+    0 0 0
+      calc(
+        (var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0)) * var(--ui-unit, 1) *
+          1px
+      )
+      var(--ui-focus-ring-2-colour, transparent),
+    0 0 0
+      calc(
+        (
+            var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
+              var(--ui-focus-ring-3-width, 0)
+          ) *
+          var(--ui-unit, 1) * 1px
+      )
+      var(--ui-focus-ring-3-colour, transparent);
+  pointer-events: none;
+}
+
+.game-kit-graphics-status .game-kit-graphics-copy[data-ui-pressed] {
   text-decoration-thickness: calc(var(--ui-unit, 1) * 2px);
+}
+
+@media (forced-colors: active) {
+  .game-kit-graphics-status .game-kit-graphics-copy:focus-visible::after {
+    forced-color-adjust: none;
+    box-shadow: none;
+    outline: calc(
+        (
+            var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
+              var(--ui-focus-ring-3-width, 0)
+          ) *
+          var(--ui-unit, 1) * 1px
+      )
+      solid Highlight;
+  }
 }

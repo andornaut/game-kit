@@ -4,8 +4,8 @@
 
 import { cssHex } from "../colour.ts";
 
-// Colour slots by role. Button slots cover each face state; focus, press and selection change
-// only the fill and text colour.
+// Colour slots by role. Button slots cover each face state; press and selection change only the
+// fill and text colour, and keyboard focus adds the focus ring (focusRing) to its fill.
 export const UI_COLOUR_ROLES = [
   "accent",
   "buttonDisabledFace",
@@ -21,6 +21,7 @@ export const UI_COLOUR_ROLES = [
   "buttonSelectedText",
   "buttonText",
   "cardFace",
+  "focusRing",
   "frame",
   "textPrimary",
   "textSecondary",
@@ -47,6 +48,33 @@ export interface TextStyle {
 }
 
 export type TextRoles = Readonly<Partial<Record<TextRole, TextStyle>>>;
+
+// The attribute, on the theme root or any nearer ancestor, that opts its controls into the focus
+// fill: keyboard focus then also fills a face from the focus slots, unless it is pressed. Without
+// it focus shows only as the focus ring.
+export const FOCUS_FILL_ATTRIBUTE = "data-ui-focus-fill";
+
+// The keyboard focus ring every kit control draws on :focus-visible, and only then: up to
+// FOCUS_RING_BANDS bands outside the control's edge, from the edge out, each a colour and a width
+// in base px at --ui-unit, following the control's border radius and taking no layout space. The
+// first band defaults to FOCUS_RING_WIDTH in the focusRing slot, else textPrimary (the text colour
+// of the surface the control sits on, so it reads on dark and light faces alike), else Highlight;
+// the others to none. Forced colours draw the whole depth in Highlight.
+export const FOCUS_RING_BANDS = 3;
+export const FOCUS_RING_WIDTH = 2;
+
+export interface FocusRingBand {
+  readonly colour: UiColour;
+  readonly width: number;
+}
+
+// The custom properties of focus ring band index (1 to FOCUS_RING_BANDS).
+export function focusRingProperty(field: "colour" | "width", index: number): string {
+  if (!Number.isInteger(index) || index < 1 || index > FOCUS_RING_BANDS) {
+    throw new RangeError(`A focus ring band is 1 to ${FOCUS_RING_BANDS}`);
+  }
+  return `--ui-focus-ring-${index}-${field}`;
+}
 
 // The opt-in class that resets a native button's user-agent styling with zero specificity.
 export const BUTTON_RESET_CLASS = "ui-button-reset";
@@ -98,6 +126,52 @@ export function colourProperties(colours: UiColours): Record<string, string> {
       cssColour(role as UiColourRole, colour),
     ]),
   );
+}
+
+const focusRingWidth = (index: number) =>
+  `var(${focusRingProperty("width", index)}, ${index === 1 ? FOCUS_RING_WIDTH : 0})`;
+const focusRingLength = (bands: number) => {
+  const widths = Array.from({ length: bands }, (_, index) => focusRingWidth(index + 1));
+  const sum = bands === 1 ? widths[0] : `(${widths.join(" + ")})`;
+  return `calc(${sum} * var(--ui-unit, 1) * 1px)`;
+};
+
+// The focus ring as CSS box-shadow text: each band a spread shadow from the control's edge out,
+// the first band in colour where no band colour is set. The kit stylesheets draw it on a
+// pseudo-element over the control's box, so it adds to the control's own shadows.
+export function focusRingShadow(colour: string): string {
+  return Array.from({ length: FOCUS_RING_BANDS }, (_, index) => {
+    const band = index + 1;
+    const fallback = band === 1 ? colour : "transparent";
+    return `0 0 0 ${focusRingLength(band)} var(${focusRingProperty("colour", band)}, ${fallback})`;
+  }).join(", ");
+}
+
+// The focus ring's whole depth as a CSS length, for an outline in forced colours.
+export function focusRingDepth(): string {
+  return focusRingLength(FOCUS_RING_BANDS);
+}
+
+// Every focus ring band's colour and width properties, bands from the control's edge out; bands
+// past the given ones get width 0. Throws, before returning any, on no bands, more than
+// FOCUS_RING_BANDS, a width that is not finite and positive, or a malformed colour.
+export function focusRingProperties(
+  bands: readonly FocusRingBand[],
+): Record<string, number | string> {
+  if (bands.length === 0 || bands.length > FOCUS_RING_BANDS) {
+    throw new RangeError(`A focus ring has 1 to ${FOCUS_RING_BANDS} bands`);
+  }
+  const properties: Record<string, number | string> = {};
+  for (let index = 1; index <= FOCUS_RING_BANDS; index += 1) {
+    const band = bands[index - 1];
+    if (band !== undefined && (!Number.isFinite(band.width) || band.width <= 0)) {
+      throw new RangeError("A focus ring band's width must be finite and positive");
+    }
+    properties[focusRingProperty("colour", index)] =
+      band === undefined ? "transparent" : cssColour("focusRing", band.colour);
+    properties[focusRingProperty("width", index)] = band?.width ?? 0;
+  }
+  return properties;
 }
 
 // Each given role's size, line height and weight properties, such as --ui-text-heading-size, as

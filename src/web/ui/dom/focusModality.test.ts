@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { focusTarget, inputModality, trackInputModality } from "./focusModality.ts";
+import { focusDefault, focusTarget, inputModality, trackInputModality } from "./focusModality.ts";
 
 const HIDDEN_RING = { focusVisible: false, preventScroll: true };
 
@@ -96,5 +96,41 @@ describe("focusTarget", () => {
     pointerdown(button);
     focusTarget(button);
     expect(focus).toHaveBeenLastCalledWith(HIDDEN_RING);
+  });
+});
+
+describe("focusDefault", () => {
+  const primaryPointer = (coarse: boolean) =>
+    vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation(
+        (query) => ({ matches: coarse && query === "(pointer: coarse)" }) as MediaQueryList,
+      );
+
+  it("focuses with the ring hidden where the primary pointer is fine", () => {
+    primaryPointer(false);
+    const focus = vi.spyOn(button, "focus");
+    expect(focusDefault(button)).toBe(true);
+    expect(focus).toHaveBeenCalledExactlyOnceWith(HIDDEN_RING);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("leaves nothing focused on a touch device until a key, then focuses with the ring", () => {
+    primaryPointer(true);
+    const focus = vi.spyOn(button, "focus");
+    expect(focusDefault(button)).toBe(false);
+    expect(focus).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(button);
+    keydown(button);
+    expect(focusDefault(button)).toBe(true);
+    expect(focus).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it("leaves nothing focused on a touch device after a tap", () => {
+    primaryPointer(true);
+    trackInputModality(document);
+    pointerdown(button);
+    expect(focusDefault(button)).toBe(false);
+    expect(document.activeElement).not.toBe(button);
   });
 });

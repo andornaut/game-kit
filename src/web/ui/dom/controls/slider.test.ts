@@ -481,7 +481,8 @@ describe("slider.css", () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(css).not.toMatch(/\b(rgb|hsl)a?\(/i);
     expect(css).not.toMatch(/\bbox-shadow\s*:/);
-    expect(css.match(/\boutline\s*:[^;]*/g)).toEqual(["outline: none"]);
+    // controls.css draws the row's focus ring.
+    expect(css).not.toMatch(/\boutline\s*:/);
     expect(css.replace(/\* -?1px\b/g, "")).not.toMatch(/\d(px|rem|em)\b/);
   });
 
@@ -494,13 +495,25 @@ describe("slider.css", () => {
     );
   });
 
-  it("fills the row for state inside a theme, with the focus slots last", () => {
+  it("fills the row for state inside a theme, focus only under the focus fill and never pressed", () => {
     const fills = [...css.matchAll(/:where\(\[data-ui-theme\] \.ui-slider-row([^)]*\)?)\)\s*\{/g)]
       .map((match) => match[1])
-      .slice(0, 4);
-    expect(fills).toEqual(["", "[data-ui-pressed]", '[aria-disabled="true"]', ":focus-visible"]);
-    expect(css).toContain("background-color: var(--ui-button-focus-fill, Highlight)");
-    expect(css).toMatch(/forced-colors: active[\s\S]*Highlight[\s\S]*GrayText/);
+      .slice(0, 3);
+    expect(fills).toEqual(["", "[data-ui-pressed]", '[aria-disabled="true"]']);
+    const focus =
+      /\[data-ui-focus-fill\] \.ui-slider-row:focus-visible:not\(\[data-ui-pressed\]\)\s*\) \{([^}]*)\}/;
+    expect(focus.exec(css)?.[1]).toContain(
+      "background-color: var(--ui-button-focus-fill, Highlight)",
+    );
+    expect(css.indexOf("[data-ui-focus-fill]")).toBeLessThan(
+      css.indexOf("[data-ui-theme] .ui-slider-row[data-ui-pressed])"),
+    );
+    const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+    expect(forced).toMatch(
+      /\[data-ui-pressed\]\) \{\s*background-color: ButtonText;\s*color: ButtonFace;/,
+    );
+    expect(forced).not.toContain(":focus-visible");
+    expect(forced).toContain("GrayText");
   });
 
   it("leaves vertical pans to the browser on a slider row", () => {

@@ -136,11 +136,20 @@
   background-image: var(--ui-slider-thumb-disabled-image, var(--ui-slider-thumb-image, none));
 }
 
-/* Row fills inside a theme root, the last matching state winning: idle, pressed, refused, then
-   the one focus fill. */
+/* Row fills inside a theme root, the last matching state winning: idle, focus (under the focus
+   fill attribute, unless pressed), pressed, then refused. Keyboard focus rings the row with
+   controls.css's focus ring; a press never does. */
 :where([data-ui-theme] .ui-slider-row) {
   background-color: var(--ui-colour-button-face);
   color: var(--ui-colour-button-text);
+}
+
+:where(
+  [data-ui-theme][data-ui-focus-fill] .ui-slider-row:focus-visible:not([data-ui-pressed]),
+  [data-ui-theme] [data-ui-focus-fill] .ui-slider-row:focus-visible:not([data-ui-pressed])
+) {
+  background-color: var(--ui-button-focus-fill, Highlight);
+  color: var(--ui-button-focus-text, HighlightText);
 }
 
 :where([data-ui-theme] .ui-slider-row[data-ui-pressed]) {
@@ -151,12 +160,6 @@
 :where([data-ui-theme] .ui-slider-row[aria-disabled="true"]) {
   background-color: var(--ui-colour-button-disabled-face);
   color: var(--ui-colour-button-disabled-text);
-}
-
-:where([data-ui-theme] .ui-slider-row:focus-visible) {
-  outline: none;
-  background-color: var(--ui-button-focus-fill, Highlight);
-  color: var(--ui-button-focus-text, HighlightText);
 }
 
 /* Inside a theme root system fills show the state, and the art steps aside for a GrayText
@@ -173,9 +176,9 @@
     color: GrayText;
   }
 
-  :where([data-ui-theme] .ui-slider-row:is(:focus-visible, [data-ui-pressed])) {
-    background-color: Highlight;
-    color: HighlightText;
+  :where([data-ui-theme] .ui-slider-row[data-ui-pressed]) {
+    background-color: ButtonText;
+    color: ButtonFace;
   }
 
   :where([data-ui-theme] .ui-slider-track > .ui-slider-empty) {

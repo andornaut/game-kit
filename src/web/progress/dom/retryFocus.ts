@@ -1,4 +1,16 @@
-import { colourProperty, type UiColourRole } from "../../../ui/uiTheme.ts";
+import {
+  colourProperty,
+  FOCUS_FILL_ATTRIBUTE,
+  focusRingDepth,
+  focusRingShadow,
+  type UiColourRole,
+} from "../../../ui/uiTheme.ts";
+
+// Keyboard focus draws the theme's focus ring around Retry, in the first band's colour where none
+// is set: the focusRing slot, else textPrimary, else Highlight. A press never draws one.
+const RING = focusRingShadow(
+  `var(${colourProperty("focusRing")}, var(${colourProperty("textPrimary")}, Highlight))`,
+);
 
 // Paint native button states under Retry's inline reset and without stylesheets.
 export function paintRetryFocus(
@@ -41,29 +53,38 @@ export function paintRetryFocus(
     if (forced.matches && !view.CSS.supports("forced-color-adjust", "none")) {
       return;
     }
+    // A press shows over focus. Focus fills the face only under the focus fill attribute.
+    const fill = pressed || button.closest(`[${FOCUS_FILL_ATTRIBUTE}]`) !== null;
     // The uiTheme focus and pressed slots, where a game sets them. Otherwise reuse the caller's
-    // colour pair so both cues retain its text-to-face contrast.
-    const invert = focused !== pressed;
+    // colour pair swapped, so the cue retains its text-to-face contrast.
     const [faceSlot, textSlot]: [UiColourRole, UiColourRole] = pressed
       ? ["buttonPressedFace", "buttonPressedText"]
       : ["buttonFocusFace", "buttonFocusText"];
     const slot = (role: UiColourRole, fallback: string) =>
       `var(${colourProperty(role)}, ${fallback})`;
-    const systemFill = focused ? "Highlight" : "ButtonFace";
-    const systemText = focused ? "HighlightText" : "ButtonText";
+    const shadow = style.boxShadow;
+    // Forced colours: system colours in every painted state, since forced-color-adjust none keeps
+    // the author's palette otherwise, with a press swapping them and focus as a Highlight outline.
     const properties: Record<string, string> = forced.matches
       ? {
-          "background-color": pressed ? systemText : systemFill,
+          "background-color": pressed ? "ButtonText" : "ButtonFace",
           "border-color": "ButtonBorder",
           "box-shadow": "none",
-          color: pressed ? systemFill : systemText,
+          color: pressed ? "ButtonFace" : "ButtonText",
           "forced-color-adjust": "none",
-          outline: "none",
+          outline: focused ? `${focusRingDepth()} solid Highlight` : "none",
         }
       : {
-          "background-color": slot(faceSlot, invert ? style.color : style.backgroundColor),
-          color: slot(textSlot, invert ? style.backgroundColor : style.color),
           outline: "none",
+          ...(focused
+            ? { "box-shadow": shadow === "" || shadow === "none" ? RING : `${RING}, ${shadow}` }
+            : {}),
+          ...(fill
+            ? {
+                "background-color": slot(faceSlot, style.color),
+                color: slot(textSlot, style.backgroundColor),
+              }
+            : {}),
           ...(pressed ? { "text-decoration": "underline" } : {}),
         };
     const previous = Object.keys(properties).map((name) => ({

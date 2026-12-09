@@ -59,11 +59,15 @@
   font-weight: var(--ui-text-weight);
 }
 
-/* The theme root feeds its focus slots to controls.css's focus fill, the one focus treatment of
-   a standard button. */
+/* The theme root feeds its focus slots to controls.css's opt-in focus fill and sets the first
+   band of the keyboard focus ring every kit control draws on :focus-visible: the focusRing slot,
+   else the primary text colour of the surface the control sits on, else Highlight, 2 base px
+   wide. setFocusRing writes all three bands on the root or nearer. */
 :where([data-ui-theme]) {
   --ui-button-focus-fill: var(--ui-colour-button-focus-face, Highlight);
   --ui-button-focus-text: var(--ui-colour-button-focus-text, HighlightText);
+  --ui-focus-ring-1-colour: var(--ui-colour-focus-ring, var(--ui-colour-text-primary, Highlight));
+  --ui-focus-ring-1-width: 2;
 }
 
 /* Standard button faces (button.ts) inside the theme root. Press, selection and disabled change
@@ -115,12 +119,24 @@
     color: ButtonText;
   }
 
+  /* Selection takes the selected item pair (Highlight where it is unknown), and a press the
+     button text and face swapped, over selection. */
   :where(
-    [data-ui-theme] button:is([data-ui-pressed], [data-ui-selected]).ui-button-face,
-    [data-ui-theme] button:is([data-ui-pressed], [data-ui-selected]) > .ui-button-face
+    [data-ui-theme] button[data-ui-selected].ui-button-face,
+    [data-ui-theme] button[data-ui-selected] > .ui-button-face
   ) {
     background-color: Highlight;
+    background-color: SelectedItem;
     color: HighlightText;
+    color: SelectedItemText;
+  }
+
+  :where(
+    [data-ui-theme] button[data-ui-pressed].ui-button-face,
+    [data-ui-theme] button[data-ui-pressed] > .ui-button-face
+  ) {
+    background-color: ButtonText;
+    color: ButtonFace;
   }
 
   :where(

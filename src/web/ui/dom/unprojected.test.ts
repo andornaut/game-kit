@@ -18,8 +18,10 @@ import { createModalFrame } from "./dialogs/modalFrame.ts";
 // section heading rules. A placed list without the 0.90.0 options (artPixel and gaps) writes what
 // 0.89.0 wrote. A placed list without per-row heights, and every row without an action, writes what
 // 0.90.0 wrote; those digests are of 0.90.0's output. A two-action kit footer with align edges
-// keeps 0.83.0's edge placement. The groups' children are appended in screen order, with the hidden
-// action after the visible one before it in the caller's order, so the group moves none of them.
+// keeps 0.83.0's edge placement. Keyboard focus and press state rules, which 0.124.0 changed for
+// every caller, are removed from the stylesheets before their digests. The groups' children are
+// appended in screen order, with the hidden action after the visible one before it in the caller's
+// order, so the group moves none of them.
 
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const markup = (...elements: Element[]) => elements.map((e) => e.outerHTML).join("\n");
@@ -31,12 +33,15 @@ const OPT_IN_RULES = new RegExp(
   "g",
 );
 
-// A stylesheet as an unprojected caller resolves it: projected and opt-in rules gone and the length
-// variable replaced by its unprojected definition, calc(var(--ui-unit, 1) * 1px).
+const STATE_RULES = /[^{}]*(:focus-visible|data-ui-pressed)[^{}]*\{[^{}]*\}/g;
+
+// A stylesheet as an unprojected caller resolves it: projected, opt-in and state rules gone and the
+// length variable replaced by its unprojected definition, calc(var(--ui-unit, 1) * 1px).
 function unprojectedCss(file: string, length: string): string {
   return readFileSync(join(import.meta.dirname, "controls", file), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(OPT_IN_RULES, "")
+    .replace(STATE_RULES, "")
     .replace(new RegExp(`\\s*${length}:[^;]*;`, "g"), "")
     .replace(/[^{}]*\{\s*\}/g, "")
     .replaceAll(`var(${length}) * -1`, "var(--ui-unit, 1) * -1px")
@@ -61,12 +66,12 @@ describe("unprojected callers", () => {
     [
       "formRow.css",
       "--ui-form-length",
-      "bcd06566a4e4b8bdd368ddc800f29ffbc42ef1854eeb695de4c2c3806ca89a5a",
+      "dc050ab09ae7b82f4657edefde4b34371309e70e38d07ec30997f30212fea608",
     ],
     [
       "slider.css",
       "--ui-form-length",
-      "c80e9ec27aa03fefb76557a933e1836fa58aed6ba1ff25a1e6c0149a2fd50cde",
+      "63cafa5a0f6d708bf19df073f21bac871954c8acbbe2354bc88849fe7b5b4fb7",
     ],
   ])("resolve %s as before", (file, length, expected) => {
     expect(digest(unprojectedCss(file, length))).toBe(expected);

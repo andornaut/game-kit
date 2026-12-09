@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -7,12 +7,19 @@ import { describe, expect, it } from "vitest";
 import {
   BUTTON_RESET_CLASS,
   colourProperty,
+  FOCUS_FILL_ATTRIBUTE,
+  FOCUS_RING_WIDTH,
+  focusRingDepth,
+  focusRingProperty,
+  focusRingShadow,
   GAME_TEXT_ROLE_CLASS,
   TEXT_ROLES,
   textRoleClass,
   UI_COLOUR_ROLES,
 } from "../../../ui/uiTheme.ts";
 import {
+  setFocusFill,
+  setFocusRing,
   setGameTextRoles,
   setTextRole,
   setTextRoles,
@@ -127,5 +134,144 @@ describe("uiTheme.css", () => {
     expect(css).not.toContain(":focus");
     const disabled = /:disabled[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(disabled).toContain("translate: none");
+  });
+
+  it("sets the focus ring's first band on the theme root", () => {
+    const root = /:where\(\[data-ui-theme\]\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const slots = `var(${colourProperty("focusRing")}, var(${colourProperty("textPrimary")}, Highlight))`;
+    expect(root).toContain(`${focusRingProperty("colour", 1)}: ${slots};`);
+    expect(root).toContain(`${focusRingProperty("width", 1)}: ${FOCUS_RING_WIDTH};`);
+  });
+});
+
+describe("setFocusRing and setFocusFill", () => {
+  it("writes every band, the rest at width 0, and reports changes", () => {
+    const root = document.createElement("div");
+    const bands = [
+      { colour: 0x101010, width: 1 },
+      { colour: "#ead4aa", width: 2 },
+      { colour: 0x101010, width: 1 },
+    ];
+    expect(setFocusRing(bands, root)).toBe(true);
+    expect(root.style.getPropertyValue("--ui-focus-ring-2-colour")).toBe("#ead4aa");
+    expect(root.style.getPropertyValue("--ui-focus-ring-3-width")).toBe("1");
+    expect(setFocusRing(bands, root)).toBe(false);
+    expect(setFocusRing([{ colour: "#ffffff", width: 3 }], root)).toBe(true);
+    expect(root.style.getPropertyValue("--ui-focus-ring-2-width")).toBe("0");
+    expect(root.style.getPropertyValue("--ui-focus-ring-3-colour")).toBe("transparent");
+    expect(() => setFocusRing([], root)).toThrow(RangeError);
+    expect(() => setFocusRing([{ colour: "#ffffff", width: 0 }], root)).toThrow(RangeError);
+    expect(root.style.getPropertyValue("--ui-focus-ring-1-width")).toBe("3");
+  });
+
+  it("turns the focus fill attribute on and off", () => {
+    const root = document.createElement("div");
+    expect(setFocusFill(true, root)).toBe(true);
+    expect(root.hasAttribute(FOCUS_FILL_ATTRIBUTE)).toBe(true);
+    expect(setFocusFill(true, root)).toBe(false);
+    expect(setFocusFill(false, root)).toBe(true);
+    expect(root.hasAttribute(FOCUS_FILL_ATTRIBUTE)).toBe(false);
+  });
+});
+
+// Every kit stylesheet under web: an outline or ring means keyboard focus and nothing else. The
+// ring is the shared band shadow on a focused host's ::after, starting outside the host's edge,
+// and forced colours draw its whole depth as a Highlight outline. No pressed, active, held or
+// selected rule draws an outline or ring, and the opt-in focus fill never shows over a press.
+describe("kit focus rings", () => {
+  const web = join(import.meta.dirname, "../..");
+  const sheets = (readdirSync(web, { recursive: true }) as string[])
+    .filter((path) => path.endsWith(".css"))
+    .map((path) => ({
+      css: readFileSync(join(web, path), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\s+/g, " ")
+        .replace(/\(\s+/g, "(")
+        .replace(/\s+\)/g, ")"),
+      path,
+    }));
+  const rules = sheets.flatMap(({ css: text, path }) => {
+    const forcedAt = text.indexOf("@media (forced-colors: active)");
+    return [...text.matchAll(/([^{}]*)\{([^{}]*)\}/g)].map((match) => ({
+      body: match[2] ?? "",
+      forced: forcedAt >= 0 && match.index > forcedAt,
+      path,
+      selector: (match[1] ?? "").trim(),
+    }));
+  });
+  const where = ({ path, selector }: { path: string; selector: string }) => `${path} ${selector}`;
+
+  it("draws the ring only on a keyboard-focused host's ::after, outside its edge", () => {
+    const rings = rules.filter(({ body }) => body.includes("--ui-focus-ring-1-width"));
+    const shadows = rings.filter(({ body }) => body.includes("box-shadow: 0 0 0"));
+    expect(new Set(shadows.map(({ path }) => path)).size).toBeGreaterThanOrEqual(3);
+    for (const rule of shadows) {
+      for (const part of rule.selector.split(/,\s*(?![^()]*\))/)) {
+        expect(part, where(rule)).toMatch(/:focus-visible\)?(::after| > [^,]*::after)$/);
+      }
+      const colour = /var\(--ui-focus-ring-1-colour, (.*?)\), 0 0 0/.exec(rule.body)?.[1];
+      // Highlight, or on the crash screen its own text colour after the theme's.
+      expect([
+        "Highlight",
+        "var(--ui-colour-focus-ring, var(--ui-colour-text-primary, var(--crash-text)))",
+      ]).toContain(colour);
+      expect(rule.body, where(rule)).toContain(`box-shadow: ${focusRingShadow(colour!)};`);
+      expect(rule.body, where(rule)).toContain("inset: calc(-1 * var(--ui-focus-ring-edge, 0px));");
+      expect(rule.body, where(rule)).toMatch(/border-radius: (inherit|50%);/);
+      expect(rule.body, where(rule)).toContain("pointer-events: none;");
+    }
+    // Forced colours: the whole depth as a Highlight outline on the same hosts.
+    for (const { path } of shadows) {
+      expect(
+        rules.some(
+          (rule) =>
+            rule.path === path &&
+            rule.forced &&
+            rule.body.includes(`outline: ${focusRingDepth()} solid Highlight;`),
+        ),
+        path,
+      ).toBe(true);
+    }
+    // Outlines elsewhere: the modal card's inset ring and forced colours' ring.
+    for (const rule of rules.filter(({ body }) => /(^|;)\s*outline:(?!\s*none)/.test(body))) {
+      expect(rule.selector, where(rule)).toMatch(/:focus-visible/);
+      expect(rule.body, where(rule)).toContain("var(--ui-focus-ring-3-width, 0)");
+    }
+  });
+
+  it("never outlines or rings a pressed, active, held or selected state", () => {
+    const states = rules.filter(({ selector }) =>
+      /data-ui-pressed|data-ui-selected|data-ui-held|:active|aria-pressed|aria-checked|data-ui-current/.test(
+        selector,
+      ),
+    );
+    expect(states.length).toBeGreaterThan(5);
+    for (const rule of states) {
+      expect(rule.body, where(rule)).not.toMatch(/(^|;)\s*outline:(?!\s*none)/);
+      expect(rule.body, where(rule)).not.toMatch(/box-shadow:(?!\s*none)[^;]*\b0 0 0\b/);
+      expect(rule.body, where(rule)).not.toMatch(
+        /--ui-focus-ring|border(-[a-z]+)?-colou?r:\s*var\(--ui-hud/,
+      );
+    }
+  });
+
+  it("fills a focused face only under the focus fill attribute, never over a press", () => {
+    const fills = rules.filter(
+      ({ body, forced, selector }) =>
+        !forced && /:focus-visible/.test(selector) && /(^|;)\s*background-color:/.test(body),
+    );
+    expect(fills.length).toBeGreaterThan(3);
+    for (const rule of fills) {
+      for (const part of rule.selector.split(/,\s*(?![^()]*\))/)) {
+        expect(part, where(rule)).toContain(`[${FOCUS_FILL_ATTRIBUTE}]`);
+        expect(part, where(rule)).toMatch(/:not\([^)]*(data-ui-pressed|:active)/);
+      }
+    }
+    // Forced colours show focus only as the ring.
+    for (const rule of rules.filter(({ forced }) => forced)) {
+      if (/:focus-visible/.test(rule.selector)) {
+        expect(rule.selector, where(rule)).toMatch(/::after/);
+      }
+    }
   });
 });

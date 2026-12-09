@@ -4,12 +4,13 @@
 // without 'unsafe-inline'), in the game's colours, which the screen sets as CSS variables. The
 // stylesheet takes the uiTheme text roles and colour slots set on the document root, else these
 // colours and its own type. It tracks the input modality from install and focuses Reload through
-// focusTarget (web/ui/dom/focusModality), so the focus fill shows only after keyboard input. A
+// focusDefault (web/ui/dom/focusModality), so the focus fill and ring show only after keyboard
+// input and a touch device has nothing focused until a key is pressed. A
 // touch press marks its button data-ui-pressed until the touch lifts, cancels or moves off it,
 // since a touch shows no :active before it lifts.
 import type { HoldActionBinding } from "../../input/dom/index.ts";
 import { copyText } from "../../ui/dom/copyText.ts";
-import { focusTarget, trackInputModality } from "../../ui/dom/focusModality.ts";
+import { focusDefault, trackInputModality } from "../../ui/dom/focusModality.ts";
 import type { ForegroundInput } from "../../ui/dom/foregroundInput.ts";
 import { createNativeButton } from "../../ui/dom/nativeButton.ts";
 import {
@@ -218,7 +219,7 @@ function showCrashScreen(page: CrashPage, options: CrashScreenOptions, report: C
     child.toggleAttribute("inert", true);
   }
   document.body.append(screen);
-  focusTarget(reload);
+  focusDefault(reload);
   // Both buttons share their native semantic closures. Summary and text selection stay native.
   const stops: (() => void)[] = [];
   try {

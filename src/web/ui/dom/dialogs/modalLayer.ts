@@ -1,5 +1,5 @@
 import { type FocusKeyAction, focusKeyAction, stepFocus } from "../../../../ui/focusKeys.ts";
-import { focusTarget, trackInputModality } from "../focusModality.ts";
+import { focusDefault, focusTarget, trackInputModality } from "../focusModality.ts";
 import type { ForegroundInput, ForegroundSurface } from "../foregroundInput.ts";
 
 // One modal layer shared by every card a game opens over its UI root. The top modal alone takes
@@ -341,7 +341,11 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
       applying = false;
     }
   };
-  const focusOpen = (modal: OpenModal) => {
+  // The card's default control on open and after the focus fell out of it (focusDefault): on a
+  // touch device before any key the card itself takes the focus instead, so no control is
+  // focused and the card still owns the keys. With recover, the card's focus taken back from
+  // outside it (focusTarget).
+  const focusOpen = (modal: OpenModal, recover = false) => {
     if (
       modal.strict &&
       (disposed || top() !== modal || !strictState(modal).dialog || !strictState(modal).backdrop)
@@ -349,15 +353,19 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
       return;
     }
     const focus = modal.options.focus;
-    focusTarget(
+    const target =
       modal.strict &&
-        (focus === undefined ||
-          !owned(false, focus) ||
-          !modal.dialog.contains(focus) ||
-          obstructed(focus))
+      (focus === undefined ||
+        !owned(false, focus) ||
+        !modal.dialog.contains(focus) ||
+        obstructed(focus))
         ? modal.dialog
-        : (focus ?? modal.dialog),
-    );
+        : (focus ?? modal.dialog);
+    if (recover) {
+      focusTarget(target);
+    } else if (!focusDefault(target)) {
+      focusTarget(modal.dialog);
+    }
   };
   // Performs a key's action in the top card, and returns whether the key is the card's.
   const act = (modal: OpenModal, action: FocusKeyAction, repeat: boolean): boolean => {
@@ -453,7 +461,7 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
   const onFocusIn = (event: FocusEvent) => {
     const modal = top();
     if (modal !== undefined && !within(modal, event.target as Node | null)) {
-      focusOpen(modal);
+      focusOpen(modal, true);
     }
   };
   const keyOwner = new WeakMap<Event, OpenModal>();

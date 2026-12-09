@@ -49,7 +49,7 @@ describe("buttonFrame.css", () => {
     expect(css).toContain("border-image-slice: var(--ui-button-frame-state-slice) fill;");
   });
 
-  it("fills inside the frame on press and focus in the theme, focus last, never when disabled", () => {
+  it("fills inside the frame on press, and on focus only under the focus fill and never pressed", () => {
     const fills = blocks(css.slice(0, forcedAt)).filter(({ body }) =>
       body.includes("background-color"),
     );
@@ -59,17 +59,26 @@ describe("buttonFrame.css", () => {
     ]);
     for (const { body, selector } of fills) {
       expect(selector).toContain("[data-ui-theme]");
-      expect(selector).toContain(':not(:disabled, [aria-disabled="true"])');
+      expect(selector).toContain(':not(:disabled, [aria-disabled="true"]');
       expect(body).toContain("border-image-slice: var(--ui-button-frame-state-slice);");
     }
+    const focus = fills[1]!.selector;
+    for (const part of focus.split(/,\s*(?![^()]*\))/)) {
+      expect(part).toContain("[data-ui-focus-fill]");
+      expect(part).toContain("[data-ui-pressed])");
+    }
+    // A frame that is its button's face starts the focus ring outside its edge.
+    expect(css).toContain("--ui-focus-ring-edge: var(--ui-button-frame-state-width);");
   });
 
   it("uses system edges and fills in forced colours", () => {
     const forced = css.slice(forcedAt);
     expect(forcedAt).toBeGreaterThan(0);
     expect(forced).toContain("border-image-source: none");
-    for (const system of ["ButtonFace", "ButtonText", "Highlight", "GrayText"]) {
+    for (const system of ["ButtonFace", "ButtonText", "Highlight", "SelectedItem", "GrayText"]) {
       expect(forced).toContain(system);
     }
+    // Focus shows only as the focus ring there: no forced rule matches it.
+    expect(forced).not.toContain(":focus-visible");
   });
 });

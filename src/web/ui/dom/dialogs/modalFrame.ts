@@ -18,7 +18,7 @@ import {
   type DomActionGroupContext,
 } from "../controls/actionGroup.ts";
 import { guardClicks, listenOutsideTaps, type PressGuard } from "../domPress.ts";
-import { focusTarget } from "../focusModality.ts";
+import { focusDefault, focusTarget } from "../focusModality.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { layoutBorderBoxSize } from "../layoutSize.ts";
 import { readUnit } from "../viewUnits.ts";
@@ -498,8 +498,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
           card,
         );
       } else if (!modal && accepted && !wasAccepted) {
-        focused = true;
-        focusTarget(openOptions.focus ?? card);
+        focused = focusDefault(openOptions.focus ?? card) || focused;
       }
       wasAccepted = accepted;
     };

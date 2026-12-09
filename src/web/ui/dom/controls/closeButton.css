@@ -1,11 +1,12 @@
 /* Opt-in close buttons (closeButton). Every rule matches through :where(), with zero
    specificity, so a game's skin class always wins; import it after uiTheme.css. The button's box
    is its face, sized by its placement (a modal frame writes the face rect). Idle, the face is
-   clear and the glyph takes --ui-close-ink, else the theme's primary text. Keyboard focus fills
-   the face from the focus slots, and a press from the pressed slots, else the theme root's focus
-   fill, else the system highlight. The glyph takes the matching text colour at full opacity.
-   No state adds an outline, border or shadow. A disabled glyph takes the disabled text slot. The
-   face never dips. */
+   clear and the glyph takes --ui-close-ink, else the theme's primary text. Keyboard focus takes
+   controls.css's focus ring around the face, which follows the face's border radius; under the
+   focus fill attribute it also fills the face from the focus slots. A press fills it from the
+   pressed slots, else the theme root's focus fill, else the system highlight, over focus. The
+   glyph takes the matching text colour at full opacity. No other state adds an outline, border
+   or shadow. A disabled glyph takes the disabled text slot. The face never dips. */
 
 :where(.ui-close-button) {
   appearance: none;
@@ -53,7 +54,9 @@
   height: 100%;
 }
 
-:where(.ui-close-button:focus-visible > .ui-close-face) {
+:where(
+  [data-ui-focus-fill] .ui-close-button:focus-visible:not([data-ui-pressed]) > .ui-close-face
+) {
   background-color: var(--ui-colour-button-focus-face, var(--ui-button-focus-fill, Highlight));
   color: var(--ui-colour-button-focus-text, var(--ui-button-focus-text, HighlightText));
 }
@@ -75,9 +78,9 @@
     color: ButtonText;
   }
 
-  :where(.ui-close-button:is(:focus-visible, [data-ui-pressed]) > .ui-close-face) {
-    background-color: Highlight;
-    color: HighlightText;
+  :where(.ui-close-button[data-ui-pressed] > .ui-close-face) {
+    background-color: ButtonText;
+    color: ButtonFace;
   }
 
   :where(.ui-close-button:is(:disabled, [aria-disabled="true"]) > .ui-close-face) {

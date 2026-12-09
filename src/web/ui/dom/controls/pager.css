@@ -56,5 +56,6 @@
 
   :where(.ui-pager-dot[data-ui-current]) {
     background-color: Highlight;
+    background-color: SelectedItem;
   }
 }

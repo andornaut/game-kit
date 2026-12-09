@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { focusRingDepth, focusRingShadow } from "../../../../ui/uiTheme.ts";
 import { createActionGroup } from "./actionGroup.ts";
 import {
   bindHudDiscHeld,
@@ -25,6 +26,10 @@ const css = readFileSync(join(import.meta.dirname, "hudDisc.css"), "utf8").repla
   /\/\*[\s\S]*?\*\//g,
   "",
 );
+
+// Whitespace collapsed and trimmed inside parentheses, as the ring helpers write it.
+const flat = (text: string) =>
+  text.replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -187,20 +192,34 @@ describe("hudDisc.css", () => {
     }
   });
 
-  it("changes only fills and images by state, with no rings, colour literals or fixed lengths", () => {
+  it("changes only fills and images by state, rings only focus, with no colour literals or fixed lengths", () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(css).not.toMatch(/\b(rgb|hsl)a?\(/i);
-    expect(css).not.toMatch(/\boutline\s*:/);
-    // The one shadow list is the fill layer's own fill and rim, spread over the band inside the
-    // edge.
+    // The one outline is forced colours' focus ring.
+    expect(css.match(/\boutline\s*:[^;]*;/g)?.map(flat)).toEqual([
+      "outline: none;",
+      `outline: ${focusRingDepth()} solid Highlight;`,
+    ]);
+    // The shadow lists are the fill layer's own fill and rim, spread over the band inside the
+    // edge, and the focus ring's bands on the button's ::after.
+    expect(css.match(/\bbox-shadow\s*:[^;]*;/g)?.map(flat)).toEqual([
+      flat(SHADOWS),
+      `box-shadow: ${focusRingShadow("Highlight")};`,
+      "box-shadow: none;",
+    ]);
+    expect(css).toMatch(
+      /:where\(button\.ui-hud-disc:focus-visible\)::after \{[^}]*border-radius: 50%;/,
+    );
     expect(
-      css.match(/\bbox-shadow\s*:[^;]*;/g)?.map((shadow) => shadow.replace(/\s+/g, " ")),
-    ).toEqual([SHADOWS]);
-    expect(css.replace(/\* -?1px\b/g, "")).not.toMatch(/\d(px|rem|em)\b/);
+      css.replace(/\*\s+-?1px\b/g, "").replaceAll("var(--ui-focus-ring-edge, 0px)", ""),
+    ).not.toMatch(/\d(px|rem|em)\b/);
     // The pressed strip's own rules are checked below.
     for (const state of rules(css.replace(KEYFRAMES, "")).filter(
       ({ selector }) =>
-        /:focus-visible|\[data-ui-pressed\]|:disabled/.test(selector) && !selector.includes(STRIP),
+        /:focus-visible|\[data-ui-pressed\]|:disabled/.test(selector) &&
+        !selector.includes(STRIP) &&
+        // The focus ring's rules are checked above.
+        !/^:where\(button\.ui-hud-disc:focus-visible\)(::after)?$/.test(selector.trim()),
     )) {
       for (const property of properties(state.body)) {
         expect([
@@ -262,19 +281,47 @@ describe("hudDisc.css", () => {
   });
 
   it("draws the game's fill, ring, rim and ink per state, which forced colours set aside", () => {
-    for (const state of ["", "selected-", "focus-", "pressed-", "disabled-"]) {
+    for (const state of ["", "selected-", "pressed-", "disabled-"]) {
       expect(css).toContain(`var(--ui-hud-disc-${state}fill, transparent)`);
       expect(css).toContain(`var(--ui-hud-disc-${state}ink, currentColor)`);
+    }
+    // A focus fill or ink left unset keeps the idle one: focus shows as the focus ring.
+    expect(css).toContain("var(--ui-hud-disc-focus-fill, var(--ui-hud-disc-fill, transparent))");
+    expect(css).toContain("var(--ui-hud-disc-focus-ink, var(--ui-hud-disc-ink, currentColor))");
+    // Only focus and disabled recolour the ring and rim: a press or selection is never a ring.
+    for (const state of ["", "focus-", "disabled-"]) {
       expect(css).toMatch(new RegExp(`var\\(\\s*--ui-hud-disc-${state}ring-colour`));
       expect(css).toMatch(new RegExp(`var\\(\\s*--ui-hud-disc-${state}rim-colour`));
+    }
+    expect(css).not.toMatch(/--ui-hud-disc-(selected|pressed)-(ring|rim)-colour/);
+    for (const state of ["selected", "pressed"]) {
+      const rule = new RegExp(
+        `\\[data-ui-${state}\\] > \\.ui-hud-disc-face\\)::before\\s*\\{([^}]*)\\}`,
+      );
+      expect(rule.exec(css)?.[1]?.trim()).toBe(
+        `--ui-hud-disc-layer-fill: var(--ui-hud-disc-${state}-fill, transparent);`,
+      );
     }
     // The ring is one width in every state, part of the fill layer under the art and icon.
     expect(css.match(/--ui-hud-disc-ring,/g)).toHaveLength(1);
     expect(css).toContain("background-color: var(--ui-hud-disc-layer-fill);");
-    for (const state of ["selected-", "focus-", "pressed-", "disabled-"]) {
+    for (const state of ["selected-", "pressed-", "disabled-"]) {
       expect(css).toContain(
         `--ui-hud-disc-layer-fill: var(--ui-hud-disc-${state}fill, transparent);`,
       );
+    }
+    // Focus comes first, so selection, press and disabled show over it.
+    const order = ["focus-visible", "data-ui-selected", "data-ui-pressed", ":disabled"].map(
+      (state) =>
+        css.search(
+          new RegExp(`button\\.ui-hud-disc[^{]*${state}[^{]*> \\.ui-hud-disc-face\\)::before`),
+        ),
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order.every((at) => at > 0)).toBe(true);
+    // A disc's face can fade without fading the focus ring, which its button holds.
+    expect(css).toContain("opacity: var(--ui-hud-disc-opacity, 1);");
+    for (const state of ["focus-", "disabled-"]) {
       // A state's rim colour left unset keeps the idle one.
       expect(css.replace(/\s+/g, " ")).toContain(
         `--ui-hud-disc-layer-rim: var( --ui-hud-disc-${state}rim-colour, var(--ui-hud-disc-rim-colour, transparent) );`,

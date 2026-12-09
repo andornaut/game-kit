@@ -26,7 +26,30 @@ existing game:
 - The crash screen takes its clipboard from `document.defaultView`; `CrashPage` no longer has
   `navigator`, and "No clipboard here" and "Copy failed" are one message.
 - The Kit slider steps with A, D, H and L as well as the arrows, and Up and Down move focus off it.
-- The close button fills its face on focus and press and no longer dims its glyph.
+- Every Kit control draws the focus ring on keyboard focus (`:focus-visible`) and on no other
+  state: up to three bands outside the control's edge, following its shape, drawn on the ring
+  host's `::after` as spread shadows and as a `Highlight` outline in forced colours. New theme
+  tokens `--ui-focus-ring-<n>-colour` and `--ui-focus-ring-<n>-width` (`n` 1 to 3, widths in
+  base px); band 1 defaults to 2 base px in the new `focusRing` colour slot, else `textPrimary`,
+  else `Highlight`. Set bands with `setFocusRing(bands, root)` (`focusRingProperties` in
+  `runtime/ui/uiTheme`). A host with its own border sets `--ui-focus-ring-edge` to that width.
+  A game skin that sets `outline: none` on a Kit control's `:focus-visible` can drop it; one that
+  uses the host's `::after` or clips its overflow hides the ring.
+- The focus fill is opt-in. Keyboard focus no longer fills a face from `buttonFocusFace`,
+  `buttonFocusText` or `--ui-button-focus-fill`, or dims icon artwork, unless
+  `setFocusFill(true, root)` sets `FOCUS_FILL_ATTRIBUTE` (`data-ui-focus-fill`) on the theme root
+  or an ancestor. Under it a press always shows over focus. The close button no longer dims its
+  glyph either way.
+- Forced colours show selection with `SelectedItem` and `SelectedItemText` and a press with
+  `ButtonText` and `ButtonFace` swapped. Focus there shows only as the ring.
+- The HUD disc drops `--ui-hud-disc-selected-ring-colour`, `--ui-hud-disc-selected-rim-colour`,
+  `--ui-hud-disc-pressed-ring-colour` and `--ui-hud-disc-pressed-rim-colour`: a press or
+  selection keeps the idle ring and rim and shows by fill, ink, image or dip. Unset focus fill
+  and ink keep the idle ones. New `--ui-hud-disc-opacity` fades the face without fading the
+  focus ring, which the disc's button draws as a circle.
+- New `focusDefault` in `runtime/web/ui/dom/focusModality`. The modal layer, a modal frame's
+  non-modal open and the crash screen focus their default control through it, so on a touch
+  device nothing (in a modal layer card, the card itself) is focused until a key is pressed.
 
 ## Shared convergence helpers in 0.123.0
 

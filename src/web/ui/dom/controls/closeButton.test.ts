@@ -90,10 +90,13 @@ describe("closeButton.css", () => {
     expect(css).not.toMatch(/box-shadow|outline:(?!\s*none)/);
   });
 
-  it("fills the face on focus and press, and uses system colours in forced colours", () => {
-    expect(css).toMatch(
-      /\.ui-close-button:focus-visible > \.ui-close-face\) \{[^}]*background-color: var\(--ui-colour-button-focus-face/,
+  it("fills the face on press, and on focus only under the focus fill, with system colours in forced colours", () => {
+    const focus = new RegExp(
+      String.raw`:where\(\s*\[data-ui-focus-fill\] \.ui-close-button:focus-visible:not\(\[data-ui-pressed\]\)` +
+        String.raw` > \.ui-close-face\s*\) \{([^}]*)\}`,
     );
+    expect(focus.exec(css)?.[1]).toContain("background-color: var(--ui-colour-button-focus-face");
+    expect(css).not.toMatch(/:where\(\.ui-close-button:focus-visible > /);
     const pressed = /\.ui-close-button\[data-ui-pressed\] > \.ui-close-face\) \{([^}]*)\}/.exec(
       css,
     );
@@ -101,14 +104,15 @@ describe("closeButton.css", () => {
       "background-color: var(--ui-colour-button-pressed-face, var(--ui-button-focus-fill, Highlight));",
     );
     const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
-    expect(forced).toContain("Highlight");
-    expect(forced).toContain("HighlightText");
+    expect(forced).not.toContain(":focus-visible");
+    expect(forced).toMatch(
+      /\[data-ui-pressed\] > \.ui-close-face\) \{\s*background-color: ButtonText;\s*color: ButtonFace;/,
+    );
     expect(forced).toContain("GrayText");
-    expect(forced).toContain("ButtonText");
   });
 });
 
-// The focus dim that controls.css gives icon artwork, with the theme, the shared control rules
+// The focus dim that controls.css gives icon artwork under the focus fill, with the theme, the shared control rules
 // and the close button's rules applied in the kit's import order. happy-dom matches no state
 // selector inside :where(), so the close button's computed face, glyph and ring states, normal
 // and in forced colours, are checked in Chromium (tests/e2e/keyboard-focus-style.ts).
@@ -133,7 +137,10 @@ describe("close button focus dim", () => {
       rule,
     });
     const close = createCloseButton(document, { getAction: () => null, name: "Close", rule });
-    document.body.append(icon.element, close.element);
+    const root = document.createElement("div");
+    root.setAttribute("data-ui-focus-fill", "");
+    root.append(icon.element, close.element);
+    document.body.append(root);
     icon.element.focus();
     expect(getComputedStyle(slot(icon)).opacity).toBe("0.65");
     close.element.focus();
