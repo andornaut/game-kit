@@ -4,7 +4,8 @@ export interface CopyTextContext {
   // Its window's navigator holds the clipboard.
   readonly document: Pick<Document, "defaultView">;
   // A read-only field that shows the text for a manual copy when the clipboard fails: emptied and
-  // hidden while the copy runs, then filled and shown. Selecting it is the caller's choice.
+  // hidden while the copy runs, then filled and shown if it is still in its document, so a view
+  // removed meanwhile stays empty. Selecting it is the caller's choice.
   readonly manual?: HTMLTextAreaElement;
 }
 
@@ -26,7 +27,7 @@ export async function copyText(context: CopyTextContext, text: string): Promise<
   } catch {
     // The browser can refuse clipboard access even when the API is present.
   }
-  if (manual !== undefined) {
+  if (manual?.isConnected === true) {
     manual.value = text;
     manual.hidden = false;
   }

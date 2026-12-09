@@ -175,13 +175,8 @@ export function mountGraphicsStatus(
   const copy = async () => {
     feedback.textContent = "";
     const text = formatGraphicsDiagnostics(options.getContext());
-    const result = await copyText({ document, manual }, text);
-    if (disposed) {
-      manual.value = "";
-      manual.hidden = true;
-      return;
-    }
-    if (result === "copied") {
+    // Disposal removes the field, so copyText leaves it hidden and empty.
+    if ((await copyText({ document, manual }, text)) === "copied" || disposed) {
       return;
     }
     feedback.textContent = "Copy the diagnostics from the text field.";

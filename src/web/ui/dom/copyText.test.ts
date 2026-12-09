@@ -17,15 +17,20 @@ it("copies to the clipboard and leaves the manual field hidden and empty", async
   expect(manual.value).toBe("");
 });
 
-it("fills and shows the manual field when the clipboard refuses", async () => {
+it("fills and shows the manual field when the clipboard refuses, unless it was removed", async () => {
   vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
   const manual = document.createElement("textarea");
-  manual.hidden = true;
+  document.body.append(manual);
   const copying = copyText({ document, manual }, "build 1");
   expect(manual.hidden).toBe(true);
   await expect(copying).resolves.toBe("manual");
   expect(manual.hidden).toBe(false);
   expect(manual.value).toBe("build 1");
+  const removed = copyText({ document, manual }, "build 2");
+  manual.remove();
+  await expect(removed).resolves.toBe("manual");
+  expect(manual.hidden).toBe(true);
+  expect(manual.value).toBe("");
 });
 
 it("reports a manual copy where the page has no window or clipboard", async () => {
