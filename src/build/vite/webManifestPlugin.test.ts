@@ -7,7 +7,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { contentHash } from "./contentHash.ts";
 import { hashedIconsPlugin } from "./hashedIconsPlugin.ts";
-import { webManifestPlugin, type WebManifestPluginOptions } from "./webManifestPlugin.ts";
+import {
+  DEFAULT_WEB_MANIFEST_TOKEN,
+  webManifestPlugin,
+  type WebManifestPluginOptions,
+} from "./webManifestPlugin.ts";
 
 const TOKEN = '"%INSTALL_DESCRIPTION%"';
 const VALUE = 'Play "offline" $& now';
@@ -85,6 +89,19 @@ describe("webManifestPlugin", { timeout: 60_000 }, () => {
       body: RENDERED,
       headers: { "Content-Type": "application/manifest+json" },
     });
+  });
+
+  it("writes the value in place of the home description token by default", async () => {
+    expect(DEFAULT_WEB_MANIFEST_TOKEN).toBe('"%HOME_DESCRIPTION%"');
+    const manifest = MANIFEST.replace(TOKEN, DEFAULT_WEB_MANIFEST_TOKEN);
+    const { request } = devMiddleware(site(manifest), { value: VALUE });
+    expect((await request()).body).toBe(RENDERED);
+    const output = await built(site(manifest), [
+      hashedIconsPlugin({ icons: ["/icons/a.png"] }),
+      webManifestPlugin({ value: VALUE }),
+    ]);
+    const icon = `/assets/icons/a-${contentHash(new TextEncoder().encode("icon a"))}.png`;
+    expect(output).toBe(RENDERED.replace("/icons/a.png", icon));
   });
 
   it("falls through in dev when the manifest cannot be read", async () => {

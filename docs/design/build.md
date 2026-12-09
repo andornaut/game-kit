@@ -252,7 +252,10 @@ without repeats.
 ## Web app manifest value
 
 `webManifestPlugin` replaces one quoted JSON string token in the web app manifest with a
-caller value encoded by `JSON.stringify`, so the result stays valid JSON for any text. The
+caller value encoded by `JSON.stringify`, so the result stays valid JSON for any text. The token
+defaults to `DEFAULT_WEB_MANIFEST_TOKEN`, `"%HOME_DESCRIPTION%"`: every game writes its home
+page's description into the manifest's `description`, so the games share one placeholder and
+pass only the value. The
 replacement is literal, so `$` sequences in the value are written as they are. It requires
 exactly one occurrence: a missing token would ship the placeholder, and a repeated one would
 leave the meaning of the others unclear. The build hook runs at `enforce: "post"` with the

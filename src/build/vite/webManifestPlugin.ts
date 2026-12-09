@@ -2,10 +2,14 @@ import { readFile } from "node:fs/promises";
 
 import type { Plugin } from "vite";
 
+// The token every game's manifest holds as its description, which the home page's description
+// replaces.
+export const DEFAULT_WEB_MANIFEST_TOKEN = '"%HOME_DESCRIPTION%"';
+
 export interface WebManifestPluginOptions {
-  // The quoted JSON string literal the manifest holds in place of the value, quotes included,
-  // e.g. '"%INSTALL_DESCRIPTION%"'.
-  readonly token: string;
+  // The quoted JSON string literal the manifest holds in place of the value, quotes included.
+  // DEFAULT_WEB_MANIFEST_TOKEN when unset.
+  readonly token?: string;
   // The text written in the token's place, as a JSON string.
   readonly value: string;
   // The web app manifest's URL, as hashedIconsPlugin names it. "/manifest.webmanifest" when
@@ -40,7 +44,7 @@ const isJsonString = (text: string): boolean => {
 // runs before precachePlugin reads it, so list it after hashedIconsPlugin and before
 // precachePlugin. A manifest without exactly one token fails the build and the dev request.
 export function webManifestPlugin({
-  token,
+  token = DEFAULT_WEB_MANIFEST_TOKEN,
   value,
   webManifest = "/manifest.webmanifest",
 }: WebManifestPluginOptions): Plugin {
