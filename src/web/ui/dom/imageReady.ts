@@ -32,38 +32,93 @@ interface Retained {
 
 const ignore = () => undefined;
 
-function beginDecode(document: Document, url: string) {
-  const image = document.createElement("img");
-  image.src = url;
-  return { decoded: image.decode(), image };
+export interface DecodeDeadline {
+  // How long the decode may take, in ms.
+  readonly ms: number;
+  readonly timers: Pick<Window, "clearTimeout" | "setTimeout">;
 }
 
-// Each loader owns the images it creates in this document. Requests for the same URL string
-// share a promise. A failed decode rejects with its original error and the next request retries.
-export function createDecodedImageCache(
-  document: Document,
-): (url: string) => Promise<HTMLImageElement> {
-  const retained = new Map<string, Promise<HTMLImageElement>>();
-  return (url) => {
-    const existing = retained.get(url);
-    if (existing !== undefined) {
-      return existing;
-    }
-    try {
-      const { decoded, image } = beginDecode(document, url);
-      const request = decoded.then(
-        () => image,
-        (error: unknown) => {
+export interface DecodeImageContext {
+  // The element decoded into, which the caller owns: a new one, or one already in the page.
+  readonly image: HTMLImageElement;
+  // Rejects with a DOMException named TimeoutError once the decode has not settled within ms.
+  // The image keeps loading; clearing its src stops it.
+  readonly deadline?: DecodeDeadline;
+}
+
+// Sets the context's image's src to url and resolves to that image once it has decoded. Rejects
+// with decode's own error, and clears the deadline timer once the decode settles.
+export async function decodeImage(
+  context: DecodeImageContext,
+  url: string,
+): Promise<HTMLImageElement> {
+  const { deadline, image } = context;
+  image.src = url;
+  if (deadline === undefined) {
+    await image.decode();
+    return image;
+  }
+  let timer: number | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = deadline.timers.setTimeout(() => {
+      reject(new DOMException(`Decoding ${url} took over ${deadline.ms} ms`, "TimeoutError"));
+    }, deadline.ms);
+  });
+  try {
+    await Promise.race([image.decode(), expired]);
+    return image;
+  } finally {
+    deadline.timers.clearTimeout(timer);
+  }
+}
+
+export interface DecodedImageCache {
+  // Resolves to url's decoded image. Requests for the same URL string share a promise. A failed
+  // decode rejects with its original error and the next request retries with a new image.
+  (url: string): Promise<HTMLImageElement>;
+  // url's image at once, starting its request when there is none, for a caller that draws it
+  // once complete. A failed request leaves this image as it is and the next call retries.
+  image(url: string): HTMLImageElement;
+}
+
+interface Requested {
+  readonly image: HTMLImageElement;
+  readonly request: Promise<HTMLImageElement>;
+}
+
+// Each loader owns the images it creates in this document.
+export function createDecodedImageCache(document: Document): DecodedImageCache {
+  const retained = new Map<string, Requested>();
+  const request = (url: string) => {
+    let entry = retained.get(url);
+    if (entry === undefined) {
+      const image = document.createElement("img");
+      entry = {
+        image,
+        request: decodeImage({ image }, url).catch((error: unknown) => {
           retained.delete(url);
           throw error;
-        },
-      );
-      retained.set(url, request);
-      return request;
+        }),
+      };
+      retained.set(url, entry);
+    }
+    return entry;
+  };
+  const load = (url: string) => {
+    try {
+      return request(url).request;
     } catch (error) {
       return Promise.reject(error);
     }
   };
+  return Object.assign(load, {
+    image(url: string) {
+      const entry = request(url);
+      // This caller sees a failure through the element, not the promise.
+      void entry.request.catch(ignore);
+      return entry.image;
+    },
+  });
 }
 
 // The image cache for document's art. URLs are deduplicated as given, so each must be the one the
@@ -73,8 +128,8 @@ export function createImageCache(document: Document): ImageCache {
   const settle = (url: string): Promise<void> => {
     let entry = retained.get(url);
     if (entry === undefined) {
-      const { decoded, image } = beginDecode(document, url);
-      entry = { image, settled: decoded.then(ignore, ignore) };
+      const image = document.createElement("img");
+      entry = { image, settled: decodeImage({ image }, url).then(ignore, ignore) };
       retained.set(url, entry);
     }
     return entry.settled;

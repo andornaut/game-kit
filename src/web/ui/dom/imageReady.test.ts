@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDecodedImageCache,
   createImageCache,
+  decodeImage,
   cssImageUrls,
   PENDING_ATTRIBUTE,
   revealWhenDecoded,
@@ -101,6 +102,50 @@ describe("createDecodedImageCache", () => {
     expect((await retry).getAttribute("src")).toBe("retry.png");
     expect(load("kept.png")).toBe(kept);
     expect(requested).toEqual(["kept.png", "retry.png", "retry.png"]);
+  });
+
+  it("gives a request's image at once, sharing it with the loader and retrying after a failure", async () => {
+    const load = createDecodedImageCache(document);
+    const image = load.image("jump.png");
+    expect(image.getAttribute("src")).toBe("jump.png");
+    expect(load.image("jump.png")).toBe(image);
+    // An unobserved rejection would fail the run: the image's own request handles it.
+    decodes.get("jump.png")!.fail();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const retry = load.image("jump.png");
+    const request = load("jump.png");
+    decodes.get("jump.png")!.finish();
+    expect([retry === image, await request]).toEqual([false, retry]);
+    expect(requested).toEqual(["jump.png", "jump.png"]);
+  });
+});
+
+describe("decodeImage", () => {
+  it("decodes into the caller's image and resolves to it", async () => {
+    const image = document.createElement("img");
+    const decoded = decodeImage({ image }, "preview.png");
+    expect(image.getAttribute("src")).toBe("preview.png");
+    decodes.get("preview.png")!.finish();
+    expect(await decoded).toBe(image);
+  });
+
+  it("rejects with a TimeoutError at the deadline and clears its timer once settled", async () => {
+    vi.useFakeTimers();
+    try {
+      const timers = { clearTimeout: vi.fn(clearTimeout), setTimeout };
+      const deadline = { ms: 500, timers };
+      const late = decodeImage({ deadline, image: document.createElement("img") }, "late.png");
+      const rejected = expect(late).rejects.toMatchObject({ name: "TimeoutError" });
+      await vi.advanceTimersByTimeAsync(500);
+      await rejected;
+      const quick = decodeImage({ deadline, image: document.createElement("img") }, "quick.png");
+      decodes.get("quick.png")!.finish();
+      await expect(quick).resolves.toBeInstanceOf(HTMLImageElement);
+      expect(timers.clearTimeout).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
