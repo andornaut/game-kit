@@ -49,6 +49,18 @@
   visibility: hidden !important;
 }
 
+/* Text read by assistive technology but not shown: a 1px box, clipped away and taken out of
+   flow, so it adds nothing to its parent's measured size. Zero specificity, so a game's own rule,
+   such as an inset placement, wins. */
+:where(.ui-visually-hidden) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* The refusal cue (refusalCue). It overrides the colour of the control and of each label in it
    that the game marks data-ui-refusal-label while it plays, as an inline style would. */
 [data-ui-refusal-red],

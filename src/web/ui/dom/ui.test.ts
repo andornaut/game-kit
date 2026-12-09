@@ -35,6 +35,24 @@ describe("ui.css", () => {
     );
   });
 
+  it("hides .ui-visually-hidden visually at zero specificity", () => {
+    const rule = /:where\(\.ui-visually-hidden\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(
+      rule
+        .split(";")
+        .map((declaration) => declaration.trim())
+        .filter((declaration) => declaration !== ""),
+    ).toEqual([
+      "position: absolute",
+      "width: 1px",
+      "height: 1px",
+      "overflow: hidden",
+      "clip-path: inset(50%)",
+      "white-space: nowrap",
+    ]);
+    expect(css.split(".ui-visually-hidden")).toHaveLength(2);
+  });
+
   it.each([REFUSAL_ATTRIBUTES.red, REFUSAL_ATTRIBUTES.label])("styles [%s]", (name) => {
     expect(css).toContain(`[${name}`);
   });
