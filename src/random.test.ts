@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cellHash,
+  cellHashSum,
   chanceRound,
   FNV_BASIS,
   fnv1a,
@@ -251,5 +253,68 @@ describe("streamSeed", () => {
         expect(streamSeed(seed, text)).toBe(previousStreamSeed(seed, text));
       }
     }
+  });
+});
+
+// Verbatim game copies, the oracles.
+// Ada src/model/flight/debrisMotion.ts hash (tools/pacing-sim.ts cellHash is the same).
+function adaHash(seed: number, x: number, y: number): number {
+  let n = seed ^ Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return (n ^ (n >>> 16)) >>> 0;
+}
+// Archie src/road/roadside.ts noiseBits, noiseRow, noiseByte and noise.
+function archieNoiseBits(row: number, column: number): number {
+  const h = (Math.imul(column, 374761393) + row) | 0;
+  const mixed = Math.imul(h ^ (h >>> 13), 1274126177);
+  return mixed ^ (mixed >>> 16);
+}
+function archieNoiseRow(row: number): number {
+  return Math.imul(row, 668265263);
+}
+function archieNoiseByte(row: number, column: number): number {
+  return (archieNoiseBits(row, column) >>> 8) & 0xff;
+}
+function archieNoise(a: number, b: number): number {
+  return (archieNoiseBits(archieNoiseRow(b), a) & 0xffff) / 65536;
+}
+// Archie art/tools/backdrops/common.ts noise.
+function archieBackdropNoise(x: number, y: number): number {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) & 0xffff) / 65536;
+}
+
+const CELLS = [-70000, -1023, -1, 0, 1, 2, 37, 640, 65535, 2 ** 31 - 1];
+
+describe("cellHash", () => {
+  it("matches Ada's copies bit for bit", () => {
+    for (const seed of [0, 1, 0x9e3779b9, -5, 2 ** 31]) {
+      for (const x of CELLS) {
+        for (const y of CELLS) {
+          expect(cellHash(seed, x, y)).toBe(adaHash(seed, x, y));
+        }
+      }
+    }
+    expect(cellHash(0, 0, 0)).toBe(0);
+  });
+});
+
+describe("cellHashSum", () => {
+  it("matches Archie's added form at seed 0 bit for bit", () => {
+    for (const x of CELLS) {
+      for (const y of CELLS) {
+        const hash = cellHashSum(0, x, y);
+        expect(hash).toBe(archieNoiseBits(archieNoiseRow(y), x) >>> 0);
+        expect((hash >>> 8) & 0xff).toBe(archieNoiseByte(archieNoiseRow(y), x));
+        expect((hash & 0xffff) / 65536).toBe(archieNoise(x, y));
+        expect((hash & 0xffff) / 65536).toBe(archieBackdropNoise(x, y));
+      }
+    }
+  });
+
+  it("differs from cellHash once both products are nonzero", () => {
+    expect(cellHashSum(7, 0, 0)).toBe(cellHash(7, 0, 0));
+    expect(cellHashSum(0, 3, 5)).not.toBe(cellHash(0, 3, 5));
   });
 });

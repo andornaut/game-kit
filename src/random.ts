@@ -95,3 +95,19 @@ export function streamSeed(seed: number, name: string): number {
 export function randomStream(seed: number, name: string): Random {
   return seededRandom(streamSeed(seed, name));
 }
+
+// A 32-bit hash of the integer cell (x, y) from seed: seed ^ Math.imul(x, 374761393) ^
+// Math.imul(y, 668265263), mixed by Math.imul(n ^ (n >>> 13), 1274126177) and n ^ (n >>> 16),
+// as an unsigned integer.
+export function cellHash(seed: number, x: number, y: number): number {
+  let n = seed ^ Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return (n ^ (n >>> 16)) >>> 0;
+}
+
+// cellHash with the seed and the two products added (to 32 bits) instead of combined by XOR.
+export function cellHashSum(seed: number, x: number, y: number): number {
+  let n = (seed + Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return (n ^ (n >>> 16)) >>> 0;
+}
