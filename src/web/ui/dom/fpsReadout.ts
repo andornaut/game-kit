@@ -1,3 +1,9 @@
+// The FPS counter's Settings label and the help text below it, the same in every game.
+export const FPS_COUNTER_TEXT = {
+  label: "FPS counter",
+  note: "Shows FPS in the bottom right.",
+} as const;
+
 export interface FpsReadoutOptions {
   readonly sample: () => number;
   readonly intervalMs: number;

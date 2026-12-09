@@ -545,7 +545,7 @@ rows.element.append(music.element);
 
 ## Caller action order
 
-For the DOM action group's ordering rules, see [Action groups and UI theme](#action-groups-and-ui-theme). The crash screen places Reload after its optional developer details and centres Copy in its own row.
+For the DOM action group's ordering rules, see [Action groups and UI theme](#action-groups-and-ui-theme). The crash screen places Reload after its optional developer details and centres Copy in its own row. `CrashScreenOptions.words` defaults to `CRASH_TEXT` from `runtime/web/crash/crashModel`: "Something went wrong", "The game stopped. Reload to play again." and Reload. A game passes `words` only to word the screen otherwise.
 
 ## Explicit pointer-release actions
 
@@ -583,3 +583,5 @@ const unguard = [shopStock, jobList, projectList].map((list) =>
 Import `bindFpsReadout` from `@andornaut/game-kit/runtime/web/ui/dom/fpsReadout`. Pass an existing element and `{ sample, intervalMs, format? }` as `bindFpsReadout(options, element)`. The interval is a positive 32-bit integer in milliseconds. The default renders the rounded FPS as a number. Supply `format(roundedFps)` for local units or text.
 
 Call `setVisible(setting)` with the initial setting and on changes. The binding starts hidden, samples immediately on show, and refreshes on the element's document clock while shown. Repeated calls with the same visibility preserve the current interval. Call `dispose()` to stop sampling and hide the readout. The caller retains the element and owns its host, label, accessibility attributes and styling.
+
+`FPS_COUNTER_TEXT` from the same module is the Settings toggle's shared copy: `label` ("FPS counter") and `note` ("Shows FPS in the bottom right."), the help text below the label.

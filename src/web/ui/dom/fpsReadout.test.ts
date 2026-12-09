@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 
-import { bindFpsReadout } from "./fpsReadout.ts";
+import { bindFpsReadout, FPS_COUNTER_TEXT } from "./fpsReadout.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -97,4 +97,11 @@ it("discards a sample that disposes the readout", () => {
   expect(sample).toHaveBeenCalledOnce();
   expect(element.hidden).toBe(true);
   expect(element.textContent).toBe("");
+});
+
+it("words the FPS counter setting as shared policy fixes it", () => {
+  expect(FPS_COUNTER_TEXT).toEqual({
+    label: "FPS counter",
+    note: "Shows FPS in the bottom right.",
+  });
 });

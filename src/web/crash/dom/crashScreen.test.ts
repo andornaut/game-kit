@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { CRASH_TEXT } from "../crashModel.ts";
 import { type CrashPage, type CrashScreenOptions, installCrashScreen } from "./crashScreen.ts";
 
 class FakeElement extends EventTarget {
@@ -41,7 +42,7 @@ const descendants = (element: FakeElement): FakeElement[] => [
   ...element.children.flatMap(descendants),
 ];
 
-const OPTIONS: CrashScreenOptions = {
+const OPTIONS = {
   buildLabel: "v1.0.0 · 0123abcd",
   colours: {
     background: "#ffffff",
@@ -52,7 +53,7 @@ const OPTIONS: CrashScreenOptions = {
   },
   dev: false,
   words: { body: "Saved progress is kept.", reload: "Reload", title: "Unable to continue" },
-};
+} satisfies CrashScreenOptions;
 
 // A page with a game and a control in its body, whose window events the test dispatches.
 function fakePage(navigator: object = {}) {
@@ -285,4 +286,15 @@ it("selects the details for a manual copy where the clipboard is missing", async
   expect(all.find((element) => element.className === "crash-status")?.textContent).toBe(
     "Copy failed: the text is selected.",
   );
+});
+
+it("uses the shared crash words where the game supplies none", () => {
+  const fake = fakePage();
+  installCrashScreen(
+    { buildLabel: OPTIONS.buildLabel, colours: OPTIONS.colours, dev: false },
+    fake.page,
+  );
+  fake.error(privateError());
+  const texts = descendants(fake.body).map((element) => element.textContent);
+  expect(texts).toEqual(expect.arrayContaining(Object.values(CRASH_TEXT)));
 });

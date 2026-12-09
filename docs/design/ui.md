@@ -2,7 +2,7 @@
 
 Caller tokens size and place buttons; the kit computes layout, focus steps and press areas. The
 HTML UI layer supplies units, frames, button skins, modal isolation, focus rings and refusal
-cues, and the crash screen uses the game's words and colours.
+cues, and the crash screen uses the shared crash words, or the game's, and the game's colours.
 
 See [High-density game UI](../reference/ui-controls.md#high-density-game-ui), [Dialog-subtree isolation](../reference/ui-controls.md#dialog-subtree-isolation).
 

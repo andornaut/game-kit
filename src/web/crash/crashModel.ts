@@ -22,6 +22,13 @@ export interface CrashWords {
   readonly title: string;
 }
 
+// The shared crash screen words, which every game uses unless it words them otherwise.
+export const CRASH_TEXT: CrashWords = {
+  body: "The game stopped. Reload to play again.",
+  reload: "Reload",
+  title: "Something went wrong",
+};
+
 // The crash screen's words, and the message and stack in dev builds only.
 export type CrashView = CrashWords & { readonly details: string | undefined };
 

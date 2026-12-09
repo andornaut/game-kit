@@ -11,6 +11,7 @@ import { focusTarget, trackInputModality } from "../../ui/dom/focusModality.ts";
 import type { ForegroundInput } from "../../ui/dom/foregroundInput.ts";
 import { createNativeButton } from "../../ui/dom/nativeButton.ts";
 import {
+  CRASH_TEXT,
   crashGate,
   type CrashReport,
   crashView,
@@ -40,7 +41,8 @@ export interface CrashScreenOptions {
   // Whether the screen shows the message and stack, with a Copy button.
   readonly dev: boolean;
   readonly foregroundInput?: ForegroundInput;
-  readonly words: CrashWords;
+  // Default: CRASH_TEXT.
+  readonly words?: CrashWords;
 }
 
 export interface CrashScreen {
@@ -112,7 +114,7 @@ function detailsSection(
 
 function showCrashScreen(page: CrashPage, options: CrashScreenOptions, report: CrashReport): void {
   const { document } = page;
-  const view = crashView(options.words, options.dev, report);
+  const view = crashView(options.words ?? CRASH_TEXT, options.dev, report);
   const title = el(document, "h1", "crash-title", view.title);
   title.id = "crash-title";
   const body = el(document, "p", "crash-body", view.body);
