@@ -20,14 +20,18 @@ export function startHold(rule: HoldRule, start: Point, startedMs: number): Hold
   return { rule, start, startedMs, state: "holding" };
 }
 
+// Whether to lies farther than slop from from, as a straight-line distance in the caller's units.
+// A move of exactly slop stays within it, and a NaN distance or slop never exceeds it.
+export function exceedsSlop(slop: number, from: Point, to: Point): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) > slop;
+}
+
 // A press that moves past the slop stops being a hold.
 export function moveHold(to: Point, press: HoldPress): HoldPress {
   if (press.state !== "holding") {
     return press;
   }
-  return Math.hypot(to.x - press.start.x, to.y - press.start.y) > press.rule.slopPx
-    ? { ...press, state: "moved" }
-    : press;
+  return exceedsSlop(press.rule.slopPx, press.start, to) ? { ...press, state: "moved" } : press;
 }
 
 // Each frame: fire tells the caller to act on the hold, once, when the hold time is up.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { moveHold, releaseHold, startHold, tickHold } from "./hold.ts";
+import { exceedsSlop, moveHold, releaseHold, startHold, tickHold } from "./hold.ts";
 
 const rule = { holdMs: 500, slopPx: 10 };
 const start = { x: 100, y: 200 };
@@ -34,5 +34,21 @@ describe("hold timing and movement", () => {
   it("permits unbounded movement with infinite slop", () => {
     const press = startHold({ ...rule, slopPx: Infinity }, start, 0);
     expect(moveHold({ x: 10000, y: -10000 }, press)).toBe(press);
+  });
+});
+
+describe("exceedsSlop", () => {
+  it("compares the straight-line distance strictly, so a move of exactly the slop stays a tap", () => {
+    expect(exceedsSlop(5, { x: 0, y: 0 }, { x: 3, y: 4 })).toBe(false);
+    expect(exceedsSlop(5, { x: 0, y: 0 }, { x: 3, y: 4.01 })).toBe(true);
+    expect(exceedsSlop(5, { x: 10, y: 10 }, { x: 7, y: 6 })).toBe(false);
+    expect(exceedsSlop(4.99, { x: 10, y: 10 }, { x: 7, y: 6 })).toBe(true);
+  });
+
+  it("never exceeds a NaN distance or slop, and always exceeds a negative slop", () => {
+    expect(exceedsSlop(5, { x: 0, y: 0 }, { x: Number.NaN, y: 0 })).toBe(false);
+    expect(exceedsSlop(Number.NaN, { x: 0, y: 0 }, { x: 100, y: 0 })).toBe(false);
+    expect(exceedsSlop(Infinity, { x: 0, y: 0 }, { x: 1e300, y: 1e300 })).toBe(false);
+    expect(exceedsSlop(-1, { x: 0, y: 0 }, { x: 0, y: 0 })).toBe(true);
   });
 });
