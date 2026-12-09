@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Action root fixes in 0.126.0
+## Action root and navigation glyph fixes in 0.126.0
 
 - `bindActionGroupFit` takes one live binding per group: a second throws until the first is
   disposed, and the group's `dispose()` disposes its binding. Bind once per group and call
@@ -16,6 +16,10 @@ Check the entries for the versions you are crossing. Historical entries use the 
   `size`. A game deletes the placeholder size it gave hidden footer actions.
 - Native buttons confirm through the browser's button activation: Enter on keydown, Space on
   keyup. Do not override `resolveForeground` for this; update tests to the native timing.
+- Import `runtime/web/ui/dom/navigationControl.css` with `hudDisc.css` or `controls.css` wherever
+  you use `createNavigationDisc` or `createNavigationButton`: it sizes the mode glyphs to the icon
+  box and hides every glyph but the current one. Delete local `.ui-navigation-glyphs > svg` sizing
+  and `[hidden]` rules.
 
 ## Cloudflare build, focus ring and shared game APIs in 0.125.0
 
