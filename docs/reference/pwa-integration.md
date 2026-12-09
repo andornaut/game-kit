@@ -147,7 +147,11 @@ departure through `leave()` and a back-forward cache return. A non-persisted
 `pagehide` disposes it. `dispose()` runs the `bindExit` release, disposes the
 guard and removes both page listeners, and is idempotent. Creating another page
 navigation for the same window and `stateKey` (a relaunch or a hot module
-reload) disposes the earlier one first.
+reload) disposes the earlier one first. `currentPageBackNavigation(window)`
+from the same module returns the live page navigation built last for the
+window, or `undefined` before one is built and after its disposal, so any
+module reads `exitOffered` or calls `canLeave()` and `leave()` without the game
+keeping its own reference.
 
 - `onBack()` is called on each Back the guard keeps on the game. Without it,
   each such Back dispatches a plain `Event` of type `PAGE_BACK_EVENT`

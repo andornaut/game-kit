@@ -73,6 +73,13 @@ export interface PageBackNavigation extends PlatformBackExit {
 // module reload) disposes the first.
 const live = new WeakMap<object, Map<string, PageBackNavigation>>();
 
+// The page navigation createPageBackNavigation built last for host and has not disposed, so any
+// module can reach the page's Back owner, its exitOffered, canLeave and leave included, without
+// holding it. undefined before one is built and after its disposal.
+export function currentPageBackNavigation(host: object): PageBackNavigation | undefined {
+  return [...(live.get(host)?.values() ?? [])].at(-1);
+}
+
 function closeWatcherOf(host: object): (() => DestroyableCloseWatcher) | undefined {
   const CloseWatcher = (host as { CloseWatcher?: new () => DestroyableCloseWatcher }).CloseWatcher;
   return CloseWatcher === undefined ? undefined : () => new CloseWatcher();
@@ -164,6 +171,8 @@ export function createPageBackNavigation(
       }
     },
   };
+  // Deleted first, so the latest navigation is last in insertion order.
+  perHost.delete(stateKey);
   perHost.set(stateKey, navigation);
   if (guard !== undefined) {
     host.addEventListener("pagehide", onPageHide);

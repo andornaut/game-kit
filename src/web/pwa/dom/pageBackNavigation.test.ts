@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PAGE_BACK_EVENT } from "../backNavigation.ts";
 import {
   createPageBackNavigation,
+  currentPageBackNavigation,
   type PageBackHost,
   type PlatformBackExit,
 } from "./pageBackNavigation.ts";
@@ -96,6 +97,29 @@ describe("createPageBackNavigation", () => {
     expect(heard).toHaveBeenCalledOnce();
     expect(heard.mock.calls[0]?.[0]).toMatchObject({ type: PAGE_BACK_EVENT });
     navigation.dispose();
+  });
+
+  it("is reachable from the page as the last live navigation built for it", () => {
+    const page = new FakePage();
+    expect(currentPageBackNavigation(page)).toBeUndefined();
+    const { navigation } = setup(page);
+    expect(currentPageBackNavigation(page)).toBe(navigation);
+    expect(currentPageBackNavigation(page)?.exitOffered).toBe(true);
+    expect(currentPageBackNavigation(new FakePage())).toBeUndefined();
+
+    const other = createPageBackNavigation(
+      { onBack: vi.fn(), stateKey: "otherBack" },
+      page as unknown as PageBackHost,
+    );
+    expect(currentPageBackNavigation(page)).toBe(other);
+    // A relaunch under the first key replaces it and becomes the latest.
+    const { navigation: relaunched } = setup(page);
+    expect(currentPageBackNavigation(page)).toBe(relaunched);
+    relaunched.dispose();
+    expect(currentPageBackNavigation(page)).toBe(other);
+    other.dispose();
+    expect(currentPageBackNavigation(page)).toBeUndefined();
+    expect(navigation).not.toBe(relaunched);
   });
 
   it("binds the guard's departure before enabling it and leaves through it", async () => {
