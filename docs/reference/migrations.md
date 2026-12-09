@@ -36,6 +36,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
   `runtime/web/view/dom/frameAxes`; `test/layoutViews` exports `NOTCHED_PHONE` and `layoutViews`.
   Delete local copies. `hudRect` and `safeGameArea` apply `edgeOffsets`, so a one-sided inset
   clears both sides alike.
+- New `runtime/json` exports parsed-JSON guards: `isRecord`, `asRecord`, `isFiniteNumber`, `isPositive`, `isNonnegative`, `isFraction`, `isNonEmptyString`, `isHexColour`, `hasFiniteFields`, `isFinitePair` and `readPoint`. Delete local copies (Ada `src/lib/json.ts`, Chibi `record` and `duration` in `progress/save/stats.ts`, Archie `isNumber`, `isRect` and `isSize` in `ui/dom/sheetFrames.ts`). `isRecord` rejects arrays and `readPoint` returns a readonly `Point`. The button skin rejects Aseprite exports whose `frames` is an array (the hash format is the contract).
 
 ## Cloudflare build, focus ring and shared game APIs in 0.125.0
 
