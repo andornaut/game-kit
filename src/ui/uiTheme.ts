@@ -2,6 +2,8 @@
 // and type scale. The kit's stylesheets read only these slots, never a game's colour. uiTheme.css
 // in web/ui/dom consumes them.
 
+import { cssHex } from "../colour.ts";
+
 // Colour slots by role. Button slots cover each face state; focus, press and selection change
 // only the fill and text colour.
 export const UI_COLOUR_ROLES = [
@@ -79,7 +81,7 @@ function cssColour(role: UiColourRole, colour: UiColour): string {
     if (!Number.isInteger(colour) || colour < 0 || colour > 0xffffff) {
       throw new RangeError(`${role} must be 0xRRGGBB`);
     }
-    return `#${colour.toString(16).padStart(6, "0")}`;
+    return cssHex(colour);
   }
   if (!HEX.test(colour)) {
     throw new RangeError(`${role} must be #rrggbb or #rrggbbaa`);

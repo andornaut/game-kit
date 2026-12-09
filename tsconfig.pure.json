@@ -23,6 +23,7 @@
     "src/clock/frameCap.ts",
     "src/clock/index.ts",
     "src/clock/timer.ts",
+    "src/colour.ts",
     "src/input/hold.ts",
     "src/input/index.ts",
     "src/input/listScroll.ts",

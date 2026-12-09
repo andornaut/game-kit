@@ -1,3 +1,4 @@
+import { cssHex } from "../../../../colour.ts";
 import {
   type ControlAvailability,
   controlPresentation,
@@ -65,10 +66,7 @@ export function bindButtonAvailability(
 export function setPageDivider(style: PageDividerStyle, root: HTMLElement): void {
   validatePageDivider(style);
   writeLayoutProperties({ "--ui-page-divider-thickness": style.thickness }, root);
-  root.style.setProperty(
-    "--ui-page-divider-colour",
-    `#${style.colour.toString(16).padStart(6, "0")}`,
-  );
+  root.style.setProperty("--ui-page-divider-colour", cssHex(style.colour));
 }
 
 export interface PageDividerOptions {

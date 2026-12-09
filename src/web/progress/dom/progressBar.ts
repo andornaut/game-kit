@@ -1,3 +1,4 @@
+import { cssHex } from "../../../colour.ts";
 import {
   checkProgressBarStyle,
   checkProgressMotion,
@@ -44,7 +45,7 @@ export interface DomProgressBarOptions {
 // Opaque colours stay #rrggbb; translucent ones are rgba().
 const cssColour = (colour: number, alpha = 1) =>
   alpha === 1
-    ? `#${colour.toString(16).padStart(6, "0")}`
+    ? cssHex(colour)
     : `rgba(${(colour >> 16) & 0xff}, ${(colour >> 8) & 0xff}, ${colour & 0xff}, ${alpha})`;
 
 // Throws as checkProgressBarStyle and checkProgressMotion do, and on a negative or nonfinite

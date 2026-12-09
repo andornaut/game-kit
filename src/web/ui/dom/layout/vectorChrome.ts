@@ -1,4 +1,5 @@
 import { assertNever } from "../../../../assertNever.ts";
+import { cssHex } from "../../../../colour.ts";
 import type { ChromeLayer } from "../../../../ui/vectorChrome.ts";
 
 export type { ChromeLayer } from "../../../../ui/vectorChrome.ts";
@@ -10,11 +11,6 @@ export type { ChromeLayer } from "../../../../ui/vectorChrome.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 
-// A 0xrrggbb colour as #rrggbb.
-function hex(colour: number): string {
-  return `#${colour.toString(16).padStart(6, "0")}`;
-}
-
 function shape(document: Document, layer: ChromeLayer): SVGElement {
   const element = (tag: string, attributes: Record<string, number | string>) => {
     const node = document.createElementNS(SVG, tag);
@@ -23,7 +19,7 @@ function shape(document: Document, layer: ChromeLayer): SVGElement {
     }
     return node;
   };
-  const colour = hex(layer.colour);
+  const colour = cssHex(layer.colour);
   switch (layer.kind) {
     case "disc":
       return element("circle", {

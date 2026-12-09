@@ -94,6 +94,7 @@
     "./runtime/clock/frameCap": "./src/clock/frameCap.ts",
     "./runtime/clock/phaser/capFrameRate": "./src/clock/phaser/capFrameRate.ts",
     "./runtime/clock/timer": "./src/clock/timer.ts",
+    "./runtime/colour": "./src/colour.ts",
     "./runtime/input/hold": "./src/input/hold.ts",
     "./runtime/input/listScroll": "./src/input/listScroll.ts",
     "./runtime/input/modalInput": "./src/input/modalInput.ts",
