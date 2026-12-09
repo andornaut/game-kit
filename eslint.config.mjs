@@ -92,6 +92,7 @@ const SOURCE_BANDS = [
       [
         "clock/phaser",
         "input/phaser",
+        "load/dom",
         "load/phaser",
         "progress/phaser",
         "text/phaser",

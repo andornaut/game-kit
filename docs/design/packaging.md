@@ -40,26 +40,26 @@ Package exports keep stable consumer subpaths independently of these source path
 The Vite build groups `precache/` for offline distribution and `phaserBuild/` for renderer
 bundling and feature analysis. Shared build configuration and metadata stay in `build/vite/`.
 
-| Band             | Layer | Areas, relative to `src/`                                                                                                                                |
-| ---------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Foundation       | 1     | `arrays`, `assertNever`, `lines`, `mapLimit`, `maps`, `numbers`, `opaqueBounds`, `records`, `rect`, `rgba`, `units`                                      |
-|                  | 2     | `random`                                                                                                                                                 |
-| Model            | 1     | `ai/`, `clock/`, `terrain/`                                                                                                                              |
-| Saving           | 1     | `save/`                                                                                                                                                  |
-|                  | 2     | `achievements`, `achievements/`, `web/save/`                                                                                                             |
-| Presentation     | 1     | `art/`, `input/`, `modalLayout`, `motion`, `progress`, `text/`, `view/`                                                                                  |
-|                  | 2     | `ui/`, `web/view/`                                                                                                                                       |
-|                  | 3     | `ui/actions/`                                                                                                                                            |
-|                  | 4     | `ui/layout/`                                                                                                                                             |
-| Platform         | 1     | `load/`, `progressState`, `web/buildLabel`, `web/crash/`, `web/pwa/`                                                                                     |
-|                  | 2     | `web/pwa/archive/` (the build archive codec, which needs `TextEncoder`)                                                                                  |
-| Engine and views | 1     | `clock/phaser/`, `input/phaser/`, `load/phaser/`, `progress/phaser/`, `text/phaser/`, `view/phaser/`, `web/input/dom/`, `web/save/dom/`, `web/view/dom/` |
-|                  | 2     | `web/ui/dom/`, `web/view/phaser/`, `web/pwa/dom/`, `web/pwa/dom/storage/`                                                                                |
-|                  | 3     | `web/ui/dom/controls/`, `web/ui/dom/layout/`, `web/pwa/dom/transfer/`                                                                                    |
-|                  | 4     | `web/ui/dom/dialogs/`, `web/pwa/dom/routing/`                                                                                                            |
-|                  | 5     | `web/crash/dom/`, `web/progress/dom/`                                                                                                                    |
-|                  | 6     | `web/pwa/dom/launch/`                                                                                                                                    |
-| Support          | 1     | `build/` (build-time code: pure at its top, Node and Vite in `build/vite/`), `testing/`                                                                  |
+| Band             | Layer | Areas, relative to `src/`                                                                                                                                             |
+| ---------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Foundation       | 1     | `arrays`, `assertNever`, `lines`, `mapLimit`, `maps`, `numbers`, `opaqueBounds`, `records`, `rect`, `rgba`, `units`                                                   |
+|                  | 2     | `random`                                                                                                                                                              |
+| Model            | 1     | `ai/`, `clock/`, `terrain/`                                                                                                                                           |
+| Saving           | 1     | `save/`                                                                                                                                                               |
+|                  | 2     | `achievements`, `achievements/`, `web/save/`                                                                                                                          |
+| Presentation     | 1     | `art/`, `input/`, `modalLayout`, `motion`, `progress`, `text/`, `view/`                                                                                               |
+|                  | 2     | `ui/`, `web/view/`                                                                                                                                                    |
+|                  | 3     | `ui/actions/`                                                                                                                                                         |
+|                  | 4     | `ui/layout/`                                                                                                                                                          |
+| Platform         | 1     | `load/`, `progressState`, `web/buildLabel`, `web/crash/`, `web/pwa/`                                                                                                  |
+|                  | 2     | `web/pwa/archive/` (the build archive codec, which needs `TextEncoder`)                                                                                               |
+| Engine and views | 1     | `clock/phaser/`, `input/phaser/`, `load/dom/`, `load/phaser/`, `progress/phaser/`, `text/phaser/`, `view/phaser/`, `web/input/dom/`, `web/save/dom/`, `web/view/dom/` |
+|                  | 2     | `web/ui/dom/`, `web/view/phaser/`, `web/pwa/dom/`, `web/pwa/dom/storage/`                                                                                             |
+|                  | 3     | `web/ui/dom/controls/`, `web/ui/dom/layout/`, `web/pwa/dom/transfer/`                                                                                                 |
+|                  | 4     | `web/ui/dom/dialogs/`, `web/pwa/dom/routing/`                                                                                                                         |
+|                  | 5     | `web/crash/dom/`, `web/progress/dom/`                                                                                                                                 |
+|                  | 6     | `web/pwa/dom/launch/`                                                                                                                                                 |
+| Support          | 1     | `build/` (build-time code: pure at its top, Node and Vite in `build/vite/`), `testing/`                                                                               |
 
 Every `dom/` and `phaser/` directory is in Engine and views or Support, so only those bands
 import Phaser or the DOM. Nothing in `src/` imports `scripts/` or `tests/`.

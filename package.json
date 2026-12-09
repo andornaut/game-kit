@@ -104,6 +104,7 @@
     "./runtime/input/shortcutKeys": "./src/input/shortcutKeys.ts",
     "./runtime/input/targetPress": "./src/input/targetPress.ts",
     "./runtime/lines": "./src/lines.ts",
+    "./runtime/load/dom/requiredFonts": "./src/load/dom/requiredFonts.ts",
     "./runtime/load/loaderConfig": "./src/load/loaderConfig.ts",
     "./runtime/load/loadingAttempts": "./src/load/loadingAttempts.ts",
     "./runtime/load/phaser/watchLoader": "./src/load/phaser/watchLoader.ts",

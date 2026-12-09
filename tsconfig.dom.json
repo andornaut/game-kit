@@ -5,6 +5,7 @@
     "types": []
   },
   "files": [
+    "src/load/dom/requiredFonts.ts",
     "src/testing/dom/failingLocalStorage.ts",
     "src/web/crash/dom/crashScreen.ts",
     "src/web/input/dom/coarsePointer.ts",
