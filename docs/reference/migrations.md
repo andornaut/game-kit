@@ -4,8 +4,10 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## HUD disc press areas in 0.127.0
+## HUD disc press areas and dialogue choices in 0.127.0
 
+- Dialogue panels: `setChoices(choices)` (with the `choiceStack: { gap?, press?, pressOverlap? }` option and `DIALOGUE_CHOICE_STACK_CLASS`) arranges choices as a content-sized stack through `bindActionGroupFit`; delete game choice stacks and their fit wiring. A lead column taller than its box carries `data-ui-dialogue-scrolls`, reserves `--ui-dialogue-scroll-reserve` (default 0) as end padding and takes `tabindex="0"` when it holds no focusable control; delete game scroll refits, tabindex toggling and scroll padding. A named exit in Next's place keeps one stable Next: `next.setContent({ kind: "text", label })`, a new action identity from `getAction`, then `layout()`.
+- `FormRowPaint.labelInkTopPx` gives the label's first ink line from the row's padded content top; `frameGridOrigin(turn, rect)` (`runtime/view/pagePoint`) gives a turned frame's grid origin for `deviceGrid`. Delete local copies.
 - A disc bound with `bindHudDiscHeld` carries `data-ui-hud-disc-held` (`HUD_DISC_HELD_ATTRIBUTE`) and `touch-action: none` on its button and press area (from `hudDisc.css`), so a browser pan no longer cancels a held touch that moves off the disc. Load `hudDisc.css` for held discs and remove game-side `touch-action` workarounds.
 - Extend a HUD disc press area past its face with `setHudDiscHitArea({ top, right, bottom, left }, disc)` (`runtime/web/ui/dom/hudDisc`, `--ui-hud-disc-hit-*` in base px) where the game places the disc itself; a disc in an action group keeps the group press area. The face, press dip, focus ring and layout are unchanged, and no existing disc changes. Delete game press shapes and canvas touch-role routing for discs this covers.
 
