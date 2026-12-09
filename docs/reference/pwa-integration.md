@@ -135,6 +135,12 @@ binding when the owner ends. A browser with no usable interception retains its o
 History interception can require trusted input before the first Back. Existing Firefox
 Android installed-app support limits apply.
 
+For a start screen's Exit, call `exitApp(browserExitPage(), options?)` from
+`runtime/web/pwa/dom/exitApp` where `exitOffered` is true. In an installed
+app's window it calls `close()`. Elsewhere, `tab: "home"` (the default) goes to
+`HOME_URL`, and `tab: "close"` calls `close()` as well, so Exit never navigates,
+even after the app window has moved into a browser tab.
+
 ## Install packs
 
 Set `packs: { maxBytes }` on `precachePlugin` to batch small assets without changing their logical URLs. See the
