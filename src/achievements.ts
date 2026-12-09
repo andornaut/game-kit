@@ -2,6 +2,7 @@
 // The game owns the condition union, its evaluators, the scopes and facts they are judged at,
 // tiers, strings, art and storage keys. This module judges conditions, orders and awards
 // badges, keeps the earned record in its own versioned save and queues unlock notices.
+import { clampFromMinimum } from "./numbers.ts";
 import {
   type Checked,
   type SaveFormat,
@@ -69,7 +70,7 @@ function kindOf<Cond extends { readonly kind: string }, Scope extends string, Fa
 }
 
 function clamped({ have, need }: Progress): Progress {
-  return { have: Math.max(0, Math.min(have, need)), need };
+  return { have: clampFromMinimum(0, need, have), need };
 }
 
 function fraction({ have, need }: Progress): number {

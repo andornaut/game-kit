@@ -1,6 +1,7 @@
 // The fixed-step traversal kernel shared by `traversal` and `movementMap`. Not a package export:
 // `stepTraversal` validates every call's geometry, and `stepStaticTraversal` serves a builder that
 // validated its static geometry once.
+import { clampFromMinimum } from "../numbers.ts";
 import type { Point, Rect } from "../rect.ts";
 
 export interface TraversalMotionSegment {
@@ -229,7 +230,7 @@ function atTime<Id>(
     from = segment.from;
     to = segment.to;
   }
-  const fraction = Math.max(0, Math.min(1, (at - start) / (end - start)));
+  const fraction = clampFromMinimum(0, 1, (at - start) / (end - start));
   return {
     ...from,
     x: from.x + (to.x - from.x) * fraction,

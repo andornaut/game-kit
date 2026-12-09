@@ -46,7 +46,7 @@ Module paths in this reference are implementation paths unless prefixed with a p
 
 ### Motion and pixel fonts
 
-- **Motion.** Games validate finite coordinates, starts and nonnegative durations. Zero duration changes instantly at its start. Infinite query positions select endpoints. Games retain clocks and randomness. `motion` re-exports the `Point` type from `rect`.
+- **Motion.** Games validate finite coordinates, starts and nonnegative durations. Zero duration changes instantly at its start. Infinite query positions select endpoints. `Easing` is `linear`, `sineInOut` or `smoothstep`. `easeProgress` holds progress between 0 and 1 first, so infinite progress gives an endpoint and NaN stays NaN. `smoothstep` is exactly `h * h * (3 - 2 * h)` for `h = Math.max(0, Math.min(1, progress))`. Games retain clocks and randomness. `motion` re-exports the `Point` type from `rect`.
 - **Pixel fonts.** `PixelFontContext` supplies glyph bits, widths, height, spacing and space width. The kit returns geometry and advances. Clients own glyph definitions and normalization. Phaser registration takes explicit font options and throws an `Error` naming the key when that texture key is invalid or already in use without a cached font.
 
 ### Loading and progress

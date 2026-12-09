@@ -1,3 +1,5 @@
+import { clampFromMinimum } from "./numbers.ts";
+
 // A position in the caller's coordinate units.
 export interface Point {
   readonly x: number;
@@ -23,6 +25,18 @@ export interface EdgeBox {
 // The left and top edges are inside the rect, the right and bottom edges outside.
 export function containsPoint(rect: Rect, x: number, y: number): boolean {
   return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
+}
+
+// Whether inner lies within outer, edges included: inner's edges may equal outer's. Like
+// rectsOverlap it compares the supplied edges without special cases, so an empty inner rect (zero
+// width or height) is contained when its edges lie within or on outer's.
+export function rectContains(outer: Rect, inner: Rect): boolean {
+  return (
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  );
 }
 
 // Whether two rects share any pixel.
@@ -65,7 +79,7 @@ export function rectAboveIn(
   size: Pick<Rect, "height" | "width">,
 ): Rect {
   const keep = (start: number, length: number, from: number, room: number) =>
-    Math.max(from, Math.min(start, from + room - length));
+    clampFromMinimum(from, from + room - length, start);
   return {
     ...size,
     x: keep(Math.round(at.x - size.width / 2), size.width, bounds.x, bounds.width),

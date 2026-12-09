@@ -1,9 +1,10 @@
-import { clamp01 } from "./numbers.ts";
+import { clamp01, clampFromMinimum } from "./numbers.ts";
 import type { Point } from "./rect.ts";
 
 export type { Point } from "./rect.ts";
 
-export type Easing = "linear" | "sineInOut";
+// smoothstep is h * h * (3 - 2 * h) with h = Math.max(0, Math.min(1, progress)).
+export type Easing = "linear" | "sineInOut" | "smoothstep";
 
 // Coordinates use the caller's units, independently on each axis.
 // Start and duration use the same progress unit, such as seconds or road scroll.
@@ -24,7 +25,12 @@ export function progressAt(start: number, duration: number, position: number): n
   return clamp01((position - start) / duration);
 }
 
+// Progress is held between 0 and 1 first, so infinite progress gives an endpoint. NaN stays NaN.
 export function easeProgress(easing: Easing, progress: number): number {
+  if (easing === "smoothstep") {
+    const h = clampFromMinimum(0, 1, progress);
+    return h * h * (3 - 2 * h);
+  }
   const held = clamp01(progress);
   return easing === "sineInOut" ? (1 - Math.cos(Math.PI * held)) / 2 : held;
 }

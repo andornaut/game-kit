@@ -66,9 +66,11 @@ Node and edge construction, window clipping and the canonical line format are do
 
 `ai/utility` scores candidate actions as `gate × base × Π curveValue × multiplier` and chooses one with hysteresis and a single seeded draw among near-equal scores, so replays from the same seed and inputs choose the same actions. Games own the inputs, actions, values and behaviour. Curves, hold rules and result reasons are documented in `src/ai/utility.ts`.
 
-## Numbers and text measurement
+## Numbers, rects and text measurement
 
-- `numbers.clamp(minimum, maximum, value)` does not reorder bounds and propagates NaN. `lerp` does not clamp. See `src/numbers.ts`.
+- `numbers.clamp(minimum, maximum, value)` is `Math.min(maximum, Math.max(minimum, value))`: it does not reorder bounds, the maximum wins when they are reversed, and NaN propagates. `clampFromMinimum(minimum, maximum, value)` is `Math.max(minimum, Math.min(maximum, value))`, the same except that the minimum wins when bounds are reversed. `lerp` does not clamp. See `src/numbers.ts`.
+- `numbers.modulo(modulus, value)` is exactly `((value % modulus) + modulus) % modulus`, so float results match bit for bit. A finite value and a positive finite modulus give a result in [0, modulus), +0 for -0 and for negative multiples. A NaN or infinite argument, or a zero modulus, gives NaN. It never throws.
+- `rect.rectContains(outer, inner)` holds when `inner` lies within `outer` with closed edges, so `inner`'s edges may equal `outer`'s. Like `rectsOverlap` it compares the supplied edges without special cases: an empty `inner` (zero width or height) is contained when its edges lie within or on `outer`'s. See `src/rect.ts`.
 - `text/bitmapFont.advanceWidth` measures pen advance, including trailing whitespace. `inkWidth` measures inked columns. See `src/text/bitmapFont.ts`.
 - `runtime/lines.fillNamesWith(resolve, line)` calls the resolver once per placeholder in input order. Return a string to substitute, or `undefined` to keep the placeholder. The resolver owns lookup and coercion. Replacement text is inserted literally.
 

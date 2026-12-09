@@ -7,6 +7,7 @@ import {
   edgeBoxesOverlap,
   insetRect,
   rectAboveIn,
+  rectContains,
   rectsOverlap,
 } from "./rect.ts";
 
@@ -23,6 +24,28 @@ describe("containsPoint", () => {
     ] as const) {
       expect(containsPoint(rect, x, y)).toBe(expected);
     }
+  });
+});
+
+describe("rectContains", () => {
+  const outer = { height: 20, width: 10, x: 5, y: 40 };
+
+  it.each([
+    ["itself", outer, true],
+    ["a rect inside it", { height: 2, width: 2, x: 8, y: 50 }, true],
+    ["a rect on its top-left edges", { height: 5, width: 5, x: 5, y: 40 }, true],
+    ["a rect on its right and bottom edges", { height: 5, width: 5, x: 10, y: 55 }, true],
+    ["a rect one past its right edge", { height: 5, width: 5, x: 11, y: 50 }, false],
+    ["a rect one past its bottom edge", { height: 5, width: 5, x: 8, y: 56 }, false],
+    ["a rect starting left of it", { height: 5, width: 5, x: 4, y: 50 }, false],
+    ["a rect starting above it", { height: 5, width: 5, x: 8, y: 39 }, false],
+    ["a rect around it", { height: 22, width: 12, x: 4, y: 39 }, false],
+    ["an empty rect inside it", { height: 0, width: 0, x: 8, y: 50 }, true],
+    ["an empty rect on its corner", { height: 0, width: 0, x: 15, y: 60 }, true],
+    ["an empty rect outside it", { height: 0, width: 0, x: 16, y: 50 }, false],
+    ["a rect with NaN edges", { height: 5, width: 5, x: NaN, y: 50 }, false],
+  ])("holds %s", (_, inner, expected) => {
+    expect(rectContains(outer, inner)).toBe(expected);
   });
 });
 

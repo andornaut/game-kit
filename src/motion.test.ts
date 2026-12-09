@@ -27,7 +27,7 @@ describe("progressAt", () => {
 
 describe("easeProgress", () => {
   it("has fixed endpoints and symmetric sine easing", () => {
-    for (const easing of ["linear", "sineInOut"] as const) {
+    for (const easing of ["linear", "sineInOut", "smoothstep"] as const) {
       expect(easeProgress(easing, -Infinity)).toBe(0);
       expect(easeProgress(easing, Infinity)).toBe(1);
       for (const progress of [0, 0.1, 0.25, 0.5, 0.9, 1]) {
@@ -36,6 +36,36 @@ describe("easeProgress", () => {
     }
     expect(easeProgress("sineInOut", 0.25)).toBeLessThan(0.25);
     expect(easeProgress("sineInOut", 0.75)).toBeGreaterThan(0.75);
+  });
+
+  it("matches the smoothstep formula bit for bit", () => {
+    for (const x of [
+      -Infinity,
+      -2,
+      -0.5,
+      -0,
+      0,
+      0.1,
+      0.25,
+      1 / 3,
+      0.5,
+      0.75,
+      0.9,
+      1,
+      1.5,
+      Infinity,
+    ]) {
+      const h = Math.max(0, Math.min(1, x));
+      expect(easeProgress("smoothstep", x)).toBe(h * h * (3 - 2 * h));
+    }
+    expect(easeProgress("smoothstep", 0.25)).toBe(0.15625);
+    expect(Object.is(easeProgress("smoothstep", -0), 0)).toBe(true);
+  });
+
+  it("keeps NaN progress NaN for every easing", () => {
+    for (const easing of ["linear", "sineInOut", "smoothstep"] as const) {
+      expect(easeProgress(easing, NaN)).toBeNaN();
+    }
   });
 });
 
