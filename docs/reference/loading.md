@@ -16,6 +16,8 @@ Continue entry through `onReady`, or check `state.kind === "ready"` only after t
 
 `web/progress/dom/loadingFailure.mountLoadingFailure({ onRetry }, parent)` returns `{ element, update, dispose }`. Wire `update` to the controller's `onState` and `onRetry` to its `retry`. Mount in a visible, non-inert parent outside font/art reveal gates. Native sans-serif and CSS system colours keep the shared alert readable if the game font or UI art fails. The same `LOADING_FAILURE_TEXT` gives every consumer the title `Loading failed`, the body `Some game files could not load. Try again.`, and the button `Retry`. Raw errors are not rendered. Success continues once. Another required failure returns the same alert. Dispose the view and controller together. Caller I/O already in flight is not cancelled by disposal.
 
+Show the progress of loads and retries on the single top loading bar, `web/progress/dom/topProgressBar`'s `mountTopProgressBar` ([contract](integration-contracts.md#loading-and-progress)), following the same foreground progress state.
+
 ## Required web fonts
 
 `load/dom/requiredFonts` provides two `RequiredLoadingResource` factories for `createRequiredLoading`. Each resource adds `onStatus(listener)`, which calls `listener` after `status()` may have changed and returns an unsubscribe function. Pass the registry's `invalidate`, and unsubscribe with the registry's teardown so no settle reaches it afterwards.

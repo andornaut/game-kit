@@ -179,6 +179,7 @@
     "./runtime/web/progress/dom/loadingFailure": "./src/web/progress/dom/loadingFailure.ts",
     "./runtime/web/progress/dom/progressBar": "./src/web/progress/dom/progressBar.ts",
     "./runtime/web/progress/dom/progressBar.css": "./src/web/progress/dom/progressBar.css",
+    "./runtime/web/progress/dom/topProgressBar": "./src/web/progress/dom/topProgressBar.ts",
     "./runtime/web/pwa/appWindow": "./src/web/pwa/appWindow.ts",
     "./runtime/web/pwa/backNavigation": "./src/web/pwa/backNavigation.ts",
     "./runtime/web/pwa/buildContract": "./src/web/pwa/buildContract.ts",

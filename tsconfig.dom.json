@@ -16,6 +16,7 @@
     "src/web/progress/dom/loadingFailure.ts",
     "src/web/progress/dom/progressBar.ts",
     "src/web/progress/dom/retryFocus.ts",
+    "src/web/progress/dom/topProgressBar.ts",
     "src/web/pwa/dom/audioUnlock.ts",
     "src/web/pwa/dom/backNavigation.ts",
     "src/web/pwa/dom/backReloadTail.ts",

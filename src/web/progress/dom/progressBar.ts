@@ -36,6 +36,12 @@ export interface DomProgressTiming extends ProgressMotion {
   readonly fullMs: number;
 }
 
+// A style's colours alone, which paint changes on a mounted bar.
+export type ProgressBarColours = Pick<
+  ProgressBarStyle,
+  "fills" | "frame" | "frameAlpha" | "track" | "trackAlpha"
+>;
+
 export interface DomProgressBarOptions {
   readonly style: ProgressBarStyle;
   readonly frame: Rect;
@@ -108,6 +114,9 @@ export function createDomProgressBar(
   parent: HTMLElement,
 ): {
   element: HTMLDivElement;
+  // Repaints the bar in colours, in place, so its state, full hold and travel carry on. Throws a
+  // RangeError unless colours has one fill per band.
+  paint(colours: ProgressBarColours): void;
   remove(): void;
   report(snapshot: ProgressSnapshot): void;
   update(value: ProgressValue): void;
@@ -141,6 +150,7 @@ export function createDomProgressBar(
   track.style.position = "absolute";
   track.style.backgroundColor = cssColour(style.track, style.trackAlpha);
   element.append(track);
+  const segments: HTMLDivElement[] = [];
   const bands = style.fills.map((colour) => {
     const band = document.createElement("div");
     band.className = PROGRESS_BAR_BAND_CLASS;
@@ -151,6 +161,7 @@ export function createDomProgressBar(
     segment.style.backgroundColor = cssColour(colour);
     band.append(segment);
     element.append(band);
+    segments.push(segment);
     return band;
   });
   const place = (child: HTMLElement, rect: Rect) => {
@@ -189,6 +200,18 @@ export function createDomProgressBar(
   parent.append(element);
   return {
     element,
+    paint(colours) {
+      if (colours.fills.length !== segments.length) {
+        throw new RangeError(
+          `Progress bar colours need ${segments.length} fills, not ${colours.fills.length}`,
+        );
+      }
+      element.style.backgroundColor = cssColour(colours.frame, colours.frameAlpha);
+      track.style.backgroundColor = cssColour(colours.track, colours.trackAlpha);
+      segments.forEach((segment, index) => {
+        segment.style.backgroundColor = cssColour(colours.fills[index]!);
+      });
+    },
     remove: () => element.remove(),
     report(snapshot) {
       if (snapshot.active) {

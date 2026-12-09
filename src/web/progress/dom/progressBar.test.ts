@@ -135,6 +135,19 @@ describe("createDomProgressBar", () => {
     expect(band.children[0]?.style.backgroundColor).toBe("#ead4aa");
   });
 
+  it("repaints its colours in place, keeping its state", () => {
+    const { bar, element, track } = mount();
+    bar.update(0.5);
+    bar.paint({ fills: [0x010203, 0x040506], frame: 0x111111, track: 0x222222, trackAlpha: 0.5 });
+    expect(element.style.backgroundColor).toBe("#111111");
+    expect(track.style.backgroundColor).toBe("rgba(34, 34, 34, 0.5)");
+    expect(
+      element.children.slice(1).map((band) => band.children[0]?.style.backgroundColor),
+    ).toEqual(["#010203", "#040506"]);
+    expect(element.dataset.state).toBe("determinate");
+    expect(() => bar.paint({ fills: [0], frame: 0, track: 0 })).toThrow(RangeError);
+  });
+
   it("rejects an invalid frame alpha", () => {
     expect(() => mount(undefined, { ...style, frameAlpha: -0.5 })).toThrow(RangeError);
   });
