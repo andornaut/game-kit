@@ -4,7 +4,9 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Safe-area edges, play-view geometry and action root fixes in 0.126.0
+## Safe-area edges, play-view geometry, action root ancestry and press cue in 0.126.0
+
+Breaking. Adopt 0.125.0 (with its Delivery Kit 10.0.0 coupling) first or in the same commit.
 
 - `bindActionGroupFit` takes one live binding per group: a second throws until the first is
   disposed, and the group's `dispose()` disposes its binding. Bind once per group and call
