@@ -146,7 +146,10 @@
 .game-kit-graphics-status .game-kit-graphics-copy:focus-visible::after {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--ui-focus-ring-edge, 0px));
+  inset: calc(-1 * var(--ui-focus-ring-edge-top, var(--ui-focus-ring-edge, 0px)))
+    calc(-1 * var(--ui-focus-ring-edge-right, var(--ui-focus-ring-edge, 0px)))
+    calc(-1 * var(--ui-focus-ring-edge-bottom, var(--ui-focus-ring-edge, 0px)))
+    calc(-1 * var(--ui-focus-ring-edge-left, var(--ui-focus-ring-edge, 0px)));
   border-radius: inherit;
   box-shadow:
     0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px)

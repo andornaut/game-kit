@@ -67,8 +67,20 @@ describe("buttonFrame.css", () => {
       expect(part).toContain("[data-ui-focus-fill]");
       expect(part).toContain("[data-ui-pressed])");
     }
-    // A frame that is its button's face starts the focus ring outside its edge.
-    expect(css).toContain("--ui-focus-ring-edge: var(--ui-button-frame-state-width);");
+  });
+
+  // A frame that is its button's face starts the focus ring outside its edge on every side: each
+  // side's own width where the frame's width differs by side, else the state's single width.
+  it("sets each side of the focus ring's edge from the frame's widths", () => {
+    const [frame] = blocks(css).filter(({ selector }) => selector === ".ui-button-frame");
+    const body = frame!.body.replace(/\(\s+/g, "(").replace(/,\s+/g, ", ").replace(/\s+\)/g, ")");
+    for (const side of ["top", "right", "bottom", "left"]) {
+      expect(body).toContain(
+        `--ui-focus-ring-edge-${side}: var(--ui-button-frame-width-${side}, var(--ui-button-frame-state-width));`,
+      );
+    }
+    // No single edge, which a four-value frame width would leave invalid.
+    expect(css).not.toMatch(/--ui-focus-ring-edge\s*:/);
   });
 
   it("uses system edges and fills in forced colours", () => {

@@ -221,6 +221,10 @@ describe("kit focus rings", () => {
     }));
   });
   const where = ({ path, selector }: { path: string; selector: string }) => `${path} ${selector}`;
+  // Each side starts outside its own edge, else the single edge, else the host's box.
+  const RING_INSET = `inset: ${(["top", "right", "bottom", "left"] as const)
+    .map((side) => `calc(-1 * var(--ui-focus-ring-edge-${side}, var(--ui-focus-ring-edge, 0px)))`)
+    .join(" ")};`;
 
   it("draws the ring only on a keyboard-focused host's ::after, outside its edge", () => {
     const rings = rules.filter(({ body }) => body.includes("--ui-focus-ring-1-width"));
@@ -237,7 +241,7 @@ describe("kit focus rings", () => {
         "var(--ui-colour-focus-ring, var(--ui-colour-text-primary, var(--crash-text)))",
       ]).toContain(colour);
       expect(rule.body, where(rule)).toContain(`box-shadow: ${focusRingShadow(colour!)};`);
-      expect(rule.body, where(rule)).toContain("inset: calc(-1 * var(--ui-focus-ring-edge, 0px));");
+      expect(rule.body, where(rule)).toContain(RING_INSET);
       expect(rule.body, where(rule)).toMatch(/border-radius: (inherit|50%);/);
       expect(rule.body, where(rule)).toContain("pointer-events: none;");
     }

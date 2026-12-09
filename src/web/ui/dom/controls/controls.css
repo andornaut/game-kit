@@ -49,15 +49,20 @@ button:is(.ui-control-button, .ui-standard-button):focus-visible,
    (--ui-focus-ring-1-colour and --ui-focus-ring-1-width to -3-) as spread shadows outside the
    host's edge, following its border radius, in a pseudo-element that takes no layout space and
    keeps the host's own shadows. A host with a border sets --ui-focus-ring-edge (its border
-   width, default 0px) so the ring starts outside it. Only :focus-visible draws it, so a pointer
-   or touch focus and a script's focus after a press show none; press, hold and selection never
-   draw a ring. Forced colours draw its whole depth as a Highlight outline. */
+   width, default 0px) so the ring starts outside it, or each side's (--ui-focus-ring-edge-top,
+   -right, -bottom and -left, each defaulting to it) where the widths differ by side. Only
+   :focus-visible draws it, so a pointer or touch focus and a script's focus after a press show
+   none; press, hold and selection never draw a ring. Forced colours draw its whole depth as a
+   Highlight outline. */
 button:is(.ui-control-button, .ui-button-face):not(.ui-hud-disc-face):focus-visible::after,
 button.ui-standard-button:focus-visible > .ui-button-face:not(.ui-hud-disc-face)::after,
 .ui-slider-row:focus-visible::after {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--ui-focus-ring-edge, 0px));
+  inset: calc(-1 * var(--ui-focus-ring-edge-top, var(--ui-focus-ring-edge, 0px)))
+    calc(-1 * var(--ui-focus-ring-edge-right, var(--ui-focus-ring-edge, 0px)))
+    calc(-1 * var(--ui-focus-ring-edge-bottom, var(--ui-focus-ring-edge, 0px)))
+    calc(-1 * var(--ui-focus-ring-edge-left, var(--ui-focus-ring-edge, 0px)));
   border-radius: inherit;
   box-shadow:
     0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px)

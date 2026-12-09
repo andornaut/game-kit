@@ -7,14 +7,26 @@
    for the idle frame, and the same three for primary, selected, pressed, primary-pressed and
    disabled, such as --ui-button-frame-primary-pressed-image. A state's token left unset takes the
    idle one, a primary pressed one the primary one. The last matching state wins: primary,
-   selected, pressed, then disabled. */
+   selected, pressed, then disabled. A frame whose width differs by side, such as 4px 2px 6px
+   2px, also gives each side as --ui-button-frame-width-top, -right, -bottom and -left, in every
+   state. */
 
 :where(.ui-button-frame) {
   --ui-button-frame-state-image: var(--ui-button-frame-image, none);
   --ui-button-frame-state-slice: var(--ui-button-frame-slice, 0);
   --ui-button-frame-state-width: var(--ui-button-frame-width, 0px);
-  /* A frame that is its button's face carries the focus ring outside its edge. */
-  --ui-focus-ring-edge: var(--ui-button-frame-state-width);
+  /* A frame that is its button's face carries the focus ring outside its edge on every side:
+     each side's width, else the state's frame width, a single length. */
+  --ui-focus-ring-edge-top: var(--ui-button-frame-width-top, var(--ui-button-frame-state-width));
+  --ui-focus-ring-edge-right: var(
+    --ui-button-frame-width-right,
+    var(--ui-button-frame-state-width)
+  );
+  --ui-focus-ring-edge-bottom: var(
+    --ui-button-frame-width-bottom,
+    var(--ui-button-frame-state-width)
+  );
+  --ui-focus-ring-edge-left: var(--ui-button-frame-width-left, var(--ui-button-frame-state-width));
 
   box-sizing: border-box;
   border-style: solid;

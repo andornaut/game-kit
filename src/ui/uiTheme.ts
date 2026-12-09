@@ -64,7 +64,9 @@ export const FOCUS_RING_INSET_ATTRIBUTE = "data-ui-focus-ring-inset";
 // in base px at --ui-unit, following the control's border radius and taking no layout space. The
 // first band defaults to FOCUS_RING_WIDTH in the focusRing slot, else textPrimary (the text colour
 // of the surface the control sits on, so it reads on dark and light faces alike), else Highlight;
-// the others to none. Forced colours draw the whole depth in Highlight.
+// the others to none. Forced colours draw the whole depth in Highlight. A host with a border of
+// its own starts the ring outside it with --ui-focus-ring-edge, or with --ui-focus-ring-edge-top,
+// -right, -bottom and -left, each defaulting to it, where the border's width differs by side.
 export const FOCUS_RING_BANDS = 3;
 export const FOCUS_RING_WIDTH = 2;
 

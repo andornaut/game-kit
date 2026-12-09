@@ -95,7 +95,11 @@ describe("crash.css", () => {
         "var(--ui-colour-focus-ring, var(--ui-colour-text-primary, var(--crash-text)))",
       )};`,
     );
-    expect(ring).toContain("inset: calc(-1 * var(--ui-focus-ring-edge, 0px));");
+    expect(ring).toContain(
+      `inset: ${EDGES.map(
+        (edge) => `calc(-1 * var(--ui-focus-ring-edge-${edge}, var(--ui-focus-ring-edge, 0px)))`,
+      ).join(" ")};`,
+    );
     expect(forced).toContain(`outline: ${focusRingDepth()} solid Highlight;`);
     expect(flat).toContain("--ui-focus-ring-edge: 3px;");
     const summary =
