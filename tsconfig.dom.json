@@ -26,6 +26,7 @@
     "src/web/pwa/dom/launch/landingPage.ts",
     "src/web/pwa/dom/launch/launch.ts",
     "src/web/pwa/dom/launch/launchGroups.ts",
+    "src/web/pwa/dom/launch/launchProgressSink.ts",
     "src/web/pwa/dom/launch/registerRouter.ts",
     "src/web/pwa/dom/launch/replayState.ts",
     "src/web/pwa/dom/launch/updateOffer.ts",

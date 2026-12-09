@@ -194,6 +194,12 @@ export {
   type LaunchFailureSnapshot,
   type LaunchFailureState,
 } from "./installFailure.ts";
+export {
+  type BootProgress,
+  type LaunchProgressSink,
+  launchProgressSink,
+  type LaunchProgressSinkOptions,
+} from "./launchProgressSink.ts";
 export { registerRouter, type RouterContainer } from "./registerRouter.ts";
 export { createReplayState, type ReplayState } from "./replayState.ts";
 export {

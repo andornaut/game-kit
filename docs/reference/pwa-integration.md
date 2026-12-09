@@ -211,7 +211,8 @@ Opt in with `LaunchOptions.onUpdateProgress` from `runtime/web/pwa/dom/launch`. 
 | `applied`, `applyFailed`  | End Apply. Continue handling any rejected `updateNow` promise.                                            |
 
 Keep one presenter per document. Use these events instead of separate legacy staging or Apply
-activity when opted in. Keep `onProgress` for first install and ordinary boot. Session storage
+activity when opted in. Keep `onProgress` for first install and ordinary boot, for example through
+`launchProgressSink` ([first-install progress](integration-contracts.md#offline-play-and-saves)). Session storage
 carries the version across a successful Apply. If the record cannot be used, boot reports
 normally. Automatic and save-required activation use their existing reporting.
 
