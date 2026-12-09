@@ -735,6 +735,42 @@ describe("bindHudDiscHeld", () => {
     use.dispose();
   });
 
+  // The media queries for the primary pointer never limit a hold: a touch holds where the primary
+  // pointer is fine (happy-dom matches no (pointer: coarse)).
+  it("holds for the pointer types it takes, whatever the primary pointer", () => {
+    expect(matchMedia("(pointer: coarse)").matches).toBe(false);
+    const jump = disc();
+    const onHeld = vi.fn();
+    const held = bindHudDiscHeld({ onHeld, pointerTypes: ["pen", "touch"] }, jump);
+    const mouse = pointer("pointerdown", jump.element, 1, { button: 0, pointerType: "mouse" });
+    expect(mouse.defaultPrevented).toBe(false);
+    expect(held.held()).toBe(false);
+    pointer("pointerdown", jump.element, 2, { pointerType: "pen" });
+    pointer("pointerdown", jump.element, 3);
+    pointer("pointerup", jump.element, 2, { pointerType: "pen" });
+    expect(held.held()).toBe(true);
+    // The mouse's release lets nothing go.
+    pointer("pointerup", jump.element, 1, { button: 0, pointerType: "mouse" });
+    expect(held.held()).toBe(true);
+    pointer("pointerup", jump.element, 3);
+    expect(onHeld.mock.calls).toEqual([[true], [false]]);
+    held.dispose();
+    // By default the mouse's primary button holds as well.
+    const all = bindHudDiscHeld({ onHeld }, jump);
+    pointer("pointerdown", jump.element, 1, { button: 0, pointerType: "mouse" });
+    expect(all.held()).toBe(true);
+    all.dispose();
+  });
+
+  it.each([[[]], [["touch", "finger"]]])("refuses pointerTypes %j", (pointerTypes) => {
+    expect(() =>
+      bindHudDiscHeld(
+        { onHeld: vi.fn(), pointerTypes: pointerTypes as unknown as readonly "touch"[] },
+        disc(),
+      ),
+    ).toThrow(RangeError);
+  });
+
   it("takes no hold while refused by the guard or unavailable, and lets go on release", () => {
     const jump = disc();
     let accepts = false;

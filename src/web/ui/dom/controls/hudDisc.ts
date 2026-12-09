@@ -355,6 +355,11 @@ export async function cutPressedStrip(
   return { ...timing, url };
 }
 
+// A pointer type a held disc may take (PointerEvent.pointerType).
+export type HudDiscPointerType = "mouse" | "pen" | "touch";
+
+const POINTER_TYPES: readonly HudDiscPointerType[] = ["mouse", "pen", "touch"];
+
 export interface HudDiscHeldOptions {
   // Whether a new pointer may hold the disc now: the game's readiness, scene and modal guards.
   // Read at each pointerdown.
@@ -362,6 +367,9 @@ export interface HudDiscHeldOptions {
   // Called with true when the first pointer goes down on the disc and with false when the last
   // pointer holding it lifts or is cancelled, or on release() or dispose().
   readonly onHeld: (held: boolean) => void;
+  // The pointer types that hold the disc, every one by default, such as ["pen", "touch"] where the
+  // game takes mouse buttons itself. The primary pointer's media query never limits them.
+  readonly pointerTypes?: readonly HudDiscPointerType[];
 }
 
 export interface HudDiscHeld {
@@ -379,9 +387,19 @@ export interface HudDiscHeld {
 // cancels the touch to pan or zoom, and the touch keeps its implicit pointer capture on the
 // button. The disc paints pressed while held. The native click a
 // held press ends in is consumed, so a hold never also activates the disc's action; keyboard and
-// accessibility clicks keep it. A disabled or unavailable disc takes no hold. This is separate
-// from the discrete hold rule of bindHoldActions, which the disc's action keeps.
+// accessibility clicks keep it. A disabled or unavailable disc takes no hold, nor does a pointer
+// of a type left out of options.pointerTypes, whose press the disc leaves alone. A touch holds
+// whatever the primary pointer is, such as on a laptop with a touch screen and a trackpad. This is
+// separate from the discrete hold rule of bindHoldActions, which the disc's action keeps. Throws
+// RangeError on pointerTypes that are empty or name an unknown type.
 export function bindHudDiscHeld(options: HudDiscHeldOptions, disc: HudDiscView): HudDiscHeld {
+  const types = new Set<string>(options.pointerTypes ?? POINTER_TYPES);
+  if (
+    types.size === 0 ||
+    [...types].some((type) => !POINTER_TYPES.includes(type as HudDiscPointerType))
+  ) {
+    throw new RangeError(`pointerTypes must name one or more of ${POINTER_TYPES.join(", ")}`);
+  }
   const { element } = disc;
   const document = element.ownerDocument;
   const view = document.defaultView;
@@ -400,6 +418,7 @@ export function bindHudDiscHeld(options: HudDiscHeldOptions, disc: HudDiscView):
   const onDown = (event: PointerEvent) => {
     if (
       disposed ||
+      (options.pointerTypes !== undefined && !types.has(event.pointerType)) ||
       (event.pointerType === "mouse" && event.button !== 0) ||
       pointers.has(event.pointerId) ||
       !usable() ||
