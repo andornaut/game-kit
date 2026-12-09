@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## First-install failure state in 0.122.0
+
+Added `createLaunchFailureState()` to `runtime/web/pwa/dom/launch`. Pass its
+`reportFailure` as the launch `onFailure` and subscribe a view to its `{ state, retry }`
+snapshots instead of a game-owned attempt counter and Retry target.
+
 ## Frame-driven progress retirement in 0.121.0
 
 Removed `createProgressDisplay` from `runtime/progressState` and
