@@ -94,8 +94,8 @@ describe("createDomProgressBar", () => {
     const { element } = mount({ cycleMs: 1200, fadeMs: 150, fullMs: 300, segment: 0.3 });
     expect([...element.style.custom]).toEqual([
       [PROGRESS_BAR_PROPERTIES.cycle, "1200ms"],
-      [PROGRESS_BAR_PROPERTIES.full, "300ms"],
       [PROGRESS_BAR_PROPERTIES.fade, "150ms"],
+      [PROGRESS_BAR_PROPERTIES.full, "300ms"],
       [PROGRESS_BAR_PROPERTIES.segment, "0.3"],
       [PROGRESS_BAR_PROPERTIES.segmentWidth, "30px"],
       [PROGRESS_BAR_PROPERTIES.steps, "130"],
