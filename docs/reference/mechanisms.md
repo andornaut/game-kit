@@ -74,6 +74,7 @@ Node and edge construction, window clipping and the canonical line format are do
 - `rect.rectContains(outer, inner)` holds when `inner` lies within `outer` with closed edges, so `inner`'s edges may equal `outer`'s. Like `rectsOverlap` it compares the supplied edges without special cases: an empty `inner` (zero width or height) is contained when its edges lie within or on `outer`'s. See `src/rect.ts`.
 - `text/bitmapFont.advanceWidth` measures pen advance, including trailing whitespace. `inkWidth` measures inked columns. See `src/text/bitmapFont.ts`.
 - `runtime/lines.fillNamesWith(resolve, line)` calls the resolver once per placeholder in input order. Return a string to substitute, or `undefined` to keep the placeholder. The resolver owns lookup and coercion. Replacement text is inserted literally.
+- `runtime/lines.lineParts(options, line)` splits a line into ordered `{ kind: "text", text }` and `{ kind: "name", name, source }` parts, where `source` is the token as written. No text part is empty, so adjacent names give consecutive name parts and an empty line gives none. `{}` and a lone brace stay text. `names: "any"` (the default) takes any brace pair around characters other than braces, so a malformed name such as `{Two Words}` still reaches the caller. `names: "word"` takes only `\w+` names, as `placeholders` and `fillNames` do, and leaves other braces in the text. Unknown-name policy stays with the caller.
 
 ## View coordinates
 

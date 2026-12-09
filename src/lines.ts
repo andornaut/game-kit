@@ -13,6 +13,40 @@ export function placeholders(line: string): string[] {
   return [...line.matchAll(/\{(\w+)\}/g)].map((match) => match[1] ?? "");
 }
 
+// A line's text runs and {name} tokens in order. source is the token as written, braces included.
+export type LinePart =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "name"; readonly name: string; readonly source: string };
+
+export interface LinePartsOptions {
+  // "any" (the default) takes every brace pair around one or more characters other than braces as
+  // a name, so a malformed name such as {two words} still reaches the caller to reject. "word"
+  // takes only word characters, as placeholders and fillNames do, and leaves any other braces in
+  // the text.
+  readonly names?: "any" | "word";
+}
+
+const NAME_PATTERNS = { any: /\{([^{}]+)\}/g, word: /\{(\w+)\}/g };
+
+// No text part is empty, so adjacent names give consecutive name parts and "" gives none. "{}"
+// and a lone brace stay text. Which names are known, and what to do with the rest, is the
+// caller's.
+export function lineParts(options: LinePartsOptions, line: string): LinePart[] {
+  const parts: LinePart[] = [];
+  let start = 0;
+  for (const match of line.matchAll(NAME_PATTERNS[options.names ?? "any"])) {
+    if (match.index > start) {
+      parts.push({ kind: "text", text: line.slice(start, match.index) });
+    }
+    parts.push({ kind: "name", name: match[1] ?? "", source: match[0] });
+    start = match.index + match[0].length;
+  }
+  if (start < line.length) {
+    parts.push({ kind: "text", text: line.slice(start) });
+  }
+  return parts;
+}
+
 // Every name, wherever it appears, is replaced by its value; an unknown name is left as is.
 export function fillNames(line: string, values: Readonly<Record<string, string>>): string {
   return fillNamesWith((name) => values[name], line);
