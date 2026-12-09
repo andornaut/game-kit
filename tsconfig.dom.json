@@ -55,6 +55,7 @@
     "src/web/ui/dom/controls/buttonLayout.ts",
     "src/web/ui/dom/controls/buttonSkin.ts",
     "src/web/ui/dom/controls/formRow.ts",
+    "src/web/ui/dom/controls/formRowInk.ts",
     "src/web/ui/dom/controls/hudDisc.ts",
     "src/web/ui/dom/controls/navigationControl.ts",
     "src/web/ui/dom/controls/pager.ts",

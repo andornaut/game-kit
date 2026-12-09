@@ -8,6 +8,7 @@ import {
   type FormRowsGeometry,
   formRowsGeometry,
 } from "../../../../ui/layout/formRow.ts";
+import { textRoleClass } from "../../../../ui/uiTheme.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import { type ButtonOptions, type ButtonState, type ButtonView, createButton } from "./button.ts";
@@ -34,9 +35,12 @@ export const FORM_ROW_ICON_CLASS = "ui-form-row-icon";
 export const FORM_ROW_TEXT_CLASS = "ui-form-row-text";
 export const FORM_ROW_LABEL_CLASS = "ui-form-row-label";
 export const FORM_ROW_NOTE_CLASS = "ui-form-row-note";
+export const FORM_ROW_NOTE_LINE_CLASS = "ui-form-row-note-line";
 export const FORM_ROW_VALUE_CLASS = "ui-form-row-value";
 export const FORM_ROW_STATE_CLASS = "ui-form-row-state";
 export const SWITCH_CLASS = "ui-switch";
+export const SWITCH_GLYPH_CLASS = "ui-switch-glyph";
+export const SWITCH_GLYPH_ATTRIBUTE = "data-ui-switch-glyph";
 export const FORM_ROW_FACE_CLASS = "ui-form-row-face";
 const FORM_ROWS_DIVIDERS_ATTRIBUTE = "data-ui-form-dividers";
 const FORM_ROWS_ICON_TEXT_GAP_ATTRIBUTE = "data-ui-form-icon-text-gap";
@@ -68,6 +72,8 @@ export interface PlacedFormRowEntry {
   readonly height?: number;
   readonly painted?: FormRowPaintedBounds;
   readonly valueHeight?: number;
+  // This row's value stack offset (FormRowsRow.valueOffset), in place of the row's own.
+  readonly valueOffset?: number;
 }
 
 export interface FormRowsView {
@@ -119,6 +125,7 @@ export function createFormRows(
         ...(row.height === undefined ? {} : { height: row.height }),
         ...(row.painted === undefined ? {} : { painted: row.painted }),
         ...(row.valueHeight === undefined ? {} : { valueHeight: row.valueHeight }),
+        ...(row.valueOffset === undefined ? {} : { valueOffset: row.valueOffset }),
       })),
       width: context.width,
     };
@@ -173,7 +180,9 @@ export function createFormRows(
           placedBoxes.delete(row.element);
         }
         shown.forEach((row, i) => {
-          placedBoxes.set(row.element, placed.rows[i]!.row);
+          if (!headings.has(row.element)) {
+            placedBoxes.set(row.element, placed.rows[i]!.row);
+          }
           row.element.toggleAttribute(
             FORM_ROW_MEASURED_VALUE_ATTRIBUTE,
             row.valueHeight !== undefined,
@@ -334,13 +343,18 @@ export interface FormRowState extends Omit<ButtonState, "toggled"> {
 }
 
 export interface FormRowOptions extends Omit<ButtonOptions, "appearance" | "content" | "getState"> {
-  // Player text: the row's name, and its note, read as its description.
+  // Player text: the row's name, and its note, read as its description: one string, or one
+  // string per line, such as an item's level and the reason it is unavailable.
   readonly label: string;
-  readonly note?: string;
+  readonly note?: FormRowNote;
   // The game's decorative icon art, one state-free frame.
   readonly icon?: Element;
   // Makes the row a switch.
   readonly switch?: boolean;
+  // A switch row's glyph in its track in place of the ui-switch art, such as createSwitchGlyph or
+  // the game's own, holding a [data-ui-switch-state="off"] and a [data-ui-switch-state="on"]
+  // part; the row shows the part for its state. Decorative. Switch rows only.
+  readonly switchGlyph?: Element;
   // Makes the row a one-action row: the label (and the icon before it) on one standard button
   // face of this whole-unit size, in the game's className and role, centred in the whole row, its
   // padding included. It takes no switch, note or value.
@@ -352,6 +366,9 @@ export interface FormRowOptions extends Omit<ButtonOptions, "appearance" | "cont
   // Whole units the row's art (every child but a one-action row's face) moves down while it is
   // pressed and not disabled.
   readonly pressDip?: number;
+  // Whole units from the first line's top to this row's value stack, in place of the layout's
+  // value.offset, in a start-aligned list; a placed entry's valueOffset replaces it there.
+  readonly valueOffset?: number;
   readonly getState?: (element: HTMLButtonElement) => FormRowState;
   readonly className?: string;
 }
@@ -376,7 +393,7 @@ export interface FormRowView {
   // The face, on a one-action row.
   readonly face?: HTMLElement;
   setLabel(label: string): void;
-  setNote(note: string | undefined): void;
+  setNote(note: FormRowNote | undefined): void;
   // Corrects optical spacing inside a stack with explicit spacing. Omit to clear.
   setInkSpacing(spacing?: FormRowInkSpacing): void;
   refresh(): void;
@@ -386,12 +403,101 @@ export interface FormRowView {
   dispose(): void;
 }
 
+export const FORM_HEADING_CLASS = "ui-form-heading";
+
+// Section headings in form lists, which take no presses.
+const headings = new WeakSet<HTMLElement>();
+
+export interface FormHeadingOptions {
+  // Player text: the section's name.
+  readonly text: string;
+  // The heading level. Default 3.
+  readonly level?: 2 | 3 | 4 | 5 | 6;
+  readonly className?: string;
+}
+
+export interface FormHeadingView {
+  readonly element: HTMLHeadingElement;
+  setText(text: string): void;
+}
+
+// A section heading in a form list: a heading element across every column, the list's gap above
+// and below it as a row's, in the label text role. In a placed list it is a row of its entry's
+// height (the layout's by default) that takes no presses. Throws RangeError on an unknown level.
+export function createFormHeading(
+  document: Document,
+  options: FormHeadingOptions,
+): FormHeadingView {
+  const { level = 3 } = options;
+  if (![2, 3, 4, 5, 6].includes(level)) {
+    throw new RangeError("A form heading's level is 2 to 6");
+  }
+  const element = document.createElement(`h${level}`) as HTMLHeadingElement;
+  element.className =
+    `${options.className ?? ""} ${FORM_HEADING_CLASS} ${textRoleClass("label")}`.trim();
+  element.textContent = options.text;
+  headings.add(element);
+  rowHooks.set(element, {
+    entry: () => ({}),
+    place: (placement) => () => writeLayoutProperties(placement.properties, element),
+  });
+  return {
+    element,
+    setText(text) {
+      element.textContent = text;
+    },
+  };
+}
+
+// A note: one string, or its lines in order. Empty lines and an empty list show no note.
+export type FormRowNote = string | readonly string[];
+
 let rows = 0;
 
 function span(document: Document, className: string): HTMLElement {
   const element = document.createElement("span");
   element.className = className;
   return element;
+}
+
+// The kit switch glyph in a 32 by 16 unit box: a rounded track with a round knob at its start when
+// off and at its end when on, each state its own [data-ui-switch-state] part. formRow.css fills
+// the track from --ui-switch-track (on: --ui-switch-track-on) and the knob from --ui-switch-knob.
+export function createSwitchGlyph(document: Document): SVGSVGElement {
+  const svg = "http://www.w3.org/2000/svg";
+  const node = (tag: string, attributes: Readonly<Record<string, string>>) => {
+    const created = document.createElementNS(svg, tag);
+    for (const [name, value] of Object.entries(attributes)) {
+      created.setAttribute(name, value);
+    }
+    return created;
+  };
+  const glyph = node("svg", {
+    "aria-hidden": "true",
+    class: SWITCH_GLYPH_CLASS,
+    focusable: "false",
+    viewBox: "0 0 32 16",
+  }) as SVGSVGElement;
+  for (const [state, knob] of [
+    ["off", "8"],
+    ["on", "24"],
+  ] as const) {
+    const part = node("g", { "data-ui-switch-state": state });
+    part.append(
+      node("rect", { class: "ui-switch-glyph-track", height: "16", rx: "8", width: "32" }),
+      node("circle", { class: "ui-switch-glyph-knob", cx: knob, cy: "8", r: "6" }),
+    );
+    glyph.append(part);
+  }
+  return glyph;
+}
+
+// A note's shown lines: a string's, or the nonempty strings of a list.
+function noteLines(note: FormRowNote | undefined): readonly string[] {
+  if (note === undefined) {
+    return [];
+  }
+  return (typeof note === "string" ? [note] : note).filter((line) => line !== "");
 }
 
 // A whole number of units, at least 0. Throws RangeError otherwise.
@@ -402,9 +508,26 @@ function checkWhole(name: string, value: number): void {
 }
 
 export function createFormRow(document: Document, options: FormRowOptions): FormRowView {
-  const { action, className, getState, icon, label, note: noteText, pressDip, ...button } = options;
+  const {
+    action,
+    className,
+    getState,
+    icon,
+    label,
+    note: noteText,
+    pressDip,
+    switchGlyph,
+    valueOffset,
+    ...button
+  } = options;
+  if (switchGlyph !== undefined && options.switch !== true) {
+    throw new RangeError("Only a switch row takes a switch glyph");
+  }
   if (pressDip !== undefined) {
     checkWhole("pressDip", pressDip);
+  }
+  if (valueOffset !== undefined) {
+    checkWhole("valueOffset", valueOffset);
   }
   if (action !== undefined) {
     checkWhole("action.size.width", action.size.width);
@@ -412,7 +535,7 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     if (action.size.width < 1 || action.size.height < 1) {
       throw new RangeError("A one-action row's face must be at least 1 unit across and down");
     }
-    if (options.switch === true || (noteText !== undefined && noteText !== "")) {
+    if (options.switch === true || noteLines(noteText).length > 0) {
       throw new RangeError("A one-action row takes no switch or note");
     }
   }
@@ -429,6 +552,11 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
   note.setAttribute("aria-hidden", "true");
   const value = span(document, FORM_ROW_VALUE_CLASS);
   const track = options.switch === true ? span(document, SWITCH_CLASS) : undefined;
+  if (track !== undefined && switchGlyph !== undefined) {
+    switchGlyph.setAttribute("aria-hidden", "true");
+    track.setAttribute(SWITCH_GLYPH_ATTRIBUTE, "");
+    track.append(switchGlyph);
+  }
   const state = span(document, FORM_ROW_STATE_CLASS);
   state.id = `${id}-value`;
   state.setAttribute("aria-hidden", "true");
@@ -502,12 +630,27 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     view.element.setAttribute(FORM_ROW_PRESS_DIP_ATTRIBUTE, "");
     writeLayoutProperties({ "--ui-form-row-press-dip": pressDip }, view.element);
   }
-  const setNote = (next: string | undefined) => {
-    if (action !== undefined && next !== undefined && next !== "") {
+  if (valueOffset !== undefined) {
+    writeLayoutProperties({ "--ui-form-value-offset": valueOffset }, view.element);
+  }
+  const setNote = (next: FormRowNote | undefined) => {
+    const lines = noteLines(next);
+    if (action !== undefined && lines.length > 0) {
       throw new RangeError("A one-action row takes no note");
     }
-    noteShown = next !== undefined && next !== "";
-    note.textContent = noteShown ? next! : "";
+    noteShown = lines.length > 0;
+    // One line is the note's text; more are a line each, read in order.
+    if (typeof next === "string" || lines.length < 2) {
+      note.textContent = lines[0] ?? "";
+    } else {
+      note.replaceChildren(
+        ...lines.map((line) => {
+          const element = span(document, FORM_ROW_NOTE_LINE_CLASS);
+          element.textContent = line;
+          return element;
+        }),
+      );
+    }
     note.hidden = !noteShown;
     describe(view.element, valueShown);
   };
@@ -517,6 +660,7 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
       switch: track !== undefined,
       ...(action === undefined ? {} : { action: action.size }),
       ...(pressDip === undefined ? {} : { pressDip }),
+      ...(valueOffset === undefined ? {} : { valueOffset }),
     }),
     place: (placement) => () => writeLayoutProperties(placement.properties, view.element),
   });

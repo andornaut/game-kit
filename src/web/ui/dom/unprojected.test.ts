@@ -14,25 +14,29 @@ import { createModalFrame } from "./dialogs/modalFrame.ts";
 // Callers without a projection get the same markup, inline styles and CSS as GameKit 0.83.0. The
 // digests are of 0.83.0's output for the same calls, and of its stylesheets with comments removed
 // and whitespace collapsed. Rules for opt-in parts (one-action rows and press dips, 0.90.0) apply
-// only to rows that set them, so they are removed too. A placed list without the 0.90.0 options
-// (artPixel and gaps) writes what 0.89.0 wrote. A placed list without per-row heights, and every
-// row without an action, writes what 0.90.0 wrote; those digests are of 0.90.0's output. A
-// two-action kit footer with align edges keeps 0.83.0's edge placement. The groups' children are
-// appended in screen order, with the hidden action after the visible one before it in the caller's
-// order, so the group moves none of them.
+// only to rows that set them, so they are removed too, as are the switch glyph, note line and
+// section heading rules. A placed list without the 0.90.0 options (artPixel and gaps) writes what
+// 0.89.0 wrote. A placed list without per-row heights, and every row without an action, writes what
+// 0.90.0 wrote; those digests are of 0.90.0's output. A two-action kit footer with align edges
+// keeps 0.83.0's edge placement. The groups' children are appended in screen order, with the hidden
+// action after the visible one before it in the caller's order, so the group moves none of them.
 
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const markup = (...elements: Element[]) => elements.map((e) => e.outerHTML).join("\n");
+
+const OPT_IN_RULES = new RegExp(
+  String.raw`[^{}]*(projected|data-ui-form-(action|press-dip|spacing|dividers|icon-text-gap)` +
+    String.raw`|ui-switch-glyph|data-ui-switch-state|ui-form-row-note-line|ui-form-heading)` +
+    String.raw`[^{}]*\{[^{}]*\}`,
+  "g",
+);
 
 // A stylesheet as an unprojected caller resolves it: projected and opt-in rules gone and the length
 // variable replaced by its unprojected definition, calc(var(--ui-unit, 1) * 1px).
 function unprojectedCss(file: string, length: string): string {
   return readFileSync(join(import.meta.dirname, "controls", file), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(
-      /[^{}]*(projected|data-ui-form-(action|press-dip|spacing|dividers|icon-text-gap))[^{}]*\{[^{}]*\}/g,
-      "",
-    )
+    .replace(OPT_IN_RULES, "")
     .replace(new RegExp(`\\s*${length}:[^;]*;`, "g"), "")
     .replace(/[^{}]*\{\s*\}/g, "")
     .replaceAll(`var(${length}) * -1`, "var(--ui-unit, 1) * -1px")

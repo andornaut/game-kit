@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import type { Rect } from "../../rect.ts";
 import { ACTION_GAPS, type ActionProjection } from "../actions/actionGroup.ts";
 import {
+  fitFormRowGap,
+  fitFormRowTargets,
   FORM_ROW_ATTRIBUTES,
   FORM_ROW_ICON_TEXT_GAP,
+  FORM_ROW_SPACING,
   type FormRowLayout,
   formRowPresentation,
   type FormRowsContext,
   formRowsGeometry,
+  formRowTargets,
 } from "./formRow.ts";
 
 describe("formRowPresentation", () => {
@@ -166,6 +170,28 @@ describe("formRowsGeometry", () => {
     expect(row?.icon).toEqual({ height: 15, width: 15, x: 20, y: 111 });
     expect(row?.stack).toEqual({ height: 30, width: 41, x: 303, y: 114 });
     expect(row?.switch).toEqual({ height: 16, width: 32, x: 307, y: 114 });
+  });
+
+  it("takes a row's own value offset in place of the layout's, start-aligned only", () => {
+    const layout = {
+      ...LIST,
+      align: "start" as const,
+      padding: { bottom: 2, left: 8, right: 8, top: 5 },
+      value: { gap: 4, height: 30, offset: 6, track: 41 },
+    };
+    const [plain, own] = formRowsGeometry(layout, {
+      ...ROWS,
+      rows: [{ switch: true }, { switch: true, valueOffset: 2 }],
+    }).rows;
+    expect(own!.stack.y - own!.line.y).toBe(2);
+    expect(plain!.stack.y - plain!.line.y).toBe(6);
+    expect(own!.switch!.y).toBe(own!.stack.y);
+    expect(() =>
+      formRowsGeometry({ ...layout, align: "center" }, { ...ROWS, rows: [{ valueOffset: 2 }] }),
+    ).toThrow(RangeError);
+    expect(() => formRowsGeometry(layout, { ...ROWS, rows: [{ valueOffset: 1.5 }] })).toThrow(
+      RangeError,
+    );
   });
 
   it("refuses a list it cannot place", () => {
@@ -479,5 +505,98 @@ describe("formRowsGeometry per-row heights", () => {
     expect(() =>
       formRowsGeometry(padded, { rows: [{ height: 82 }, { height: 4 }], width: 330 }),
     ).toThrow(RangeError);
+  });
+});
+
+describe("fitFormRowGap", () => {
+  // Chibi-like switch rows: 48 tall, painted 10 to 38.
+  const ROW = { height: 48, painted: { bottom: 38, top: 10 } } as const;
+  const LAYOUT: FormRowLayout = {
+    columnGap: 8,
+    height: 48,
+    spacing: { pairGap: 8, rowGap: 25 },
+    value: { track: 40 },
+  };
+  const extent = (rows: readonly (typeof ROW)[], gap: number) =>
+    formRowsGeometry({ ...LAYOUT, spacing: { pairGap: 8, rowGap: gap } }, { rows, width: 200 }).list
+      .height;
+
+  it("keeps the preferred 25 where every stack fits", () => {
+    const rows = [ROW, ROW, ROW];
+    expect(fitFormRowGap({ room: 1000 }, [rows])).toBe(FORM_ROW_SPACING.rowGap);
+    expect(extent(rows, 25)).toBe(48 + 2 * (25 + 28));
+  });
+
+  it("shrinks one uniform gap to the largest that fits every stack, as placed", () => {
+    const left = [ROW, ROW, ROW, ROW];
+    const right = [ROW, ROW];
+    // The left column holds 4 rows, each 28 painted plus the gap below the one before:
+    // 48 + 3 x (28 + gap) <= 200 at gap 22.
+    const gap = fitFormRowGap({ room: 200 }, [left, right]);
+    expect(gap).toBe(22);
+    expect(extent(left, gap)).toBeLessThanOrEqual(200);
+    expect(extent(left, gap + 1)).toBeGreaterThan(200);
+    expect(extent(right, gap)).toBeLessThanOrEqual(200);
+  });
+
+  it("never goes below the disjoint hit box minimum, which a form then scrolls at", () => {
+    // Clear room around paint: 10 below and 10 above, so 20 keeps the boxes apart.
+    expect(fitFormRowGap({ room: 100 }, [[ROW, ROW, ROW]])).toBe(20);
+    expect(fitFormRowGap({ minimum: 4, room: 100 }, [[ROW, ROW, ROW]])).toBe(4);
+    // A single row that does not fit takes the minimum.
+    expect(fitFormRowGap({ minimum: 3, room: 10 }, [[ROW]])).toBe(3);
+    // A default minimum over the preferred gap is kept, so hit boxes never overlap.
+    expect(fitFormRowGap({ preferred: 12, room: 1000 }, [[ROW, ROW]])).toBe(20);
+    // Rows painted to their edges may touch.
+    expect(fitFormRowGap({ room: 96 }, [[{ height: 48 }, { height: 48 }]])).toBe(0);
+  });
+
+  it("refuses invalid lengths and a minimum above the preferred gap", () => {
+    expect(() => fitFormRowGap({ room: -1 }, [])).toThrow(RangeError);
+    expect(() => fitFormRowGap({ room: Number.NaN }, [])).toThrow(RangeError);
+    expect(() => fitFormRowGap({ preferred: 2.5, room: 10 }, [])).toThrow(RangeError);
+    expect(() => fitFormRowGap({ minimum: 30, room: 10 }, [])).toThrow(RangeError);
+    expect(() =>
+      fitFormRowGap({ room: 10 }, [[{ height: 10, painted: { bottom: 12, top: 0 } }]]),
+    ).toThrow(RangeError);
+    expect(() => fitFormRowGap({ room: 10 }, [[{ height: 1.5 }]])).toThrow(RangeError);
+  });
+});
+
+describe("formRowTargets and fitFormRowTargets", () => {
+  it("extends each target past its paint to the gap's midpoint, at least the minimum", () => {
+    const targets = formRowTargets({ gap: 10, minimumTarget: 24 }, [20, 8, 30]);
+    // Paint at 0-20, 30-38 and 48-78; targets 0-25, 25-49 (24 minimum), 49-78.
+    expect(targets.rows).toEqual([
+      { height: 25, painted: { bottom: 20, top: 0 } },
+      { height: 24, painted: { bottom: 13, top: 5 } },
+      { height: 29, painted: { bottom: 29, top: -1 } },
+    ]);
+    expect(targets).toMatchObject({ extent: 78, fits: false, gap: 10 });
+    const roomy = formRowTargets({ gap: 20, minimumTarget: 24 }, [20, 8, 30]);
+    expect(roomy.fits).toBe(true);
+    // formRowsGeometry places the same rows at the same tops.
+    const geometry = formRowsGeometry(
+      { columnGap: 0, height: 0, spacing: { pairGap: 0, rowGap: 20 }, value: { track: 10 } },
+      { rows: roomy.rows, width: 100 },
+    );
+    expect(geometry.list.height).toBe(roomy.extent);
+  });
+
+  it("shrinks the gap by its step until the targets and the list fit", () => {
+    const paints = [20, 20, 20];
+    const fitted = fitFormRowTargets({ minimumTarget: 24, room: 100, step: 2 }, paints);
+    expect(fitted.gap).toBe(19);
+    expect(fitted.fits).toBe(true);
+    expect(fitted.extent).toBeLessThanOrEqual(100);
+    expect(fitFormRowTargets({ minimumTarget: 24, room: 1000 }, paints).gap).toBe(25);
+    // Nothing fits the room: the smallest gap whose targets still fit.
+    expect(fitFormRowTargets({ minimumTarget: 24, room: 10 }, paints).gap).toBe(4);
+    expect(() => fitFormRowTargets({ minimum: 30, minimumTarget: 24, room: 10 }, paints)).toThrow(
+      RangeError,
+    );
+    expect(() => fitFormRowTargets({ minimumTarget: 24, room: 10, step: 0 }, paints)).toThrow(
+      RangeError,
+    );
   });
 });

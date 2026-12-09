@@ -12,8 +12,10 @@ import {
 import * as refusalCue from "../refusalCue.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import {
+  createFormHeading,
   createFormRow,
   createFormRows,
+  createSwitchGlyph,
   FORM_ROW_ACTION_ATTRIBUTE,
   FORM_ROW_CLASS,
   FORM_ROW_FACE_CLASS,
@@ -25,6 +27,8 @@ import {
   FORM_ROWS_CLASS,
   type FormRowState,
   SWITCH_CLASS,
+  SWITCH_GLYPH_ATTRIBUTE,
+  SWITCH_GLYPH_CLASS,
 } from "./formRow.ts";
 
 // The kit cue's functions, passed through as spies, so a test can prove a row never calls them.
@@ -274,6 +278,51 @@ describe("createFormRow", () => {
     row.dispose();
   });
 
+  it("shows a note of several lines, each its own block, and one line as plain text", () => {
+    const row = createFormRow(document, {
+      getAction: () => null,
+      label: "Laser",
+      note: ["Level 2", "", "Needs a weapon slot"],
+      rule,
+    });
+    const lines = [...row.note.children];
+    expect(lines.map((line) => [line.className, line.textContent])).toEqual([
+      ["ui-form-row-note-line", "Level 2"],
+      ["ui-form-row-note-line", "Needs a weapon slot"],
+    ]);
+    expect(row.note.hidden).toBe(false);
+    expect(row.element.getAttribute("aria-describedby")).toBe(row.note.id);
+    row.setNote(["Level 3"]);
+    expect(row.note.children).toHaveLength(0);
+    expect(row.note.textContent).toBe("Level 3");
+    row.setNote([]);
+    expect(row.note.hidden).toBe(true);
+    expect(row.element.hasAttribute("aria-describedby")).toBe(false);
+    expect(() =>
+      createFormRow(document, {
+        action: { size: { height: 33, width: 145 } },
+        getAction: () => null,
+        label: "Install",
+        note: ["", "Note"],
+        rule,
+      }),
+    ).toThrow(RangeError);
+  });
+
+  it("writes a row's own value offset for a flowing list and its placed entry", () => {
+    const row = createFormRow(document, {
+      getAction: () => null,
+      label: "Ghost",
+      rule,
+      switch: true,
+      valueOffset: 3,
+    });
+    expect(row.element.style.getPropertyValue("--ui-form-value-offset")).toBe("3");
+    expect(() =>
+      createFormRow(document, { getAction: () => null, label: "x", rule, valueOffset: -1 }),
+    ).toThrow(RangeError);
+  });
+
   it("describes a value row by its note and value, and updates its text", () => {
     const row = createFormRow(document, {
       getAction: () => null,
@@ -479,6 +528,56 @@ describe("one-action rows and press dips", () => {
   });
 });
 
+describe("a switch glyph", () => {
+  it("draws the kit glyph's off and on parts in the switch track", () => {
+    const glyph = createSwitchGlyph(document);
+    expect(glyph.getAttribute("viewBox")).toBe("0 0 32 16");
+    expect(glyph.classList.contains(SWITCH_GLYPH_CLASS)).toBe(true);
+    expect(glyph.getAttribute("aria-hidden")).toBe("true");
+    const off = glyph.querySelector('[data-ui-switch-state="off"] circle')!;
+    const on = glyph.querySelector('[data-ui-switch-state="on"] circle')!;
+    expect(Number(off.getAttribute("cx"))).toBeLessThan(Number(on.getAttribute("cx")));
+    let checked = false;
+    const row = createFormRow(document, {
+      getAction: () => ({ activate: () => (checked = !checked) }),
+      getState: () => ({ checked, value: checked ? "On" : "Off" }),
+      label: "Sound",
+      rule,
+      switch: true,
+      switchGlyph: glyph,
+    });
+    expect(row.switch!.firstElementChild).toBe(glyph);
+    expect(row.switch!.hasAttribute(SWITCH_GLYPH_ATTRIBUTE)).toBe(true);
+    expect(row.element.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("takes a glyph only on a switch row", () => {
+    expect(() =>
+      createFormRow(document, {
+        getAction: () => null,
+        label: "Level",
+        rule,
+        switchGlyph: createSwitchGlyph(document),
+      }),
+    ).toThrow(RangeError);
+  });
+
+  it("shows the part for the row's state, without art, in theme or system colours", () => {
+    expect(css).toMatch(
+      /:where\(\.ui-switch\[data-ui-switch-glyph\]\) \{\s*background-image: none;/,
+    );
+    expect(css).toContain(
+      '.ui-form-row:not([aria-checked="true"]) .ui-switch [data-ui-switch-state="on"]',
+    );
+    expect(css).toContain(
+      '.ui-form-row[aria-checked="true"] .ui-switch [data-ui-switch-state="off"]',
+    );
+    expect(css).toContain("fill: var(--ui-switch-track-on, var(--ui-switch-track, currentColor))");
+    const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+    expect(forced).toContain("fill: Highlight");
+  });
+});
+
 describe("formRow.css", () => {
   it("matches only through zero-specificity selectors, with no literals", () => {
     const selectors = [...css.matchAll(/(^|\n)\s*([^@{}\s][^{}]*)\{/g)].map((match) =>
@@ -512,5 +611,34 @@ describe("formRow.css", () => {
     const action = /:where\(\.ui-form-row\[data-ui-form-action\]\)\s*\{([^}]*)\}/.exec(css)?.[1];
     expect(action).toMatch(/(^|\s)padding: 0;/);
     expect(css.indexOf("padding: 0;")).toBeGreaterThan(css.indexOf("padding: calc("));
+  });
+});
+
+describe("createFormHeading", () => {
+  it("heads a section across the list's columns and takes no presses when placed", () => {
+    const rows = createFormRows(document, {
+      columnGap: 4,
+      height: 48,
+      value: { track: 40 },
+    });
+    const heading = createFormHeading(document, { text: "Cheats" });
+    const row = createFormRow(document, { getAction: () => null, label: "Ghost", rule });
+    rows.element.append(heading.element, row.element);
+    document.body.append(rows.element);
+    expect(heading.element.tagName).toBe("H3");
+    expect(heading.element.classList.contains("ui-form-heading")).toBe(true);
+    const { units } = rows.place({ project: { x: (x) => x, y: (y) => y }, width: 200 }, [
+      { element: heading.element, height: 24 },
+      { element: row.element },
+    ]);
+    expect(units.rows.map(({ row: box }) => [box.y, box.height])).toEqual([
+      [0, 24],
+      [32, 48],
+    ]);
+    expect(heading.element.style.getPropertyValue("--ui-form-row-height")).toBe("24");
+    heading.setText("Debug");
+    expect(heading.element.textContent).toBe("Debug");
+    expect(() => createFormHeading(document, { level: 1 as 2, text: "x" })).toThrow(RangeError);
+    rows.element.remove();
   });
 });

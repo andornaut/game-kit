@@ -213,6 +213,9 @@ export interface FormRowsRow {
   readonly action?: { readonly height: number; readonly width: number };
   readonly pressDip?: number;
   readonly gap?: number;
+  // This row's value stack top below its first line's top, in place of the layout's value.offset,
+  // such as a switch aligned to its label's cap. Start-aligned lists only.
+  readonly valueOffset?: number;
 }
 
 // A placed list: its width and corner in whole units, its shown rows, the projection that maps
@@ -323,6 +326,10 @@ export function formRowsGeometry(
       y = nextY;
     }
     whole("pressDip", entry.pressDip);
+    whole("valueOffset", entry.valueOffset);
+    if (entry.valueOffset !== undefined && align !== "start") {
+      throw new RangeError("A row's value offset needs a start-aligned list");
+    }
     if (pad.top + pad.bottom > height) {
       throw new RangeError("A form row's padding exceeds its height");
     }
@@ -359,7 +366,7 @@ export function formRowsGeometry(
     const stackY =
       measuredHeight !== undefined && align === "center"
         ? line.y + (line.height - stackHeight) / 2
-        : down(line, stackHeight, value?.offset);
+        : down(line, stackHeight, entry.valueOffset ?? value?.offset);
     // The separate units pass returns measured edges before snapping. Explicit projection
     // still checks the output grid, including when the switch keeps its art-locked size.
     const measuredUnits = measuredHeight !== undefined && context.project === undefined;
@@ -477,4 +484,195 @@ export function formRowsGeometry(
     extent = Math.max(extent, y + height);
   });
   return { list: at({ height: extent, width, x: 0, y: 0 }), rows: placed };
+}
+
+// A row in a gap fit: its height and painted bounds as formRowsGeometry takes them.
+export interface FormRowGapRow {
+  readonly height: number;
+  readonly painted?: FormRowPaintedBounds;
+}
+
+export interface FormRowGapContext {
+  // The height every stack must fit, in units: the form's room without scrolling.
+  readonly room: number;
+  // The gap to keep where it fits. Default FORM_ROW_SPACING.rowGap.
+  readonly preferred?: number;
+  // The least gap. Default: the least gap that keeps adjacent rows' hit boxes disjoint, the
+  // largest of each pair's clear room below the upper row's paint and above the lower row's.
+  readonly minimum?: number;
+}
+
+// One uniform row gap for every stack of a form, such as its columns: the visible clearance
+// between adjacent rows' painted bounds, as formRowsGeometry places rows with spacing.rowGap.
+// It is the largest whole gap from minimum to preferred with which every stack's extent (its last
+// row's top plus its height) fits room, or minimum when none does, so the form scrolls only at its
+// least gap. A default minimum above preferred is returned as it is, since a smaller gap would
+// overlap hit boxes. Throws RangeError on lengths that are not whole units (room may be any finite
+// nonnegative number), painted bounds outside their row, or a given minimum above preferred.
+export function fitFormRowGap(
+  context: FormRowGapContext,
+  stacks: readonly (readonly FormRowGapRow[])[],
+): number {
+  const { preferred = FORM_ROW_SPACING.rowGap, room } = context;
+  if (!Number.isFinite(room) || room < 0) {
+    throw new RangeError("room must be finite and nonnegative");
+  }
+  whole("preferred", preferred);
+  whole("minimum", context.minimum);
+  if (context.minimum !== undefined && context.minimum > preferred) {
+    throw new RangeError("The least form row gap must not exceed the preferred gap");
+  }
+  const bounds = stacks.map((rows) =>
+    rows.map(({ height, painted }) => {
+      whole("row height", height);
+      const { bottom, top } = painted ?? { bottom: height, top: 0 };
+      whole("painted.top", top);
+      whole("painted.bottom", bottom, top);
+      if (bottom > height) {
+        throw new RangeError("Painted field bounds must fit inside the row");
+      }
+      return { bottom, height, top };
+    }),
+  );
+  let disjoint = 0;
+  for (const rows of bounds) {
+    rows.forEach((row, i) => {
+      const next = rows[i + 1];
+      if (next !== undefined) {
+        disjoint = Math.max(disjoint, row.height - row.bottom + next.top);
+      }
+    });
+  }
+  const minimum = context.minimum ?? disjoint;
+  if (minimum > preferred) {
+    return minimum;
+  }
+  // A stack's extent is fixed plus one gap per adjacent pair: the largest gap that fits each.
+  let gap = preferred;
+  for (const rows of bounds) {
+    const last = rows.at(-1);
+    if (last === undefined) {
+      continue;
+    }
+    const fixed =
+      rows.reduce((sum, row, i) => (i === 0 ? sum : sum + rows[i - 1]!.bottom - row.top), 0) +
+      last.height;
+    const pairs = rows.length - 1;
+    if (pairs === 0) {
+      if (fixed > room) {
+        return minimum;
+      }
+      continue;
+    }
+    gap = Math.min(gap, Math.floor((room - fixed) / pairs));
+  }
+  return Math.max(minimum, gap);
+}
+
+export interface FormRowTargetsContext {
+  // The visible clearance between adjacent rows' painted fields, in whole units.
+  readonly gap: number;
+  // The least height of each row's press target, in whole units.
+  readonly minimumTarget: number;
+}
+
+export interface FormRowTargets {
+  readonly gap: number;
+  // Each row for formRowsGeometry with spacing.rowGap set to gap: its target's height and its
+  // painted field inside it.
+  readonly rows: readonly FormRowGapRow[];
+  // The list's height: the last target's bottom.
+  readonly extent: number;
+  // Whether every target ends at or above the next row's paint, so targets never cover another
+  // row's field.
+  readonly fits: boolean;
+}
+
+// Press targets around painted fields, such as a form's measured rows (each the height of its
+// painted field group): the fields stacked gap apart, and each target running from the previous
+// target's bottom to the furthest of its own paint's bottom, the midpoint of the gap below it and
+// its top plus minimumTarget, so targets extend past their paint into free space without
+// overlapping. Throws RangeError on lengths that are not whole units.
+export function formRowTargets(
+  context: FormRowTargetsContext,
+  paints: readonly number[],
+): FormRowTargets {
+  const { gap, minimumTarget } = context;
+  whole("gap", gap);
+  whole("minimumTarget", minimumTarget);
+  let next = 0;
+  const fields = paints.map((height) => {
+    whole("paint", height);
+    const top = next;
+    next += height + gap;
+    return { bottom: top + height, top };
+  });
+  let hitTop = 0;
+  let fits = true;
+  const rows = fields.map((field, i) => {
+    const following = fields[i + 1];
+    const middle =
+      following === undefined ? field.bottom : Math.floor((field.bottom + following.top) / 2);
+    const hitBottom = Math.max(hitTop + minimumTarget, field.bottom, middle);
+    fits &&= following === undefined || hitBottom <= following.top;
+    const row = {
+      height: hitBottom - hitTop,
+      painted: { bottom: field.bottom - hitTop, top: field.top - hitTop },
+    };
+    hitTop = hitBottom;
+    return row;
+  });
+  return { extent: hitTop, fits, gap, rows };
+}
+
+export interface FitFormRowTargetsContext {
+  // The height the list must fit without scrolling.
+  readonly room: number;
+  readonly minimumTarget: number;
+  // The gap to keep where it fits. Default FORM_ROW_SPACING.rowGap.
+  readonly preferred?: number;
+  // The least gap. Default 0.
+  readonly minimum?: number;
+  // How far each try shrinks the gap, such as 2 for a divider's two clearances. Default 1.
+  readonly step?: number;
+}
+
+// One gap for a form's rows with their targets (formRowTargets): from preferred down to minimum
+// by step, the first gap whose targets fit and whose extent fits room. Where none fits room, the
+// smallest gap whose targets fit, and where no gap's targets fit, the larger of preferred and
+// minimumTarget, so the list scrolls rather than covering a field. Throws RangeError on lengths
+// that are not whole units, a step below 1 or a minimum above preferred.
+export function fitFormRowTargets(
+  context: FitFormRowTargetsContext,
+  paints: readonly number[],
+): FormRowTargets {
+  const {
+    minimum = 0,
+    minimumTarget,
+    preferred = FORM_ROW_SPACING.rowGap,
+    room,
+    step = 1,
+  } = context;
+  if (!Number.isFinite(room) || room < 0) {
+    throw new RangeError("room must be finite and nonnegative");
+  }
+  whole("preferred", preferred);
+  whole("minimum", minimum);
+  whole("step", step, 1);
+  if (minimum > preferred) {
+    throw new RangeError("The least form row gap must not exceed the preferred gap");
+  }
+  let fallback: FormRowTargets | undefined;
+  for (let gap = preferred; gap >= minimum; gap -= step) {
+    const targets = formRowTargets({ gap, minimumTarget }, paints);
+    if (targets.fits) {
+      if (targets.extent <= room) {
+        return targets;
+      }
+      fallback = targets;
+    }
+  }
+  return (
+    fallback ?? formRowTargets({ gap: Math.max(preferred, minimumTarget), minimumTarget }, paints)
+  );
 }

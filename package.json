@@ -220,6 +220,7 @@
     "./runtime/web/ui/dom/focusModality": "./src/web/ui/dom/focusModality.ts",
     "./runtime/web/ui/dom/formRow": "./src/web/ui/dom/controls/formRow.ts",
     "./runtime/web/ui/dom/formRow.css": "./src/web/ui/dom/controls/formRow.css",
+    "./runtime/web/ui/dom/formRowInk": "./src/web/ui/dom/controls/formRowInk.ts",
     "./runtime/web/ui/dom/fpsReadout": "./src/web/ui/dom/fpsReadout.ts",
     "./runtime/web/ui/dom/hudDisc": "./src/web/ui/dom/controls/hudDisc.ts",
     "./runtime/web/ui/dom/hudDisc.css": "./src/web/ui/dom/controls/hudDisc.css",

@@ -149,6 +149,27 @@
   color: inherit;
 }
 
+/* A section heading spans the list's columns at its own height, or in a placed list exactly its
+   row's. */
+:where(.ui-form-rows > .ui-form-heading) {
+  grid-column: 1 / -1;
+  align-self: end;
+  margin: 0;
+  font-size: calc(var(--ui-text-label-size) * var(--ui-unit, 1) * 1px);
+  line-height: calc(var(--ui-text-label-line-height) * var(--ui-unit, 1) * 1px);
+  font-weight: var(--ui-text-label-weight);
+}
+
+:where(.ui-form-rows[data-ui-form-projected] > .ui-form-heading) {
+  align-self: start;
+  height: calc(var(--ui-form-row-height) * var(--ui-form-length));
+}
+
+/* A note of several lines shows each on its own line. */
+:where(.ui-form-row-note-line) {
+  display: block;
+}
+
 :where(.ui-form-row-note[hidden], .ui-form-row-state[hidden]) {
   display: none;
 }
@@ -208,6 +229,53 @@
 
 :where([aria-checked="true"] .ui-switch) {
   background-image: var(--ui-switch-on-image, none);
+}
+
+/* A switch drawn by a glyph in its track (createSwitchGlyph, or the game's own with the same state
+   parts) draws no art image: the glyph fills the track and shows the part for the row's state.
+   The kit glyph's track takes --ui-switch-track (on: --ui-switch-track-on) and its knob
+   --ui-switch-knob, each else the row's ink. */
+:where(.ui-switch[data-ui-switch-glyph]) {
+  background-image: none;
+}
+
+:where(.ui-switch[data-ui-switch-glyph] > *) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+:where(.ui-switch-glyph-track) {
+  fill: var(--ui-switch-track, currentColor);
+}
+
+:where([aria-checked="true"] .ui-switch-glyph-track) {
+  fill: var(--ui-switch-track-on, var(--ui-switch-track, currentColor));
+}
+
+:where(.ui-switch-glyph-knob) {
+  fill: var(--ui-switch-knob, currentColor);
+}
+
+:where(
+  .ui-form-row:not([aria-checked="true"]) .ui-switch [data-ui-switch-state="on"],
+  .ui-form-row[aria-checked="true"] .ui-switch [data-ui-switch-state="off"]
+) {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  :where(.ui-switch-glyph-track) {
+    fill: ButtonText;
+  }
+
+  :where([aria-checked="true"] .ui-switch-glyph-track) {
+    fill: Highlight;
+  }
+
+  :where(.ui-switch-glyph-knob) {
+    fill: Canvas;
+  }
 }
 
 /* A centred switch sits midway along the value column with the odd unit on its right: its right
