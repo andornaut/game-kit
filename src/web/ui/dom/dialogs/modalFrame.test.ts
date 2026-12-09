@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createModalInputGate } from "../../../../input/modalInput.ts";
+import { colourProperty } from "../../../../ui/uiTheme.ts";
 import { createPressContext } from "../controls/actionGroup.ts";
 import { createActionRoot } from "../controls/actionRoot.ts";
 import { trackInputModality } from "../focusModality.ts";
@@ -1049,6 +1050,14 @@ describe("modalFrame.css", () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|\b(box-shadow|border(-color)?)\s*:/i);
     expect(css).toMatch(/\.ui-modal-close\)::before\s*\{[^}]*content: "";[^}]*position: absolute;/);
     expect(css).not.toMatch(/\.ui-modal-card\)\s*\{[^}]*overflow/);
+  });
+
+  it("fills the skin layer from the cardFace slot inside a theme root, inside its border", () => {
+    const rule = /:where\(\[data-ui-theme\] \.ui-modal-skin\) \{([^}]*)\}/.exec(css)?.[1];
+    expect(rule?.replace(/\s+/g, " ").trim()).toBe(
+      `background-color: var(${colourProperty("cardFace")}, transparent); background-clip: padding-box;`,
+    );
+    expect(css.match(/background-color/g)).toHaveLength(2);
   });
 
   it("clips the start slot without a scroll container, and measures it at max-content", () => {

@@ -2,9 +2,9 @@
    pure layout; they resolve at --ui-unit, or for a projected frame as whole CSS px on the game's
    grid, through --ui-modal-length. Every part is placed from the card's outer edge, so a
    skin's borders never move content. Rules match through :where(), with zero specificity, so a
-   game's skin and type classes always win. The only colour is --ui-modal-backdrop, the dim the
-   game sets over covered chrome; unset, the backdrop paints nothing, for a game that dims on its
-   canvas. */
+   game's skin and type classes always win. The colours are --ui-modal-backdrop, the dim the
+   game sets over covered chrome (unset, the backdrop paints nothing, for a game that dims on its
+   canvas), and inside a theme root the cardFace slot on the skin layer. */
 
 :where(.ui-modal-frame) {
   --ui-modal-length: calc(var(--ui-unit, 1) * 1px);
@@ -79,6 +79,13 @@
   inset: 0;
   box-sizing: border-box;
   pointer-events: none;
+}
+
+/* Inside a theme root the skin layer's face is the cardFace slot (clear where unset), inside any
+   border, so a nine-slice frame's clear corners stay clear. A game's skin class wins. */
+:where([data-ui-theme] .ui-modal-skin) {
+  background-color: var(--ui-colour-card-face, transparent);
+  background-clip: padding-box;
 }
 
 :where(.ui-modal-header) {

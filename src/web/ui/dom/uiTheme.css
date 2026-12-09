@@ -72,7 +72,8 @@
 
 /* Standard button faces (button.ts) inside the theme root. Press, selection and disabled change
    only the fill and text colour; --ui-button-press-dip (base px, default 0) moves a pressed face
-   down. A disabled face is distinct and never dips. The last matching state wins. */
+   down. A disabled face is distinct and never dips. The last matching state wins. A HUD disc's
+   face takes the text colours and dip but no fill (below). */
 :where([data-ui-theme] .ui-button-face) {
   background-color: var(--ui-colour-button-face);
   color: var(--ui-colour-button-text);
@@ -110,6 +111,13 @@
   background-color: var(--ui-colour-button-disabled-face);
   color: var(--ui-colour-button-disabled-text);
   translate: none;
+}
+
+/* A HUD disc's face is filled only by its own fill layer (hudDisc.css): the face fills above stay
+   off it, so its round box shows no fill outside the disc's art. It keeps the state's text
+   colour, its icon's default ink, and the press dip. */
+:where([data-ui-theme] .ui-hud-disc-face) {
+  background-color: transparent;
 }
 
 @media (forced-colors: active) {

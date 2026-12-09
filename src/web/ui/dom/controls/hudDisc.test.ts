@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { focusRingDepth, focusRingShadow } from "../../../../ui/uiTheme.ts";
 import { createActionGroup } from "./actionGroup.ts";
+import { createButton } from "./button.ts";
 import {
   bindHudDiscHeld,
   createHudDisc,
@@ -379,6 +380,45 @@ const disc = (extra: { pressedStrip?: boolean } = {}) => {
   document.body.append(view.element);
   return view;
 };
+
+// The theme, the shared control rules and the disc's rules in the kit's import order. happy-dom
+// matches no state selector inside :where(), so the disc's state fills are checked in Chromium
+// (tests/e2e/keyboard-focus-style.ts).
+describe("a HUD disc in a theme root", () => {
+  afterEach(() => {
+    document.head.replaceChildren();
+  });
+
+  it("takes no focus fill on the face and keeps its icon opaque where an icon button's dims", () => {
+    for (const name of ["../uiTheme.css", "controls.css", "hudDisc.css"]) {
+      const style = document.createElement("style");
+      style.textContent = readFileSync(join(import.meta.dirname, name), "utf8");
+      document.head.append(style);
+    }
+    const root = document.createElement("div");
+    root.setAttribute("data-ui-theme", "");
+    root.setAttribute("data-ui-focus-fill", "");
+    root.style.setProperty("--ui-button-focus-fill", "rgb(1, 2, 3)");
+    document.body.append(root);
+    const button = createButton(document, {
+      appearance: { face: {} },
+      content: { icon: document.createElement("span"), kind: "icon", name: "Map" },
+      getAction: () => null,
+      rule,
+    });
+    const view = disc();
+    root.append(button.element, view.element);
+    const icon = (face: HTMLElement) =>
+      getComputedStyle(face.querySelector<HTMLElement>(':scope > [aria-hidden="true"]')!).opacity;
+    button.element.focus();
+    expect(getComputedStyle(button.face).backgroundColor).toBe("rgb(1, 2, 3)");
+    expect(icon(button.face)).toBe("0.65");
+    view.element.focus();
+    expect(view.element.matches(":focus-visible")).toBe(true);
+    expect(getComputedStyle(view.face).backgroundColor).not.toBe("rgb(1, 2, 3)");
+    expect(["", "1"]).toContain(icon(view.face));
+  });
+});
 
 describe("setHudDiscFaces", () => {
   it("shows the art faces and the pressed strip, and clears them", () => {

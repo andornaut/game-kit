@@ -76,6 +76,29 @@ const clipCss = `
   #clipped { display: block; width: 100px; height: 40px; margin: 10px 0; padding: 0; border: 0;
     border-radius: 0; background: #0000ff; color: #0000ff; font-size: 1px; }
 `;
+// A HUD disc and a card skin in a theme root under the focus fill attribute, with distinct button
+// face, text and card slots, beside a card skin outside any theme root.
+const themeMarkup = `<!doctype html>
+  <link rel="stylesheet" href="/src/web/ui/dom/uiTheme.css?direct">
+  <link rel="stylesheet" href="/src/web/ui/dom/controls/controls.css?direct">
+  <link rel="stylesheet" href="/src/web/ui/dom/controls/hudDisc.css?direct">
+  <link rel="stylesheet" href="/src/web/ui/dom/dialogs/modalFrame.css?direct">
+  <link rel="stylesheet" href="/theme-parts.css">
+  <main id="theme-root" data-ui-theme data-ui-focus-fill>
+    <div id="skin" class="ui-modal-skin"></div>
+  </main>
+  <div id="bare-skin" class="ui-modal-skin"></div>`;
+const themeCss = `
+  body { margin: 0; background: #000000; }
+  #theme-root { padding: 16px; --ui-unit: 2;
+    --ui-colour-button-face: rgb(150, 144, 180); --ui-colour-button-text: rgb(24, 20, 37);
+    --ui-colour-button-focus-face: rgb(10, 20, 30); --ui-colour-button-focus-text: rgb(40, 50, 60);
+    --ui-colour-button-pressed-face: rgb(70, 80, 90);
+    --ui-colour-button-pressed-text: rgb(100, 110, 120);
+    --ui-colour-button-disabled-face: rgb(47, 45, 61);
+    --ui-colour-button-disabled-text: rgb(9, 9, 9); --ui-colour-card-face: rgb(59, 56, 80); }
+  #skin, #bare-skin { position: relative; width: 40px; height: 40px; border: 4px solid transparent; }
+`;
 const csp = "default-src 'self'; style-src 'self'; style-src-attr 'none'";
 const hostCss = `
   body { margin: 0; }
@@ -1658,6 +1681,78 @@ try {
     assert.deepEqual(forcedInset, ["none", "4px", "-4px"]);
     await page.emulateMedia({ forcedColors: "none" });
     await decoder.close();
+
+    // In a theme root a HUD disc's face takes no button face fill in any state, nor the focus fill
+    // under its attribute, which also leaves its icon opaque: only the text slots reach its icon's
+    // ink. Forced colours keep the system fills. A Kit card's skin layer takes the cardFace slot
+    // inside its border, and outside a theme root stays clear.
+    await page.route(`${origin}theme-parts`, (route) =>
+      route.fulfill({
+        body: themeMarkup,
+        contentType: "text/html",
+        headers: { "Content-Security-Policy": csp },
+      }),
+    );
+    await page.route(`${origin}theme-parts.css`, (route) =>
+      route.fulfill({ body: themeCss, contentType: "text/css" }),
+    );
+    await page.goto(`${origin}theme-parts`);
+    await page.evaluate(async () => {
+      const discPath = "/src/web/ui/dom/controls/hudDisc.ts";
+      const { createHudDisc } = (await import(
+        discPath
+      )) as typeof import("../../src/web/ui/dom/controls/hudDisc.ts");
+      const view = createHudDisc(document, {
+        getAction: () => ({ activate: () => {} }),
+        name: "Menu",
+        rule: { holdMs: 500, slopPx: 5 },
+        size: "disc",
+        sizes: { disc: { face: 20, icon: 8 } },
+      });
+      view.element.id = "theme-disc";
+      document.querySelector("#theme-root")!.prepend(view.element);
+      Object.assign(window, { fixtureThemeDisc: view });
+    });
+    const themeDisc = (change?: string) =>
+      page.evaluate((change) => {
+        const { fixtureThemeDisc: view } = window as unknown as {
+          fixtureThemeDisc: { element: HTMLButtonElement; setPressed(pressed: boolean): void };
+        };
+        if (change === "press" || change === "release") {
+          view.setPressed(change === "press");
+        } else if (change === "disable" || change === "enable") {
+          view.element.disabled = change === "disable";
+        }
+        const face = view.element.querySelector(":scope > .ui-hud-disc-face")!;
+        const icon = face.querySelector(":scope > .ui-hud-disc-icon")!;
+        const { backgroundColor, color } = getComputedStyle(face);
+        return { fill: backgroundColor, ink: color, opacity: getComputedStyle(icon).opacity };
+      }, change);
+    const noFill = "rgba(0, 0, 0, 0)";
+    const discIdle = { fill: noFill, ink: "rgb(24, 20, 37)", opacity: "1" };
+    assert.deepEqual(await themeDisc(), discIdle);
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "theme-disc");
+    assert.equal(
+      await page.locator("#theme-disc").evaluate((e) => e.matches(":focus-visible")),
+      true,
+    );
+    assert.deepEqual(await themeDisc(), discIdle);
+    assert.deepEqual(await themeDisc("press"), { ...discIdle, ink: "rgb(100, 110, 120)" });
+    await themeDisc("release");
+    assert.deepEqual(await themeDisc("disable"), { ...discIdle, ink: "rgb(9, 9, 9)" });
+    await themeDisc("enable");
+    const skins = () =>
+      page.evaluate(() =>
+        ["#skin", "#bare-skin"].map((id) => {
+          const { backgroundClip, backgroundColor } = getComputedStyle(document.querySelector(id)!);
+          return `${backgroundColor} ${backgroundClip}`;
+        }),
+      );
+    assert.deepEqual(await skins(), ["rgb(59, 56, 80) padding-box", `${noFill} border-box`]);
+    await page.emulateMedia({ forcedColors: "active" });
+    assert.equal((await themeDisc()).fill, await systemColour(page, "ButtonFace"));
+    await page.emulateMedia({ forcedColors: "none" });
 
     // Only keyboard focus shows a ring. A freshly loaded screen has nothing focused, a press
     // leaves no ring, and on a touch device (a coarse primary pointer) a card a press opens

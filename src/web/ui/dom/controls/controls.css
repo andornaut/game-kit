@@ -82,12 +82,13 @@ button.ui-standard-button:focus-visible > .ui-button-face:not(.ui-hud-disc-face)
 
 /* The focus fill, for controls under FOCUS_FILL_ATTRIBUTE only: keyboard focus also fills the face
    from the theme's focus slots, unless it is pressed, so a press always shows over focus. A close
-   button (closeButton.css) paints its own states. */
+   button (closeButton.css) paints its own states, and a HUD disc (hudDisc.css) its own focus fill
+   and ink; the :where() keeps the disc's exclusion from adding specificity. */
 [data-ui-focus-fill]
   button:is(.ui-control-button, .ui-button-face):focus-visible:not([data-ui-pressed], :active),
 [data-ui-focus-fill]
   button.ui-standard-button:not(.ui-close-button, [data-ui-pressed], :active):focus-visible
-  > .ui-button-face {
+  > .ui-button-face:not(:where(.ui-hud-disc-face)) {
   background-color: var(--ui-button-focus-fill, Highlight);
   color: var(--ui-button-focus-text, HighlightText);
 }
@@ -98,7 +99,7 @@ button.ui-standard-button:focus-visible > .ui-button-face:not(.ui-hud-disc-face)
   > [aria-hidden="true"],
 [data-ui-focus-fill]
   button.ui-standard-button:not(.ui-close-button, [data-ui-pressed], :active):focus-visible
-  > .ui-button-face
+  > .ui-button-face:not(:where(.ui-hud-disc-face))
   > [aria-hidden="true"] {
   opacity: 0.65;
 }
