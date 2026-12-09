@@ -2,11 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createModalInputGate } from "../../../../input/modalInput.ts";
+import { MODAL_FRAME } from "../../../../ui/layout/modalFrame.ts";
 import { type ActionRoot, createActionRoot } from "../../../ui/dom/controls/actionRoot.ts";
 import { createModalLayer, type ModalLayer } from "../../../ui/dom/dialogs/modalLayer.ts";
-import { UPDATE_OFFER_TEXT, type UpdateOffer } from "../../index.ts";
+import { PAGE_BACK_EVENT, UPDATE_OFFER_TEXT, type UpdateOffer } from "../../index.ts";
 import { createUpdateOfferState, type UpdateOfferState } from "./updateOffer.ts";
-import { mountUpdateOfferCard, type UpdateOfferCardContext } from "./updateOfferCard.ts";
+import {
+  followUpdateOffer,
+  mountUpdateOfferCard,
+  type UpdateOfferCardContext,
+  type UpdateOfferFollowContext,
+  type UpdateOfferReveal,
+} from "./updateOfferCard.ts";
 
 // Every measured part is 60 by 20 px, so the card lays out.
 vi.mock("../../../ui/dom/layoutSize.ts", () => ({
@@ -223,6 +230,44 @@ describe("mountUpdateOfferCard", () => {
     expect(buttons(card)).toEqual(["Cancel", "Restart", "Close"]);
   });
 
+  it("dismisses on the page back event while it takes input, before the game's listeners", () => {
+    const card = mount({ back: window });
+    const { offer } = fakeOffer();
+    const later = vi.fn();
+    window.addEventListener(PAGE_BACK_EVENT, later);
+    state.offer(offer);
+    window.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(later).not.toHaveBeenCalled();
+    expect(card.isOpen()).toBe(false);
+    window.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    expect(later).toHaveBeenCalledOnce();
+    window.removeEventListener(PAGE_BACK_EVENT, later);
+  });
+
+  it("lays the card out with the game's title and body outset geometry", () => {
+    const heights = (parts?: UpdateOfferCardContext["card"]["parts"]) => {
+      const card = mount({
+        card: {
+          content: () => CONTENT,
+          families: { small: 400 },
+          family: "small",
+          frame: { close: CLOSE },
+          ...(parts === undefined ? {} : { parts }),
+        },
+      });
+      state.offer(fakeOffer().offer);
+      const height = card.frame.card.style.getPropertyValue("--ui-modal-card-height");
+      state.dismiss();
+      card.dispose();
+      return Number.parseFloat(height);
+    };
+    const plain = heights();
+    const parts = vi.fn(() => ({ bodyOutset: 12, title: { inset: MODAL_FRAME.padding } }));
+    expect(heights(parts)).toBeGreaterThan(plain);
+    expect(parts).toHaveBeenCalled();
+  });
+
   it("closes, releases play and removes the card on dispose", () => {
     const card = mount();
     state.offer(fakeOffer().offer);
@@ -232,5 +277,240 @@ describe("mountUpdateOfferCard", () => {
     expect(host.contains(card.frame.element)).toBe(false);
     state.offer(fakeOffer("3").offer);
     expect(pause).toHaveBeenCalledOnce();
+  });
+});
+
+// A game's card that records the follower's calls.
+function fakeCard() {
+  const calls: string[] = [];
+  let accepting = true;
+  let follower: ReturnType<typeof followUpdateOffer> | undefined;
+  let reveal: UpdateOfferReveal | undefined;
+  return {
+    calls,
+    card: (created: ReturnType<typeof followUpdateOffer>) => {
+      follower = created;
+      return {
+        accepts: () => accepting,
+        close: () => calls.push("close"),
+        open(title: string, shown: UpdateOfferReveal | undefined) {
+          reveal = shown;
+          calls.push(`open ${title}${shown === undefined ? "" : " revealing"}`);
+        },
+        refresh: () => calls.push("refresh"),
+        setEnabled: (enabled: boolean) => calls.push(`enabled ${enabled}`),
+        setTitle: (title: string) => calls.push(`title ${title}`),
+      };
+    },
+    follower: () => follower!,
+    reveal: () => reveal,
+    setAccepting(next: boolean) {
+      accepting = next;
+    },
+  };
+}
+
+describe("followUpdateOffer", () => {
+  let offers: UpdateOfferState;
+  let fake: ReturnType<typeof fakeCard>;
+  let order: string[];
+
+  const follow = (overrides: Partial<UpdateOfferFollowContext> = {}) =>
+    followUpdateOffer(
+      {
+        card: fake.card,
+        pause: () => {
+          order.push("pause");
+          return () => order.push("release");
+        },
+        save,
+        ...overrides,
+      },
+      offers,
+    );
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    offers = createUpdateOfferState({ failure: "retry" });
+    fake = fakeCard();
+    order = fake.calls;
+  });
+
+  afterEach(() => {
+    offers.dispose();
+    vi.useRealTimers();
+  });
+
+  it("gives the card its follower and opens it on an offer, pausing play first", () => {
+    const follower = follow();
+    expect(fake.follower()).toBe(follower);
+    expect(follower.isOpen()).toBe(false);
+    expect(order).toEqual([]);
+    offers.offer(fakeOffer().offer);
+    expect(follower.isOpen()).toBe(true);
+    expect(order).toEqual(["pause", "open Update available", "enabled true", "refresh"]);
+    expect(follower.acts()).toBe(true);
+  });
+
+  it("opens at once for an offer already visible", () => {
+    offers.offer(fakeOffer().offer);
+    expect(follow().isOpen()).toBe(true);
+    expect(order[0]).toBe("pause");
+  });
+
+  it("closes the card, then releases the dim, then the pause, when the offer goes", () => {
+    const dim = { ready: Promise.resolve(), release: () => order.push("undim") };
+    const follower = follow({ dim: () => dim });
+    offers.offer(fakeOffer().offer);
+    order.length = 0;
+    follower.dismiss();
+    expect(follower.isOpen()).toBe(false);
+    expect(order).toEqual(["close", "undim", "release"]);
+  });
+
+  it("reveals the card once the game's dim is ready, and only then do its controls act", async () => {
+    let paint = () => {};
+    const ready = new Promise<void>((resolve) => {
+      paint = resolve;
+    });
+    fake.setAccepting(false);
+    const follower = follow({ dim: () => ({ ready, release: () => order.push("undim") }) });
+    const { offer } = fakeOffer();
+    offers.offer(offer);
+    expect(order).toEqual(["pause", "open Update available revealing", "enabled true", "refresh"]);
+    let revealed: boolean | undefined;
+    void fake.reveal()!.revealed.then((shown) => {
+      revealed = shown;
+    });
+    follower.dismiss();
+    expect(offer.dismiss).not.toHaveBeenCalled();
+    setTimeout(paint, 100);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(revealed).toBe(true);
+    fake.setAccepting(true);
+    follower.dismiss();
+    expect(offer.dismiss).toHaveBeenCalledOnce();
+  });
+
+  it("cancels a pending reveal when the offer goes first, counting a failed dim as ready", async () => {
+    let fail: (error: unknown) => void = () => {};
+    const follow = () =>
+      followUpdateOffer(
+        {
+          card: fake.card,
+          dim: () => ({
+            ready: new Promise((_resolve, reject) => {
+              fail = reject;
+            }),
+            release: () => order.push("undim"),
+          }),
+          pause: () => () => order.push("release"),
+          save,
+        },
+        offers,
+      );
+    follow();
+    offers.offer(fakeOffer().offer);
+    const first = fake.reveal()!;
+    offers.dismiss();
+    expect(await first.revealed).toBe(false);
+    offers.offer(fakeOffer("3").offer);
+    fail(new Error("no paint"));
+    expect(await fake.reveal()!.revealed).toBe(true);
+  });
+
+  it("retitles a failed Update now, takes no input while it switches and retries", async () => {
+    const follower = follow();
+    const pending = fakeOffer();
+    offers.offer(pending.offer);
+    order.length = 0;
+    follower.accept();
+    expect(pending.saves).toEqual([save]);
+    expect(order).toEqual(["enabled false", "refresh"]);
+    expect(follower.acts()).toBe(false);
+    follower.accept();
+    follower.dismiss();
+    expect(pending.saves).toHaveLength(1);
+    expect(pending.offer.dismiss).not.toHaveBeenCalled();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    order.length = 0;
+    await pending.reject(new Error("offline"));
+    expect(order).toEqual([`title ${UPDATE_OFFER_TEXT.failure}`, "enabled true", "refresh"]);
+    follower.accept();
+    expect(pending.saves).toHaveLength(2);
+    expect(follower.isOpen()).toBe(true);
+  });
+
+  it("uses the game's titles", async () => {
+    follow({ text: { failure: "Nope", title: "New version" } });
+    const pending = fakeOffer();
+    offers.offer(pending.offer);
+    offers.accept(save);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await pending.reject(new Error("offline"));
+    expect(order).toContain("open New version");
+    expect(order).toContain("title Nope");
+  });
+
+  it("dismisses on the page back event while its controls act and leaves it otherwise", () => {
+    const target = new EventTarget();
+    const later = vi.fn();
+    follow({ back: target });
+    target.addEventListener(PAGE_BACK_EVENT, later);
+    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    expect(later).toHaveBeenCalledOnce();
+    const { offer } = fakeOffer();
+    offers.offer(offer);
+    fake.setAccepting(false);
+    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    expect(offer.dismiss).not.toHaveBeenCalled();
+    expect(later).toHaveBeenCalledTimes(2);
+    fake.setAccepting(true);
+    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(later).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes an open card and releases its dim and pause on dispose, then follows no more", async () => {
+    const follower = follow({
+      back: window,
+      dim: () => ({ ready: new Promise(() => {}), release: () => order.push("undim") }),
+    });
+    offers.offer(fakeOffer().offer);
+    const reveal = fake.reveal()!;
+    order.length = 0;
+    follower.dispose();
+    follower.dispose();
+    expect(order).toEqual(["close", "undim", "release"]);
+    expect(await reveal.revealed).toBe(false);
+    offers.dismiss();
+    offers.offer(fakeOffer("3").offer);
+    expect(order).toEqual(["close", "undim", "release"]);
+    expect(follower.isOpen()).toBe(false);
+  });
+
+  it("stops following when the card's open disposes it", () => {
+    let follower: ReturnType<typeof followUpdateOffer> | undefined;
+    offers.offer(fakeOffer().offer);
+    followUpdateOffer(
+      {
+        card: (created) => {
+          follower = created;
+          return {
+            accepts: () => true,
+            close: () => order.push("close"),
+            open: () => follower!.dispose(),
+            setEnabled: () => order.push("enabled"),
+            setTitle: () => {},
+          };
+        },
+        pause: () => () => order.push("release"),
+        save,
+      },
+      offers,
+    );
+    expect(order).toEqual(["close", "release"]);
+    offers.dismiss();
+    expect(order).toEqual(["close", "release"]);
   });
 });

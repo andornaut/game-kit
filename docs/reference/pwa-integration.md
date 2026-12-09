@@ -226,12 +226,12 @@ normally. Automatic and save-required activation use their existing reporting.
 
 ## Update offer card
 
-`mountUpdateOfferCard(context, offer)` from `runtime/web/pwa/dom/updateOfferCard` is the in-session **Update now** card every game shows over whatever screen is up. It follows an `UpdateOfferState` ([update offer presentation](integration-contracts.md#offline-play-and-saves)): a visible offer opens it and the card closes when the offer goes. It is a `createModalFrame` card (`role="alertdialog"`, no body) laid out by `mountModalCard`, with secondary **Cancel** on the left, primary **Update now** on the right and the close X last, each built through the game's action root (`actions.button` and `actions.closeButton`).
+`mountUpdateOfferCard(context, offer)` from `runtime/web/pwa/dom/updateOfferCard` is the in-session **Update now** card every game shows over whatever screen is up. It is a `createModalFrame` card (`role="alertdialog"`, no body) laid out by `mountModalCard`, with secondary **Cancel** on the left, primary **Update now** on the right and the close X last, each built through the game's action root (`actions.button` and `actions.closeButton`). It follows an `UpdateOfferState` ([update offer presentation](integration-contracts.md#offline-play-and-saves)) through the [update offer follower](#update-offer-follower): a visible offer opens it and the card closes when the offer goes.
 
-- **Context.** `actions` (the game's `createActionRoot`), `host` (a child layer of the modal layer's root, inside the action root), `layer` (the game's `createModalLayer`), `card` (`mountModalCard`'s context without `parts`, with the close geometry in `card.frame.close`), `pause()` and `save()`. Optional: `appearance` (`button` for both buttons' `ButtonAppearance`, whose role the card sets; `close` for the close control's `className`, `faceClassName`, `glyph` and `shape`; `frame` for `cardClassName`, `skinClassName`, `titleClassName` and `backdropCover`), `dim` (below), `id` (default `"update-offer"`), `input` (the modal input gate the open card takes a scope on), `outsideTap` (a backdrop tap dismisses; needs `input`), `restore` (the frame's fallback focus target) and `text`.
+- **Context.** `actions` (the game's `createActionRoot`), `host` (a child layer of the modal layer's root, inside the action root), `layer` (the game's `createModalLayer`), `card` (`mountModalCard`'s context, with the close geometry in `card.frame.close`), `pause()` and `save()`. `card.parts()`, optional, returns the rest of the card's geometry at each fit, which the card adds to its close control and footer actions: `title` (its `inset` and `inkOffset`), `bodyOutset` and `footer` (the footer group's `ModalFooterContext`, such as its `gap`). Pass the values the game's other Kit modal cards use, so the update card matches them. Optional: `appearance` (`button` for both buttons' `ButtonAppearance`, whose role the card sets; `close` for the close control's `className`, `faceClassName`, `glyph` and `shape`; `frame` for `cardClassName`, `skinClassName`, `titleClassName` and `backdropCover`), `dim` (below), `id` (default `"update-offer"`), `input` (the modal input gate the open card takes a scope on), `outsideTap` (a backdrop tap dismisses; needs `input`), `restore` (the frame's fallback focus target), `back` (below) and `text`.
 - **Pause and focus.** `pause()` runs as the card opens and returns the release, called after it closes. Keep any pause already in effect inside it. Closing restores the focus to the opener, else `restore()`.
 - **Dim.** By default the card shows at once over the frame backdrop, which paints `--ui-modal-backdrop` (unset, nothing). A game that dims its canvas under the card passes `dim()`, which runs as the card opens, after `pause()`, starts the dim and returns `{ ready, release }`: such as the Kit's `addModalShade` with `onceBeforeRender`, or `mountModalBackdrop` and its `ready` ([display and controls](integration-contracts.md#display-and-controls)). The card stays hidden (`data-ui-pending`) and takes no input until `ready` settles (a rejection counts), then shows and takes input after the next paint (the frame's `reveal`). `release()` runs after the card closes, before the pause's release.
-- **Dismissal.** Cancel, the X, Escape, P, back and, with `outsideTap`, a backdrop tap call the offer's `dismiss()`. Play continues on this build and the next cold launch applies the staged one.
+- **Dismissal.** Cancel, the X, Escape, P, back and, with `outsideTap`, a backdrop tap call the offer's `dismiss()`. Play continues on this build and the next cold launch applies the staged one. With `back` (the target the game's `createPageBackNavigation` dispatches `PAGE_BACK_EVENT` on, such as `window`), the card takes the page back event itself while its controls act, before the game's own listeners; without it, route back to the modal layer's `back()`.
 - **Update now.** Calls `offer.accept(save)`. While `accepting`, the card stays visible and takes no input (`setEnabled(false)`), and no control acts. A failure the state keeps for a retry (`failure: "retry"`) shows `text.failure` as the title and takes input again.
 - **Words.** `UPDATE_OFFER_TEXT` from `runtime/web/pwa/updateOfferText` holds `title` (Update available), `failure` (The update could not finish. Try again.), `cancel` (Cancel), `accept` (Update now) and `close` (Close). Pass `text` to replace any of them.
 - **View.** `frame` is the `ModalFrameView`, `fit()` fits the open card again, `isOpen()` reports it, and `dispose()` closes an open card, releases its pause and removes it. Mount it once the game can show it, such as after boot, since an offer already visible opens it at once.
@@ -261,6 +261,36 @@ mountUpdateOfferCard(
       const backdrop = mountWorldDim(game);
       return { ready: backdrop.ready, release: () => backdrop.destroy() };
     },
+    save: settleSaves,
+  },
+  offer,
+);
+```
+
+### Update offer follower
+
+`followUpdateOffer(context, offer)`, from the same module, owns the offer's lifecycle for a card the game draws itself, and `mountUpdateOfferCard` is built on it. It follows the `UpdateOfferState` until `dispose()`; an offer already visible opens the card at once.
+
+- **Context.** `card(follower)` builds the game's card once, before following, given the follower its controls call. `pause()` and `save()` are the card's. Optional: `dim()` (as the card's), `back` (as the card's) and `text` (`title` and `failure`, default `UPDATE_OFFER_TEXT`'s).
+- **The game's card.** `open(title, reveal)` shows it, after `pause()` and `dim()`. With a dim, `reveal` is `{ revealed, cancel }`, the shape of `ModalFrameOpen`'s `reveal`: keep the card hidden and without input until `revealed` settles `true`; it settles `false` when the card closes first. `close()` hides it and ends its input. `setTitle(title)` shows `text.failure` after a failed **Update now** the state keeps for a retry, and `text.title` again. `setEnabled(enabled)` is `false` while **Update now** switches. `accepts()` says whether the open card takes input, such as its modal session's. `refresh()`, optional, runs after each change, after `setEnabled`, for controls that read `acts()`.
+- **Order.** Opening runs `pause()`, `dim()`, `open`, then `setEnabled` and `refresh`. Closing runs `close()`, cancels a pending reveal, then the dim's `release()`, then the pause's release.
+- **Follower.** `acts()` is true while the card is open and accepts input and the offer shows and is not switching. `dismiss()` and `accept()` (the offer's `accept(save)`) act only then: wire Cancel, the close control, Escape, P and an outside tap to `dismiss()`, and **Update now** to `accept()`. `isOpen()` reports the card, and `dispose()` stops following and closes an open card, releasing its dim and pause. Focus restore, the modal input gate and the card's look stay with the game's card.
+
+```ts
+import { followUpdateOffer } from "@andornaut/game-kit/runtime/web/pwa/dom/updateOfferCard";
+
+// After boot hands over:
+followUpdateOffer(
+  {
+    back: window,
+    card: (follower) => ({
+      accepts: () => panel?.accepts() === true,
+      close: () => closePanel(),
+      open: (title, reveal) => openPanel(title, reveal, follower),
+      setEnabled: (enabled) => panel?.setShown(enabled),
+      setTitle: (title) => panel?.setTitle(title),
+    }),
+    pause: () => holdPlay(game),
     save: settleSaves,
   },
   offer,

@@ -5,24 +5,30 @@ import type { ButtonAppearance } from "../../../ui/dom/controls/button.ts";
 import { type ModalCardContext, mountModalCard } from "../../../ui/dom/dialogs/modalCard.ts";
 import {
   createModalFrame,
+  type ModalFooterContext,
   type ModalFrameOpen,
   type ModalFrameOptions,
+  type ModalFrameParts,
   type ModalFrameSession,
   type ModalFrameView,
 } from "../../../ui/dom/dialogs/modalFrame.ts";
 import type { ModalLayer } from "../../../ui/dom/dialogs/modalLayer.ts";
-import { UPDATE_OFFER_TEXT, type UpdateOfferText } from "../../index.ts";
+import { PAGE_BACK_EVENT, UPDATE_OFFER_TEXT, type UpdateOfferText } from "../../index.ts";
 import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 
-// The in-session update offer card (game-coordinator Updates policy): a modal card titled Update
-// available with no body, secondary Cancel on the left, primary Update now on the right and the
-// close X last, over whatever screen shows. It follows an UpdateOfferState: an offer opens it, and
-// it closes when the offer goes. While it shows, play is paused through the caller's pause hook;
-// Cancel, the X, Escape, P, back and, with outsideTap, a backdrop tap dismiss the offer, and the
-// card closes, restores the focus and releases the pause. Update now passes the caller's save to
-// the state. While Update now switches builds the card stays visible without input; a failure the
-// state keeps for a retry ("retry") shows the failure title. With dim, the game's canvas dim
-// starts as the card opens, and the card stays hidden and without input until it is ready.
+// The update offer follower (followUpdateOffer) owns the in-session offer's lifecycle over a
+// card the game supplies: an offer opens the card and it closes when the offer goes. While it
+// shows, play is paused through the caller's pause hook. With dim, the game's dim starts as the
+// card opens, and the card stays hidden and without input until it is ready. While Update now
+// switches builds the card takes no input; a failure the state keeps for a retry ("retry") shows
+// the failure title. Closing releases the dim, then the pause.
+//
+// The update offer card (mountUpdateOfferCard) is the shared card on the follower (game-coordinator
+// Updates policy): a modal card titled Update available with no body, secondary Cancel on the
+// left, primary Update now on the right and the close X last, over whatever screen shows. Cancel,
+// the X, Escape, P, back and, with outsideTap, a backdrop tap dismiss the offer, and the card
+// closes, restores the focus and releases the pause. Update now passes the caller's save to the
+// state, and the card stays visible without input while it switches.
 
 // ui.css hides a layer that carries it, keeping its layout (imageReady's PENDING_ATTRIBUTE).
 const PENDING = "data-ui-pending";
@@ -35,6 +41,195 @@ export interface UpdateOfferDim {
   release(): void;
 }
 
+// The card's reveal over the game's dim, the shape of ModalFrameOpen's reveal: revealed settles
+// true once the dim is ready, or false once cancel() runs first.
+export interface UpdateOfferReveal {
+  readonly revealed: Promise<boolean>;
+  cancel(): void;
+}
+
+// The game's card, which the follower opens, retitles, enables and closes. Its controls call the
+// follower's dismiss and accept.
+export interface UpdateOfferCard {
+  // Whether the open card takes input now, such as its modal session's accepts().
+  accepts(): boolean;
+  // Hides the card and ends its input. The follower then cancels a pending reveal, releases the
+  // dim and releases the pause.
+  close(): void;
+  // Shows the card titled title, after the pause and the dim start. With reveal, the card stays
+  // hidden and takes no input until revealed settles true; one settled false (closed first)
+  // never shows it.
+  open(title: string, reveal: UpdateOfferReveal | undefined): void;
+  // Called after each change while the card is open, after setEnabled, so its controls read
+  // acts() again.
+  refresh?(): void;
+  // false while Update now switches builds, true otherwise. Called after open and on each change.
+  setEnabled(enabled: boolean): void;
+  // The open card's new title: the failure title after a failed Update now, and back.
+  setTitle(title: string): void;
+}
+
+export interface UpdateOfferFollowContext {
+  // Where the game's page back navigation dispatches PAGE_BACK_EVENT, such as window. While the
+  // card acts, a back there dismisses the offer and stops the event's propagation (capture).
+  // Undefined leaves back to the game, such as through its modal layer's back().
+  readonly back?: EventTarget;
+  // Builds the game's card once, before the follower follows the offer, given the follower its
+  // controls call.
+  readonly card: (follower: UpdateOfferFollower) => UpdateOfferCard;
+  // Starts the game's dim under the card as it opens, after the pause. The card stays hidden and
+  // takes no input until the dim is ready. Undefined opens the card without a reveal.
+  readonly dim?: () => UpdateOfferDim;
+  // Pauses play as the card opens, keeping any pause already in effect, and returns the release,
+  // called after the card closes.
+  readonly pause: () => () => void;
+  // Settles the game's saves before the switch: UpdateOfferState.accept's save.
+  readonly save: () => void | PromiseLike<void>;
+  // The titles. Default UPDATE_OFFER_TEXT's.
+  readonly text?: Pick<UpdateOfferText, "failure" | "title">;
+}
+
+export interface UpdateOfferFollower {
+  // Update now: passes the context's save to the offer state while acts().
+  accept(): void;
+  // Whether the card's controls act now: the card is open and takes input, and the offer shows
+  // and is not switching.
+  acts(): boolean;
+  // Dismisses the offer while acts(): Cancel, the close control, Escape, P, back, outside tap.
+  dismiss(): void;
+  // Stops following and closes an open card, releasing its dim and pause. The card and the offer
+  // state stay the game's.
+  dispose(): void;
+  isOpen(): boolean;
+}
+
+// The reveal that settles once dim is ready, or on cancel.
+function revealOver(dim: UpdateOfferDim): UpdateOfferReveal {
+  let pending = true;
+  let settle: (revealed: boolean) => void = () => {};
+  const revealed = new Promise<boolean>((resolve) => {
+    settle = resolve;
+  });
+  const finish = (shown: boolean) => {
+    if (pending) {
+      pending = false;
+      settle(shown);
+    }
+  };
+  void Promise.resolve(dim.ready).then(
+    () => finish(true),
+    () => finish(true),
+  );
+  return { cancel: () => finish(false), revealed };
+}
+
+// Builds the game's card (context.card) and follows offer until dispose(). An offer already
+// visible opens it at once, so follow once the game can show it, such as after boot.
+export function followUpdateOffer(
+  context: UpdateOfferFollowContext,
+  offer: UpdateOfferState,
+): UpdateOfferFollower {
+  const { back, text = UPDATE_OFFER_TEXT } = context;
+  let snapshot: UpdateOfferSnapshot = offer.current();
+  let open = false;
+  let title = "";
+  let release: (() => void) | undefined;
+  let undim: (() => void) | undefined;
+  let reveal: UpdateOfferReveal | undefined;
+  let disposed = false;
+  let stop = () => {};
+  const acts = () => open && card.accepts() && snapshot.visible && !snapshot.accepting;
+  const onBack = (event: Event) => {
+    if (acts()) {
+      event.stopImmediatePropagation();
+      offer.dismiss();
+    }
+  };
+  const follower: UpdateOfferFollower = {
+    accept() {
+      if (acts()) {
+        offer.accept(context.save);
+      }
+    },
+    acts,
+    dismiss() {
+      if (acts()) {
+        offer.dismiss();
+      }
+    },
+    dispose() {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      stop();
+      shut();
+    },
+    isOpen: () => open,
+  };
+  const card = context.card(follower);
+  const shut = () => {
+    if (!open) {
+      return;
+    }
+    open = false;
+    back?.removeEventListener(PAGE_BACK_EVENT, onBack, true);
+    card.close();
+    const cancelling = reveal;
+    reveal = undefined;
+    cancelling?.cancel();
+    const undimming = undim;
+    undim = undefined;
+    undimming?.();
+    const releasing = release;
+    release = undefined;
+    releasing?.();
+  };
+  const follow = (next: UpdateOfferSnapshot) => {
+    if (disposed) {
+      return;
+    }
+    snapshot = next;
+    if (!next.visible) {
+      shut();
+      return;
+    }
+    const nextTitle = next.acceptFailed ? text.failure : text.title;
+    if (!open) {
+      release = context.pause();
+      const dim = context.dim?.();
+      undim = dim === undefined ? undefined : () => dim.release();
+      reveal = dim === undefined ? undefined : revealOver(dim);
+      open = true;
+      title = nextTitle;
+      card.open(title, reveal);
+      if (!open) {
+        // The card's open closed it, such as by disposing the follower.
+        return;
+      }
+      back?.addEventListener(PAGE_BACK_EVENT, onBack, true);
+    } else if (nextTitle !== title) {
+      title = nextTitle;
+      card.setTitle(title);
+    }
+    card.setEnabled(!next.accepting);
+    card.refresh?.();
+  };
+  const stopping = offer.subscribe(follow);
+  stop = stopping;
+  if (disposed) {
+    stopping();
+  }
+  return follower;
+}
+
+// The card's geometry at each fit beyond its close control and footer actions, as mountModalCard's
+// parts take it: the title's insets and ink offset, the body outset and the footer group's
+// context, such as its gap and press margins.
+export type UpdateOfferCardParts = Pick<ModalFrameParts, "bodyOutset" | "title"> & {
+  readonly footer?: ModalFooterContext;
+};
+
 export interface UpdateOfferCardContext {
   // The game's action root, which builds Cancel, Update now and the close control. host is inside
   // its element.
@@ -42,9 +237,11 @@ export interface UpdateOfferCardContext {
   // Where the frame mounts: a child layer of the modal layer's root, inside the action root.
   readonly host: HTMLElement;
   readonly layer: ModalLayer;
-  // The card's placement (mountModalCard), with the close control's geometry.
+  // The card's placement (mountModalCard), with the close control's geometry and, in parts, the
+  // rest of its geometry at each fit.
   readonly card: Omit<ModalCardContext, "frame" | "parts"> & {
     readonly frame: NonNullable<ModalCardContext["frame"]> & { readonly close: ModalClose };
+    readonly parts?: () => UpdateOfferCardParts;
   };
   // Pauses play as the card opens, keeping any pause already in effect, and returns the release,
   // called after the card closes.
@@ -64,6 +261,9 @@ export interface UpdateOfferCardContext {
       "backdropCover" | "cardClassName" | "skinClassName" | "titleClassName"
     >;
   };
+  // Where the game's page back navigation dispatches PAGE_BACK_EVENT, such as window: the
+  // follower's back.
+  readonly back?: EventTarget;
   // Starts the game's dim under the card as it opens. The card stays hidden (data-ui-pending) and
   // takes no input until the dim is ready, then shows and takes input after the next paint.
   // Undefined shows the card at once, over the frame backdrop's --ui-modal-backdrop.
@@ -90,8 +290,9 @@ export interface UpdateOfferCardView {
   dispose(): void;
 }
 
-// Builds the card in context.host, hidden, and follows offer until dispose(). An offer already
-// visible opens it at once, so mount it once the game can show it, such as after boot.
+// Builds the card in context.host, hidden, and follows offer (followUpdateOffer) until dispose().
+// An offer already visible opens it at once, so mount it once the game can show it, such as after
+// boot.
 export function mountUpdateOfferCard(
   context: UpdateOfferCardContext,
   offer: UpdateOfferState,
@@ -106,12 +307,10 @@ export function mountUpdateOfferCard(
   });
   frame.element.hidden = true;
   let session: ModalFrameSession | undefined;
-  let release: (() => void) | undefined;
-  let snapshot: UpdateOfferSnapshot = offer.current();
+  let follower: UpdateOfferFollower | undefined;
   const dismiss = () => offer.dismiss();
   // Each control acts only while the card shows and takes input.
-  const acting = (activate: () => void) => () =>
-    session?.accepts() === true && snapshot.visible && !snapshot.accepting ? { activate } : null;
+  const acting = (activate: () => void) => () => (follower?.acts() === true ? { activate } : null);
   const button = (role: "primary" | "secondary", label: string, activate: () => void) =>
     actions.button({
       appearance: { layout: "caller", ...appearance.button, role },
@@ -125,100 +324,97 @@ export function mountUpdateOfferCard(
     getAction: acting(dismiss),
     name: text.close,
   });
+  const views = [cancel, accept, close];
   frame.footer.element.append(cancel.element, accept.element);
   host.append(frame.element);
+  const { parts: geometry, ...placement } = context.card;
   const card = mountModalCard(
     {
-      ...context.card,
+      ...placement,
       parts: () => {
+        const { footer, ...rest } = geometry?.() ?? {};
         const [cancelSize, acceptSize] = frame.footer.measure([cancel.element, accept.element]);
         return {
+          ...rest,
           close: close.element,
           footer: {
             actions: [
               { element: cancel.element, role: "secondary", size: cancelSize! },
               { element: accept.element, role: "primary", size: acceptSize! },
             ],
+            ...(footer === undefined ? {} : { context: footer }),
           },
         };
       },
     },
     frame,
   );
-  let title = text.title;
-  const retitle = () => {
-    const next = snapshot.acceptFailed ? text.failure : text.title;
-    if (next !== title) {
-      title = next;
-      frame.setTitle(next);
-      card.fit();
+  // The reveal whose data-ui-pending the card carries.
+  let pending: UpdateOfferReveal | undefined;
+  const unpend = (reveal: UpdateOfferReveal) => {
+    if (pending === reveal) {
+      pending = undefined;
+      frame.card.removeAttribute(PENDING);
     }
   };
-  let undim: (() => void) | undefined;
-  // The card's reveal over the game's dim: hidden until the dim is ready, or until cancelled.
-  const revealOver = (dim: UpdateOfferDim): NonNullable<ModalFrameOpen["reveal"]> => {
-    frame.card.setAttribute(PENDING, "");
-    let pending = true;
-    let settle: (revealed: boolean) => void = () => {};
-    const revealed = new Promise<boolean>((resolve) => {
-      settle = resolve;
-    });
-    const finish = (shown: boolean) => {
-      if (pending) {
-        pending = false;
-        frame.card.removeAttribute(PENDING);
-        settle(shown);
-      }
-    };
-    void Promise.resolve(dim.ready).then(
-      () => finish(true),
-      () => finish(true),
-    );
-    return { cancel: () => finish(false), revealed };
+  const retitle = (title: string) => {
+    frame.setTitle(title);
+    card.fit();
   };
-  const shut = () => {
-    const closing = session;
-    session = undefined;
-    closing?.close();
-    frame.element.hidden = true;
-    const undimming = undim;
-    undim = undefined;
-    undimming?.();
-    const releasing = release;
-    release = undefined;
-    releasing?.();
-  };
-  const follow = (next: UpdateOfferSnapshot) => {
-    snapshot = next;
-    if (!next.visible) {
-      shut();
-      return;
-    }
-    if (session === undefined) {
-      release = context.pause();
-      const dim = context.dim?.();
-      undim = dim === undefined ? undefined : () => dim.release();
-      const reveal = dim === undefined ? undefined : revealOver(dim);
-      frame.element.hidden = false;
-      title = "";
-      retitle();
-      session = frame.open({
-        close: dismiss,
-        layer: context.layer,
-        ...(context.input === undefined ? {} : { input: context.input }),
-        ...(context.outsideTap === undefined ? {} : { outsideTap: context.outsideTap }),
-        ...(context.restore === undefined ? {} : { restore: context.restore }),
-        ...(reveal === undefined ? {} : { reveal }),
-      });
-    } else {
-      retitle();
-    }
-    session.setEnabled(!next.accepting);
-    for (const view of [cancel, accept, close]) {
-      view.refresh();
-    }
-  };
-  const stop = offer.subscribe(follow);
+  const following = followUpdateOffer(
+    {
+      ...(context.back === undefined ? {} : { back: context.back }),
+      card: (created) => {
+        follower = created;
+        return {
+          accepts: () => session?.accepts() === true,
+          close() {
+            const closing = session;
+            session = undefined;
+            closing?.close();
+            frame.element.hidden = true;
+          },
+          open(title, reveal) {
+            let shown = reveal;
+            if (reveal !== undefined) {
+              pending = reveal;
+              frame.card.setAttribute(PENDING, "");
+              void reveal.revealed.then(() => unpend(reveal));
+              shown = {
+                cancel() {
+                  unpend(reveal);
+                  reveal.cancel();
+                },
+                revealed: reveal.revealed,
+              };
+            }
+            frame.element.hidden = false;
+            retitle(title);
+            session = frame.open({
+              close: dismiss,
+              layer: context.layer,
+              ...(context.input === undefined ? {} : { input: context.input }),
+              ...(context.outsideTap === undefined ? {} : { outsideTap: context.outsideTap }),
+              ...(context.restore === undefined ? {} : { restore: context.restore }),
+              ...(shown === undefined ? {} : { reveal: shown }),
+            });
+          },
+          refresh() {
+            for (const view of views) {
+              view.refresh();
+            }
+          },
+          setEnabled: (enabled) => session?.setEnabled(enabled),
+          setTitle: retitle,
+        };
+      },
+      ...(context.dim === undefined ? {} : { dim: context.dim }),
+      pause: context.pause,
+      save: context.save,
+      text,
+    },
+    offer,
+  );
   let disposed = false;
   return {
     dispose() {
@@ -226,21 +422,20 @@ export function mountUpdateOfferCard(
         return;
       }
       disposed = true;
-      stop();
-      shut();
+      following.dispose();
       card.dispose();
-      for (const view of [cancel, accept, close]) {
+      for (const view of views) {
         view.dispose();
       }
       frame.dispose();
       frame.element.remove();
     },
     fit() {
-      if (session !== undefined) {
+      if (following.isOpen()) {
         card.fit();
       }
     },
     frame,
-    isOpen: () => session !== undefined,
+    isOpen: () => following.isOpen(),
   };
 }
