@@ -106,6 +106,27 @@ constants, it sets these Vitest defaults, which a game overrides by spreading th
 It leaves `build.copyPublicDir` at Vite's default, so a game without a public files plugin
 still ships `public/`. `publicFilesPlugin` turns the copy off itself.
 
+## TypeScript preset
+
+`@andornaut/game-kit/build/tsconfig.game.json` holds the compiler options every game shares:
+ES2023 with the DOM libraries, ESNext modules with bundler resolution, `noEmit` with
+`allowImportingTsExtensions`, `strict`, `exactOptionalPropertyTypes`,
+`noFallthroughCasesInSwitch`, `noImplicitOverride`, `noUncheckedIndexedAccess`,
+`noUnusedLocals`, `noUnusedParameters`, `isolatedModules`, `verbatimModuleSyntax`,
+`erasableSyntaxOnly`, `forceConsistentCasingInFileNames`, `resolveJsonModule` and
+`skipLibCheck`. A game's `tsconfig.json` extends it and keeps only `types` and `include`, which
+resolve against the game's own directory:
+
+```json
+{
+  "extends": "@andornaut/game-kit/build/tsconfig.game.json",
+  "compilerOptions": { "types": ["vite/client"] },
+  "include": ["src", "*.ts"]
+}
+```
+
+The kit's own `tsconfig.base.json` differs: ES2022, no DOM library and no `noUnused*` checks.
+
 ## Hashed icons
 
 `hashedIconsPlugin({ icons, webManifest })` writes each listed icon again under its

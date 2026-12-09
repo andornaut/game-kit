@@ -42,7 +42,7 @@ for (const [name, entry] of Object.entries(manifest.exports)) {
     mkdirSync(dirname(resolve(destination, target)), { recursive: true });
     copyAsset(entry.types, resolve(destination, target));
     manifest.exports[name] = { types: target };
-  } else if (entry.endsWith(".css")) {
+  } else if (entry.endsWith(".css") || entry.endsWith(".json")) {
     const target = entry.replace("./src/", "./dist/");
     mkdirSync(dirname(resolve(destination, target)), { recursive: true });
     copyAsset(entry, resolve(destination, target));

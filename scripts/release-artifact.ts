@@ -52,6 +52,9 @@ for (const entry of Object.values(manifest.exports)) {
     if (target.endsWith(".css")) {
       assert.ok(readFileSync(resolve(installed, target), "utf8").trim() !== "", target);
     }
+    if (target.endsWith(".json") && target !== "./package.json") {
+      JSON.parse(readFileSync(resolve(installed, target), "utf8"));
+    }
   }
 }
 assert.equal(manifest.license, "MIT");
@@ -444,6 +447,27 @@ execFileSync(
   ],
   { cwd: consumer, stdio: "inherit" },
 );
+// A game's tsconfig extends the preset through the package export. It sits in its own directory,
+// so the consumer's Vite build below reads no tsconfig.
+const presetConsumer = join(consumer, "tsconfig-preset");
+mkdirSync(presetConsumer);
+writeFileSync(join(presetConsumer, "index.ts"), "export {};\n");
+writeFileSync(
+  join(presetConsumer, "tsconfig.json"),
+  JSON.stringify({
+    compilerOptions: { types: [] },
+    extends: "@andornaut/game-kit/build/tsconfig.game.json",
+    include: ["index.ts"],
+  }),
+);
+const shownConfig = JSON.parse(
+  execFileSync(process.execPath, [resolve("node_modules/typescript/bin/tsc"), "--showConfig"], {
+    cwd: presetConsumer,
+    encoding: "utf8",
+  }),
+) as { compilerOptions: Record<string, unknown> };
+assert.equal(shownConfig.compilerOptions.erasableSyntaxOnly, true);
+assert.equal(shownConfig.compilerOptions.noUncheckedIndexedAccess, true);
 // The parent owns its Vite configuration, which imports the kit modules and plugins it uses.
 symlinkSync(resolve(root, "node_modules/vite"), join(consumer, "node_modules/vite"));
 symlinkSync(resolve(root, "node_modules/phaser"), join(consumer, "node_modules/phaser"));

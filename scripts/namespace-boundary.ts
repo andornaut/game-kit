@@ -16,7 +16,7 @@ export function namespaceBoundaryErrors(context: {
   readonly readSource: (path: string) => string | undefined;
 }): string[] {
   const clean = (path: string) => posix.normalize(path).replace(/^\.\//, "");
-  const sourceModule = (path: string) => /^src\/.*\.(?:tsx?|css)$/.test(path);
+  const sourceModule = (path: string) => /^src\/.*\.(?:tsx?|css|json)$/.test(path);
   const entries = Object.entries(context.exports);
   const namespaceTargets = (namespace: string) =>
     new Set(
@@ -59,7 +59,7 @@ export function namespaceBoundaryErrors(context: {
       diagnostic("unresolved source");
       return;
     }
-    if (path.endsWith(".css")) {
+    if (path.endsWith(".css") || path.endsWith(".json")) {
       return;
     }
     const parsed = ts.createSourceFile(path, source, ts.ScriptTarget.ES2022, true);

@@ -84,6 +84,7 @@
     "./build/publicFilesPlugin": "./src/build/vite/publicFilesPlugin.ts",
     "./build/securityHeaders": "./src/build/securityHeaders.ts",
     "./build/securityHeadersPlugin": "./src/build/vite/securityHeadersPlugin.ts",
+    "./build/tsconfig.game.json": "./src/build/tsconfig.game.json",
     "./build/webManifestPlugin": "./src/build/vite/webManifestPlugin.ts",
     "./runtime/achievements": "./src/achievements.ts",
     "./runtime/achievements/preview": "./src/achievements/preview.ts",
