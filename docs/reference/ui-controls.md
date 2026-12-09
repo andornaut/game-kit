@@ -163,7 +163,7 @@ group.arrange({ width: CARD_CONTENT_WIDTH }, [
 ]);
 ```
 
-A hidden action needs no `size`, in the DOM and the pure arrangement alike, so the game neither measures it nor gives it a placeholder. A shown action without one throws `RangeError`. `rowWidth(gap, widths)` from `runtime/ui/actionGroup` is a row's width, its faces plus the row gap between each pair (`gap` undefined is standard).
+A hidden action needs no `size`, in the DOM and the pure arrangement alike, so the game neither measures it nor gives it a placeholder. The arrangements take `ArrangeAction` (DOM) and `ArrangeItem<K>` (pure), a `DomAction` or `ActionItem<K>` whose `size` may be left out; `DomAction` and `ActionItem<K>` keep `size` required, so a list of them passes unchanged and its sizes read directly. A shown action without one throws `RangeError`. `rowWidth(gap, widths)` from `runtime/ui/actionGroup` is a row's width, its faces plus the row gap between each pair (`gap` undefined is standard).
 
 **Fitting to the room.** `bindActionGroupFit(options, group, actions)` measures and arranges a group in its room, the parent's width, and does it again on each window `resize` and each event named in `options.events` (such as the game's view scale event) until `dispose()`. Call `fit()` when the group shows or a label changes. `actions()` lists `FitAction`s (`{ element, role, edge?, locked?, measure?, size? }`) in the caller's order at each fit. Each shown face measures `measure` (the element by default, or a part such as its native button) at max-content, unless `size` gives it, and a hidden action is not measured. `fit()` returns the arrangement, or `undefined` with nothing changed while `shown()` is false, the parent has no layout box or a shown face measures empty.
 

@@ -47,13 +47,16 @@ export interface DomAction {
   // A direct child of the group element. Its hidden attribute hides the action.
   readonly element: HTMLElement;
   readonly role: ButtonRole;
-  // The face's size in whole base px, from data or measure(). Required while the action shows; a
-  // hidden action needs none.
-  readonly size?: ButtonSize | undefined;
+  // The face's size in whole base px, from data or measure().
+  readonly size: ButtonSize;
   // The footer edge the action sits at; footer only (arrangeActions).
   readonly edge?: ActionEdge;
   readonly locked?: boolean;
 }
+
+// What the arrangements take: a DomAction whose size may be left out while it is hidden. A shown
+// action without a size throws.
+export type ArrangeAction = Omit<DomAction, "size"> & { readonly size?: ButtonSize | undefined };
 
 // The pure context less text placement. The footer's middle slot is a direct child the game
 // supplies, such as a pager. Without project the DOM places in base px from the group's corner.
@@ -78,12 +81,12 @@ export interface ActionGroupView {
   // on invalid input or an element that is not a direct child.
   arrange(
     context: DomActionGroupContext,
-    actions: readonly DomAction[],
+    actions: readonly ArrangeAction[],
   ): ActionArrangement<HTMLElement>;
   // Places the actions in rows of columns (arrangeActionGrid), as arrange does.
   arrangeGrid(
     context: DomActionGridContext,
-    actions: readonly DomAction[],
+    actions: readonly ArrangeAction[],
   ): ActionGridArrangement<HTMLElement>;
   // Each element's natural border-box size in whole base px, rounded up, measured at max-content
   // in layout space with the group's placement suspended. Measure after fonts load and labels change.
@@ -236,7 +239,7 @@ function checkOrigin(context: { readonly origin?: unknown; readonly project?: un
 function centerFooter(
   context: DomActionGroupContext,
   arrangement: ActionArrangement<HTMLElement>,
-  actions: readonly DomAction[],
+  actions: readonly ArrangeAction[],
 ): ActionArrangement<HTMLElement> {
   const { align, footerCenterX, middle, project } = context;
   if (
@@ -292,7 +295,7 @@ export function createActionGroup(
     }
   };
   const state: GroupState = {};
-  const children = (actions: readonly DomAction[], middle?: HTMLElement) => {
+  const children = (actions: readonly ArrangeAction[], middle?: HTMLElement) => {
     for (const child of [...actions.map((action) => action.element), middle]) {
       if (child !== undefined && child.parentElement !== element) {
         throw new RangeError("Actions and the middle slot must be direct children of the group");
@@ -309,7 +312,7 @@ export function createActionGroup(
   };
   const place = (
     arrangement: Arranged,
-    actions: readonly DomAction[],
+    actions: readonly ArrangeAction[],
     projected: boolean,
     middle?: { readonly element: HTMLElement },
   ) => {

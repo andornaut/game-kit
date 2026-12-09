@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { seededRandom } from "../../random.ts";
 import { type Rect, rectsOverlap } from "../../rect.ts";
@@ -9,12 +9,13 @@ import {
   allocateActionRowWidths,
   arrangeActionGrid,
   arrangeActions,
+  type ArrangeItem,
   type PlacedAction,
   pressedAction,
   rowWidth,
   separatePressAreas,
 } from "./actionGroup.ts";
-import type { ButtonRole } from "./buttonLayout.ts";
+import type { ButtonRole, ButtonSize } from "./buttonLayout.ts";
 import { BUTTON_GAP, SMALL_BUTTON_GAP, STACK_BUTTON_GAP } from "./spacing.ts";
 
 const action = (
@@ -1016,5 +1017,22 @@ describe("rowWidth", () => {
   it("refuses an unknown gap or a fractional width", () => {
     expect(() => rowWidth("wide" as "small", [50])).toThrow(RangeError);
     expect(() => rowWidth(undefined, [50.5])).toThrow(RangeError);
+  });
+});
+
+describe("ActionItem types", () => {
+  it("keeps an ActionItem's size required, and arranges ActionItems unchanged", () => {
+    const items: ActionItem<string>[] = [
+      action("ok", "primary", 50),
+      action("skip", "secondary", 40),
+    ];
+    const widths: number[] = items.map(({ size }) => size.width);
+    expect(widths).toEqual([50, 40]);
+    expectTypeOf<ActionItem<string>["size"]>().toEqualTypeOf<ButtonSize>();
+    const sizeless: ArrangeItem<string> = { hidden: true, key: "later", role: "secondary" };
+    // @ts-expect-error An ActionItem keeps its size required.
+    const missing: ActionItem<string> = { key: "later", role: "secondary" };
+    expect(missing.size).toBeUndefined();
+    expect(arrangeActions({ width: 200 }, [...items, sizeless]).actions).toHaveLength(3);
   });
 });

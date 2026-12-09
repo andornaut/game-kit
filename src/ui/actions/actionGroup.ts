@@ -70,8 +70,7 @@ export interface ActionItem<K> {
   readonly key: K;
   readonly role: ButtonRole;
   // The face's outer ink bounds, lip included: data sizes or measured labels plus padding.
-  // Required while the action shows; a hidden action needs none.
-  readonly size?: ButtonSize | undefined;
+  readonly size: ButtonSize;
   // Hidden actions keep their identity but take no space and do not count.
   readonly hidden?: boolean;
   // Art-locked faces keep their size in a stack instead of stretching to the shared width.
@@ -80,10 +79,13 @@ export interface ActionItem<K> {
   readonly edge?: ActionEdge;
 }
 
-// A shown item, whose size the arrangement reads.
-type SizedItem<K> = ActionItem<K> & { readonly size: ButtonSize };
+// What the arrangements take: an ActionItem whose size may be left out while it is hidden. A
+// shown item without a size throws.
+export type ArrangeItem<K> = Omit<ActionItem<K>, "size"> & {
+  readonly size?: ButtonSize | undefined;
+};
 
-const isSized = <K>(item: ActionItem<K>): item is SizedItem<K> => item.size !== undefined;
+const isSized = <K>(item: ArrangeItem<K>): item is ActionItem<K> => item.size !== undefined;
 
 export interface ActionGroupContext<K = unknown, T = never> {
   // The room across, in whole units. A row that does not fit stacks.
@@ -257,7 +259,7 @@ function validatePress(press: ActionPress): void {
 // Validates items and returns the visible ones in visual order: start actions, the other
 // secondary actions, the primary, then end actions, each in the caller's order. Only a footer's
 // actions (footer true) take an edge.
-function orderItems<K>(footer: boolean, items: readonly ActionItem<K>[]): SizedItem<K>[] {
+function orderItems<K>(footer: boolean, items: readonly ArrangeItem<K>[]): ActionItem<K>[] {
   const keys = new Set<K>();
   for (const item of items) {
     if (item.role !== "primary" && item.role !== "secondary" && item.role !== "navigation") {
@@ -297,7 +299,7 @@ function orderItems<K>(footer: boolean, items: readonly ActionItem<K>[]): SizedI
 // An entry along the layout axis: an action or the footer's middle slot.
 interface Entry {
   readonly face: { x: number; y: number; width: number; height: number };
-  readonly item?: SizedItem<unknown>;
+  readonly item?: ActionItem<unknown>;
   readonly outset?: { x: Span; y: Span };
 }
 
@@ -309,10 +311,10 @@ function placeRow(
     variant: ActionVariant;
     width: number;
   },
-  actions: readonly SizedItem<unknown>[],
+  actions: readonly ActionItem<unknown>[],
 ): Entry[] | undefined {
   const { align, gap, middle, variant, width } = context;
-  const sized = (size: ButtonSize, x: number, item?: SizedItem<unknown>): Entry => ({
+  const sized = (size: ButtonSize, x: number, item?: ActionItem<unknown>): Entry => ({
     face: { height: size.height, width: size.width, x, y: 0 },
     ...(item === undefined ? {} : { item }),
   });
@@ -342,7 +344,7 @@ function placeRow(
     const left = actions.filter(
       (item) => item.edge === "start" || (item.edge === undefined && item.role !== "primary"),
     ).length;
-    const run = (items: readonly SizedItem<unknown>[], start: number) => {
+    const run = (items: readonly ActionItem<unknown>[], start: number) => {
       let x = start;
       return items.map((item) => {
         const entry = sized(item.size, x, item);
@@ -382,7 +384,7 @@ function placeStack(
     stackWidth: "content" | "fill";
     width: number;
   },
-  actions: readonly SizedItem<unknown>[],
+  actions: readonly ActionItem<unknown>[],
 ): Entry[] {
   const { gap, middle, stackWidth, width } = context;
   const widest = Math.max(0, ...actions.map((item) => item.size.width));
@@ -392,7 +394,7 @@ function placeStack(
   }
   const left = Math.floor((width - column) / 2);
   let y = 0;
-  const entry = (size: ButtonSize, x: number, faceWidth: number, item?: SizedItem<unknown>) => {
+  const entry = (size: ButtonSize, x: number, faceWidth: number, item?: ActionItem<unknown>) => {
     const placed: Entry = {
       face: { height: size.height, width: faceWidth, x, y },
       ...(item === undefined ? {} : { item }),
@@ -493,7 +495,7 @@ function measuredOutset(face: Rect, bounds: Rect): ActionOutset {
 // Invalid input, a forced row that does not fit, or a stack wider than its room throws RangeError.
 export function arrangeActions<K, T = never>(
   context: ActionGroupContext<K, T>,
-  items: readonly ActionItem<K>[],
+  items: readonly ArrangeItem<K>[],
 ): ActionArrangement<K, T> {
   const {
     align = "auto",
@@ -790,7 +792,7 @@ function outsetSides(spans: { x: Span; y: Span }): { -readonly [S in keyof Actio
 // Each visible face's place for columns, or undefined when they do not fit width.
 function placeGrid(
   context: { cellWidth: ActionCellWidth; columns: number; gap: ActionGap; width: number },
-  actions: readonly SizedItem<unknown>[],
+  actions: readonly ActionItem<unknown>[],
 ): { faces: Rect[]; height: number; rows: number } | undefined {
   const { cellWidth, columns, gap, width } = context;
   const rowFill = cellWidth === "row-fill";
@@ -844,7 +846,7 @@ function placeGrid(
 // than its room, throws RangeError.
 export function arrangeActionGrid<K, T = never>(
   context: ActionGridContext<K, T>,
-  items: readonly ActionItem<K>[],
+  items: readonly ArrangeItem<K>[],
 ): ActionGridArrangement<K, T> {
   const {
     cellWidth = "content",

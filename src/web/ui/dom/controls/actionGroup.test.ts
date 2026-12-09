@@ -2,16 +2,19 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
+import type { ButtonSize } from "../../../../ui/actions/buttonLayout.ts";
 import {
   ACTION_CLASS,
   ACTION_GROUP_CLASS,
   ACTION_MEASURING_ATTRIBUTE,
   ACTION_MIDDLE_CLASS,
+  type ArrangeAction,
   bindActionGroupFit,
   createActionGroup,
   createPressContext,
+  type DomAction,
 } from "./actionGroup.ts";
 
 function fixture() {
@@ -703,5 +706,37 @@ describe("bindActionGroupFit", () => {
     expect(value(group.element, "--ui-action-group-width")).toBe("");
     fit.dispose();
     body.remove();
+  });
+});
+
+describe("DomAction types", () => {
+  it("keeps a DomAction's size required and readable, and arranges DomActions unchanged", () => {
+    const group = createActionGroup(document);
+    document.body.append(group.element);
+    const [ok, hidden] = ["OK", "Skip"].map((label) => {
+      const element = document.createElement("button");
+      element.textContent = label;
+      group.element.append(element);
+      return element;
+    });
+    hidden!.hidden = true;
+    // A consumer's own list: mapped DomActions whose sizes it reads directly.
+    const actions: DomAction[] = [ok!, hidden!].map((element) => ({
+      element,
+      role: element === ok ? "primary" : "secondary",
+      size: { height: 48, width: element === ok ? 50 : 40 },
+    }));
+    const widths: number[] = actions
+      .filter(({ element }) => !element.hidden)
+      .map(({ size }) => size.width);
+    expect(widths).toEqual([50]);
+    expectTypeOf<DomAction["size"]>().toEqualTypeOf<ButtonSize>();
+    const sizeless: ArrangeAction = { element: hidden!, role: "secondary" };
+    // @ts-expect-error A DomAction keeps its size required.
+    const missing: DomAction = { element: hidden!, role: "secondary" };
+    expect(missing.size).toBeUndefined();
+    expect(group.arrange({ width: 200 }, actions).actions).toHaveLength(2);
+    expect(group.arrange({ width: 200 }, [actions[0]!, sizeless]).actions).toHaveLength(2);
+    group.dispose();
   });
 });
