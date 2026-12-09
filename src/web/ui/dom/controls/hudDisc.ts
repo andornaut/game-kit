@@ -1,6 +1,9 @@
 import type { Rect } from "../../../../rect.ts";
 import {
+  checkHudDiscHitArea,
   checkHudDiscSize,
+  type HudDiscHitArea,
+  hudDiscHitOutline,
   hudDiscIconOffset,
   type HudDiscSize,
   type IconBearings,
@@ -11,6 +14,8 @@ import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import { cutFrame } from "../sheetFrames.ts";
 import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
+
+export type { HudDiscHitArea } from "../../../../ui/actions/hudDisc.ts";
 
 // The HTML HUD disc (hudDisc.css): one standard button (button.ts) whose box is the round face, at
 // its size token in base px times --ui-unit. Place it, alone or with neighbours, as an action of
@@ -92,6 +97,43 @@ function place(
   element.setAttribute(HUD_DISC_SIZE_ATTRIBUTE, name);
 }
 
+const HIT_PROPERTIES = {
+  bottom: "--ui-hud-disc-hit-bottom",
+  left: "--ui-hud-disc-hit-left",
+  right: "--ui-hud-disc-hit-right",
+  top: "--ui-hud-disc-hit-top",
+} as const;
+// The press area's clip-path (hudDisc.css), for a round or cut area.
+const HIT_OUTLINE = "--ui-hud-disc-hit-outline";
+
+// The hit area each disc has, which its setSize sets again at the new size.
+const hitAreas = new WeakMap<HTMLElement, HudDiscHitArea>();
+
+// Writes area at size on element: each side's reach, and the outline from the press area's
+// top-left corner, in base px at --ui-unit. Throws as checkHudDiscHitArea, before any change.
+function writeHitArea(element: HTMLElement, size: HudDiscSize, area: HudDiscHitArea): void {
+  const outline = hudDiscHitOutline(size, area);
+  const sides = Object.keys(HIT_PROPERTIES) as (keyof typeof HIT_PROPERTIES)[];
+  const length = (value: number) => `calc(var(--ui-unit, 1) * ${Number(value.toFixed(4))}px)`;
+  const corner = { x: area.left + size.face / 2, y: area.top + size.face / 2 };
+  writeLayoutProperties(
+    {
+      ...Object.fromEntries(sides.map((side) => [HIT_PROPERTIES[side], area[side]])),
+      ...(outline === undefined
+        ? {}
+        : {
+            [HIT_OUTLINE]: `polygon(${outline
+              .map(({ x, y }) => `${length(corner.x + x)} ${length(corner.y + y)}`)
+              .join(", ")})`,
+          }),
+    },
+    element,
+  );
+  if (outline === undefined) {
+    element.style.removeProperty(HIT_OUTLINE);
+  }
+}
+
 // Creates a disc at options.size. Throws RangeError on an unknown or invalid size, bearings that
 // leave no ink or an empty name, and on a pressedStrip that is not a boolean.
 export function createHudDisc(document: Document, options: HudDiscOptions): HudDiscView {
@@ -157,49 +199,37 @@ export function createHudDisc(document: Document, options: HudDiscOptions): HudD
     setSize(next) {
       const nextToken = resolveSize(sizes, next);
       hudDiscIconOffset(nextToken, bearings);
+      const area = hitAreas.get(view.element);
+      if (area !== undefined) {
+        checkHudDiscHitArea(nextToken, area);
+      }
       token = nextToken;
       place(view.element, next, token, bearings);
+      if (area !== undefined) {
+        writeHitArea(view.element, token, area);
+      }
     },
     size: () => token,
   };
 }
 
-// How far a disc's press area reaches past its face on each side, in base px at --ui-unit.
-export interface HudDiscHitArea {
-  readonly bottom: number;
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-}
-
-const HIT_PROPERTIES = {
-  bottom: "--ui-hud-disc-hit-bottom",
-  left: "--ui-hud-disc-hit-left",
-  right: "--ui-hud-disc-hit-right",
-  top: "--ui-hud-disc-hit-top",
-} as const;
-
-// Extends the press area of a disc placed outside an action group past its face by area on each
-// side (hudDisc.css), replacing the extension set before, such as a touch Jump's toward the
-// screen's corner. Layout, face and focus ring are unchanged, and a press there is on the disc's
-// button, for the browser's hit test, bindHudDiscHeld and the action root's holds alike. Returns a
-// function that removes the extension. Throws RangeError, before any change, on a side that is
-// not finite and nonnegative.
+// Sets the press area of a disc placed outside an action group (hudDisc.css), replacing the area
+// set before: each side's reach past the face, such as a touch Jump's toward the screen's corner,
+// and optionally round and a cut away from a neighbour (HudDiscHitArea), such as a diagonal Jump
+// and Use pair's. Layout, face and focus ring are unchanged, and a press there is on the disc's
+// button, for the browser's hit test, bindHudDiscHeld and the action root's holds alike: the
+// browser takes exactly hudDiscHitAreaContains's shape. The area follows the disc's setSize and
+// --ui-unit. Returns a function that removes the area. Throws RangeError, before any change, as
+// checkHudDiscHitArea at the disc's current size.
 export function setHudDiscHitArea(area: HudDiscHitArea, disc: HudDiscView): () => void {
-  const sides = Object.keys(HIT_PROPERTIES) as (keyof HudDiscHitArea)[];
-  for (const side of sides) {
-    const length = area[side];
-    if (!(Number.isFinite(length) && length >= 0)) {
-      throw new RangeError(`The hit area's ${side} must be finite and nonnegative`);
-    }
-  }
   const { element } = disc;
-  writeLayoutProperties(
-    Object.fromEntries(sides.map((side) => [HIT_PROPERTIES[side], area[side]])),
-    element,
-  );
+  writeHitArea(element, disc.size(), area);
+  hitAreas.set(element, { ...area });
   return () => {
-    Object.values(HIT_PROPERTIES).forEach((name) => element.style.removeProperty(name));
+    hitAreas.delete(element);
+    [...Object.values(HIT_PROPERTIES), HIT_OUTLINE].forEach((name) =>
+      element.style.removeProperty(name),
+    );
   };
 }
 

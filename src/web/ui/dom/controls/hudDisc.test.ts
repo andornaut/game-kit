@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { hudDiscHitOutline } from "../../../../ui/actions/hudDisc.ts";
 import { focusRingDepth, focusRingShadow } from "../../../../ui/uiTheme.ts";
 import { createActionGroup } from "./actionGroup.ts";
 import { createButton } from "./button.ts";
@@ -390,7 +391,8 @@ describe("hudDisc.css", () => {
   });
 
   // Only a disc outside an action group takes the hit area, on its button's ::before: an empty,
-  // unpainted box each side's extension past the face, in base px at --ui-unit, 0 by default.
+  // unpainted box each side's extension past the face, in base px at --ui-unit, 0 by default,
+  // clipped only by setHudDiscHitArea's outline.
   it("extends a disc's press area past its face by the hit area, outside an action group", () => {
     const hit = rules(css).filter(({ selector }) =>
       /^:where\(\.ui-hud-disc\b[^>]*\)::before$/.test(selector),
@@ -399,7 +401,16 @@ describe("hudDisc.css", () => {
       ":where(.ui-hud-disc:not(.ui-action))::before",
     ]);
     const body = hit[0]!.body.replace(/\s+/g, " ").trim();
-    expect(properties(body)).toEqual(["content", "position", "top", "right", "bottom", "left"]);
+    expect(properties(body)).toEqual([
+      "content",
+      "position",
+      "top",
+      "right",
+      "bottom",
+      "left",
+      "clip-path",
+    ]);
+    expect(body).toContain("clip-path: var(--ui-hud-disc-hit-outline, none);");
     expect(body).toContain('content: "";');
     expect(body).toContain("position: absolute;");
     for (const side of ["top", "right", "bottom", "left"]) {
@@ -465,7 +476,13 @@ describe("a HUD disc in a theme root", () => {
 
 describe("setHudDiscHitArea", () => {
   const HIT = ["top", "right", "bottom", "left"].map((side) => `--ui-hud-disc-hit-${side}`);
+  const OUTLINE = "--ui-hud-disc-hit-outline";
   const hit = (view: { element: HTMLElement }) => HIT.map((name) => value(view.element, name));
+  // The outline's corners, in base px from the press area's top-left corner.
+  const corners = (view: { element: HTMLElement }) =>
+    [...value(view.element, OUTLINE).matchAll(/calc\(var\(--ui-unit, 1\) \* (-?[\d.]+)px\)/g)].map(
+      (match) => Number(match[1]),
+    );
 
   it("writes each side's extension, replaces it and removes it, leaving the rest of the disc alone", () => {
     const jump = disc();
@@ -473,6 +490,7 @@ describe("setHudDiscHitArea", () => {
     const { className } = jump.element;
     const clear = setHudDiscHitArea({ bottom: 40.5, left: 2, right: 60, top: 25 }, jump);
     expect(hit(jump)).toEqual(["25", "60", "40.5", "2"]);
+    expect(value(jump.element, OUTLINE)).toBe("");
     const clearNext = setHudDiscHitArea({ bottom: 0, left: 0, right: 12, top: 0 }, jump);
     expect(hit(jump)).toEqual(["0", "12", "0", "0"]);
     clearNext();
@@ -482,7 +500,56 @@ describe("setHudDiscHitArea", () => {
     expect(jump.element.className).toBe(className);
   });
 
-  it("refuses a side that is not finite and nonnegative, before any change", () => {
+  it("clips a cut or round area to its outline, from the press area's corner, at --ui-unit", () => {
+    const jump = disc();
+    const before = Array.from(jump.element.style);
+    // The large face is 33: its centre 50.5 from the area's left and 46.5 from its top.
+    const area = { awayFrom: { x: -40, y: -40 }, bottom: 10, left: 34, right: 20, top: 30 };
+    setHudDiscHitArea(area, jump);
+    expect(hit(jump)).toEqual(["30", "20", "10", "34"]);
+    const expected = hudDiscHitOutline(sizes.large, area)!.flatMap(({ x, y }) => [
+      Number((x + 50.5).toFixed(4)),
+      Number((y + 46.5).toFixed(4)),
+    ]);
+    expect(value(jump.element, OUTLINE)).toMatch(/^polygon\(calc\(var\(--ui-unit, 1\) \* /);
+    expect(corners(jump)).toEqual(expected);
+    // The rectangle's top-left corner is cut off: five corners.
+    expect(expected).toHaveLength(10);
+    // Round, a polygon of many corners; a later rectangle drops the outline, and the remover clears
+    // everything.
+    setHudDiscHitArea({ ...area, round: true }, jump);
+    expect(corners(jump).length / 2).toBeGreaterThan(50);
+    const clear = setHudDiscHitArea({ bottom: 10, left: 34, right: 20, top: 30 }, jump);
+    expect(value(jump.element, OUTLINE)).toBe("");
+    setHudDiscHitArea(area, jump);
+    clear();
+    expect(Array.from(jump.element.style)).toEqual(before);
+  });
+
+  it("sets the outline again when the disc changes size, refusing a size whose face the cut crosses", () => {
+    const jump = disc();
+    const area = { awayFrom: { x: -36, y: 0 }, bottom: 10, left: 34, right: 20, top: 30 };
+    setHudDiscHitArea(area, jump);
+    const large = corners(jump);
+    jump.setSize("small");
+    const small = hudDiscHitOutline(sizes.small, area)!.flatMap(({ x, y }) => [
+      Number((x + 34 + 12).toFixed(4)),
+      Number((y + 30 + 12).toFixed(4)),
+    ]);
+    expect(corners(jump)).toEqual(small);
+    expect(small).not.toEqual(large);
+    // A neighbour 30 away clears the small 24 face but would cut the large 33 one, so the large
+    // size is refused, unchanged.
+    const near = { ...area, awayFrom: { x: -30, y: 0 } };
+    setHudDiscHitArea(near, jump);
+    const nearSmall = corners(jump);
+    expect(() => jump.setSize("large")).toThrow(RangeError);
+    expect(jump.element.getAttribute("data-ui-hud-disc-size")).toBe("small");
+    expect(jump.size()).toBe(sizes.small);
+    expect(corners(jump)).toEqual(nearSmall);
+  });
+
+  it("refuses a side that is not finite and nonnegative, or a cut across the face, before any change", () => {
     const use = disc();
     setHudDiscHitArea({ bottom: 1, left: 1, right: 1, top: 1 }, use);
     for (const length of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -490,7 +557,12 @@ describe("setHudDiscHitArea", () => {
         RangeError,
       );
     }
+    // The large face is 33: a neighbour 32 away would cut it.
+    expect(() =>
+      setHudDiscHitArea({ awayFrom: { x: 32, y: 0 }, bottom: 5, left: 5, right: 5, top: 5 }, use),
+    ).toThrow(RangeError);
     expect(hit(use)).toEqual(["1", "1", "1", "1"]);
+    expect(value(use.element, OUTLINE)).toBe("");
   });
 });
 

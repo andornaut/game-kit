@@ -96,6 +96,143 @@ export function hudDiscGeometry(
   };
 }
 
+// The press area of a disc the game places itself, outside an action group: how far it reaches
+// past the face on each side, in base px at --ui-unit, a rectangle by default. With round it is
+// the ellipse inscribed in that rectangle (a circle where the rectangle is square), drawn as a
+// polygon of HUD_DISC_ROUND_SIDES sides with its corners on the ellipse. With awayFrom, a
+// neighbouring control's centre in base px from the face's centre, it is cut along the line midway
+// between the two centres, keeping the disc's side, so a diagonal pair's areas meet without
+// overlapping. The face itself always presses.
+export interface HudDiscHitArea {
+  readonly awayFrom?: Point;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+  readonly round?: boolean;
+  readonly top: number;
+}
+
+// A round press area's sides: its corners lie on the ellipse, at most 0.06 base px inside it on a
+// 100 base px radius.
+export const HUD_DISC_ROUND_SIDES = 96;
+
+const HIT_SIDES = ["top", "right", "bottom", "left"] as const;
+
+// Validates area for a disc of size. Throws RangeError on a side that is not finite and
+// nonnegative, a round that is not a boolean, or an awayFrom that is not finite, is the face's
+// centre or is so near that the cut would cross the face.
+export function checkHudDiscHitArea(size: HudDiscSize, area: HudDiscHitArea): void {
+  checkHudDiscSize(size);
+  for (const side of HIT_SIDES) {
+    const length = area[side];
+    if (!(Number.isFinite(length) && length >= 0)) {
+      throw new RangeError(`The hit area's ${side} must be finite and nonnegative`);
+    }
+  }
+  if (area.round !== undefined && typeof area.round !== "boolean") {
+    throw new RangeError("The hit area's round must be a boolean");
+  }
+  const { awayFrom } = area;
+  if (awayFrom === undefined) {
+    return;
+  }
+  const { x, y } = awayFrom;
+  if (!(Number.isFinite(x) && Number.isFinite(y)) || (x === 0 && y === 0)) {
+    throw new RangeError("The hit area's awayFrom must be a finite point off the face's centre");
+  }
+  // The face's farthest corner toward awayFrom stays on the disc's side of the cut.
+  if ((Math.abs(x) + Math.abs(y)) * size.face > x * x + y * y) {
+    throw new RangeError("The hit area's cut must clear the face");
+  }
+}
+
+// The outline of the press area of a disc of size with area, in base px from the face's centre,
+// its corners in order clockwise on screen: the rectangle or its ellipse, less the far side of
+// the cut. hudDisc.css clips the press area to it. Undefined for a plain rectangle, which needs
+// no clip. Throws as checkHudDiscHitArea.
+export function hudDiscHitOutline(
+  size: HudDiscSize,
+  area: HudDiscHitArea,
+): readonly Point[] | undefined {
+  checkHudDiscHitArea(size, area);
+  const { awayFrom, round } = area;
+  if (round !== true && awayFrom === undefined) {
+    return undefined;
+  }
+  const half = size.face / 2;
+  const left = -half - area.left;
+  const right = half + area.right;
+  const top = -half - area.top;
+  const bottom = half + area.bottom;
+  const outline: Point[] =
+    round === true
+      ? Array.from({ length: HUD_DISC_ROUND_SIDES }, (_, index) => {
+          const angle = (2 * Math.PI * index) / HUD_DISC_ROUND_SIDES;
+          return {
+            x: (left + right) / 2 + ((right - left) / 2) * Math.cos(angle),
+            y: (top + bottom) / 2 + ((bottom - top) / 2) * Math.sin(angle),
+          };
+        })
+      : [
+          { x: left, y: top },
+          { x: right, y: top },
+          { x: right, y: bottom },
+          { x: left, y: bottom },
+        ];
+  if (awayFrom === undefined) {
+    return outline;
+  }
+  // Nonnegative on the disc's side of the line midway to awayFrom.
+  const reach = (awayFrom.x ** 2 + awayFrom.y ** 2) / 2;
+  const side = ({ x, y }: Point) => reach - x * awayFrom.x - y * awayFrom.y;
+  const cut: Point[] = [];
+  outline.forEach((from, index) => {
+    const to = outline[(index + 1) % outline.length]!;
+    const a = side(from);
+    const b = side(to);
+    if (a >= 0) {
+      cut.push(from);
+    }
+    if (a >= 0 !== b >= 0) {
+      const t = a / (a - b);
+      cut.push({ x: from.x + t * (to.x - from.x), y: from.y + t * (to.y - from.y) });
+    }
+  });
+  return cut;
+}
+
+// Whether a press at point, in base px from the face's centre, is in the press area of a disc of
+// size with area, as the browser's hit test takes it: on the face, or inside hudDiscHitOutline's
+// shape (the rectangle where it has none). Throws as checkHudDiscHitArea.
+export function hudDiscHitAreaContains(
+  size: HudDiscSize,
+  area: HudDiscHitArea,
+  point: Point,
+): boolean {
+  const outline = hudDiscHitOutline(size, area);
+  const half = size.face / 2;
+  const { x, y } = point;
+  if (Math.abs(x) <= half && Math.abs(y) <= half) {
+    return true;
+  }
+  if (
+    x < -half - area.left ||
+    x > half + area.right ||
+    y < -half - area.top ||
+    y > half + area.bottom
+  ) {
+    return false;
+  }
+  // Inside a convex outline turning clockwise on screen: on the inner side of every edge.
+  return (
+    outline === undefined ||
+    outline.every((from, index) => {
+      const to = outline[(index + 1) % outline.length]!;
+      return (to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x) >= 0;
+    })
+  );
+}
+
 // A pressed strip's play (hudDisc.css): how many equal frames it has and how long they play
 // before the last holds, from each frame's authored duration in ms in order. The CSS shares the
 // time equally, so every frame but the last must last as long as the first, and the strip plays

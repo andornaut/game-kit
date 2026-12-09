@@ -57,8 +57,10 @@
 /* The press area of a disc the game places itself: the button's ::before, reaching
    --ui-hud-disc-hit-top, -right, -bottom and -left (base px, default 0) past the face on each
    side, so a press there is on the button, as a press on the face is. It paints nothing and takes
-   no layout, so the face and focus ring stay where they are. An action group's action takes the
-   group's press area instead (actionGroup.css). */
+   no layout, so the face and focus ring stay where they are. setHudDiscHitArea's
+   --ui-hud-disc-hit-outline clips a round or cut area to its polygon, which the browser's hit test
+   takes exactly. An action group's action takes the group's press area instead
+   (actionGroup.css). */
 :where(.ui-hud-disc:not(.ui-action))::before {
   content: "";
   position: absolute;
@@ -66,6 +68,7 @@
   right: calc(var(--ui-hud-disc-hit-right, 0) * var(--ui-unit, 1) * -1px);
   bottom: calc(var(--ui-hud-disc-hit-bottom, 0) * var(--ui-unit, 1) * -1px);
   left: calc(var(--ui-hud-disc-hit-left, 0) * var(--ui-unit, 1) * -1px);
+  clip-path: var(--ui-hud-disc-hit-outline, none);
 }
 
 /* The round face fills the disc's box. Its edge is the same in every state. */
