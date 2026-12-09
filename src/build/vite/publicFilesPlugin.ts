@@ -7,8 +7,7 @@ import { quotedRootRelativeUrls } from "../precacheList.ts";
 export interface PublicFilesScan {
   // The output and public file names whose text is read, e.g. /\.(?:css|html)$/.
   readonly files: RegExp;
-  // The root-relative URLs a file's text names. A URL the public directory does not hold, such
-  // as a route, is skipped.
+  // The root-relative URLs a file's text names. Each is read without its query or fragment.
   readonly urls: (text: string) => readonly string[];
 }
 
@@ -32,13 +31,29 @@ function outside(url: string): boolean {
   return !url.startsWith("/") || url.startsWith("//") || url.split("/").includes("..");
 }
 
+// A URL without its query or fragment.
+function filePath(url: string): string {
+  return url.split(/[?#]/, 1)[0] ?? "";
+}
+
+// Pages and stylesheets, whose named files must exist.
+const LINKING_FILE = /\.(?:css|html)$/;
+
+// Whether a URL's last path segment has a file extension, as a route such as /play/ does not.
+function namesFile(url: string): boolean {
+  return /\.[^./]+$/.test(url);
+}
+
 // In a build, writes into the output only the public files it uses, in place of Vite's copy of
 // the whole public directory, so development-only files stay out of the deployment: each file
 // in always, each public file a scanned output file names, and in turn each one a shipped
-// scanned public file names. A URL the output already holds is left to it. Turns off
-// build.copyPublicDir and fails the build if another plugin turns it back on. List it after the
-// plugins that write pages and emit files (hashedIconsPlugin's manifest among them) and before
-// precachePlugin, which reads what it writes.
+// scanned public file names. A URL the output already holds is left to it. A file in always, or
+// a URL with a file extension that a scanned page or stylesheet names, fails the build when
+// neither the output nor the public directory holds it; other missing URLs, such as routes and
+// a script's strings, are skipped. Turns off build.copyPublicDir and fails the build if another
+// plugin turns it back on. List it after the plugins that write pages and emit files
+// (hashedIconsPlugin's manifest among them) and before precachePlugin, which reads what it
+// writes.
 export function publicFilesPlugin({
   always = [],
   scan = DEFAULT_PUBLIC_FILES_SCAN,
@@ -69,8 +84,22 @@ export function publicFilesPlugin({
             throw error;
           }
         };
-        const named = (fileName: string, text: () => string) =>
-          scan.files.test(fileName) ? scan.urls(text()) : [];
+        // The page or stylesheet that first names each file URL, which must exist.
+        const linked = new Map<string, string>();
+        const named = (fileName: string, text: () => string): string[] => {
+          if (!scan.files.test(fileName)) {
+            return [];
+          }
+          const urls = scan.urls(text()).map(filePath);
+          if (LINKING_FILE.test(fileName)) {
+            for (const url of urls) {
+              if (namesFile(url) && !linked.has(url)) {
+                linked.set(url, fileName);
+              }
+            }
+          }
+          return urls;
+        };
 
         const shipped = new Map<string, Uint8Array>();
         // Every URL read or left to the output, so each is visited once.
@@ -105,6 +134,13 @@ export function publicFilesPlugin({
             if (bytes === undefined) {
               if (always.includes(url)) {
                 this.error(`public files: ${url} is not in ${publicDir}`);
+              }
+              const namer = linked.get(url);
+              if (namer !== undefined) {
+                this.error(
+                  `public files: ${namer} names ${url}, which neither the output nor ` +
+                    `${publicDir} holds`,
+                );
               }
               continue;
             }

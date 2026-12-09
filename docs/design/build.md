@@ -83,9 +83,15 @@ Two build paths ship only what the game uses:
   `/favicon.ico`. `scan.files` selects the texts it reads and `scan.urls` reads their URLs.
   The default reads pages, stylesheets and scripts with `quotedRootRelativeUrls`, every
   root-relative URL opening a quoted string or `url()`. A narrower scan uses `rootRelativeUrls`,
-  which reads `src` and `href` values in double or single quotes and CSS `url()` values. A named
-  URL the public directory does not hold, such as a route, is skipped; a missing `always` file
-  fails the build. It turns off `build.copyPublicDir` and fails if another plugin turns it on.
+  which reads `src` and `href` values in double or single quotes and CSS `url()` values. Each
+  named URL is read without its query or fragment, so `/art/logo.png?v=2` ships
+  `/art/logo.png`. A missing `always` file fails the build, and so does a URL with a file
+  extension that a scanned page or stylesheet (`.html` or `.css`) names when neither the output
+  nor the public directory holds it, since the deployed page would request it. The error names
+  the page or stylesheet. Other missing URLs are skipped: extensionless ones such as the route
+  `/play/`, and those only a script names, where a quoted string can be a route, a template
+  prefix or a file a later plugin writes. It turns off `build.copyPublicDir` and fails if
+  another plugin turns it on.
 
 ## Transport headers
 
