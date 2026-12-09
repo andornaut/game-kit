@@ -193,6 +193,13 @@ export {
   type LaunchFailureSnapshot,
   type LaunchFailureState,
 } from "./installFailure.ts";
+export { createReplayState, type ReplayState } from "./replayState.ts";
+export {
+  createUpdateOfferState,
+  type UpdateOfferOptions,
+  type UpdateOfferSnapshot,
+  type UpdateOfferState,
+} from "./updateOffer.ts";
 
 // How long a completed first install waits for the router to control the page before reloading.
 export const CONTROL_WAIT_MS = 10_000;

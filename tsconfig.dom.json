@@ -23,6 +23,8 @@
     "src/web/pwa/dom/launch/installFlow.ts",
     "src/web/pwa/dom/launch/launch.ts",
     "src/web/pwa/dom/launch/launchGroups.ts",
+    "src/web/pwa/dom/launch/replayState.ts",
+    "src/web/pwa/dom/launch/updateOffer.ts",
     "src/web/pwa/dom/routing/buildArchiveRouter.ts",
     "src/web/pwa/dom/routing/serviceWorker.ts",
     "src/web/pwa/dom/storage/buildArchiveStore.ts",
