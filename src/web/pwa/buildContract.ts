@@ -80,6 +80,11 @@ export interface BuildFile {
   readonly byteSize: number;
 }
 
+// A transport pack's URL, named by the SHA-256 of its encoded bytes and members.
+export function buildPackUrl(sha256: string): string {
+  return `/.game-kit/pack-${sha256}.bin`;
+}
+
 // Install transport only. Decoded bytes concatenate the files in order, with boundaries from files.
 export interface BuildPack {
   readonly encodedByteSize: number;

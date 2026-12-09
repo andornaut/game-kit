@@ -41,6 +41,18 @@ in the caller.
 
 The plugin also writes the build's manifest at `/.game-kit/manifest-<version>.json` (`buildContract`'s `buildManifestUrl`) and the pointer at `/.game-kit/build.json` (`BUILD_POINTER_URL`). The manifest lists every file the complete build needs offline under the URL the page requests, with its full SHA-256 and exact byte size, including the page, the build output it loads, the public files it links, the web app manifest's icons and the files `hashedFiles` names, every sound alternative included. Each alternative's URL extension names its format, and the page installs only the alternatives in its `soundFormat`. It also records each sound's alternatives, the `boot` files the game reads after install and any verified JSON families. The version changes with any listed file's content and with the build ID, sounds or boot files. The pointer names the version, its build ID and its manifest URL. `build/buildManifest` constructs and strictly validates both. The page and the router read them with checks that ignore fields a later kit version adds.
 
+Spread `build/securityHeaders`' `TRANSPORT_FILE_RULES` into `securityHeadersPlugin`'s `fileRules` and delete game rules for the same paths, since two matching `Cache-Control` values join into one header. Each path derives from `buildContract`.
+
+| Path                         | Headers                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `/.game-kit/build.json`      | `Cache-Control: no-store`                                                                                    |
+| `/.game-kit/manifest-*.json` | `Cache-Control: public, max-age=31536000, immutable`                                                         |
+| `/.game-kit/pack-*.bin`      | `Content-Type: application/octet-stream`, `Cache-Control: public, max-age=31536000, immutable, no-transform` |
+| `/.game-kit/group-*.bin`     | The same as packs                                                                                            |
+| `/.game-kit/archive-*.bin`   | The same as packs                                                                                            |
+
+The patterns match no other Kit URL and none of `/assets/*`, `/play/*` or `/*.fnt`. The router script (`/sw.js` by default) has no rule and keeps the platform's revalidating default. `/.game-kit/records/` paths are Cache Storage keys and are never deployed.
+
 A game's own build steps can select output files with `build/precacheList`. `bundleDependencies(bundle, roots)` follows static and dynamic imports, imported CSS and imported assets from caller-chosen roots. `staticBundleDependencies(bundle, roots)` follows the same edges except dynamic imports, without changing the bundle. See [dependency closure](../design/build.md#dependency-closure).
 
 ## Platform Back and confirmed exit

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ACTIVE_RECORD_PATH,
+  BUILD_ARCHIVE_PART_BYTES,
+  BUILD_POINTER_URL,
+  buildArchivePartUrl,
+  buildGroupUrl,
+  buildManifestUrl,
+  buildPackUrl,
+  pinRecordPath,
+} from "../web/pwa/index.ts";
+import {
   type Directives,
   headersFile,
   type HeadersRule,
@@ -12,6 +22,7 @@ import {
   renderPolicy,
   servedPath,
   sha256Source,
+  TRANSPORT_FILE_RULES,
   unhashedAssets,
   VITE_HASHED_NAME,
 } from "./securityHeaders.ts";
@@ -185,5 +196,127 @@ describe("headersFile", () => {
     ],
   ])("renders %s", (_, rules, file) => {
     expect(headersFile("Heading.", rules)).toBe(file);
+  });
+});
+
+// Whether some path matches both _headers patterns, where * matches any run of characters.
+function patternsOverlap(a: string, b: string): boolean {
+  const seen = new Set<string>();
+  const overlap = (i: number, j: number): boolean => {
+    const key = `${i} ${j}`;
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    if (i === a.length && j === b.length) {
+      return true;
+    }
+    if (a[i] === "*" || b[j] === "*") {
+      // A wildcard either ends, or takes the other pattern's next character or wildcard.
+      return (
+        (a[i] === "*" && (overlap(i + 1, j) || (j < b.length && overlap(i, j + 1)))) ||
+        (b[j] === "*" && (overlap(i, j + 1) || (i < a.length && overlap(i + 1, j))))
+      );
+    }
+    return i < a.length && j < b.length && a[i] === b[j] && overlap(i + 1, j + 1);
+  };
+  return overlap(0, 0);
+}
+
+describe("TRANSPORT_FILE_RULES", () => {
+  const sha256 = "0123456789abcdef".repeat(4);
+  const archive = { byteSize: 2 * BUILD_ARCHIVE_PART_BYTES + 1, schema: 1, sha256 } as const;
+  const group = { ...archive, encodedByteSize: 9, encoding: "gzip" } as const;
+  // The games' own file rules beside which the transport rules are spread.
+  const gameRules: HeadersRule[] = [
+    { comment: "Every response.", headers: [["X-Content-Type-Options", "nosniff"]], path: "/*" },
+    {
+      comment: "The game.",
+      headers: [["Cache-Control", "public, max-age=0, must-revalidate, no-transform"]],
+      path: "/play/*",
+    },
+    { comment: "Fonts.", headers: [["Content-Type", "text/xml; charset=utf-8"]], path: "/*.fnt" },
+    {
+      comment: "Hashed output.",
+      headers: [["Cache-Control", "public, max-age=31536000, immutable"]],
+      path: "/assets/*",
+    },
+  ];
+  const headersAt = (path: string) =>
+    [...gameRules, ...TRANSPORT_FILE_RULES]
+      .filter((rule) => pathMatches(rule.path, path))
+      .flatMap(({ headers }) => headers);
+  const opaque = [
+    ["Content-Type", "application/octet-stream"],
+    ["Cache-Control", "public, max-age=31536000, immutable, no-transform"],
+  ];
+
+  it("derives each path from the build contract", () => {
+    expect(TRANSPORT_FILE_RULES.map(({ path }) => path)).toEqual([
+      "/.game-kit/build.json",
+      "/.game-kit/manifest-*.json",
+      "/.game-kit/pack-*.bin",
+      "/.game-kit/group-*.bin",
+      "/.game-kit/archive-*.bin",
+    ]);
+  });
+
+  it.each<[string, string, string[][]]>([
+    ["the pointer", BUILD_POINTER_URL, [["Cache-Control", "no-store"]]],
+    [
+      "a manifest",
+      buildManifestUrl("0123456789abcdef"),
+      [["Cache-Control", "public, max-age=31536000, immutable"]],
+    ],
+    ["a pack", buildPackUrl(sha256), opaque],
+    ["a gzip group", buildGroupUrl(group), opaque],
+    ["a decoded group", buildGroupUrl(archive), opaque],
+    ["a later archive part", buildArchivePartUrl(archive, 2), opaque],
+  ])("gives %s exactly its own headers", (_, path, headers) => {
+    expect(headersAt(path)).toEqual([["X-Content-Type-Options", "nosniff"], ...headers]);
+  });
+
+  it.each(["/sw.js", "/", "/play/", ACTIVE_RECORD_PATH, pinRecordPath("client")])(
+    "leaves %s to the game's rules",
+    (path) => {
+      expect(TRANSPORT_FILE_RULES.filter((rule) => pathMatches(rule.path, path))).toEqual([]);
+    },
+  );
+
+  it("never shares a path with another rule that sets the same header", () => {
+    const rules = [...gameRules, ...TRANSPORT_FILE_RULES];
+    for (const [index, rule] of TRANSPORT_FILE_RULES.entries()) {
+      for (const other of rules.slice(gameRules.length + index + 1).concat(gameRules)) {
+        const names = new Set(other.headers.map(([name]) => name));
+        if (rule.headers.some(([name]) => names.has(name))) {
+          expect(patternsOverlap(rule.path, other.path), `${rule.path} and ${other.path}`).toBe(
+            false,
+          );
+        }
+      }
+    }
+  });
+
+  it("makes only digest-named paths immutable", () => {
+    for (const { headers, path } of TRANSPORT_FILE_RULES) {
+      const cacheControl = headers.filter(([name]) => name === "Cache-Control");
+      expect(cacheControl).toHaveLength(1);
+      expect(cacheControl[0]?.[1].includes("immutable")).toBe(path.includes("*"));
+    }
+  });
+});
+
+describe("patternsOverlap", () => {
+  it.each<[string, string, boolean]>([
+    ["/a", "/a", true],
+    ["/a", "/b", false],
+    ["/*", "/.game-kit/build.json", true],
+    ["/*.fnt", "/.game-kit/group-*.bin", false],
+    ["/*.bin", "/.game-kit/group-*", true],
+    ["/a-*.bin", "/b-*.bin", false],
+    ["/x*y", "/*z", false],
+    ["/x*", "/*y", true],
+  ])("%s and %s overlap: %s", (a, b, overlaps) => {
+    expect([patternsOverlap(a, b), patternsOverlap(b, a)]).toEqual([overlaps, overlaps]);
   });
 });

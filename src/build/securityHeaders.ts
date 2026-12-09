@@ -1,5 +1,12 @@
 // The pure parts of vite/securityHeadersPlugin: finding a page's inline blocks, naming their
 // hashes, and rendering a Cloudflare _headers file with a Content-Security-Policy per page rule.
+import {
+  BUILD_POINTER_URL,
+  buildArchivePartUrl,
+  buildGroupUrl,
+  buildManifestUrl,
+  buildPackUrl,
+} from "../web/pwa/index.ts";
 
 // Rendered in this order.
 export const DIRECTIVE_NAMES = [
@@ -53,6 +60,70 @@ export interface HeadersRule {
   readonly headers: HeaderList;
   readonly path: string;
 }
+
+// The _headers wildcard, standing for a transport URL's content digest or version.
+const ANY = "*";
+
+// url with its one occurrence of sample replaced by the wildcard.
+function wildcard(sample: string, url: string): string {
+  if (url.split(sample).length !== 2) {
+    throw new Error(`${url} must contain ${sample} exactly once`);
+  }
+  return url.replace(sample, () => ANY);
+}
+
+const IMMUTABLE = "public, max-age=31536000, immutable";
+
+// Archive bytes the page decodes and verifies itself, so no intermediary may recode them.
+const OPAQUE_TRANSPORT: HeaderList = [
+  ["Content-Type", "application/octet-stream"],
+  ["Cache-Control", `${IMMUTABLE}, no-transform`],
+];
+
+// Headers for the URLs precachePlugin writes under /.game-kit/, each path derived from
+// web/pwa/buildContract. Spread them into securityHeadersPlugin's fileRules. Each pattern matches
+// only its own kind of file and none of the others, so each URL gets one Cache-Control. Only
+// the pointer is mutable. Every other file is named by its content's digest, or by a version
+// derived from it, so its content never changes. The router script (/sw.js by default) has no
+// rule and keeps the platform's revalidating default, so browsers see a new router at the next
+// launch. The /.game-kit/records/ paths are Cache Storage keys that are never deployed.
+export const TRANSPORT_FILE_RULES: readonly HeadersRule[] = [
+  {
+    comment:
+      "The deployed build's pointer, which every launch and resume reads, so no CDN or browser " +
+      "cache may keep it.",
+    headers: [["Cache-Control", "no-store"]],
+    path: BUILD_POINTER_URL,
+  },
+  {
+    comment: "Each build's manifest, named by its content's version.",
+    headers: [["Cache-Control", IMMUTABLE]],
+    path: buildManifestUrl(ANY),
+  },
+  {
+    comment: "Each install pack, named by its digest. The page decodes it.",
+    headers: OPAQUE_TRANSPORT,
+    path: buildPackUrl(ANY),
+  },
+  {
+    comment: "Each gzip update group, named by its decoded archive's digest. The page decodes it.",
+    headers: OPAQUE_TRANSPORT,
+    path: buildGroupUrl({
+      byteSize: 1,
+      encodedByteSize: 1,
+      encoding: "gzip",
+      schema: 1,
+      sha256: ANY,
+    }),
+  },
+  {
+    comment:
+      "Each part of a whole-build archive or decoded update group, named by the archive's " +
+      "digest and the part's index.",
+    headers: OPAQUE_TRANSPORT,
+    path: wildcard(`${ANY}-0`, buildArchivePartUrl({ byteSize: 1, schema: 1, sha256: ANY }, 0)),
+  },
+];
 
 // A Vite output name with the default pattern: the source's name, a dash, an 8-character content
 // hash and the extension.

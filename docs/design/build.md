@@ -28,6 +28,21 @@ built HTML pages and the URLs those pages or stylesheets link. `precachePlugin`'
 `groupedFirstInstall` uses the static closure of every entry and page to find the files a
 first install must serve directly.
 
+## Transport headers
+
+`TRANSPORT_FILE_RULES` in `build/securityHeaders` are plain `{ comment, headers, path }` file
+rules for every URL `precachePlugin` writes under `/.game-kit/`. Each path is the
+`buildContract` URL function's result with `*` for its digest or version, so a contract change
+moves the rule with it. Only a content-addressed name is immutable. The pointer is the one
+mutable transport file and is `no-store`. The manifest's version derives from the build's
+content hashes. Packs, gzip groups and archive parts are named by SHA-256 digests. The page
+decodes and verifies those `.bin` files itself, so they are typed
+`application/octet-stream` and carry `no-transform`. The rules use one literal prefix per file
+kind and a `.json` or `.bin` suffix, so no two of them, and none of them with a game's
+`/assets/*`, `/play/*` or `/*.fnt`, match the same path. Cloudflare applies every matching
+rule and joins repeated header names, so this keeps one `Cache-Control` per path. The router
+script and the `/.game-kit/records/` Cache Storage keys have no rule.
+
 ## Work items
 
 | ID      | Title                                        | Link                             |

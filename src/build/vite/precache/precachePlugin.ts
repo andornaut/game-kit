@@ -7,6 +7,7 @@ import {
   type BuildManifest,
   buildManifestUrl,
   type BuildPack,
+  buildPackUrl,
   type BuildPointer,
   cacheKeyFor,
   type CachePolicy,
@@ -173,7 +174,7 @@ function packFiles(
           encodedByteSize: source.byteLength,
           encoding: "gzip",
           members,
-          url: `/.game-kit/pack-${digest}.bin`,
+          url: buildPackUrl(digest),
         },
         source,
       });
@@ -206,10 +207,9 @@ function packFiles(
 // its manifest URL. The version changes with any listed file's content and with the buildId,
 // sounds or boot files.
 //
-// Games must serve BUILD_POINTER_URL (/.game-kit/build.json) with Cache-Control: no-store, so
-// every launch and resume reads the deployed build, and every /.game-kit/manifest-<version>.json
-// as immutable (Cache-Control: public, max-age=31536000, immutable), since a version names one
-// manifest's content.
+// Games serve these files with build/securityHeaders' TRANSPORT_FILE_RULES: the pointer with
+// Cache-Control: no-store, so every launch and resume reads the deployed build, and each
+// manifest, pack, group and archive part as immutable, since its name changes with its content.
 export function precachePlugin({
   boot,
   buildId,

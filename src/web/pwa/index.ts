@@ -21,6 +21,7 @@ export {
   type BuildManifest,
   buildManifestUrl,
   type BuildPack,
+  buildPackUrl,
   type BuildPointer,
   type BuildPolicy,
   type BuildState,
