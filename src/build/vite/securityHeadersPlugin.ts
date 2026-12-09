@@ -4,7 +4,10 @@ import type { Plugin } from "vite";
 
 import { mapLimit, READ_LIMIT } from "../../mapLimit.ts";
 import {
+  conflictingRules,
   type Directives,
+  GAME_BASE_DIRECTIVES,
+  HASHED_ASSET_PATH,
   headersFile,
   type HeadersRule,
   type HtmlPage,
@@ -19,15 +22,18 @@ import {
 } from "../securityHeaders.ts";
 
 export interface SecurityHeadersOptions {
-  // Every page's policy before its rule's sources and hashes are added.
-  readonly base: Directives;
+  // Every page's policy before its rule's sources and hashes are added. GAME_BASE_DIRECTIVES
+  // when unset.
+  readonly base?: Directives;
   // Fails the build for a page: the reason it is wrong, or undefined when it is not.
   readonly checkPage?: (page: HtmlPage) => string | undefined;
-  // Written before the page rules: headers on every response and on files rather than pages.
+  // Written before the page rules: headers on every response and on files rather than pages,
+  // such as GAME_FILE_RULES. Two rules that set the same header on one path fail the build.
   readonly fileRules: readonly HeadersRule[];
-  // Where the build writes its content-hashed files, as a _headers path pattern (e.g.
-  // "/assets/*"): the build fails for a file there whose name does not match hashedName.
-  readonly hashedAssetPath: string;
+  // Where the build writes its content-hashed files, as a _headers path pattern: the build fails
+  // for a file there whose name does not match hashedName. HASHED_ASSET_PATH ("/assets/*") when
+  // unset.
+  readonly hashedAssetPath?: string;
   // A content-hashed output name. Defaults to VITE_HASHED_NAME, Vite's default naming.
   readonly hashedName?: RegExp;
   // The _headers file's first comment line.
@@ -47,8 +53,11 @@ function cspHash(text: string): string {
 // Writes _headers for Cloudflare into the build output: the file rules, then a
 // Content-Security-Policy per page rule with the hashes of every inline <script> and <style> in
 // the built pages and the pages copied from the public directory. Fails the build for a page
-// checkPage rejects, and for an unhashed file under the hashed asset path.
+// checkPage rejects, for file rules that set one header twice on a path, and for an unhashed file
+// under the hashed asset path.
 export function securityHeadersPlugin(options: SecurityHeadersOptions): Plugin {
+  const base = options.base ?? GAME_BASE_DIRECTIVES;
+  const hashedAssetPath = options.hashedAssetPath ?? HASHED_ASSET_PATH;
   const hashedName = options.hashedName ?? VITE_HASHED_NAME;
   return {
     apply: "build",
@@ -109,10 +118,15 @@ export function securityHeadersPlugin(options: SecurityHeadersOptions): Plugin {
           }
         }
 
-        const unhashed = unhashedAssets(options.hashedAssetPath, hashedName, Object.keys(bundle));
+        const conflicts = conflictingRules(options.fileRules);
+        if (conflicts.length > 0) {
+          this.error(`security headers: file rules repeat ${conflicts.join(", ")}`);
+        }
+
+        const unhashed = unhashedAssets(hashedAssetPath, hashedName, Object.keys(bundle));
         if (unhashed.length > 0) {
           this.error(
-            `security headers: ${unhashed.join(", ")} is under ${options.hashedAssetPath}, but ` +
+            `security headers: ${unhashed.join(", ")} is under ${hashedAssetPath}, but ` +
               "its name has no content hash",
           );
         }
@@ -130,7 +144,7 @@ export function securityHeadersPlugin(options: SecurityHeadersOptions): Plugin {
 
         let rules: HeadersRule[] = [];
         try {
-          rules = pageRules(options.base, options.pageRules, needs);
+          rules = pageRules(base, options.pageRules, needs);
         } catch (error) {
           this.error(`security headers: ${(error as Error).message}`);
         }

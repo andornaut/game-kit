@@ -38,10 +38,36 @@ mutable transport file and is `no-store`. The manifest's version derives from th
 content hashes. Packs, gzip groups and archive parts are named by SHA-256 digests. The page
 decodes and verifies those `.bin` files itself, so they are typed
 `application/octet-stream` and carry `no-transform`. The rules use one literal prefix per file
-kind and a `.json` or `.bin` suffix, so no two of them, and none of them with a game's
-`/assets/*`, `/play/*` or `/*.fnt`, match the same path. Cloudflare applies every matching
+kind and a `.json` or `.bin` suffix, so no two of them, and none of them with
+`HASHED_ASSET_RULE` (`/assets/*`), `PLAY_FILE_RULE` (`/play/*`) or `BITMAP_FONT_RULE`
+(`/*.fnt`), match the same path. Cloudflare applies every matching
 rule and joins repeated header names, so this keeps one `Cache-Control` per path. The router
 script and the `/.game-kit/records/` Cache Storage keys have no rule.
+
+## Game security preset
+
+`build/securityHeaders` exports the policy every game shares, so a game's own policy module
+holds only what differs:
+
+- `GAME_BASE_DIRECTIVES`: `'self'` for every fetch directive, `data:` and `blob:` images and
+  `blob:` media for Phaser, and `'none'` for objects and framing.
+- `COMMON_HEADERS_RULE` on `/*`: `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin` and a Permissions-Policy that allows
+  fullscreen and screen wake lock for the origin and denies camera, microphone, geolocation,
+  payment and USB. It sets no `Cache-Control`, so `/sw.js` keeps the platform's revalidation.
+- `HASHED_ASSET_PATH` (`/assets/*`) and `HASHED_ASSET_RULE`, a year's immutable caching.
+- `PLAY_FILE_RULE` on `/play/*`: `max-age=0, must-revalidate, no-transform`, so the edge never
+  injects its analytics script into the game.
+- `BITMAP_FONT_RULE` on `/*.fnt`, opt in: `Content-Type: text/xml; charset=utf-8`, since
+  Cloudflare serves an unknown extension untyped and uncompressed.
+- `GAME_FILE_RULES`: the common, play and hashed asset rules and `TRANSPORT_FILE_RULES`.
+- `PLAY_PAGE_RULE`, the game page's rule with no added sources, and
+  `CLOUDFLARE_ANALYTICS_DIRECTIVES` for a website page's rule.
+
+`securityHeadersPlugin` defaults `base` to `GAME_BASE_DIRECTIVES` and `hashedAssetPath` to
+`HASHED_ASSET_PATH`. It fails the build when two file rules set the same header on one path
+(`conflictingRules`, over `pathPatternsOverlap`), so a game rule left beside the preset cannot
+send a joined `Cache-Control`. Rule comments in `_headers` come from the preset.
 
 ## Hashed icons
 

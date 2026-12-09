@@ -74,7 +74,18 @@ listeners. `onResumeError` receives only the first rejected or thrown resume.
 
 The plugin also writes the build's manifest at `/.game-kit/manifest-<version>.json` (`buildContract`'s `buildManifestUrl`) and the pointer at `/.game-kit/build.json` (`BUILD_POINTER_URL`). The manifest lists every file the complete build needs offline under the URL the page requests, with its full SHA-256 and exact byte size, including the page, the build output it loads, the public files it links, the web app manifest's icons and the files `hashedFiles` names, every sound alternative included. Each alternative's URL extension names its format, and the page installs only the alternatives in its `soundFormat`. It also records each sound's alternatives, the `boot` files the game reads after install and any verified JSON families. The version changes with any listed file's content and with the build ID, sounds or boot files. The pointer names the version, its build ID and its manifest URL. `build/buildManifest` constructs and strictly validates both. The page and the router read them with checks that ignore fields a later kit version adds.
 
-Spread `build/securityHeaders`' `TRANSPORT_FILE_RULES` into `securityHeadersPlugin`'s `fileRules` and delete game rules for the same paths, since two matching `Cache-Control` values join into one header. Each path derives from `buildContract`.
+Pass `build/securityHeaders`' `GAME_FILE_RULES`, which include `TRANSPORT_FILE_RULES`, as `securityHeadersPlugin`'s `fileRules`, adding `BITMAP_FONT_RULE` when the game ships `.fnt` descriptors, and delete game rules for the same paths. Two file rules that set one header on the same path fail the build, since Cloudflare would join them into one header. Each transport path derives from `buildContract`. The plugin's `base` and `hashedAssetPath` default to `GAME_BASE_DIRECTIVES` and `/assets/*`, so a game calls it directly with its `heading`, `pageRules` (for example `PLAY_PAGE_RULE` and a home page rule with `CLOUDFLARE_ANALYTICS_DIRECTIVES`) and any `checkPage`. See [game security preset](../design/build.md#game-security-preset).
+
+```ts
+securityHeadersPlugin({
+  fileRules: [...GAME_FILE_RULES, BITMAP_FONT_RULE],
+  heading: "Written by the build from the Kit preset and each page's inline hashes.",
+  pageRules: [
+    { comment: "The home page.", directives: CLOUDFLARE_ANALYTICS_DIRECTIVES, path: "/" },
+    PLAY_PAGE_RULE,
+  ],
+});
+```
 
 | Path                         | Headers                                                                                                      |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------ |

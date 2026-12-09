@@ -125,6 +125,138 @@ export const TRANSPORT_FILE_RULES: readonly HeadersRule[] = [
   },
 ];
 
+// The policy every page of a game starts from, before its page rule's sources and hashes: its
+// own origin for everything it loads, and no plugins, framing or foreign form targets. Phaser
+// loads images, SVG art among them, through blob: URLs and its default textures as data: URIs,
+// and plays decoded audio through blob: URLs.
+export const GAME_BASE_DIRECTIVES: Directives = {
+  "base-uri": ["'self'"],
+  "connect-src": ["'self'"],
+  "default-src": ["'self'"],
+  "font-src": ["'self'"],
+  "form-action": ["'self'"],
+  "frame-ancestors": ["'none'"],
+  "img-src": ["'self'", "data:", "blob:"],
+  "manifest-src": ["'self'"],
+  "media-src": ["'self'", "blob:"],
+  "object-src": ["'none'"],
+  "script-src": ["'self'"],
+  "style-src": ["'self'"],
+  "worker-src": ["'self'"],
+};
+
+// The sources Cloudflare Web Analytics needs: its beacon script and its report endpoint. Add them
+// to a website page's rule, never to the game's.
+export const CLOUDFLARE_ANALYTICS_DIRECTIVES: Directives = {
+  "connect-src": ["https://cloudflareinsights.com"],
+  "script-src": ["https://static.cloudflareinsights.com"],
+};
+
+// Headers on every response. It sets no Cache-Control, so every path no other rule names keeps
+// the platform's revalidating default, and a browser sees a new /sw.js at the next launch.
+export const COMMON_HEADERS_RULE: HeadersRule = {
+  comment:
+    "Every response. The game may request fullscreen and hold a screen wake lock; the " +
+    "clipboard keeps its default of self.",
+  headers: [
+    ["X-Content-Type-Options", "nosniff"],
+    ["Referrer-Policy", "strict-origin-when-cross-origin"],
+    [
+      "Permissions-Policy",
+      "fullscreen=(self), screen-wake-lock=(self), camera=(), microphone=(), geolocation=(), " +
+        "payment=(), usb=()",
+    ],
+  ],
+  path: "/*",
+};
+
+// Where Vite writes its content-hashed output, as a _headers path pattern.
+export const HASHED_ASSET_PATH = "/assets/*";
+
+export const HASHED_ASSET_RULE: HeadersRule = {
+  comment:
+    "Content-hashed build output: a changed file gets a new name, so a cached copy never needs " +
+    "revalidating.",
+  headers: [["Cache-Control", IMMUTABLE]],
+  path: HASHED_ASSET_PATH,
+};
+
+// The playable game's pages, which an installed build pins byte for byte: no-transform keeps the
+// edge from injecting its analytics script.
+export const PLAY_FILE_RULE: HeadersRule = {
+  comment: "The playable game: revalidated, and never transformed by an intermediary.",
+  headers: [["Cache-Control", "public, max-age=0, must-revalidate, no-transform"]],
+  path: "/play/*",
+};
+
+// Opt in for a game that ships bitmap font descriptors.
+export const BITMAP_FONT_RULE: HeadersRule = {
+  comment:
+    "Bitmap font descriptors, which are XML. Cloudflare types files by extension and serves " +
+    "an unknown one untyped, which it does not compress.",
+  headers: [["Content-Type", "text/xml; charset=utf-8"]],
+  path: "/*.fnt",
+};
+
+// A game's file rules: the common headers, the playable game, the hashed output and the
+// transport files. Add BITMAP_FONT_RULE for bitmap fonts. No two of them set the same header on
+// one path.
+export const GAME_FILE_RULES: readonly HeadersRule[] = [
+  COMMON_HEADERS_RULE,
+  PLAY_FILE_RULE,
+  HASHED_ASSET_RULE,
+  ...TRANSPORT_FILE_RULES,
+];
+
+// The game's page rule, which adds nothing to the base policy: no analytics or other foreign
+// sources run in the game.
+export const PLAY_PAGE_RULE: PageRule = {
+  comment: "The game, without analytics.",
+  directives: {},
+  path: "/play/*",
+};
+
+// Whether some path matches both _headers patterns, where * matches any run of characters.
+export function pathPatternsOverlap(a: string, b: string): boolean {
+  const seen = new Set<string>();
+  const overlap = (i: number, j: number): boolean => {
+    const key = `${i} ${j}`;
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    if (i === a.length && j === b.length) {
+      return true;
+    }
+    if (a[i] === "*" || b[j] === "*") {
+      // A wildcard either ends, or takes the other pattern's next character or wildcard.
+      return (
+        (a[i] === "*" && (overlap(i + 1, j) || (j < b.length && overlap(i, j + 1)))) ||
+        (b[j] === "*" && (overlap(i, j + 1) || (i < a.length && overlap(i + 1, j))))
+      );
+    }
+    return i < a.length && j < b.length && a[i] === b[j] && overlap(i + 1, j + 1);
+  };
+  return overlap(0, 0);
+}
+
+// Each pair of rules that set the same header on some path, as "<header> on <path> and <path>".
+// Cloudflare applies every matching rule and joins a repeated header's values, so such a pair
+// would send, for example, two Cache-Control values in one header.
+export function conflictingRules(rules: readonly HeadersRule[]): string[] {
+  return rules.flatMap((rule, index) =>
+    rules.slice(index + 1).flatMap((other) => {
+      if (!pathPatternsOverlap(rule.path, other.path)) {
+        return [];
+      }
+      const names = new Set(other.headers.map(([name]) => name.toLowerCase()));
+      return rule.headers
+        .filter(([name]) => names.has(name.toLowerCase()))
+        .map(([name]) => `${name} on ${rule.path} and ${other.path}`);
+    }),
+  );
+}
+
 // A Vite output name with the default pattern: the source's name, a dash, an 8-character content
 // hash and the extension.
 export const VITE_HASHED_NAME = /-[\w-]{8}\.\w+$/;

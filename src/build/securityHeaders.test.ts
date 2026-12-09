@@ -11,7 +11,13 @@ import {
   pinRecordPath,
 } from "../web/pwa/index.ts";
 import {
+  BITMAP_FONT_RULE,
+  COMMON_HEADERS_RULE,
+  conflictingRules,
   type Directives,
+  GAME_BASE_DIRECTIVES,
+  GAME_FILE_RULES,
+  HASHED_ASSET_RULE,
   headersFile,
   type HeadersRule,
   inlineBlocks,
@@ -19,6 +25,8 @@ import {
   type PageRule,
   pageRules,
   pathMatches,
+  pathPatternsOverlap,
+  PLAY_FILE_RULE,
   renderPolicy,
   servedPath,
   sha256Source,
@@ -199,48 +207,16 @@ describe("headersFile", () => {
   });
 });
 
-// Whether some path matches both _headers patterns, where * matches any run of characters.
-function patternsOverlap(a: string, b: string): boolean {
-  const seen = new Set<string>();
-  const overlap = (i: number, j: number): boolean => {
-    const key = `${i} ${j}`;
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    if (i === a.length && j === b.length) {
-      return true;
-    }
-    if (a[i] === "*" || b[j] === "*") {
-      // A wildcard either ends, or takes the other pattern's next character or wildcard.
-      return (
-        (a[i] === "*" && (overlap(i + 1, j) || (j < b.length && overlap(i, j + 1)))) ||
-        (b[j] === "*" && (overlap(i, j + 1) || (i < a.length && overlap(i + 1, j))))
-      );
-    }
-    return i < a.length && j < b.length && a[i] === b[j] && overlap(i + 1, j + 1);
-  };
-  return overlap(0, 0);
-}
-
 describe("TRANSPORT_FILE_RULES", () => {
   const sha256 = "0123456789abcdef".repeat(4);
   const archive = { byteSize: 2 * BUILD_ARCHIVE_PART_BYTES + 1, schema: 1, sha256 } as const;
   const group = { ...archive, encodedByteSize: 9, encoding: "gzip" } as const;
-  // The games' own file rules beside which the transport rules are spread.
+  // The game rules beside which the transport rules are spread.
   const gameRules: HeadersRule[] = [
-    { comment: "Every response.", headers: [["X-Content-Type-Options", "nosniff"]], path: "/*" },
-    {
-      comment: "The game.",
-      headers: [["Cache-Control", "public, max-age=0, must-revalidate, no-transform"]],
-      path: "/play/*",
-    },
-    { comment: "Fonts.", headers: [["Content-Type", "text/xml; charset=utf-8"]], path: "/*.fnt" },
-    {
-      comment: "Hashed output.",
-      headers: [["Cache-Control", "public, max-age=31536000, immutable"]],
-      path: "/assets/*",
-    },
+    COMMON_HEADERS_RULE,
+    PLAY_FILE_RULE,
+    BITMAP_FONT_RULE,
+    HASHED_ASSET_RULE,
   ];
   const headersAt = (path: string) =>
     [...gameRules, ...TRANSPORT_FILE_RULES]
@@ -273,7 +249,7 @@ describe("TRANSPORT_FILE_RULES", () => {
     ["a decoded group", buildGroupUrl(archive), opaque],
     ["a later archive part", buildArchivePartUrl(archive, 2), opaque],
   ])("gives %s exactly its own headers", (_, path, headers) => {
-    expect(headersAt(path)).toEqual([["X-Content-Type-Options", "nosniff"], ...headers]);
+    expect(headersAt(path)).toEqual([...COMMON_HEADERS_RULE.headers, ...headers]);
   });
 
   it.each(["/sw.js", "/", "/play/", ACTIVE_RECORD_PATH, pinRecordPath("client")])(
@@ -284,17 +260,7 @@ describe("TRANSPORT_FILE_RULES", () => {
   );
 
   it("never shares a path with another rule that sets the same header", () => {
-    const rules = [...gameRules, ...TRANSPORT_FILE_RULES];
-    for (const [index, rule] of TRANSPORT_FILE_RULES.entries()) {
-      for (const other of rules.slice(gameRules.length + index + 1).concat(gameRules)) {
-        const names = new Set(other.headers.map(([name]) => name));
-        if (rule.headers.some(([name]) => names.has(name))) {
-          expect(patternsOverlap(rule.path, other.path), `${rule.path} and ${other.path}`).toBe(
-            false,
-          );
-        }
-      }
-    }
+    expect(conflictingRules([...gameRules, ...TRANSPORT_FILE_RULES])).toEqual([]);
   });
 
   it("makes only digest-named paths immutable", () => {
@@ -306,7 +272,7 @@ describe("TRANSPORT_FILE_RULES", () => {
   });
 });
 
-describe("patternsOverlap", () => {
+describe("pathPatternsOverlap", () => {
   it.each<[string, string, boolean]>([
     ["/a", "/a", true],
     ["/a", "/b", false],
@@ -317,6 +283,48 @@ describe("patternsOverlap", () => {
     ["/x*y", "/*z", false],
     ["/x*", "/*y", true],
   ])("%s and %s overlap: %s", (a, b, overlaps) => {
-    expect([patternsOverlap(a, b), patternsOverlap(b, a)]).toEqual([overlaps, overlaps]);
+    expect([pathPatternsOverlap(a, b), pathPatternsOverlap(b, a)]).toEqual([overlaps, overlaps]);
+  });
+});
+
+describe("conflictingRules", () => {
+  const rule = (path: string, name: string): HeadersRule => ({
+    comment: path,
+    headers: [[name, "x"]],
+    path,
+  });
+
+  it.each<[string, HeadersRule[], string[]]>([
+    ["no rules", [], []],
+    ["the same header on separate paths", [rule("/a/*", "X"), rule("/b/*", "X")], []],
+    ["other headers on one path", [rule("/*", "X"), rule("/a", "Y")], []],
+    [
+      "the same header, in any case, on overlapping paths",
+      [rule("/*", "Cache-Control"), rule("/a/*", "Y"), rule("/a/b", "cache-control")],
+      ["Cache-Control on /* and /a/b"],
+    ],
+  ])("finds %s", (_, rules, conflicts) => {
+    expect(conflictingRules(rules)).toEqual(conflicts);
+  });
+});
+
+describe("the game preset", () => {
+  it("allows Phaser's blob: and data: images and blob: media beside the origin", () => {
+    expect(renderPolicy(GAME_BASE_DIRECTIVES)).toBe(
+      "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; " +
+        "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; " +
+        "worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; " +
+        "form-action 'self'; frame-ancestors 'none'",
+    );
+  });
+
+  it("sets each header once per path, with or without bitmap fonts", () => {
+    expect(conflictingRules([...GAME_FILE_RULES, BITMAP_FONT_RULE])).toEqual([]);
+    expect(GAME_FILE_RULES).toEqual([
+      COMMON_HEADERS_RULE,
+      PLAY_FILE_RULE,
+      HASHED_ASSET_RULE,
+      ...TRANSPORT_FILE_RULES,
+    ]);
   });
 });

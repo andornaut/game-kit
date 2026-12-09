@@ -6,7 +6,13 @@ import { dirname, join } from "node:path";
 import { build, type Plugin } from "vite";
 import { describe, expect, it } from "vitest";
 
-import type { HeadersRule, PageRule } from "../securityHeaders.ts";
+import {
+  GAME_BASE_DIRECTIVES,
+  GAME_FILE_RULES,
+  type HeadersRule,
+  type PageRule,
+  renderPolicy,
+} from "../securityHeaders.ts";
 import { HEADERS_FILE_NAME, securityHeadersPlugin } from "./securityHeadersPlugin.ts";
 
 const INDEX = `<!doctype html>
@@ -52,6 +58,9 @@ const UNHASHED: Plugin = {
 };
 
 interface Build {
+  // Leave base and hashedAssetPath to the plugin's defaults.
+  readonly defaults?: true;
+  readonly fileRules?: readonly HeadersRule[];
   readonly checkPage?: Parameters<typeof securityHeadersPlugin>[0]["checkPage"];
   readonly pageRules?: readonly PageRule[];
   readonly plugins?: readonly Plugin[];
@@ -62,6 +71,8 @@ interface Build {
 // Builds the site in memory and returns its _headers text.
 async function headers({
   checkPage,
+  defaults,
+  fileRules = FILE_RULES,
   pageRules = PAGE_RULES,
   plugins = [],
   publicDir,
@@ -75,10 +86,9 @@ async function headers({
     plugins: [
       ...plugins,
       securityHeadersPlugin({
-        base: { "default-src": ["'self'"] },
+        ...(defaults ? {} : { base: { "default-src": ["'self'"] }, hashedAssetPath: "/assets/*" }),
         ...(checkPage === undefined ? {} : { checkPage }),
-        fileRules: FILE_RULES,
-        hashedAssetPath: "/assets/*",
+        fileRules,
         heading: "Written by the build.",
         pageRules,
       }),
@@ -131,6 +141,15 @@ describe("securityHeadersPlugin", { timeout: 60_000 }, () => {
     expect(text).toContain("/notes/*\n  Content-Security-Policy: default-src 'self'\n");
   });
 
+  it("starts each page from the game base policy by default", async () => {
+    const { text } = await headers({ defaults: true, fileRules: GAME_FILE_RULES });
+    const policy = renderPolicy(GAME_BASE_DIRECTIVES, {
+      "style-src": [hash("p { color: red; }")],
+    });
+    expect(text).toContain(`/notes/*\n  Content-Security-Policy: ${policy}\n`);
+    expect(text).toContain("/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n");
+  });
+
   it.each<[string, Build, string]>([
     [
       "a page checkPage rejects",
@@ -141,6 +160,21 @@ describe("securityHeadersPlugin", { timeout: 60_000 }, () => {
       "an unhashed file under the hashed asset path",
       { plugins: [UNHASHED] },
       "security headers: assets/plain.txt is under /assets/*, but its name has no content hash",
+    ],
+    [
+      "an unhashed file under the default hashed asset path",
+      { defaults: true, plugins: [UNHASHED] },
+      "security headers: assets/plain.txt is under /assets/*, but its name has no content hash",
+    ],
+    [
+      "file rules that set one header twice on a path",
+      {
+        fileRules: [
+          ...GAME_FILE_RULES,
+          { comment: "Manifests.", headers: [["cache-control", "no-cache"]], path: "/.game-kit/*" },
+        ],
+      },
+      "security headers: file rules repeat Cache-Control on /.game-kit/build.json and /.game-kit/*",
     ],
     [
       "a page matching no rule",
