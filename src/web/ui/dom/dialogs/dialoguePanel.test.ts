@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createDialoguePanel,
   createHostedDialoguePanel,
+  DIALOGUE_CHOICE_STACK_CLASS,
   DIALOGUE_PAGING_CLASS,
   DIALOGUE_PANEL_CLASS,
   DIALOGUE_SCROLLS_ATTRIBUTE,
@@ -42,6 +43,40 @@ function overflow(column: HTMLElement, height: { content: number; reserved?: num
         ? (height.reserved ?? height.content)
         : height.content,
   });
+}
+
+// Gives the choices column a layout box with a content room of width base px at --ui-unit 1, less
+// reserve while the column scrolls (its end padding).
+function room(column: HTMLElement, width: number, reserve = 0): void {
+  Object.defineProperty(column, "clientWidth", { configurable: true, value: width });
+  vi.spyOn(column, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  const read = window.getComputedStyle.bind(window);
+  const previous = vi.mocked(window.getComputedStyle).getMockImplementation?.() ?? read;
+  vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) =>
+    target === column
+      ? ({
+          getPropertyValue: () => "",
+          paddingLeft: "0px",
+          paddingRight: column.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE) ? `${reserve}px` : "0px",
+        } as unknown as CSSStyleDeclaration)
+      : previous(target, pseudo),
+  );
+}
+
+// Choice buttons of the given widths, 48 tall.
+function choiceButtons(widths: readonly number[]): HTMLButtonElement[] {
+  return widths.map((width, index) => {
+    const button = document.createElement("button");
+    button.textContent = `Choice ${index + 1}`;
+    sized(button, { height: 48, width });
+    return button;
+  });
+}
+
+// An arranged action's face as its group wrote it, in base px.
+function face(element: HTMLElement) {
+  const read = (field: string) => Number(element.style.getPropertyValue(`--ui-action-${field}`));
+  return { height: read("height"), width: read("width"), x: read("x"), y: read("y") };
 }
 
 afterEach(() => {
@@ -140,6 +175,24 @@ describe("createDialoguePanel", () => {
     view.layout(CONTEXT, { close, lead: 200 });
     expect(view.frame.leadSlot.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(false);
     expect(view.frame.leadSlot.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("stacks the choices in the body and lays the frame out at the stack's height", () => {
+    const { close, view } = panel();
+    const [ask, leave] = choiceButtons([120, 90]);
+    view.setChoices([
+      { element: ask!, role: "secondary" },
+      { element: leave!, role: "primary" },
+    ]);
+    const stack = view.choices.querySelector(`.${DIALOGUE_CHOICE_STACK_CLASS}`)!;
+    expect([...stack.children]).toEqual([ask, leave]);
+    room(view.choices, 400);
+    const layout = vi.spyOn(view.frame, "layout");
+    view.layout(CONTEXT, { close, lead: 200 });
+    expect(layout).toHaveBeenCalledTimes(2);
+    expect(face(ask!)).toEqual({ height: 48, width: 120, x: 0, y: 0 });
+    expect(face(leave!)).toEqual({ height: 48, width: 120, x: 0, y: 56 });
+    expect([...view.frame.card.querySelectorAll("button")].slice(1, 3)).toEqual([ask, leave]);
   });
 
   it("drops a hidden Skip from the header", () => {
@@ -272,6 +325,78 @@ describe("createHostedDialoguePanel", () => {
     expect(view.lead.getAttribute("tabindex")).toBe("-1");
   });
 
+  it("stacks the choices from the column's start edge as wide as the widest", () => {
+    const { card, next, previous, view } = hosted();
+    expect(view.choices.childElementCount).toBe(0);
+    const [ask, trade, leave] = choiceButtons([120, 160, 90]);
+    view.setChoices([
+      { element: ask!, role: "secondary" },
+      { element: leave!, role: "primary" },
+      { element: trade!, role: "secondary" },
+    ]);
+    room(view.choices, 392);
+    view.layout({ lead: 200, width: 600 });
+    const stack = view.choices.firstElementChild as HTMLElement;
+    expect(stack.className).toContain(DIALOGUE_CHOICE_STACK_CLASS);
+    expect(view.choices.childElementCount).toBe(1);
+    expect(stack.style.getPropertyValue("--ui-action-group-width")).toBe("160");
+    // The secondary choices in order, then the primary last, STACK_BUTTON_GAP apart, and focus
+    // in the same order.
+    expect(face(ask!)).toEqual({ height: 48, width: 160, x: 0, y: 0 });
+    expect(face(trade!)).toEqual({ height: 48, width: 160, x: 0, y: 56 });
+    expect(face(leave!)).toEqual({ height: 48, width: 160, x: 0, y: 112 });
+    expect([...card.querySelectorAll("button")].slice(0, 5)).toEqual([
+      ask,
+      trade,
+      leave,
+      previous,
+      next,
+    ]);
+  });
+
+  it("wraps a choice wider than the room, and refits in the room the scroll reserve leaves", () => {
+    const { view } = hosted();
+    const [ask, trade] = choiceButtons([120, 160]);
+    view.setChoices([
+      { element: ask!, role: "secondary" },
+      { element: trade!, role: "secondary" },
+    ]);
+    room(view.choices, 150, 12);
+    view.layout({ lead: 200, width: 600 });
+    expect(face(trade!).width).toBe(150);
+    overflow(view.choices, { content: 300 });
+    view.layout({ lead: 200, width: 600 });
+    expect(view.choices.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(face(ask!).width).toBe(138);
+    expect(face(trade!).width).toBe(138);
+  });
+
+  it("replaces the choices page by page and leaves the column on dispose", () => {
+    const { host, view } = hosted();
+    const [ask, trade] = choiceButtons([120, 160]);
+    view.setChoices([{ element: ask!, role: "secondary" }]);
+    const stack = view.choices.firstElementChild!;
+    view.setChoices([{ element: trade!, role: "primary" }]);
+    expect(view.choices.firstElementChild).toBe(stack);
+    expect([...stack.children]).toEqual([trade]);
+    // A new page's face measures at max-content, not at the last arrangement's width.
+    expect(trade!.classList.contains("ui-action")).toBe(true);
+    room(view.choices, 392);
+    view.layout({ lead: 200, width: 600 });
+    expect(face(trade!).width).toBe(160);
+    view.dispose();
+    expect(host.childElementCount).toBe(0);
+    expect(stack.isConnected).toBe(false);
+  });
+
+  it("refuses a choice with a footer edge", () => {
+    const { view } = hosted();
+    const [ask] = choiceButtons([120]);
+    view.setChoices([{ edge: "end", element: ask!, role: "secondary" }]);
+    room(view.choices, 392);
+    expect(() => view.layout({ lead: 200, width: 600 })).toThrow(RangeError);
+  });
+
   it("sets the portrait's side on the lead column", () => {
     const { view } = hosted();
     expect(view.lead.dataset.uiDialogueSide).toBe("start");
@@ -340,8 +465,9 @@ describe("createHostedDialoguePanel", () => {
     expect(css).toMatch(
       /:where\(\.ui-dialogue-lead\[data-ui-dialogue-side="end"\] > \.ui-dialogue-portrait\) \{\s*align-self: flex-end;/,
     );
-    expect(css).toMatch(
-      /:where\(\[data-ui-dialogue-scrolls\]\) \{\s*padding-inline-end: calc\(var\(--ui-dialogue-scroll-reserve, 0\) \* var\(--ui-unit, 1\) \* 1px\);/,
+    const reserve = /:where\(\[data-ui-dialogue-scrolls\]\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(reserve).toContain(
+      "padding-inline-end: calc(var(--ui-dialogue-scroll-reserve, 0) * var(--ui-unit, 1) * 1px);",
     );
   });
 });
