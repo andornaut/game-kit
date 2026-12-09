@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Action root and navigation glyph fixes in 0.126.0
+## Safe-area edges, play-view geometry and action root fixes in 0.126.0
 
 - `bindActionGroupFit` takes one live binding per group: a second throws until the first is
   disposed, and the group's `dispose()` disposes its binding. Bind once per group and call
@@ -20,6 +20,22 @@ Check the entries for the versions you are crossing. Historical entries use the 
   you use `createNavigationDisc` or `createNavigationButton`: it sizes the mode glyphs to the icon
   box and hides every glyph but the current one. Delete local `.ui-navigation-glyphs > svg` sizing
   and `[hidden]` rules.
+- The turned-frame stylesheets no longer pad the turned `<body>` with `--inset-top`: the frame and
+  canvas cover the whole screen (gc-0063). Delete local overrides such as
+  `html > body { padding-top: 0 }` and any canvas or `#game` inset. `--inset-*` are registered
+  `<length>` properties, so a `var(--inset-*, fallback)` fallback no longer applies where a
+  turned-frame stylesheet loads.
+- `ui.css` sets `--ui-edge-offset-left/right/top/bottom` (left and right both the larger side
+  inset). Place HUD and edge controls with them, for example
+  `right: calc(var(--ui-edge-offset-right) + 8px)`, and delete local `env(safe-area-inset-*)` or
+  per-side `--inset-*` offsets and turn remaps. `mountTopProgressBar` sits `--ui-edge-offset-top`
+  down.
+- `runtime/view/playView` adds `viewScale`, `logicalView`, `safeInsets(s, insets)`, `edgeOffsets`,
+  `safeRect`, `placeArea`, `playView(area, insets, view)` with `"centre"`, `"top"` or `"safeTop"`,
+  `safeGameArea` and `hudRect`; `readFrameInsets` and `followFrameInsets` are in
+  `runtime/web/view/dom/frameAxes`; `test/layoutViews` exports `NOTCHED_PHONE` and `layoutViews`.
+  Delete local copies. `hudRect` and `safeGameArea` apply `edgeOffsets`, so a one-sided inset
+  clears both sides alike.
 
 ## Cloudflare build, focus ring and shared game APIs in 0.125.0
 
