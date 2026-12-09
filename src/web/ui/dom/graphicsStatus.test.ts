@@ -3,8 +3,10 @@ import { expect, it, vi } from "vitest";
 
 import {
   formatGraphicsDiagnostics,
+  GRAPHICS_STATUS_CLASSES,
   type GraphicsCopyAction,
   type GraphicsCopyControl,
+  type GraphicsStatusView,
   mountGraphicsStatus,
   readGraphicsStatus,
 } from "./graphicsStatus.ts";
@@ -95,6 +97,8 @@ it("refreshes the shared row and delegates exactly one copy to the supplied acti
     expect(view.element.textContent).toContain("Graphics: Hardware · WebGL");
     expect(view.element.textContent).not.toContain("GeForce");
     expect(view.element.querySelectorAll("button")).toHaveLength(1);
+    expect(view.copy).toBe(element);
+    expect(element.classList.contains(GRAPHICS_STATUS_CLASSES.copy)).toBe(true);
     element.click();
     expect(writeText).not.toHaveBeenCalled();
     const [action] = createCopyAction.mock.calls[0]!;
@@ -174,5 +178,35 @@ it("scrolls a selected fallback into view only while the graphics row owns focus
     view.dispose();
     writeText.mockRestore();
     parent.remove();
+  }
+});
+
+it("puts the build label first, then the status and the underlined copy action", () => {
+  const parent = document.createElement("div");
+  const text = mountGraphicsStatus({ build: "v1.2.3 · 0123abcd", getContext: () => null }, parent);
+  const label = document.createElement("p");
+  const own = mountGraphicsStatus({ build: label, getContext: () => null }, parent);
+  const none = mountGraphicsStatus({ getContext: () => null }, parent);
+  try {
+    const row = (view: GraphicsStatusView) => [
+      ...view.element.querySelector(`.${GRAPHICS_STATUS_CLASSES.row}`)!.children,
+    ];
+    expect(row(text)).toEqual([text.build, text.summary, text.copy]);
+    expect(text.build?.className).toBe(GRAPHICS_STATUS_CLASSES.build);
+    expect(text.build?.textContent).toBe("v1.2.3 · 0123abcd");
+    expect(row(own)).toEqual([label, own.summary, own.copy]);
+    expect(row(none)).toEqual([none.summary, none.copy]);
+    expect(none.build).toBeUndefined();
+    expect(text.copy.classList.contains(GRAPHICS_STATUS_CLASSES.copy)).toBe(true);
+    expect([...text.element.children]).toEqual([
+      text.element.firstElementChild,
+      text.feedback,
+      text.manual,
+    ]);
+  } finally {
+    own.dispose();
+    expect(label.isConnected).toBe(false);
+    text.dispose();
+    none.dispose();
   }
 });

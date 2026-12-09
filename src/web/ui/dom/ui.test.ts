@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { BUTTON_GAP, SMALL_BUTTON_GAP, STACK_BUTTON_GAP } from "../../../ui/actions/spacing.ts";
+import { GRAPHICS_STATUS_CLASSES } from "./graphicsStatus.ts";
 import { PENDING_ATTRIBUTE } from "./imageReady.ts";
 import { REFUSAL_ATTRIBUTES, REFUSAL_SHAKE_MS } from "./refusalCue.ts";
 import { units, VIEW_PROPERTIES } from "./viewUnits.ts";
@@ -27,6 +28,10 @@ describe("ui.css", () => {
     const layer = /\.ui-layer\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(new RegExp(`${name}:\\s*([^;]+);`).exec(layer)?.[1]).toBe(units(gap));
     expect(css.split(`${name}:`)).toHaveLength(2);
+  });
+
+  it.each(["copy", "row", "status"] as const)("styles the graphics status %s class", (part) => {
+    expect(css).toContain(`.${GRAPHICS_STATUS_CLASSES[part]}`);
   });
 
   it("hides a pending layer and everything in it", () => {

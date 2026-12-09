@@ -83,3 +83,38 @@
 [data-ui-refusal-shake="back"] {
   transition: translate calc(var(--ui-refusal-shake-ms) * 1ms) linear;
 }
+
+/* The graphics status (graphicsStatus): the build label, the status and Copy diagnostics in one
+   row that wraps at the available width, in its container's font and colours, then the manual
+   copy field. */
+.game-kit-graphics-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.game-kit-graphics-status textarea {
+  max-width: 100%;
+  font: inherit;
+}
+
+/* Copy diagnostics is an underlined text action, whoever creates its control: two classes, so it
+   wins over a single-class button skin. Keyboard focus and a press thicken the underline, which
+   is its focus indicator. */
+.game-kit-graphics-status .game-kit-graphics-copy {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-image: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.game-kit-graphics-status .game-kit-graphics-copy:is(:focus-visible, [data-ui-pressed]) {
+  outline: none;
+  text-decoration-thickness: calc(var(--ui-unit, 1) * 2px);
+}

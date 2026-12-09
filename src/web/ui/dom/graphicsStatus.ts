@@ -98,13 +98,32 @@ export interface GraphicsCopyControl {
   dispose(): void;
 }
 
+// The class names ui.css styles: the row of build label, status and Copy diagnostics, the
+// build label the status makes from a string, and the copy control, whoever creates it.
+export const GRAPHICS_STATUS_CLASSES = {
+  build: "game-kit-graphics-build",
+  copy: "game-kit-graphics-copy",
+  row: "game-kit-graphics-row",
+  status: "game-kit-graphics-status",
+} as const;
+
 export interface GraphicsStatusOptions {
+  // The version or build label, first in reading and focus order: text, which the status wraps
+  // in a span, or the game's own element, which it moves into the row.
+  readonly build?: string | HTMLElement;
   readonly getContext: () => GraphicsContext | null | undefined;
+  // Default: a native button, which ui.css draws as an underlined text action.
   readonly createCopyAction?: (action: GraphicsCopyAction) => GraphicsCopyControl;
 }
 
 export interface GraphicsStatusView {
   readonly element: HTMLDivElement;
+  // The parts in reading order, for the game's layout and placement. The status owns them.
+  readonly build: HTMLElement | undefined;
+  readonly copy: HTMLElement;
+  readonly feedback: HTMLElement;
+  readonly manual: HTMLTextAreaElement;
+  readonly summary: HTMLElement;
   refresh(): void;
   dispose(): void;
 }
@@ -118,22 +137,30 @@ function nativeCopyAction(document: Document, action: GraphicsCopyAction): Graph
   };
 }
 
-/** Render the status and one copy action inside the supplied settings slot. */
+function buildLabel(document: Document, build: string | HTMLElement | undefined) {
+  if (typeof build !== "string") {
+    return build;
+  }
+  const element = document.createElement("span");
+  element.className = GRAPHICS_STATUS_CLASSES.build;
+  element.textContent = build;
+  return element;
+}
+
+/**
+ * Render the build label, the status and one copy action, in that order, inside the supplied
+ * settings slot.
+ */
 export function mountGraphicsStatus(
   options: GraphicsStatusOptions,
   parent: HTMLElement,
 ): GraphicsStatusView {
   const document = parent.ownerDocument;
   const element = document.createElement("div");
-  element.className = "game-kit-graphics-status";
+  element.className = GRAPHICS_STATUS_CLASSES.status;
   const row = document.createElement("div");
-  row.className = "game-kit-graphics-row";
-  Object.assign(row.style, {
-    alignItems: "center",
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "0.5em",
-  });
+  row.className = GRAPHICS_STATUS_CLASSES.row;
+  const build = buildLabel(document, options.build);
   const summary = document.createElement("span");
   summary.setAttribute("role", "status");
   const feedback = document.createElement("span");
@@ -142,8 +169,6 @@ export function mountGraphicsStatus(
   manual.setAttribute("aria-label", "Graphics diagnostics");
   manual.readOnly = true;
   manual.hidden = true;
-  manual.style.maxWidth = "100%";
-  manual.style.font = "inherit";
   let busy = false;
   let disposed = false;
 
@@ -187,7 +212,8 @@ export function mountGraphicsStatus(
     label: "Copy diagnostics",
   };
   const control = options.createCopyAction?.(action) ?? nativeCopyAction(document, action);
-  row.append(summary, control.element);
+  control.element.classList.add(GRAPHICS_STATUS_CLASSES.copy);
+  row.append(...(build === undefined ? [] : [build]), summary, control.element);
   element.append(row, feedback, manual);
   const refresh = () => {
     if (!disposed) {
@@ -208,7 +234,12 @@ export function mountGraphicsStatus(
         }
       }
     },
+    build,
+    copy: control.element,
     element,
+    feedback,
+    manual,
     refresh,
+    summary,
   };
 }
