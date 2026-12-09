@@ -1,3 +1,4 @@
+import type { HoldActionBinding } from "../../input/dom/index.ts";
 import { copyText } from "./copyText.ts";
 import { createNativeButton } from "./nativeButton.ts";
 
@@ -111,6 +112,10 @@ export interface GraphicsStatusOptions {
   // The version or build label, first in reading and focus order: text, which the status wraps
   // in a span, or the game's own element, which it moves into the row.
   readonly build?: string | HTMLElement;
+  // Binds the default copy button, such as to the game's action root (ActionRoot.bindHoldAction),
+  // so its presses and native clicks pass that root's admission. A createCopyAction control is
+  // the caller's to bind.
+  readonly bindHoldAction?: HoldActionBinding;
   readonly getContext: () => GraphicsContext | null | undefined;
   // Default: a native button, which ui.css draws as an underlined text action.
   readonly createCopyAction?: (action: GraphicsCopyAction) => GraphicsCopyControl;
@@ -128,13 +133,33 @@ export interface GraphicsStatusView {
   dispose(): void;
 }
 
-function nativeCopyAction(document: Document, action: GraphicsCopyAction): GraphicsCopyControl {
-  const element = createNativeButton(document, action.label);
+function nativeCopyAction(
+  context: {
+    readonly available: () => boolean;
+    readonly bindHoldAction: HoldActionBinding | undefined;
+    readonly document: Document;
+  },
+  action: GraphicsCopyAction,
+): GraphicsCopyControl {
+  const element = createNativeButton(context.document, action.label);
   element.addEventListener("click", action.activate);
-  return {
-    dispose: () => element.removeEventListener("click", action.activate),
-    element,
-  };
+  try {
+    const unbind = context.bindHoldAction?.({
+      activate: action.activate,
+      available: context.available,
+      element,
+    });
+    return {
+      dispose() {
+        element.removeEventListener("click", action.activate);
+        unbind?.();
+      },
+      element,
+    };
+  } catch (error) {
+    element.removeEventListener("click", action.activate);
+    throw error;
+  }
 }
 
 function buildLabel(document: Document, build: string | HTMLElement | undefined) {
@@ -206,7 +231,16 @@ export function mountGraphicsStatus(
     },
     label: "Copy diagnostics",
   };
-  const control = options.createCopyAction?.(action) ?? nativeCopyAction(document, action);
+  const control =
+    options.createCopyAction?.(action) ??
+    nativeCopyAction(
+      {
+        available: () => !disposed && !busy,
+        bindHoldAction: options.bindHoldAction,
+        document,
+      },
+      action,
+    );
   control.element.classList.add(GRAPHICS_STATUS_CLASSES.copy);
   row.append(...(build === undefined ? [] : [build]), summary, control.element);
   element.append(row, feedback, manual);

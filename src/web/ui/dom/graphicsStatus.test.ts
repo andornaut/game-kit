@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from "vitest";
 
+import { createModalInputGate } from "../../../input/modalInput.ts";
+import { createActionRoot } from "./controls/actionRoot.ts";
 import {
   formatGraphicsDiagnostics,
   GRAPHICS_STATUS_CLASSES,
@@ -178,6 +180,39 @@ it("scrolls a selected fallback into view only while the graphics row owns focus
     view.dispose();
     writeText.mockRestore();
     parent.remove();
+  }
+});
+
+it("binds the default copy button to the action root's admission", () => {
+  const layer = document.createElement("div");
+  document.body.append(layer);
+  const gate = createModalInputGate();
+  const actions = createActionRoot(
+    { current: () => true, guard: { gate }, holdMs: 500, slopPx: () => 5 },
+    layer,
+  );
+  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const view = mountGraphicsStatus(
+    { bindHoldAction: actions.bindHoldAction, getContext: () => null },
+    layer,
+  );
+  try {
+    const card = gate.open();
+    expect(actions.resolveHold(view.copy)).toBeNull();
+    view.copy.click();
+    expect(writeText).not.toHaveBeenCalled();
+    card.close();
+    expect(actions.resolveHold(view.copy)?.element).toBe(view.copy);
+    actions.assertBound();
+    view.copy.click();
+    expect(writeText).toHaveBeenCalledOnce();
+    view.dispose();
+    expect(actions.resolveHold(view.copy)).toBeNull();
+  } finally {
+    view.dispose();
+    actions.dispose();
+    writeText.mockRestore();
+    layer.remove();
   }
 });
 
