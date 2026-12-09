@@ -19,9 +19,13 @@ import { createPager, type PagerOptions, type PagerView } from "./pager.ts";
 // dispatcher (holdActions) and the click guard (domPress guardClicks) on root, keeps an action
 // registry, and builds the kit's buttons, close buttons, form rows, HUD discs and pagers already
 // bound to it.
-// A nested root owns its subtree. Every root above an element must still admit it. A native click
-// that an element's own listener answers (bindView, bindHoldAction, click: "element") passes the
-// root's admission in document capture first, as a root-built control's click does.
+// Ownership is by DOM ancestry at press time: the nearest live root above a bound element, or the
+// root that shared a scope around it, dispatches, admits and guards it, whichever root made the
+// binding and whether one did. A root's dispose() ends the bindings it made; root-free bindings
+// (bindAction, bindActionView, bindHoldAction) last until their disposers. A nested root owns its
+// subtree. Every root above an element must still admit it. A native click that an element's own
+// listener answers (bindView, bindHoldAction, click: "element") passes the owning root's admission
+// in document capture first, as a root-built control's click does.
 
 // The discrete controls assertBound requires to be bound, unless the context names its own.
 export const DISCRETE_CONTROLS = [
@@ -131,7 +135,8 @@ export interface ActionRoot {
   resolveHold(target: EventTarget | null): HoldAction | null;
   // The foreground action at target: a ForegroundSurface's resolve.
   resolveForeground(target: EventTarget): ForegroundAction | null;
-  // Throws unless every discrete control in subtree is bound to this root or a nested one.
+  // Throws unless every discrete control in subtree has an action binding, made by any root or
+  // root-free: whichever live root is above it at a press owns it.
   assertBound(subtree?: HTMLElement): void;
   // Lets scope, inside a nested root, belong to this root instead.
   share(scope: HTMLElement): () => void;
@@ -143,6 +148,8 @@ export interface ActionRoot {
 interface RootRecord {
   active: boolean;
   readonly api: ActionRoot;
+  // The bindings this root made, which its dispose() ends.
+  readonly bound: Set<Entry>;
   readonly context: ActionRootContext;
   readonly element: HTMLElement;
 }
@@ -150,16 +157,19 @@ interface RootRecord {
 interface Entry {
   readonly action?: RootAction;
   readonly element: HTMLElement;
-  // The element's own listener answers native clicks, behind the root's admission.
+  // The element's own listener answers native clicks, behind the owning root's admission.
   readonly ownClick: boolean;
   readonly pointer: "root" | "caller";
-  readonly record: RootRecord;
+  // The root that made the binding, or undefined for a root-free one. It owns the binding's
+  // lifetime only: the press-time owner is found by ancestry.
+  readonly record: RootRecord | undefined;
   readonly view?: ActionView;
 }
 
 const records = new WeakMap<HTMLElement, RootRecord>();
 const shares = new WeakMap<HTMLElement, RootRecord>();
 const entries = new WeakMap<HTMLElement, Entry>();
+const releases = new WeakMap<Entry, () => void>();
 
 // The live root that owns element: the nearest shared scope or root above it.
 function owner(element: HTMLElement): RootRecord | undefined {
@@ -186,19 +196,30 @@ function allows(element: HTMLElement): boolean {
   return true;
 }
 
-function admits(record: RootRecord, element: HTMLElement): boolean {
-  return (
-    record.active &&
-    element.isConnected &&
-    record.element.contains(element) &&
-    owner(element) === record &&
-    element.closest("[hidden], [inert]") === null &&
-    allows(element)
-  );
+function shown(element: HTMLElement): boolean {
+  return element.isConnected && element.closest("[hidden], [inert]") === null;
+}
+
+// Whether element, bound by made (undefined for a root-free binding), may act now. Its owner at
+// this moment admits it. With no live root above it, a root's binding never acts and a root-free
+// one acts on its own while shown, as a control in a document without action roots.
+function acts(made: RootRecord | undefined, element: HTMLElement): boolean {
+  const record = owner(element);
+  if (record === undefined) {
+    return made === undefined && shown(element);
+  }
+  return record.active && shown(element) && allows(element);
 }
 
 function live(entry: Entry): boolean {
-  return entries.get(entry.element) === entry && admits(entry.record, entry.element);
+  return entries.get(entry.element) === entry && acts(entry.record, entry.element);
+}
+
+// Whether record answers for entry's native clicks now: it owns the element, or made the binding
+// and no live root is above the element.
+function answers(record: RootRecord, entry: Entry): boolean {
+  const at = owner(entry.element);
+  return at === record || (at === undefined && entry.record === record);
 }
 
 // The root that owns element, if it is live.
@@ -209,6 +230,118 @@ export function actionRootOf(element: HTMLElement): ActionRoot | undefined {
 function describe(control: HTMLElement): string {
   return control.outerHTML.slice(0, 120);
 }
+
+function add(entry: Entry, release: () => void = () => undefined): Entry {
+  if (entry.record?.active === false) {
+    throw new Error("The action root has been disposed");
+  }
+  if (entries.has(entry.element)) {
+    throw new Error("A control must have one action binding");
+  }
+  entries.set(entry.element, entry);
+  releases.set(entry, release);
+  entry.record?.bound.add(entry);
+  return entry;
+}
+
+function remove(entry: Entry): void {
+  const release = releases.get(entry);
+  if (release === undefined) {
+    return;
+  }
+  releases.delete(entry);
+  entry.record?.bound.delete(entry);
+  if (entries.get(entry.element) === entry) {
+    entries.delete(entry.element);
+  }
+  release();
+}
+
+// Whether a bound element, in any root or none, lies between target and element: the nearest
+// bound control answers a click, so an ancestor binding leaves a nested control's click to it.
+function nested(target: EventTarget | null, element: HTMLElement): boolean {
+  const view = element.ownerDocument.defaultView;
+  if (view === null) {
+    return false;
+  }
+  for (
+    let node = target instanceof view.Element ? target : null;
+    node !== null && node !== element;
+    node = node.parentElement
+  ) {
+    if (node instanceof view.HTMLElement && entries.has(node)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Binds action on element for made, or root-free when made is undefined.
+function bindEntry(made: RootRecord | undefined, action: RootAction, element: HTMLElement) {
+  const listens = action.click !== "element";
+  const entry: Entry = {
+    action,
+    element,
+    ownClick: !listens,
+    pointer: action.pointer ?? "root",
+    record: made,
+  };
+  const onClick = (event: MouseEvent) => {
+    if (
+      (action.hitTarget === "self" && event.target !== element) ||
+      nested(event.target, element) ||
+      (event.detail !== 0 &&
+        (owner(element)?.context.pointerRelease !== undefined || entry.pointer === "caller")) ||
+      !live(entry) ||
+      !action.available() ||
+      action.admitClick?.(event) === false
+    ) {
+      return;
+    }
+    action.activate();
+  };
+  add(entry, () => {
+    if (listens) {
+      element.removeEventListener("click", onClick);
+    }
+  });
+  if (listens) {
+    element.addEventListener("click", onClick);
+  }
+  return () => remove(entry);
+}
+
+function bindEntryView(made: RootRecord | undefined, view: ActionView): () => void {
+  const entry = add({
+    element: view.element,
+    ownClick: true,
+    pointer: "root",
+    record: made,
+    view,
+  });
+  return () => remove(entry);
+}
+
+// Binds action on element with no root: at each press the nearest live action root above element
+// owns it, as if that root had bound it. With none, element acts on its own and takes no holds.
+// An element takes one binding, root-free or not.
+export function bindAction(action: RootAction, element: HTMLElement): () => void {
+  return bindEntry(undefined, action, element);
+}
+
+// Registers a kit view with no root, keeping its native click handler: the nearest live action
+// root above it at each press dispatches its holds and keys and admits its clicks.
+export function bindActionView(view: ActionView): () => void {
+  return bindEntryView(undefined, view);
+}
+
+// The root-free HoldActionBinding, for a control a Kit factory builds before its root exists:
+// GraphicsStatusOptions, LoadingFailureContext and CrashScreenOptions.
+export const bindHoldAction: HoldActionBinding = (action) =>
+  bindAction(
+    { activate: action.activate, available: action.available, click: "element" },
+    action.element,
+  );
 
 export function createActionRoot(context: ActionRootContext, root: HTMLElement): ActionRoot {
   const { holdMs } = context;
@@ -223,34 +356,11 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
   if (records.get(root)?.active === true || shares.has(root)) {
     throw new Error("An element can hold one action root");
   }
-  const bound = new Map<Entry, () => void>();
   const scopes = new Set<HTMLElement>();
   const { pointerRelease } = context;
 
-  const add = (entry: Entry, release = () => undefined): Entry => {
-    if (!record.active) {
-      throw new Error("The action root has been disposed");
-    }
-    if (entries.has(entry.element)) {
-      throw new Error("A control must have one action binding");
-    }
-    entries.set(entry.element, entry);
-    bound.set(entry, release);
-    return entry;
-  };
-  const remove = (entry: Entry) => {
-    const release = bound.get(entry);
-    if (release === undefined) {
-      return;
-    }
-    bound.delete(entry);
-    if (entries.get(entry.element) === entry) {
-      entries.delete(entry.element);
-    }
-    release();
-  };
-
-  // The nearest bound element at target inside this root, stopping at a nested root.
+  // The nearest bound element at target inside this root, stopping at a nested root, if this root
+  // owns it now.
   const find = (target: EventTarget | null): Entry | undefined => {
     if (!(target instanceof view.Node)) {
       return undefined;
@@ -263,7 +373,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     ) {
       const entry = entries.get(node);
       if (entry !== undefined) {
-        return entry.record === record && (entry.action?.hitTarget !== "self" || node === target)
+        return owner(node) === record && (entry.action?.hitTarget !== "self" || node === target)
           ? entry
           : undefined;
       }
@@ -386,7 +496,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
       const entry = entries.get(node);
       const map = entry?.action?.resolvePointer;
       if (entry !== undefined && map !== undefined) {
-        if (entry.record !== record || !live(entry)) {
+        if (owner(node) !== record || !live(entry)) {
           return null;
         }
         const mapped = map({ physicalTarget: physical }, event);
@@ -405,56 +515,10 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     return resolveHold(physical);
   };
 
-  // Whether a bound element, in any root, lies between target and element: the nearest bound
-  // control answers a click, so an ancestor binding leaves a nested control's click to it.
-  const nested = (target: EventTarget | null, element: HTMLElement): boolean => {
-    for (
-      let node = target instanceof view.Element ? target : null;
-      node !== null && node !== element;
-      node = node.parentElement
-    ) {
-      if (node instanceof view.HTMLElement && entries.has(node)) {
-        return true;
-      }
-    }
-    return false;
-  };
-
-  const bind = (action: RootAction, element: HTMLElement) => {
-    const listens = action.click !== "element";
-    const entry: Entry = {
-      action,
-      element,
-      ownClick: !listens,
-      pointer: action.pointer ?? "root",
-      record,
-    };
-    const onClick = (event: MouseEvent) => {
-      if (
-        (action.hitTarget === "self" && event.target !== element) ||
-        nested(event.target, element) ||
-        (event.detail !== 0 && (pointerRelease !== undefined || entry.pointer === "caller")) ||
-        !live(entry) ||
-        !action.available() ||
-        action.admitClick?.(event) === false
-      ) {
-        return;
-      }
-      action.activate();
-    };
-    add(entry, () => {
-      if (listens) {
-        element.removeEventListener("click", onClick);
-      }
-    });
-    if (listens) {
-      element.addEventListener("click", onClick);
-    }
-    return () => remove(entry);
-  };
+  const bind = (action: RootAction, element: HTMLElement) => bindEntry(record, action, element);
 
   // A kit control built on this root: its rule reads the slop at its element, and its action
-  // is the caller's only while the root admits the control.
+  // is the caller's only while its owning root admits the control.
   const control = <View extends ActionView & { dispose(): void }>(
     options: {
       readonly getAction: ButtonOptions["getAction"];
@@ -520,9 +584,10 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     );
   })();
   const stopClicks = guardClicks(context.guard, root);
-  // Refuses, before any element listener, a native click on an element-answered binding of this
-  // root that the root does not admit now. Document capture also covers an element moved out of
-  // the root, which a root-built control refuses through its action.
+  // Refuses, before any element listener, a native click on an element-answered binding this root
+  // owns that it does not admit now, root-free or made by any root. Document capture also covers
+  // an element this root bound that is now outside every root, which a root-built control
+  // refuses through its action.
   const admitOwnClick = (event: MouseEvent) => {
     const { target } = event;
     for (
@@ -533,8 +598,8 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
       const entry = node instanceof view.HTMLElement ? entries.get(node) : undefined;
       if (entry !== undefined) {
         if (
-          entry.record === record &&
           entry.ownClick &&
+          answers(record, entry) &&
           (entry.action?.hitTarget !== "self" || node === target) &&
           !live(entry)
         ) {
@@ -576,16 +641,8 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
           ? discrete.closest("label")
           : null;
         const entry = entries.get(discrete) ?? (label === null ? undefined : entries.get(label));
-        if (entry === undefined || !entry.record.active) {
+        if (entry === undefined) {
           throw new Error(`Discrete control has no action binding: ${describe(discrete)}`);
-        }
-        if (
-          (entry.record !== record && !root.contains(entry.record.element)) ||
-          (root.contains(discrete) && owner(discrete) !== entry.record)
-        ) {
-          throw new Error(
-            `Discrete control is bound to another action root: ${describe(discrete)}`,
-          );
         }
       }
     },
@@ -595,16 +652,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
         { activate: action.activate, available: action.available, click: "element" },
         action.element,
       ),
-    bindView(kitView) {
-      const entry = add({
-        element: kitView.element,
-        ownClick: true,
-        pointer: "root",
-        record,
-        view: kitView,
-      });
-      return () => remove(entry);
-    },
+    bindView: (kitView) => bindEntryView(record, kitView),
     button: (options) => {
       const { getAction, pointer, pressFeedback, ...rest } = options;
       return control({ getAction, pointer, pressFeedback }, (shared) =>
@@ -623,7 +671,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
         return;
       }
       try {
-        for (const entry of [...bound.keys()]) {
+        for (const entry of [...record.bound]) {
           remove(entry);
         }
         for (const scope of scopes) {
@@ -668,7 +716,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
           mounted.steps.length > 0 &&
           mounted.steps.every((step) => entries.get(step.element) === step) &&
           mounted.group !== undefined &&
-          admits(record, mounted.group) &&
+          acts(record, mounted.group) &&
           active?.() !== false,
         ...(pressFeedback === "manual" ? {} : { pressFeedback: "owned" as const }),
         rule: {
@@ -715,7 +763,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
       };
     },
   };
-  const record: RootRecord = { active: true, api, context, element: root };
+  const record: RootRecord = { active: true, api, bound: new Set(), context, element: root };
   records.set(root, record);
   try {
     stopSubscription = context.subscribe?.(cancel);

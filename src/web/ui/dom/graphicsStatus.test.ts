@@ -2,7 +2,7 @@
 import { expect, it, vi } from "vitest";
 
 import { createModalInputGate } from "../../../input/modalInput.ts";
-import { createActionRoot } from "./controls/actionRoot.ts";
+import { bindHoldAction, createActionRoot } from "./controls/actionRoot.ts";
 import {
   formatGraphicsDiagnostics,
   GRAPHICS_STATUS_CLASSES,
@@ -208,6 +208,40 @@ it("binds the default copy button to the action root's admission", () => {
     expect(writeText).toHaveBeenCalledOnce();
     view.dispose();
     expect(actions.resolveHold(view.copy)).toBeNull();
+  } finally {
+    view.dispose();
+    actions.dispose();
+    writeText.mockRestore();
+    layer.remove();
+  }
+});
+
+it("binds the default copy button before its root to the root above it at each press", () => {
+  // The settings page is built first; the root over it comes later.
+  const layer = document.createElement("div");
+  document.body.append(layer);
+  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const view = mountGraphicsStatus({ bindHoldAction, getContext: () => null }, layer);
+  let covered = false;
+  const actions = createActionRoot(
+    {
+      current: () => !covered,
+      guard: { gate: createModalInputGate() },
+      holdMs: 500,
+      slopPx: () => 5,
+    },
+    layer,
+  );
+  try {
+    actions.assertBound();
+    // A view over the page, such as install steps, takes the root's admission from Copy.
+    covered = true;
+    view.copy.click();
+    expect(actions.resolveHold(view.copy)).toBeNull();
+    expect(writeText).not.toHaveBeenCalled();
+    covered = false;
+    view.copy.click();
+    expect(writeText).toHaveBeenCalledOnce();
   } finally {
     view.dispose();
     actions.dispose();

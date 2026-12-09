@@ -6,6 +6,9 @@ import {
   type ActionRoot,
   type ActionRootContext,
   actionRootOf,
+  bindAction,
+  bindActionView,
+  bindHoldAction,
   createActionRoot,
 } from "./actionRoot.ts";
 import { createButton } from "./button.ts";
@@ -260,11 +263,125 @@ describe("createActionRoot", () => {
     inner.append(shared);
     outer.bind({ activate, available: () => true }, control);
     expect(outer.resolveHold(control)).toBeNull();
+    expect(nested.resolveHold(control)).not.toBeNull();
     const release = outer.share(shared);
     expect(outer.resolveHold(control)).not.toBeNull();
+    expect(nested.resolveHold(control)).toBeNull();
     outer.assertBound();
+    // Released, the scope is the nested root's again, and so is the control outer bound.
     release();
-    expect(() => outer.assertBound()).toThrow("another action root");
+    expect(outer.resolveHold(control)).toBeNull();
+    expect(nested.resolveHold(control)).not.toBeNull();
+    outer.assertBound();
+  });
+
+  it("owns root-free bindings made before any root by the root above them at each press", () => {
+    // The order a game that builds views before their roots uses: controls, then the root.
+    const run = vi.fn();
+    const own = vi.fn();
+    const viewAction = vi.fn();
+    const element = document.createElement("div");
+    element.setAttribute("role", "button");
+    const copy = document.createElement("button");
+    copy.addEventListener("click", own);
+    const view = createButton(document, {
+      content: { kind: "text", label: "Mute" },
+      getAction: () => ({ activate: viewAction }),
+      rule: { holdMs: 900, slopPx: 1 },
+    });
+    const stops = [
+      bindAction({ activate: run, available: () => true }, element),
+      bindHoldAction({ activate: own, available: () => true, element: copy }),
+      bindActionView(view),
+    ];
+    expect(() => bindAction({ activate: run, available: () => true }, element)).toThrow(
+      "one action binding",
+    );
+    host.append(element, copy, view.element);
+    // No root above them: each acts on its own and takes no hold.
+    click(element, 0);
+    click(copy, 0);
+    click(view.element, 0);
+    expect([run, own, viewAction].map((spy) => spy.mock.calls.length)).toEqual([1, 1, 1]);
+    const first = actionRoot(host, { slopPx: () => 4 });
+    expect(actionRootOf(element)).toBe(first);
+    expect(first.resolveHold(view.element)?.rule).toEqual({ holdMs: 500, slopPx: 4 });
+    first.assertBound();
+    current = false;
+    for (const target of [element, copy, view.element]) {
+      expect(click(target, 0).defaultPrevented).toBe(target !== element);
+      tap(target);
+      hold(target);
+      expect(first.resolveForeground(target)).toBeNull();
+    }
+    expect([run, own, viewAction].map((spy) => spy.mock.calls.length)).toEqual([1, 1, 1]);
+    current = true;
+    hold(element);
+    hold(copy);
+    tap(view.element);
+    expect([run, own, viewAction].map((spy) => spy.mock.calls.length)).toEqual([2, 2, 2]);
+    // A rebuilt root owns them in turn; the disposed one ended none of them.
+    first.dispose();
+    const second = actionRoot();
+    expect(actionRootOf(copy)).toBe(second);
+    second.assertBound();
+    const scope = gate.open();
+    expect(click(copy, 0).defaultPrevented).toBe(true);
+    click(element, 0);
+    expect(second.resolveHold(view.element)).toBeNull();
+    scope.close();
+    click(element, 0);
+    expect(run).toHaveBeenCalledTimes(3);
+    for (const stop of stops) {
+      stop();
+    }
+    expect(second.resolveHold(view.element)).toBeNull();
+    expect(() => second.assertBound()).toThrow("no action binding");
+  });
+
+  it("moves a root's control under another root with its ancestry", () => {
+    const first = document.createElement("section");
+    const second = document.createElement("section");
+    host.append(first, second);
+    let firstCurrent = true;
+    let secondCurrent = true;
+    const a = actionRoot(first, { current: () => firstCurrent });
+    const b = actionRoot(second, { current: () => secondCurrent, slopPx: () => 2 });
+    const activate = vi.fn();
+    const button = a.button({
+      content: { kind: "text", label: "Play" },
+      getAction: () => ({ activate }),
+    });
+    const element = document.createElement("button");
+    a.bind({ activate, available: () => true }, element);
+    second.append(button.element, element);
+    expect(actionRootOf(element)).toBe(b);
+    expect(a.resolveHold(element)).toBeNull();
+    expect(b.resolveHold(button.element)?.rule).toEqual({ holdMs: 500, slopPx: 2 });
+    b.assertBound();
+    // The root it now sits under admits it; the root that bound it no longer does.
+    firstCurrent = false;
+    tap(button.element);
+    click(element, 0);
+    expect(activate).toHaveBeenCalledTimes(2);
+    firstCurrent = true;
+    secondCurrent = false;
+    expect(tap(button.element).defaultPrevented).toBe(true);
+    click(element, 0);
+    expect(activate).toHaveBeenCalledTimes(2);
+    secondCurrent = true;
+    // Outside every root a root's binding never acts.
+    document.body.append(button.element, element);
+    expect(click(button.element, 0).defaultPrevented).toBe(true);
+    click(element, 0);
+    expect(activate).toHaveBeenCalledTimes(2);
+    // The root that made the bindings ends them, wherever they sit.
+    second.append(button.element, element);
+    a.dispose();
+    tap(button.element);
+    click(element, 0);
+    expect(activate).toHaveBeenCalledTimes(2);
+    expect(() => b.assertBound()).toThrow("no action binding");
   });
 
   it("audits every discrete control in a subtree, attached or not", () => {
