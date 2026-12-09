@@ -107,6 +107,7 @@
     "src/web/save/index.ts",
     "src/web/save/sessionStore.ts",
     "src/web/save/storage.ts",
+    "src/web/save/switchSetting.ts",
     "src/web/view/frameTurn.ts",
     "src/web/view/index.ts"
   ]
