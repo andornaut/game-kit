@@ -59,6 +59,7 @@ for (const entry of Object.values(manifest.exports)) {
 }
 assert.equal(manifest.license, "MIT");
 assert.deepEqual(Object.keys(manifest.peerDependencies), [
+  "eslint-plugin-import-x",
   "phaser",
   "typescript",
   "vite",
@@ -468,6 +469,26 @@ const shownConfig = JSON.parse(
 ) as { compilerOptions: Record<string, unknown> };
 assert.equal(shownConfig.compilerOptions.erasableSyntaxOnly, true);
 assert.equal(shownConfig.compilerOptions.noUncheckedIndexedAccess, true);
+// A game's eslint.config.mjs imports the boundary helpers natively, with its own import-x.
+symlinkSync(
+  resolve(root, "node_modules/eslint-plugin-import-x"),
+  join(consumer, "node_modules/eslint-plugin-import-x"),
+);
+execFileSync(
+  process.execPath,
+  [
+    "--input-type=module",
+    "--eval",
+    [
+      "import assert from 'node:assert/strict';",
+      "import { boundaryConfigs, IMPORT_X } from '@andornaut/game-kit/build/eslintBoundaries.mjs';",
+      "assert.equal(typeof IMPORT_X.plugins['import-x'].rules['no-cycle'].create, 'function');",
+      "const forbid = { group: ['x'], message: 'X' };",
+      "assert.equal(boundaryConfigs(['src/**'], [{ except: ['a/**'], forbid }]).length, 1);",
+    ].join("\n"),
+  ],
+  { cwd: consumer, stdio: "inherit" },
+);
 // The parent owns its Vite configuration, which imports the kit modules and plugins it uses.
 symlinkSync(resolve(root, "node_modules/vite"), join(consumer, "node_modules/vite"));
 symlinkSync(resolve(root, "node_modules/phaser"), join(consumer, "node_modules/phaser"));

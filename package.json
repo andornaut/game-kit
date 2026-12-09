@@ -43,12 +43,16 @@
   },
   "version": "0.123.0",
   "peerDependencies": {
+    "eslint-plugin-import-x": "^4.19.0",
     "phaser": "^4.2.1",
     "typescript": "^6.0.3",
     "vite": "^8.3.5",
     "vitest": "^5.1.2"
   },
   "peerDependenciesMeta": {
+    "eslint-plugin-import-x": {
+      "optional": true
+    },
     "phaser": {
       "optional": true
     },
@@ -69,6 +73,7 @@
     "./build/buildManifest": "./src/build/buildManifest.ts",
     "./build/buildVersion": "./src/build/buildVersion.ts",
     "./build/contentHash": "./src/build/vite/contentHash.ts",
+    "./build/eslintBoundaries.mjs": "./src/build/eslintBoundaries.mjs",
     "./build/gameConfig": "./src/build/vite/gameConfig.ts",
     "./build/generatedStylesheetPlugin": "./src/build/vite/generatedStylesheetPlugin.ts",
     "./build/gitHead": "./src/build/vite/gitHead.ts",

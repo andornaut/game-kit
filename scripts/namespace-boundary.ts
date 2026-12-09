@@ -16,7 +16,7 @@ export function namespaceBoundaryErrors(context: {
   readonly readSource: (path: string) => string | undefined;
 }): string[] {
   const clean = (path: string) => posix.normalize(path).replace(/^\.\//, "");
-  const sourceModule = (path: string) => /^src\/.*\.(?:tsx?|css|json)$/.test(path);
+  const sourceModule = (path: string) => /^src\/.*\.(?:tsx?|css|json|mjs)$/.test(path);
   const entries = Object.entries(context.exports);
   const namespaceTargets = (namespace: string) =>
     new Set(

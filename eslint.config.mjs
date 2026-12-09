@@ -3,15 +3,13 @@ import { posix } from "node:path";
 
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
-import { createNodeResolver } from "eslint-plugin-import-x/node-resolver";
-import noCycle from "eslint-plugin-import-x/rules/no-cycle";
-import noRestrictedPaths from "eslint-plugin-import-x/rules/no-restricted-paths";
 import globals from "globals";
 import ts from "typescript-eslint";
 
 import { plugins, sourceRules, toolingRules } from "./eslint.config.base.mjs";
+import { boundaryConfigs, IMPORT_X } from "./src/build/eslintBoundaries.mjs";
 
-const KIT_FILES = ["src/**/*.ts"];
+const KIT_FILES = ["src/**/*.mjs", "src/**/*.ts"];
 const TEST_FILES = ["src/**/*.test.ts", "scripts/**/*.test.ts"];
 const TOOLING_FILES = ["*.ts", "*.js", "*.mjs", "scripts/**/*.ts", "tests/**/*.ts"];
 // Each environment directory: phaser/ (Phaser and the browser), dom/ (the browser without
@@ -44,6 +42,14 @@ const VITE = {
   group: ["**/vite", "**/vite/*"],
   message: "Only vite/ folders may import Vite or a vite/ folder.",
 };
+
+// The import boundaries: the files outside except may not import what forbid names.
+const BOUNDARIES = [
+  { except: [], forbid: OUTSIDE_KIT },
+  { except: PHASER_FILES, forbid: PHASER },
+  { except: [...PHASER_FILES, ...DOM_FILES], forbid: DOM },
+  { except: VITE_FILES, forbid: VITE },
+];
 
 // The source bands (docs/design/packaging.md), lowest first, each a list of layers lowest first.
 // An area is a file (`rect.ts`), the files directly in a directory (`ui`) or a whole tree
@@ -204,19 +210,6 @@ const BAND_ZONES = LAYERS.flatMap((areas, layer) =>
   }),
 );
 
-const IMPORT_X = {
-  plugins: {
-    "import-x": { rules: { "no-cycle": noCycle, "no-restricted-paths": noRestrictedPaths } },
-  },
-  settings: {
-    "import-x/extensions": [".ts"],
-    // A .js specifier names its .ts source, as TypeScript emits it, so it resolves either way.
-    "import-x/resolver-next": [
-      createNodeResolver({ extensionAlias: { ".js": [".ts", ".js"] }, extensions: [".ts", ".js"] }),
-    ],
-  },
-};
-
 export default defineConfig(
   {
     ignores: [".claude/", ".worktrees/", "dist/", "node_modules/"],
@@ -236,24 +229,7 @@ export default defineConfig(
       "no-restricted-syntax": ["error", "WithStatement", "ImportExpression"],
     },
   },
-  // A later no-restricted-imports replaces an earlier one, so each file gets one list.
-  {
-    files: KIT_FILES,
-    ignores: [...PHASER_FILES, ...DOM_FILES, ...VITE_FILES],
-    rules: { "no-restricted-imports": ["error", { patterns: [OUTSIDE_KIT, PHASER, DOM, VITE] }] },
-  },
-  {
-    files: PHASER_FILES,
-    rules: { "no-restricted-imports": ["error", { patterns: [OUTSIDE_KIT, VITE] }] },
-  },
-  {
-    files: DOM_FILES,
-    rules: { "no-restricted-imports": ["error", { patterns: [OUTSIDE_KIT, PHASER, VITE] }] },
-  },
-  {
-    files: VITE_FILES,
-    rules: { "no-restricted-imports": ["error", { patterns: [OUTSIDE_KIT, PHASER, DOM] }] },
-  },
+  ...boundaryConfigs(KIT_FILES, BOUNDARIES),
   // The source bands; tests may import any module.
   {
     ...IMPORT_X,
