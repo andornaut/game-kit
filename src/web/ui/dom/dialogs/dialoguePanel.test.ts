@@ -208,6 +208,23 @@ describe("createDialoguePanel", () => {
       createDialoguePanel(document, { id: "talk", label: "Talk", next: button, previous: button }),
     ).toThrow(RangeError);
   });
+
+  it("marks the speaker as a heading at the level given, a paragraph by default", () => {
+    const [previous, next] = [document.createElement("button"), document.createElement("button")];
+    const options = { id: "talk", label: "Talk", next, previous };
+    const plain = createDialoguePanel(document, options).speaker;
+    expect(plain.tagName).toBe("P");
+    expect(plain.hasAttribute("role")).toBe(false);
+    expect(plain.hasAttribute("aria-level")).toBe(false);
+    const heading = createDialoguePanel(document, { ...options, speaker: { level: 3 } }).speaker;
+    expect(heading.getAttribute("role")).toBe("heading");
+    expect(heading.getAttribute("aria-level")).toBe("3");
+    for (const level of [0, 7, 2.5]) {
+      expect(() => createDialoguePanel(document, { ...options, speaker: { level } })).toThrow(
+        RangeError,
+      );
+    }
+  });
 });
 
 describe("createHostedDialoguePanel", () => {
@@ -323,6 +340,21 @@ describe("createHostedDialoguePanel", () => {
     expect(() => createHostedDialoguePanel({ next: button, previous: button }, host)).toThrow(
       RangeError,
     );
+  });
+
+  it("marks the speaker as a heading at the level given, a paragraph by default", () => {
+    const { view } = hosted();
+    expect(view.speaker.tagName).toBe("P");
+    expect(view.speaker.hasAttribute("role")).toBe(false);
+    const [previous, next] = [document.createElement("button"), document.createElement("button")];
+    const host = document.createElement("div");
+    const { speaker } = createHostedDialoguePanel({ next, previous, speaker: { level: 2 } }, host);
+    expect(speaker.getAttribute("role")).toBe("heading");
+    expect(speaker.getAttribute("aria-level")).toBe("2");
+    expect(() =>
+      createHostedDialoguePanel({ next, previous, speaker: { level: 0 } }, host),
+    ).toThrow(RangeError);
+    expect(host.childElementCount).toBe(1);
   });
 
   it("marks a scrolling column, measured without its reserve, and puts the words in Tab order", () => {

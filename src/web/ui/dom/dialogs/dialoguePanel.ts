@@ -52,6 +52,13 @@ export const DIALOGUE_REGION_ATTRIBUTE = "data-ui-dialogue-region";
 // The lead column's side the portrait takes: the start edge or the end edge.
 export type DialogueSide = "end" | "start";
 
+// The speaker's name as a heading: role heading at aria-level, a whole level from 1 to 6, such as
+// 2 for the name that heads a conversation region under the page's title. Unset, the name is a
+// paragraph.
+export interface DialogueSpeakerOptions {
+  readonly level?: number;
+}
+
 // The choice stack's gap and press areas. It is always a content-sized stack.
 export type DialogueChoiceContext = Pick<DomActionGroupContext, "gap" | "press" | "pressOverlap">;
 
@@ -62,6 +69,7 @@ export interface DialoguePanelOptions extends ModalFrameOptions {
   readonly skip?: HTMLElement;
   // The choice stack's gap and press areas (setChoices). Default the standard gap and HIT_RULE.
   readonly choiceStack?: DialogueChoiceContext;
+  readonly speaker?: DialogueSpeakerOptions;
 }
 
 // The frame's context with the lead column's width, in the frame's units.
@@ -83,6 +91,7 @@ export interface DialogueParts {
   // The lead column's content: the portrait, the speaker's name and the words, in that order.
   readonly lead: HTMLElement;
   readonly portrait: HTMLElement;
+  // The speaker's name: a paragraph, or a heading at options.speaker.level.
   readonly speaker: HTMLElement;
   // Announced politely as it changes.
   readonly words: HTMLElement;
@@ -122,7 +131,16 @@ function distinct(buttons: readonly HTMLElement[]): void {
   }
 }
 
-function createParts(document: Document): Omit<DialogueParts, "setChoices"> {
+// The parts in document, the speaker marked as a heading at speaker.level. Throws RangeError on a
+// level that is not a whole number from 1 to 6.
+function createParts(
+  document: Document,
+  speaker: DialogueSpeakerOptions,
+): Omit<DialogueParts, "setChoices"> {
+  const { level } = speaker;
+  if (level !== undefined && !(Number.isInteger(level) && level >= 1 && level <= 6)) {
+    throw new RangeError("A dialogue speaker's heading level is a whole number from 1 to 6");
+  }
   const part = (tag: keyof HTMLElementTagNameMap, className: string) => {
     const element = document.createElement(tag);
     element.className = className;
@@ -131,15 +149,26 @@ function createParts(document: Document): Omit<DialogueParts, "setChoices"> {
   const lead = part("div", DIALOGUE_LEAD_CLASS);
   const portrait = part("div", DIALOGUE_PORTRAIT_CLASS);
   portrait.setAttribute("aria-hidden", "true");
-  const speaker = part("p", `${DIALOGUE_SPEAKER_CLASS} ${textRoleClass("label")}`);
+  const name = part("p", `${DIALOGUE_SPEAKER_CLASS} ${textRoleClass("label")}`);
+  if (level !== undefined) {
+    name.setAttribute("role", "heading");
+    name.setAttribute("aria-level", String(level));
+  }
   const words = part("p", `${DIALOGUE_WORDS_CLASS} ${textRoleClass("body")}`);
   words.setAttribute("aria-live", "polite");
-  lead.append(portrait, speaker, words);
+  lead.append(portrait, name, words);
   const setSide = (side: DialogueSide) => {
     lead.dataset.uiDialogueSide = side;
   };
   setSide("start");
-  return { choices: part("div", DIALOGUE_CHOICES_CLASS), lead, portrait, setSide, speaker, words };
+  return {
+    choices: part("div", DIALOGUE_CHOICES_CLASS),
+    lead,
+    portrait,
+    setSide,
+    speaker: name,
+    words,
+  };
 }
 
 // The room across element's content in whole base px at its --ui-unit, rounded down.
@@ -220,10 +249,10 @@ export function createDialoguePanel(
   document: Document,
   options: DialoguePanelOptions,
 ): DialoguePanelView {
-  const { choiceStack = {}, next, previous, skip, ...frameOptions } = options;
+  const { choiceStack = {}, next, previous, skip, speaker = {}, ...frameOptions } = options;
   distinct(skip === undefined ? [next, previous] : [next, previous, skip]);
+  const parts = createParts(document, speaker);
   const frame = createModalFrame(document, frameOptions);
-  const parts = createParts(document);
   const stack = createChoiceStack(choiceStack, parts.choices);
   frame.content.append(parts.choices);
   frame.footer.element.append(previous, next);
@@ -269,6 +298,7 @@ export interface HostedDialoguePanelOptions {
   readonly pagingHost?: HTMLElement;
   // The choice stack's gap and press areas (setChoices). Default the standard gap and HIT_RULE.
   readonly choiceStack?: DialogueChoiceContext;
+  readonly speaker?: DialogueSpeakerOptions;
   // The element the game focuses for the conversation, such as its dialog region around the host,
   // marked with DIALOGUE_REGION_ATTRIBUTE so a key's focus on it draws the modal card's inset focus
   // ring. Default the panel element, for a game that gives the panel a tabindex and focuses it.
@@ -318,10 +348,10 @@ export function createHostedDialoguePanel(
   options: HostedDialoguePanelOptions,
   host: HTMLElement,
 ): HostedDialoguePanelView {
-  const { choiceStack = {}, next, pagingHost, previous, region } = options;
+  const { choiceStack = {}, next, pagingHost, previous, region, speaker = {} } = options;
   distinct([next, previous]);
   const document = host.ownerDocument;
-  const parts = createParts(document);
+  const parts = createParts(document, speaker);
   const stack = createChoiceStack(choiceStack, parts.choices);
   const element = document.createElement("div");
   element.className = DIALOGUE_PANEL_CLASS;
