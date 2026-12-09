@@ -113,16 +113,33 @@
 }
 
 /* A scroller in the Tab order shows no ring after a pointer or a script's focus. When a key
-   focuses it, it draws the focus ring's bands (controls.css) inside its edge as inset shadows,
-   which stay put as it scrolls and paint under its content, so the ring never covers it: from the
-   edge in, band 1 at the edge, as the inset ring does. A game rule that sets the scroller's
-   box-shadow wins. Forced colours draw the whole depth inside the edge as a Highlight outline. */
+   focuses it, it draws the focus ring's bands (controls.css) inside its edge on its ::before, a
+   layer the Kit owns: from the edge in, band 1 at the edge, as the inset ring does. The layer fills
+   the padding box and paints over the scroller's own background and border image and under its
+   content, so neither a game face drawn as a border-image fill nor the content hides it, and it
+   never covers the content. A translate driven by the scroller's scroll offset on each axis keeps
+   it put as the content scrolls, inside the scroller's own clip; it is never the scroll anchor,
+   so its offset never moves the scroll. While it shows, the scroller isolates its stacking
+   context and, unless a game rule positions it, takes position: relative, so it holds the layer.
+   Forced colours draw the whole depth inside the edge as a Highlight outline. */
 :where([data-ui-scrolls]:focus:not(:focus-visible)) {
   outline: none;
 }
 
 :where([data-ui-scrolls]:focus-visible) {
+  position: relative;
+  isolation: isolate;
   outline: none;
+}
+
+:where([data-ui-scrolls]:focus-visible)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow-anchor: none;
   box-shadow:
     inset 0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px)
       var(--ui-focus-ring-1-colour, Highlight),
@@ -133,12 +150,36 @@
       )
       var(--ui-focus-ring-2-colour, transparent),
     inset 0 0 0 var(--ui-scroll-ring-room) var(--ui-focus-ring-3-colour, transparent);
+  animation:
+    ui-scroll-ring-y 1ms linear both,
+    ui-scroll-ring-x 1ms linear both;
+  animation-timeline: scroll(nearest y), scroll(nearest x);
+  animation-range: 0px 100000px;
+}
+
+/* The layer's offset, one scroll px per px over a range longer than any scroll. */
+@keyframes ui-scroll-ring-y {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 100000px;
+  }
+}
+
+@keyframes ui-scroll-ring-x {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100000px);
+  }
 }
 
 /* With ring room the bands fill the room around the content box in the outside ring's order,
    band 1 next to the content, so the ring sits where a control's would and the content never
-   lies under it until it scrolls into the room. */
-:where([data-ui-scroll-ring-room][data-ui-scrolls]:focus-visible) {
+   lies over it until it scrolls into the room. */
+:where([data-ui-scroll-ring-room][data-ui-scrolls]:focus-visible)::before {
   box-shadow:
     inset 0 0 0 calc(var(--ui-focus-ring-3-width, 0) * var(--ui-unit, 1) * 1px)
       var(--ui-focus-ring-3-colour, transparent),

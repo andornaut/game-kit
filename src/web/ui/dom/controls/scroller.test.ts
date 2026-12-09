@@ -232,11 +232,12 @@ describe("ui.css", () => {
     );
     const ring = ringRule(":where([data-ui-scrolls]:focus-visible)");
     expect(ring).toContain("outline: none;");
+    expect(ring).not.toContain("box-shadow");
     // The control ring's bands, inset from the edge in, the whole depth the room's length.
     const bands = focusRingShadow("Highlight")
       .replaceAll("0 0 0 calc", "inset 0 0 0 calc")
       .split(/, (?=inset)/);
-    expect(ring).toContain(
+    expect(ringRule(":where([data-ui-scrolls]:focus-visible)::before")).toContain(
       `box-shadow: ${flat(
         [
           ...bands.slice(0, 2),
@@ -246,8 +247,43 @@ describe("ui.css", () => {
     );
   });
 
+  it("draws the ring on a layer over the face and under the content that stays put", () => {
+    // The scroller holds the layer in its own stacking context.
+    const host = ringRule(":where([data-ui-scrolls]:focus-visible)");
+    expect(host).toContain("position: relative;");
+    expect(host).toContain("isolation: isolate;");
+    const layer = ringRule(":where([data-ui-scrolls]:focus-visible)::before");
+    for (const declaration of [
+      'content: "";',
+      "position: absolute;",
+      "inset: 0;",
+      "z-index: -1;",
+      "pointer-events: none;",
+      "overflow-anchor: none;",
+      "animation: ui-scroll-ring-y 1ms linear both, ui-scroll-ring-x 1ms linear both;",
+      "animation-timeline: scroll(nearest y), scroll(nearest x);",
+      "animation-range: 0px 100000px;",
+    ]) {
+      expect(layer).toContain(declaration);
+    }
+    // The shorthand resets the timeline and range, so they follow it.
+    expect(layer.indexOf("animation-timeline")).toBeGreaterThan(layer.indexOf("animation:"));
+    const keyframes = (name: string) => {
+      const pattern = new RegExp(`@keyframes ${name} \\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`);
+      return flat(pattern.exec(css)?.[1] ?? "");
+    };
+    expect(keyframes("ui-scroll-ring-y")).toBe(
+      "from { translate: 0 0; } to { translate: 0 100000px; }",
+    );
+    expect(keyframes("ui-scroll-ring-x")).toBe(
+      "from { transform: translateX(0); } to { transform: translateX(100000px); }",
+    );
+  });
+
   it("fills a ring room scroller's room with the bands in the outside ring's order", () => {
-    const ring = ringRule(":where([data-ui-scroll-ring-room][data-ui-scrolls]:focus-visible)");
+    const ring = ringRule(
+      ":where([data-ui-scroll-ring-room][data-ui-scrolls]:focus-visible)::before",
+    );
     expect(ring).toContain(
       "box-shadow: inset 0 0 0 calc(var(--ui-focus-ring-3-width, 0) * var(--ui-unit, 1) * 1px) " +
         "var(--ui-focus-ring-3-colour, transparent), inset 0 0 0 calc((var(--ui-focus-ring-3-width, 0) + " +

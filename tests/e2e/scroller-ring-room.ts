@@ -247,7 +247,7 @@ try {
         const style = getComputedStyle(rows);
         return {
           active: document.activeElement?.id ?? "",
-          boxShadow: style.boxShadow,
+          boxShadow: getComputedStyle(rows, "::before").boxShadow,
           outlineStyle: style.outlineStyle,
           visible: rows.matches(":focus-visible"),
         };

@@ -2,10 +2,10 @@
 // card on the modal layer at --ui-unit 1 with a 12 scroll reserve (--ui-scroll-reserve), its body
 // holding only text taller than its room and its footer one action: the body takes the reserve
 // as its end padding and a tab stop, Tab reaches it from the card before the footer, Down and Up
-// scroll it, a key's focus draws the focus ring's bands inside its edge, and a body whose text fits is
-// no tab stop. A body of buttons takes no tab stop, Tab scrolls each into view with its outside
-// ring whole, and a button's negative ring edges put its ring on its smaller face, outside and
-// under the inset ring.
+// scroll it, a key's focus draws the focus ring's bands inside its edge on its ring layer, and a
+// body whose text fits is no tab stop. A body of buttons takes no tab stop, Tab scrolls each into
+// view with its outside ring whole, and a button's negative ring edges put its ring on its smaller
+// face, outside and under the inset ring.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -136,11 +136,12 @@ try {
       const style = getComputedStyle(body);
       return {
         outline: style.outlineStyle,
-        shadow: style.boxShadow,
+        shadow: getComputedStyle(body, "::before").boxShadow,
         visible: body.matches(":focus-visible"),
       };
     });
-    // The ring's bands inside the body's edge, band 1 2 px deep, the others empty.
+    // The ring's bands inside the body's edge on its ring layer, band 1 2 px deep, the others
+    // empty.
     assert.equal(ring.outline, "none");
     assert(ring.visible);
     assert.match(ring.shadow, /^rgba?\([^)]*\) 0px 0px 0px 2px inset, /);

@@ -2,11 +2,15 @@
 // mounted for its screenshots. In Chromium, Firefox and WebKit, at --ui-unit 2 with a three-band
 // focus ring (red 1, yellow 2 and blue 1 base px), it renders two text columns whose words run
 // flush to their edges and are taller than them: a hosted dialogue panel's lead column given ring
-// room (markScroller ringRoom), and a game's own scroller without it (bindScroller). Tab focuses
-// each. The ring room column draws every band in its room around its content box, band 1 next to
-// the content, the bands staying put as a key scrolls it, and every pixel of its content box is
-// as it was before the focus. The column without ring room draws the bands inside its edge, band 1
-// at the edge, under its words: every text pixel is as it was before the focus.
+// room (markScroller ringRoom), and a game's own scroller without it (bindScroller), and a game's
+// panel whose face is a border-image fill inside its own border, with its own padding, in a grid.
+// Tab focuses each. The ring room column draws every band in its room around its content box,
+// band 1 next to the content, the bands staying put as a key scrolls it, and every pixel of its
+// content box is as it was before the focus. The column without ring room draws the bands inside
+// its edge, band 1 at the edge, under its words: every text pixel is as it was before the focus.
+// The panel draws every band over its face on all four sides inside its border, staying put as a
+// key scrolls it, which scrolls it one page and no further, with every text pixel as it was
+// before the focus.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -15,6 +19,9 @@ import { type Browser, chromium, firefox, type Page, webkit } from "playwright-c
 import { createServer } from "vite";
 
 const BACKGROUND = "32,40,56";
+const FACE = "64,48,96";
+// The panel's border, its face's slice, and its own padding.
+const BORDER = 6;
 const TEXT = "240,232,208";
 const [RED, YELLOW, BLUE] = ["255,0,0", "255,255,0", "0,0,255"];
 // Bands of 1, 2 and 1 base px at --ui-unit 2.
@@ -40,8 +47,13 @@ const markup = `<!doctype html>
     #card .ui-dialogue-panel { height: 100%; }
     #plain { position: absolute; left: 40px; top: 300px; width: 300px; height: 120px;
       overflow-y: auto; }
-    .ui-dialogue-lead, #plain { scrollbar-width: none; }
-    .ui-dialogue-lead::-webkit-scrollbar, #plain::-webkit-scrollbar { display: none; }
+    .game-panel { position: absolute; left: 380px; top: 300px; box-sizing: border-box;
+      width: 280px; height: 120px; padding: 12px; display: grid; overflow-y: auto;
+      border: ${BORDER}px solid #000000;
+      border-image: linear-gradient(rgb(${FACE}), rgb(${FACE})) ${BORDER} fill / ${BORDER}px; }
+    .ui-dialogue-lead, #plain, .game-panel { scrollbar-width: none; }
+    .ui-dialogue-lead::-webkit-scrollbar, #plain::-webkit-scrollbar,
+    .game-panel::-webkit-scrollbar { display: none; }
     p { margin: 0; }
     button { box-sizing: border-box; padding: 6px 12px; border: 0;
       font: 700 16px/20px "Liberation Sans", sans-serif; }
@@ -54,6 +66,7 @@ const markup = `<!doctype html>
     <div id="card"></div>
     <button class="before" id="before-plain" type="button">Before</button>
     <div id="plain"><p>${WORDS}</p></div>
+    <div class="game-panel" id="face"><p>${WORDS}</p></div>
   </main>`;
 
 interface Box {
@@ -66,13 +79,16 @@ interface Box {
 interface Column {
   readonly border: Box;
   readonly content: Box;
+  // Inside the border: the scrollport.
+  readonly inner: Box;
   readonly focused: boolean;
   readonly scrolls: boolean;
   readonly scrollTop: number;
   readonly visible: boolean;
 }
 
-type Fixture = Window & { fixture: { column: (id: "lead" | "plain") => Column } };
+type Id = "face" | "lead" | "plain";
+type Fixture = Window & { fixture: { column: (id: Id) => Column } };
 
 // Decodes a PNG in a blank page and reads it as rows of "r,g,b" strings.
 async function pixels(decoder: Page, png: Buffer): Promise<string[][]> {
@@ -185,27 +201,36 @@ const run = async (name: string, browser: Browser, origin: string) => {
     view.layout({ gap: 12, lead: 150, width: 300 });
     const plain = document.getElementById("plain")!;
     bindScroller({}, plain);
+    const face = document.getElementById("face")!;
+    bindScroller({}, face);
     const box = (rect: DOMRect): Box => ({
       bottom: rect.bottom,
       left: rect.left,
       right: rect.right,
       top: rect.top,
     });
-    const columns = { lead: view.lead, plain };
+    const columns = { face, lead: view.lead, plain };
     (window as unknown as Fixture).fixture = {
       column: (id) => {
         const element = columns[id];
         const border = box(element.getBoundingClientRect());
         const style = getComputedStyle(element);
         const px = (value: string) => Number.parseFloat(value) || 0;
+        const inner = {
+          bottom: border.bottom - px(style.borderBottomWidth),
+          left: border.left + px(style.borderLeftWidth),
+          right: border.right - px(style.borderRightWidth),
+          top: border.top + px(style.borderTopWidth),
+        };
         return {
           border,
           content: {
-            bottom: border.bottom - px(style.paddingBottom),
-            left: border.left + px(style.paddingLeft),
-            right: border.right - px(style.paddingRight),
-            top: border.top + px(style.paddingTop),
+            bottom: inner.bottom - px(style.paddingBottom),
+            left: inner.left + px(style.paddingLeft),
+            right: inner.right - px(style.paddingRight),
+            top: inner.top + px(style.paddingTop),
           },
+          inner,
           focused: document.activeElement === element,
           scrolls: element.hasAttribute("data-ui-scrolls"),
           scrollTop: element.scrollTop,
@@ -214,12 +239,14 @@ const run = async (name: string, browser: Browser, origin: string) => {
       },
     };
   }, WORDS);
-  const column = (id: "lead" | "plain") =>
+  const column = (id: Id) =>
     page.evaluate((which) => (window as unknown as Fixture).fixture.column(which), id);
+  // The ring layer stays put through scroll-driven animations, which a screenshot that disables
+  // animations would finish.
   const shoot = async (shot: string) => {
-    const png = await page.screenshot({ animations: "disabled" });
+    const png = await page.screenshot();
     if (outputs !== undefined) {
-      await page.screenshot({ animations: "disabled", path: join(outputs, `${name}-${shot}.png`) });
+      await page.screenshot({ path: join(outputs, `${name}-${shot}.png`) });
     }
     return pixels(decoder, png);
   };
@@ -309,7 +336,64 @@ const run = async (name: string, browser: Browser, origin: string) => {
     band3: rows.some((row) => row[edge.left + 6] === BLUE),
   };
   assert.deepEqual(insetBands, { band1: true, band2: true, band3: true }, name);
-  results[name] = { browser: browser.version(), insetBands, leadText, plainText, roomBands };
+
+  // A face drawn as a border-image fill: the bands lie over it inside its border, from the inner
+  // edge in, on every side, under the words, and stay put as a key scrolls it.
+  await page.keyboard.press("Tab");
+  const face = await column("face");
+  assert(face.focused && face.visible && face.scrolls, `${name}: Tab focuses the face panel`);
+  const faced = await shoot("face-focused");
+  const faceBands = (shot: string[][]) => {
+    const { inner } = face;
+    const [left, right] = [Math.round(inner.left), Math.round(inner.right) - 1];
+    const [top, bottom] = [Math.round(inner.top), Math.round(inner.bottom) - 1];
+    const y = Math.floor((inner.top + inner.bottom) / 2);
+    // Past the side bands and before the words, which run on through the end padding.
+    const x = left + 10;
+    // Each band's middle from the inner edge in, band 1 at the edge.
+    const depths = [1, 4, 7];
+    return {
+      bottom: depths.map((depth) => shot[bottom - depth]![x]!),
+      left: depths.map((depth) => shot[y]![left + depth]!),
+      right: depths.map((depth) => shot[y]![right - depth]!),
+      top: depths.map((depth) => shot[top + depth]![x]!),
+    };
+  };
+  const shownBands = faceBands(faced);
+  for (const [side, bands] of Object.entries(shownBands)) {
+    assert.deepEqual(bands, [RED, YELLOW, BLUE], `${name}: the face panel's ${side} bands`);
+  }
+  assert.equal(before[Math.round(face.inner.top) + 4]![Math.round(face.inner.left) + 40], FACE);
+  const faceText = textPixels({ after: faced, before, box: face.inner }, (pixel) => pixel === TEXT);
+  assert(faceText.text > 100, `${name}: the face panel shows its words`);
+  assert.equal(faceText.changed, 0, `${name}: no text pixel of the face panel changes`);
+  await page.keyboard.press("PageDown");
+  await page.waitForFunction(
+    () => (window as unknown as Fixture).fixture.column("face").scrollTop > 0,
+    undefined,
+    { timeout: 2000 },
+  );
+  await page.waitForTimeout(300);
+  // The layer's offset never moves the scroll on: one page down stays one page down.
+  const paged = (await column("face")).scrollTop;
+  await page.waitForTimeout(500);
+  assert.equal((await column("face")).scrollTop, paged, `${name}: the face panel stays scrolled`);
+  // The words scroll through the top and bottom padding over the bands; the side bands stay clear.
+  const faceScrolled = faceBands(await shoot("face-scrolled"));
+  assert.deepEqual(
+    { left: faceScrolled.left, right: faceScrolled.right },
+    { left: shownBands.left, right: shownBands.right },
+    `${name}: the face panel's bands stay put as it scrolls`,
+  );
+  results[name] = {
+    browser: browser.version(),
+    faceBands: shownBands,
+    faceText,
+    insetBands,
+    leadText,
+    plainText,
+    roomBands,
+  };
   await page.close();
   await decoder.close();
 };
@@ -323,9 +407,14 @@ try {
     ["firefox", firefox],
     ["webkit", webkit],
   ] as const) {
+    // Chromium draws a scroller's text over the ring layer, a composited layer, with greyscale
+    // antialiasing rather than subpixel while the ring shows: comparing text pixels before and
+    // after the focus needs one mode in both.
     // eslint-disable-next-line no-await-in-loop
     const browser = await type.launch(
-      name === "chromium" ? { args: ["--disable-dev-shm-usage"], channel: "chromium" } : {},
+      name === "chromium"
+        ? { args: ["--disable-dev-shm-usage", "--disable-lcd-text"], channel: "chromium" }
+        : {},
     );
     try {
       // eslint-disable-next-line no-await-in-loop
@@ -338,7 +427,8 @@ try {
   console.log(JSON.stringify(results, null, 1));
   console.log(
     "PASS scroller focus ring: every band in the ring room around a flush text column, inside " +
-      "the edge under the words without it, no text pixel covered, in Chromium, Firefox and WebKit",
+      "the edge under the words without it, over a border-image face, no text pixel covered, " +
+      "in Chromium, Firefox and WebKit",
   );
 } finally {
   await server.close();

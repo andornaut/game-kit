@@ -10,11 +10,11 @@ import { watchRefits } from "./actionGroup.ts";
 // order in every engine (Firefox gives a scroll container a tab stop of its own otherwise), since
 // focusing the control scrolls it into view. A tabindex the game sets is left alone. While a
 // marked scroller holds the focus, Up and Down scroll it rather than step the focus
-// (ui/focusKeys scrollsFocused). A key's focus draws the focus ring's bands inside its edge, under
-// its content (ui.css). bindScroller marks again on each refit. With ringRoom, the scroller keeps
-// the focus ring's depth as room inside each edge (ui.css), so a ring drawn outside a row at the
-// list's edge stays inside its clip and its own ring fills the room around its content instead of
-// lying under it.
+// (ui/focusKeys scrollsFocused). A key's focus draws the focus ring's bands inside its edge on a
+// ring layer over its own face and under its content (ui.css). bindScroller marks again on each
+// refit. With ringRoom, the scroller keeps the focus ring's depth as room inside each edge
+// (ui.css), so a ring drawn outside a row at the list's edge stays inside its clip and its own
+// ring fills the room around its content instead of lying under it.
 
 // On a scroller that keeps the focus ring's depth as room inside each edge (ScrollerOptions
 // ringRoom).
