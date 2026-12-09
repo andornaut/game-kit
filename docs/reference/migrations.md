@@ -37,6 +37,8 @@ Check the entries for the versions you are crossing. Historical entries use the 
   Delete local copies. `hudRect` and `safeGameArea` apply `edgeOffsets`, so a one-sided inset
   clears both sides alike.
 - New `runtime/json` exports parsed-JSON guards: `isRecord`, `asRecord`, `isFiniteNumber`, `isPositive`, `isNonnegative`, `isFraction`, `isNonEmptyString`, `isHexColour`, `hasFiniteFields`, `isFinitePair` and `readPoint`. Delete local copies (Ada `src/lib/json.ts`, Chibi `record` and `duration` in `progress/save/stats.ts`, Archie `isNumber`, `isRect` and `isSize` in `ui/dom/sheetFrames.ts`). `isRecord` rejects arrays and `readPoint` returns a readonly `Point`. The button skin rejects Aseprite exports whose `frames` is an array (the hash format is the contract).
+- Every keyboard activation (Enter, Space, the default E and F aliases) paints `data-ui-pressed` on actions with press feedback. An activated key press keeps its cue until keyup and for at least `KEY_PRESS_CUE_MS` (100 ms), even when the action moves focus, covers the surface or refreshes. Tests that expect the cue gone right after keyup or after an invalidation that follows activation advance `KEY_PRESS_CUE_MS` first.
+- A modal frame session cancels the pending press and hold of the action root that owns its card and live elements on every state change, input gate change and close; delete game code that cancels the root for these events. Live elements are inert while the session takes no input, and `close()` restores them.
 
 ## Cloudflare build, focus ring and shared game APIs in 0.125.0
 
