@@ -1,6 +1,7 @@
 import {
   colourProperties,
   FOCUS_FILL_ATTRIBUTE,
+  FOCUS_RING_INSET_ATTRIBUTE,
   type FocusRingBand,
   focusRingProperties,
   GAME_TEXT_ROLE_CLASS,
@@ -77,5 +78,16 @@ export function setFocusFill(enabled: boolean, root: Element): boolean {
     return false;
   }
   root.toggleAttribute(FOCUS_FILL_ATTRIBUTE, enabled);
+  return true;
+}
+
+// Draws the focus ring of element's controls inside their edges, or outside again
+// (FOCUS_RING_INSET_ATTRIBUTE), and returns whether it changed. Set it on a scroller that clips
+// its overflow.
+export function setFocusRingInset(inset: boolean, element: Element): boolean {
+  if (element.hasAttribute(FOCUS_RING_INSET_ATTRIBUTE) === inset) {
+    return false;
+  }
+  element.toggleAttribute(FOCUS_RING_INSET_ATTRIBUTE, inset);
   return true;
 }

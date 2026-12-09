@@ -54,6 +54,11 @@ export type TextRoles = Readonly<Partial<Record<TextRole, TextStyle>>>;
 // it focus shows only as the focus ring.
 export const FOCUS_FILL_ATTRIBUTE = "data-ui-focus-fill";
 
+// The attribute, on any ancestor of a control such as a scroller that clips its overflow, that
+// draws the focus ring's bands inside the control's edge instead of outside it, so the clip never
+// cuts them.
+export const FOCUS_RING_INSET_ATTRIBUTE = "data-ui-focus-ring-inset";
+
 // The keyboard focus ring every kit control draws on :focus-visible, and only then: up to
 // FOCUS_RING_BANDS bands outside the control's edge, from the edge out, each a colour and a width
 // in base px at --ui-unit, following the control's border radius and taking no layout space. The

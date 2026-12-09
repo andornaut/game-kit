@@ -64,6 +64,18 @@ const closeCss = `
     --ui-colour-button-disabled-text: rgb(9, 9, 9); padding: 8px; }
   #close { width: 32px; height: 32px; }
 `;
+// A control flush against the start edge of a scroller that clips its overflow, a ring 4 px deep.
+const clipMarkup = `<!doctype html>
+  <link rel="stylesheet" href="/src/web/ui/dom/controls/controls.css?direct">
+  <link rel="stylesheet" href="/clip.css">
+  <main id="clip"><button id="clipped" class="ui-control-button" type="button">Go</button></main>`;
+const clipCss = `
+  body { margin: 0; background: #000000; }
+  #clip { margin: 16px; width: 120px; height: 60px; overflow: hidden; --ui-unit: 2;
+    --ui-focus-ring-1-colour: #ff0000; }
+  #clipped { display: block; width: 100px; height: 40px; margin: 10px 0; padding: 0; border: 0;
+    border-radius: 0; background: #0000ff; color: #0000ff; font-size: 1px; }
+`;
 const csp = "default-src 'self'; style-src 'self'; style-src-attr 'none'";
 const hostCss = `
   body { margin: 0; }
@@ -1347,7 +1359,6 @@ try {
     await page.emulateMedia({ forcedColors: "none" });
     assert.equal(forcedLayer, "none");
     assert.equal(forcedDiscRing, `outline 8px ${forcedDiscHighlight}`);
-    await decoder.close();
 
     // A pager's refused Previous shakes outside any --ui-unit at the default unit of 1, and by the
     // unit where one is set.
@@ -1508,6 +1519,52 @@ try {
       ring: `outline 2px ${await systemColour(page, "Highlight")}`,
     });
     await page.emulateMedia({ forcedColors: "none" });
+
+    // A scroller that clips its overflow cuts the ring outside a control at its edge; under the
+    // inset attribute the same bands draw inside the control's edge, and forced colours draw the
+    // whole depth inside it.
+    await page.route(`${origin}clip`, (route) =>
+      route.fulfill({
+        body: clipMarkup,
+        contentType: "text/html",
+        headers: { "Content-Security-Policy": csp },
+      }),
+    );
+    await page.route(`${origin}clip.css`, (route) =>
+      route.fulfill({ body: clipCss, contentType: "text/css" }),
+    );
+    await page.goto(`${origin}clip`);
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "clipped");
+    // From the scroller's start edge on the button's centre row: the ring's depth, then the face.
+    const clipRow = async () =>
+      decode(await page.locator("#clip").screenshot({ animations: "disabled" }), [
+        [1, 30],
+        [3, 30],
+        [6, 30],
+        [60, 30],
+      ]);
+    const insetTop = () =>
+      page.locator("#clipped").evaluate((button) => getComputedStyle(button, "::after").top);
+    assert.deepEqual(await clipRow(), [blue, blue, blue, blue]);
+    await page.locator("#clip").evaluate(async (scroller) => {
+      const themePath = "/src/web/ui/dom/uiTheme.ts";
+      const { setFocusRingInset } = (await import(
+        themePath
+      )) as typeof import("../../src/web/ui/dom/uiTheme.ts");
+      setFocusRingInset(true, scroller);
+    });
+    assert.deepEqual(await clipRow(), [red, red, blue, blue]);
+    assert.equal(await insetTop(), "0px");
+    await save(page, "inset-ring");
+    await page.emulateMedia({ forcedColors: "active" });
+    const forcedInset = await page.locator("#clipped").evaluate((button) => {
+      const after = getComputedStyle(button, "::after");
+      return [after.boxShadow, after.outlineWidth, after.outlineOffset];
+    });
+    assert.deepEqual(forcedInset, ["none", "4px", "-4px"]);
+    await page.emulateMedia({ forcedColors: "none" });
+    await decoder.close();
 
     // Only keyboard focus shows a ring. A freshly loaded screen has nothing focused, a press
     // leaves no ring, and on a touch device (a coarse primary pointer) a card a press opens

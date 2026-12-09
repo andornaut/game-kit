@@ -8,6 +8,7 @@ import {
   BUTTON_RESET_CLASS,
   colourProperty,
   FOCUS_FILL_ATTRIBUTE,
+  FOCUS_RING_INSET_ATTRIBUTE,
   FOCUS_RING_WIDTH,
   focusRingDepth,
   focusRingProperty,
@@ -20,6 +21,7 @@ import {
 import {
   setFocusFill,
   setFocusRing,
+  setFocusRingInset,
   setGameTextRoles,
   setTextRole,
   setTextRoles,
@@ -172,6 +174,15 @@ describe("setFocusRing and setFocusFill", () => {
     expect(setFocusFill(false, root)).toBe(true);
     expect(root.hasAttribute(FOCUS_FILL_ATTRIBUTE)).toBe(false);
   });
+
+  it("turns the inset ring attribute on and off", () => {
+    const scroller = document.createElement("div");
+    expect(setFocusRingInset(true, scroller)).toBe(true);
+    expect(scroller.hasAttribute(FOCUS_RING_INSET_ATTRIBUTE)).toBe(true);
+    expect(setFocusRingInset(true, scroller)).toBe(false);
+    expect(setFocusRingInset(false, scroller)).toBe(true);
+    expect(scroller.hasAttribute(FOCUS_RING_INSET_ATTRIBUTE)).toBe(false);
+  });
 });
 
 // Every kit stylesheet under web: an outline or ring means keyboard focus and nothing else. The
@@ -190,11 +201,21 @@ describe("kit focus rings", () => {
         .replace(/\s+\)/g, ")"),
       path,
     }));
+  // The spans of each forced-colours block, from its @media to its closing brace.
+  const forcedSpans = (text: string) =>
+    [...text.matchAll(/@media \(forced-colors: active\) \{/g)].map((match) => {
+      let depth = 1;
+      let end = match.index + match[0].length;
+      for (; depth > 0 && end < text.length; end += 1) {
+        depth += text[end] === "{" ? 1 : text[end] === "}" ? -1 : 0;
+      }
+      return [match.index, end] as const;
+    });
   const rules = sheets.flatMap(({ css: text, path }) => {
-    const forcedAt = text.indexOf("@media (forced-colors: active)");
+    const spans = forcedSpans(text);
     return [...text.matchAll(/([^{}]*)\{([^{}]*)\}/g)].map((match) => ({
       body: match[2] ?? "",
-      forced: forcedAt >= 0 && match.index > forcedAt,
+      forced: spans.some(([start, end]) => match.index > start && match.index < end),
       path,
       selector: (match[1] ?? "").trim(),
     }));
@@ -236,6 +257,35 @@ describe("kit focus rings", () => {
     for (const rule of rules.filter(({ body }) => /(^|;)\s*outline:(?!\s*none)/.test(body))) {
       expect(rule.selector, where(rule)).toMatch(/:focus-visible/);
       expect(rule.body, where(rule)).toContain("var(--ui-focus-ring-3-width, 0)");
+    }
+  });
+
+  it("draws the same bands inside the edge of every ring host under the inset attribute", () => {
+    const outside = rules.filter(
+      ({ body, forced }) =>
+        !forced && body.includes("box-shadow: 0 0 0") && body.includes("--ui-focus-ring-1-width"),
+    );
+    // A selector part without a zero-specificity :where() wrapper.
+    const bare = (part: string) => part.replace(/^:where\((.*)\)::after$/, "$1::after");
+    const parts = (selector: string) => selector.split(/,\s*(?![^()]*\))/).map(bare);
+    const marked = `[${FOCUS_RING_INSET_ATTRIBUTE}] `;
+    const inside = rules.filter(({ selector }) =>
+      parts(selector).some((part) => part.startsWith(marked)),
+    );
+    const shadow = focusRingShadow("Highlight").replaceAll("0 0 0 calc", "inset 0 0 0 calc");
+    for (const rule of outside.filter(({ path }) => !path.includes("crash"))) {
+      for (const host of parts(rule.selector)) {
+        const insets = inside.filter(
+          (candidate) =>
+            candidate.path === rule.path && parts(candidate.selector).includes(marked + host),
+        );
+        expect(insets.map(({ forced }) => forced).sort(), where(rule)).toEqual([false, true]);
+        const [plain, forced] = [insets.find((r) => !r.forced)!, insets.find((r) => r.forced)!];
+        expect(plain.body).toContain("inset: 0;");
+        expect(plain.body).toContain(`box-shadow: ${shadow};`);
+        expect(forced.body).toContain("box-shadow: none;");
+        expect(forced.body).toMatch(/outline-offset: calc\(.*-1px\);/);
+      }
     }
   });
 

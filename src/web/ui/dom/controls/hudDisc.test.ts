@@ -201,10 +201,13 @@ describe("hudDisc.css", () => {
       `outline: ${focusRingDepth()} solid Highlight;`,
     ]);
     // The shadow lists are the fill layer's own fill and rim, spread over the band inside the
-    // edge, and the focus ring's bands on the button's ::after.
+    // edge, and the focus ring's bands on the button's ::after, outside the edge and, under the
+    // inset attribute, inside it.
     expect(css.match(/\bbox-shadow\s*:[^;]*;/g)?.map(flat)).toEqual([
       flat(SHADOWS),
       `box-shadow: ${focusRingShadow("Highlight")};`,
+      "box-shadow: none;",
+      `box-shadow: ${focusRingShadow("Highlight").replaceAll("0 0 0 calc", "inset 0 0 0 calc")};`,
       "box-shadow: none;",
     ]);
     expect(css).toMatch(
@@ -219,7 +222,9 @@ describe("hudDisc.css", () => {
         /:focus-visible|\[data-ui-pressed\]|:disabled/.test(selector) &&
         !selector.includes(STRIP) &&
         // The focus ring's rules are checked above.
-        !/^:where\(button\.ui-hud-disc:focus-visible\)(::after)?$/.test(selector.trim()),
+        !/^:where\((\[data-ui-focus-ring-inset\] )?button\.ui-hud-disc:focus-visible\)(::after)?$/.test(
+          selector.trim(),
+        ),
     )) {
       for (const property of properties(state.body)) {
         expect([

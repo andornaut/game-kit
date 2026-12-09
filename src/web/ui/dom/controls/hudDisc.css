@@ -291,3 +291,40 @@
     animation: none;
   }
 }
+
+/* The inset ring under data-ui-focus-ring-inset (controls.css): the bands inside the disc's
+   circle. */
+:where([data-ui-focus-ring-inset] button.ui-hud-disc:focus-visible)::after {
+  inset: 0;
+  box-shadow:
+    inset 0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px)
+      var(--ui-focus-ring-1-colour, Highlight),
+    inset 0 0 0
+      calc(
+        (var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0)) * var(--ui-unit, 1) *
+          1px
+      )
+      var(--ui-focus-ring-2-colour, transparent),
+    inset 0 0 0
+      calc(
+        (
+            var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
+              var(--ui-focus-ring-3-width, 0)
+          ) *
+          var(--ui-unit, 1) * 1px
+      )
+      var(--ui-focus-ring-3-colour, transparent);
+}
+
+@media (forced-colors: active) {
+  :where([data-ui-focus-ring-inset] button.ui-hud-disc:focus-visible)::after {
+    box-shadow: none;
+    outline-offset: calc(
+      (
+          var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
+            var(--ui-focus-ring-3-width, 0)
+        ) *
+        var(--ui-unit, 1) * -1px
+    );
+  }
+}
