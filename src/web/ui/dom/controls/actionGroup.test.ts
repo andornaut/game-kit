@@ -15,6 +15,8 @@ import {
   createActionGroup,
   createPressContext,
   type DomAction,
+  refitWithin,
+  watchRefits,
 } from "./actionGroup.ts";
 
 function fixture() {
@@ -821,6 +823,120 @@ describe("bindActionGroupFit", () => {
     expect(value(group.element, "--ui-action-group-width")).toBe("");
     fit.dispose();
     body.remove();
+  });
+});
+
+describe("watchRefits", () => {
+  // An outer subtree holding an inner one, each with a paragraph, every fit logged by name.
+  function nested() {
+    const outer = document.createElement("section");
+    const inner = document.createElement("div");
+    const outerText = document.createElement("p");
+    const innerText = document.createElement("p");
+    outerText.textContent = "Outer";
+    innerText.textContent = "Inner";
+    inner.append(innerText);
+    outer.append(outerText, inner);
+    document.body.append(outer);
+    const fits: string[] = [];
+    // The inner subtree is watched first, so the order comes from the document.
+    const stops = [
+      watchRefits(() => fits.push("inner"), inner),
+      watchRefits(() => fits.push("outer"), outer),
+    ];
+    const settle = async () => {
+      await Promise.resolve();
+      const taken = [...fits];
+      fits.length = 0;
+      return taken;
+    };
+    const stop = () => {
+      stops.forEach((removal) => removal());
+      outer.remove();
+    };
+    return { inner, innerText, outer, outerText, settle, stop };
+  }
+
+  it("fits outer subtrees first and again after those inside them, once per batch", async () => {
+    const { inner, innerText, outerText, settle, stop } = nested();
+    innerText.textContent = "Changed";
+    inner.append(document.createElement("p"));
+    innerText.hidden = true;
+    expect(await settle()).toEqual(["outer", "inner", "outer"]);
+    outerText.firstChild!.nodeValue = "Text";
+    expect(await settle()).toEqual(["outer"]);
+    inner.lastChild!.remove();
+    expect(await settle()).toEqual(["outer", "inner", "outer"]);
+    stop();
+  });
+
+  it("fits a subtree shown through an ancestor or added to the document", async () => {
+    const { outer, settle, stop } = nested();
+    document.body.hidden = true;
+    expect(await settle()).toEqual(["outer", "inner", "outer"]);
+    document.body.hidden = false;
+    await settle();
+    const host = document.createElement("div");
+    document.body.append(host);
+    await settle();
+    host.append(outer);
+    expect(await settle()).toEqual(["outer", "inner", "outer"]);
+    outer.remove();
+    expect(await settle()).toEqual([]);
+    host.remove();
+    stop();
+  });
+
+  it("drops the changes its fits make, so a refit never triggers another", async () => {
+    const subtree = document.createElement("div");
+    document.body.append(subtree);
+    let count = 0;
+    const stopRefits = watchRefits(() => {
+      count += 1;
+      subtree.textContent = `Fit ${count}`;
+      subtree.hidden = !subtree.hidden;
+    }, subtree);
+    subtree.append(document.createElement("span"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(count).toBe(1);
+    stopRefits();
+    subtree.append(document.createElement("span"));
+    await Promise.resolve();
+    expect(count).toBe(1);
+    subtree.remove();
+  });
+
+  it("fits the subtrees in a root now, in order, with the changes not yet delivered", async () => {
+    const { inner, innerText, settle, stop } = nested();
+    const other = document.createElement("aside");
+    document.body.append(other);
+    const others: string[] = [];
+    const stopOther = watchRefits(() => others.push("other"), other);
+    other.textContent = "Pending";
+    refitWithin(inner);
+    expect(await settle()).toEqual(["inner"]);
+    expect(others).toEqual(["other"]);
+    innerText.hidden = true;
+    refitWithin(document.body);
+    expect(await settle()).toEqual(["outer", "inner", "outer"]);
+    expect(others).toEqual(["other", "other"]);
+    stopOther();
+    other.remove();
+    stop();
+  });
+
+  it("fits every subtree once in order when the fonts finish loading", async () => {
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    try {
+      const { settle, stop } = nested();
+      fonts.dispatchEvent(new Event("loadingdone"));
+      expect(await settle()).toEqual(["outer", "inner", "outer"]);
+      stop();
+    } finally {
+      Reflect.deleteProperty(document, "fonts");
+    }
   });
 });
 

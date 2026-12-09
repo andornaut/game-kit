@@ -94,8 +94,9 @@ export interface DialogueParts {
   // as bindActionGroupFit takes them) and stacks them from the choices' start edge, the secondary
   // ones in the caller's order and at most one primary last, in focus order too, each as wide as
   // the widest and the group as wide as its faces; a face wider than the choices' room takes the
-  // room and wraps its label. The stack also fits again when a choice is shown or hidden, the fonts
-  // load or the window resizes. Layout throws RangeError as arrange does, such as on an edge.
+  // room and wraps its label. The stack also fits again after a change in or over it, such as a
+  // choice shown or hidden (watchRefits), when the fonts load or the window resizes. Layout throws
+  // RangeError as arrange does, such as on an edge.
   setChoices(choices: readonly FitAction[]): void;
 }
 

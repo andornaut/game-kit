@@ -515,10 +515,11 @@ function parentRoom(padding: "content" | "padding", unit: number, parent: HTMLEl
 // Fits group to its room: measures the shown faces, takes the room from the parent (or the
 // caller), lets the caller adjust the arrangement, and arranges or arranges as a grid; then again
 // on each window resize and options.events, each time the document's fonts finish loading
-// (document.fonts loadingdone), and when an action in the group is shown or hidden (its hidden
-// attribute). actions() lists the actions in the caller's order at each fit. The caller fits it
-// when it shows or a label changes. Bind once per group, for the group's life: a group holds one
-// live binding, and a second throws until the first is disposed.
+// (document.fonts loadingdone), and after a change in or over the group (watchRefits), such as an
+// action or the group shown or hidden or a label changed. actions() lists the actions in the
+// caller's order at each fit. The caller fits it after other changes to its room, such as a class
+// that shows it. Bind once per group, for the group's life: a group holds one live binding, and a
+// second throws until the first is disposed.
 export function bindActionGroupFit(
   options: ActionGroupFitOptions,
   group: ActionGroupView,
@@ -665,28 +666,157 @@ export function bindActionGroupFit(
   return binding;
 }
 
-// Calls fit each time the document's fonts finish loading and after an element in subtree is
-// shown or hidden, once per batch of changes, until the returned removal. Changes fit makes itself
-// are dropped.
+// One document's refits: each watched subtree and its fit, under one observer of the document.
+interface Refit {
+  readonly fit: () => unknown;
+  readonly subtree: HTMLElement;
+}
+
+interface DocumentRefits {
+  readonly entries: Set<Refit>;
+  readonly observer: MutationObserver | undefined;
+}
+
+const documentRefits = new WeakMap<Document, DocumentRefits>();
+// A loadingdone event runs every refit once, whichever subtree's listener takes it first.
+const fontEvents = new WeakSet<Event>();
+
+// Runs the due refits in one batch: outer subtrees before the subtrees inside them, in document
+// order, then each outer one again, innermost first, after those inside it, so it measures what
+// they arranged. A subtree not in its document is skipped. The changes the fits make are then
+// dropped, so a refit never triggers another, and the first error a fit throws is rethrown after
+// the others have run.
+function runRefits(refits: DocumentRefits, due: ReadonlySet<Refit>): void {
+  const order = [...due]
+    .filter(({ subtree }) => subtree.isConnected)
+    .sort((left, right) =>
+      left.subtree === right.subtree
+        ? 0
+        : left.subtree.compareDocumentPosition(right.subtree) &
+            left.subtree.DOCUMENT_POSITION_FOLLOWING
+          ? -1
+          : 1,
+    );
+  const outer = order
+    .filter(({ subtree }) =>
+      order.some((other) => other.subtree !== subtree && subtree.contains(other.subtree)),
+    )
+    .reverse();
+  let failure: { readonly error: unknown } | undefined;
+  for (const refit of [...order, ...outer]) {
+    if (!refits.entries.has(refit)) {
+      continue;
+    }
+    try {
+      refit.fit();
+    } catch (error) {
+      failure ??= { error };
+    }
+  }
+  refits.observer?.takeRecords();
+  if (failure !== undefined) {
+    throw failure.error;
+  }
+}
+
+// The refits a batch of changes makes due: each subtree holding a changed node, and each subtree
+// inside a node that was shown, hidden or added.
+function dueRefits(refits: DocumentRefits, records: readonly MutationRecord[]): Set<Refit> {
+  const due = new Set<Refit>();
+  for (const { addedNodes, target, type } of records) {
+    const changed = type === "attributes" ? [target] : [...addedNodes];
+    for (const refit of refits.entries) {
+      if (
+        !due.has(refit) &&
+        (refit.subtree.contains(target) || changed.some((node) => node.contains(refit.subtree)))
+      ) {
+        due.add(refit);
+      }
+    }
+  }
+  return due;
+}
+
+function refitsOf(document: Document): DocumentRefits {
+  let refits = documentRefits.get(document);
+  if (refits === undefined) {
+    const Observer = document.defaultView?.MutationObserver;
+    const entries = new Set<Refit>();
+    const observer =
+      Observer === undefined
+        ? undefined
+        : new Observer((records) => {
+            const due = dueRefits(created, records);
+            if (due.size > 0) {
+              runRefits(created, due);
+            }
+          });
+    const created: DocumentRefits = { entries, observer };
+    observer?.observe(document, {
+      attributeFilter: ["hidden"],
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    documentRefits.set(document, created);
+    refits = created;
+  }
+  return refits;
+}
+
+// Calls fit each time the document's fonts finish loading and after a change that can move
+// subtree's layout: an element in it, or subtree or an ancestor, shown or hidden (the hidden
+// attribute), a node added to or removed from it, its text changed, or subtree added to the
+// document. Each batch of changes, delivered together, fits each watched subtree it touches once,
+// outer subtrees first and again after those inside them; the changes the fits make are dropped.
+// A subtree not in its document is not fitted. Until the returned removal.
 export function watchRefits(fit: () => unknown, subtree: HTMLElement): () => void {
-  const { fonts } = subtree.ownerDocument as Partial<Pick<Document, "fonts">>;
-  const refit = () => {
-    fit();
+  const document = subtree.ownerDocument;
+  const refits = refitsOf(document);
+  const refit: Refit = { fit, subtree };
+  refits.entries.add(refit);
+  const { fonts } = document as Partial<Pick<Document, "fonts">>;
+  const onFonts = (event: Event) => {
+    if (fontEvents.has(event)) {
+      return;
+    }
+    fontEvents.add(event);
+    // Every refit runs, so the changes not yet delivered need no batch of their own.
+    refits.observer?.takeRecords();
+    runRefits(refits, new Set(refits.entries));
   };
-  fonts?.addEventListener("loadingdone", refit);
-  const Observer = subtree.ownerDocument.defaultView?.MutationObserver;
-  const observer =
-    Observer === undefined
-      ? undefined
-      : new Observer(() => {
-          fit();
-          observer!.takeRecords();
-        });
-  observer?.observe(subtree, { attributeFilter: ["hidden"], attributes: true, subtree: true });
+  fonts?.addEventListener("loadingdone", onFonts);
+  let removed = false;
   return () => {
-    fonts?.removeEventListener("loadingdone", refit);
-    observer?.disconnect();
+    if (removed) {
+      return;
+    }
+    removed = true;
+    fonts?.removeEventListener("loadingdone", onFonts);
+    refits.entries.delete(refit);
+    if (refits.entries.size === 0) {
+      refits.observer?.disconnect();
+      documentRefits.delete(document);
+    }
   };
+}
+
+// Fits every subtree watched (watchRefits) in root, root's own included, now and in the same order
+// as a batch of changes, such as after the game's view scale changes. Changes not yet delivered
+// join the batch, and the changes the fits make are dropped.
+export function refitWithin(root: Element): void {
+  const refits = documentRefits.get(root.ownerDocument);
+  if (refits === undefined) {
+    return;
+  }
+  const due = dueRefits(refits, refits.observer?.takeRecords() ?? []);
+  for (const refit of refits.entries) {
+    if (root.contains(refit.subtree)) {
+      due.add(refit);
+    }
+  }
+  runRefits(refits, due);
 }
 
 // Shared press clamping for neighbouring members: action groups and elements whose box is their

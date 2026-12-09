@@ -393,6 +393,8 @@ describe("createHostedDialoguePanel", () => {
     view.setChoices([{ edge: "end", element: ask!, role: "secondary" }]);
     room(view.choices, 392);
     expect(() => view.layout({ lead: 200, width: 600 })).toThrow(RangeError);
+    // Its refit after the choices changed would refuse them too.
+    view.dispose();
   });
 
   it("sets the portrait's side on the lead column", () => {

@@ -5,8 +5,8 @@ import type { DomModalFrameContext, ModalFrameParts, ModalFrameView } from "./mo
 
 // A self-fitting card on a modal frame: the frame laid out at the content rect the game reports
 // at each fit, at its width family, again on each refit event (such as the window's resize, the
-// game's view scale change), each time the document's fonts finish loading and when an element in
-// the card is shown or hidden, keeping the last layout when the room is too small.
+// game's view scale change), each time the document's fonts finish loading and after a change in
+// or over the card (watchRefits), keeping the last layout when the room is too small.
 
 export interface ModalCardContext {
   // The game's content rect in the frame's units at this fit, or undefined while the card cannot
