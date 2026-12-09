@@ -66,14 +66,24 @@ export function chance(random: Random, probability: number): boolean {
   return random() < probability;
 }
 
+// The 32-bit FNV offset basis, 2166136261.
+export const FNV_BASIS = 0x811c9dc5;
+
+// 32-bit FNV-1a over text's UTF-16 code units from basis (FNV_BASIS, or FNV_BASIS ^ salt), as an
+// unsigned integer, with no finalizer: empty text gives basis >>> 0.
+export function fnv1a(basis: number, text: string): number {
+  let hash = basis;
+  for (let i = 0; i < text.length; i++) {
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  }
+  return hash >>> 0;
+}
+
 // FNV-1a over the name, starting from the seed mixed into the offset basis, then the murmur3
 // finalizer to spread nearby inputs. Every step is a bijection on 32 bits, so for one name,
 // different seeds always give different stream seeds.
 export function streamSeed(seed: number, name: string): number {
-  let hash = (0x811c9dc5 ^ seed) >>> 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = Math.imul(hash ^ name.charCodeAt(i), 0x01000193);
-  }
+  let hash = fnv1a(FNV_BASIS ^ seed, name);
   hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
   hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
   return (hash ^ (hash >>> 16)) >>> 0;

@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   chanceRound,
+  FNV_BASIS,
+  fnv1a,
   randomInt,
   randomPick,
   randomStream,
   seededRandom,
   shuffled,
+  streamSeed,
   weightedPick,
 } from "./random.ts";
 
@@ -91,5 +94,162 @@ describe("randomStream", () => {
   it("gives each stream a sequence of its own", () => {
     const sequences = NAMES.map((name) => take(10, randomStream(7, name)).join());
     expect(new Set([...sequences, take(10, seededRandom(7)).join()]).size).toBe(NAMES.length + 1);
+  });
+});
+
+// Verbatim copies of the games' FNV-1a loops and of streamSeed before it used fnv1a, as oracles.
+const ORACLES = {
+  // Ada src/data/enemyRandom.ts: the hash prefix of enemyRandom, whose state is used unmasked.
+  adaEnemyRandom: (key: string): number => {
+    let state = 2166136261;
+    for (let index = 0; index < key.length; index++) {
+      state = Math.imul(state ^ key.charCodeAt(index), 16777619);
+    }
+    return state >>> 0;
+  },
+  // Ada src/model/flight/enemyStep.ts offscreenStepDue.
+  adaEnemyStep: (id: string): number => {
+    let hash = 2166136261;
+    for (let index = 0; index < id.length; index++) {
+      hash = Math.imul(hash ^ id.charCodeAt(index), 16777619);
+    }
+    return hash >>> 0;
+  },
+  // Ada src/art/whaleArt.ts whalePhase.
+  adaWhaleArt: (id: string): number => {
+    let n = 2166136261;
+    for (let index = 0; index < id.length; index++) {
+      n = Math.imul(n ^ id.charCodeAt(index), 16777619);
+    }
+    return n >>> 0;
+  },
+  // Ada src/art/worldArt.ts loopPhase.
+  adaWorldArt: (id: string): number => {
+    let n = 2166136261;
+    for (let index = 0; index < id.length; index++) {
+      n = Math.imul(n ^ id.charCodeAt(index), 16777619);
+    }
+    return n >>> 0;
+  },
+  // Archie src/sim/matrix.ts hashSeed.
+  archieHashSeed: (text: string): number => {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+    }
+    return hash >>> 0;
+  },
+};
+
+// Ada src/model/ai/course.ts seeded, before its division by 2 ** 32.
+function adaCourse(id: string, salt: number): number {
+  let value = 2166136261 ^ salt;
+  for (let index = 0; index < id.length; index++) {
+    value = Math.imul(value ^ id.charCodeAt(index), 16777619);
+  }
+  return value >>> 0;
+}
+
+// Ada src/data/enemyRandom.ts enemyRandom.
+function adaEnemyRandom(key: string): () => number {
+  let state = 2166136261;
+  for (let index = 0; index < key.length; index++) {
+    state = Math.imul(state ^ key.charCodeAt(index), 16777619);
+  }
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mix = Math.imul(state ^ (state >>> 15), 1 | state);
+    mix = (mix + Math.imul(mix ^ (mix >>> 7), 61 | mix)) ^ mix;
+    return ((mix ^ (mix >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function previousStreamSeed(seed: number, name: string): number {
+  let hash = (0x811c9dc5 ^ seed) >>> 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = Math.imul(hash ^ name.charCodeAt(i), 0x01000193);
+  }
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return (hash ^ (hash >>> 16)) >>> 0;
+}
+
+// Fixed edge cases (empty, NUL, non-ASCII, a surrogate pair, lone surrogates, U+FFFF) and seeded
+// strings of any UTF-16 code units.
+const TEXTS = (() => {
+  const random = seededRandom(124);
+  const generated = Array.from({ length: 400 }, () =>
+    String.fromCharCode(
+      ...Array.from({ length: randomInt(random, 0, 24) }, () =>
+        random() < 0.5 ? randomInt(random, 0, 128) : randomInt(random, 0, 0x10000),
+      ),
+    ),
+  );
+  return [
+    "",
+    "\0",
+    "a",
+    "foobar",
+    "ship-17",
+    "caf\u00e9",
+    "\u65e5\u672c",
+    "\u{1f415}",
+    "\ud800",
+    "\udfff",
+    "\uffff",
+    "x".repeat(1000),
+    ...generated,
+  ];
+})();
+
+const SALTS = [0, 1, -1, 7, 12345, 0x7fffffff, -0x80000000, 2 ** 31, 2 ** 32 + 5, -2166136261, 1.5];
+
+describe("fnv1a", () => {
+  it.each([
+    ["", 0x811c9dc5],
+    ["a", 0xe40c292c],
+    ["foobar", 0xbf9cf968],
+  ])("hashes %j to the published FNV-1a 32 value %d", (text, expected) => {
+    expect(FNV_BASIS).toBe(2166136261);
+    expect(fnv1a(FNV_BASIS, text)).toBe(expected);
+  });
+
+  it.each(Object.entries(ORACLES))("matches %s bit for bit", (_name, oracle) => {
+    for (const text of TEXTS) {
+      expect(fnv1a(FNV_BASIS, text)).toBe(oracle(text));
+    }
+  });
+
+  it("matches Ada's salted course seed for any salt, negative and non-int32 included", () => {
+    for (const salt of SALTS) {
+      for (const text of TEXTS) {
+        expect(fnv1a(FNV_BASIS ^ salt, text)).toBe(adaCourse(text, salt));
+      }
+    }
+  });
+
+  it("takes the basis as its int32, and returns it unsigned for empty text", () => {
+    for (const basis of [FNV_BASIS, -1, -0x80000000, 2 ** 32 + 3, 1.75, -7.5]) {
+      expect(fnv1a(basis, "")).toBe(basis >>> 0);
+      for (const text of TEXTS) {
+        expect(fnv1a(basis, text)).toBe(fnv1a(basis | 0, text));
+      }
+    }
+  });
+
+  it("seeds seededRandom with the stream of Ada's enemyRandom", () => {
+    for (const text of TEXTS.slice(0, 60)) {
+      expect(take(8, seededRandom(fnv1a(FNV_BASIS, text)))).toEqual(take(8, adaEnemyRandom(text)));
+    }
+  });
+});
+
+describe("streamSeed", () => {
+  it("is unchanged by hashing through fnv1a", () => {
+    for (const seed of [...SALTS, 42, -42, 2 ** 53, NaN]) {
+      for (const text of TEXTS) {
+        expect(streamSeed(seed, text)).toBe(previousStreamSeed(seed, text));
+      }
+    }
   });
 });

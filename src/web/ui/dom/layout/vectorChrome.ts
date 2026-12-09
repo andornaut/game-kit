@@ -1,32 +1,12 @@
 import { assertNever } from "../../../../assertNever.ts";
-import type { Point, Rect } from "../../../../rect.ts";
+import type { ChromeLayer } from "../../../../ui/vectorChrome.ts";
+
+export type { ChromeLayer } from "../../../../ui/vectorChrome.ts";
 
 // Vector control chrome (rings, discs, paths and bars, such as a pause disc, skill circles, touch
 // control rings and their help illustrations) as inline SVG, sharp at any device pixel ratio with
-// nothing repainted on resize. The game supplies the layers, in its frame's base pixels, and their
-// colours; CSS sizes the element.
-
-export type ChromeLayer =
-  | {
-      readonly centre: Point;
-      readonly colour: number;
-      readonly kind: "disc";
-      readonly radius: number;
-    }
-  | {
-      readonly centre: Point;
-      readonly colour: number;
-      readonly inner: number;
-      readonly kind: "ring";
-      readonly outer: number;
-    }
-  | {
-      readonly colour: number;
-      readonly kind: "stroke";
-      readonly path: readonly Point[];
-      readonly width: number;
-    }
-  | { readonly colour: number; readonly kind: "rect"; readonly rect: Rect };
+// nothing repainted on resize. The game supplies the layers (ui/vectorChrome), in its frame's base
+// pixels, and their colours; CSS sizes the element.
 
 const SVG = "http://www.w3.org/2000/svg";
 

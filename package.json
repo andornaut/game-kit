@@ -142,6 +142,7 @@
     "./runtime/ui/slider": "./src/ui/layout/slider.ts",
     "./runtime/ui/spacing": "./src/ui/actions/spacing.ts",
     "./runtime/ui/uiTheme": "./src/ui/uiTheme.ts",
+    "./runtime/ui/vectorChrome": "./src/ui/vectorChrome.ts",
     "./runtime/units": "./src/units.ts",
     "./runtime/view/modalDim": "./src/view/modalDim.ts",
     "./runtime/view/pagePoint": "./src/view/pagePoint.ts",

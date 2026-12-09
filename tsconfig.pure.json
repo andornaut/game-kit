@@ -81,6 +81,7 @@
     "src/ui/layout/slider.ts",
     "src/ui/projection.ts",
     "src/ui/uiTheme.ts",
+    "src/ui/vectorChrome.ts",
     "src/units.ts",
     "src/view/fitCheck.ts",
     "src/view/index.ts",
