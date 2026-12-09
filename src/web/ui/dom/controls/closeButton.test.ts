@@ -86,7 +86,8 @@ describe("closeButton.css", () => {
     for (const selector of css.match(/^\s*:?[^\s@}{;][^{};]*\{/gm) ?? []) {
       expect(selector.trim()).toMatch(/^:where\(/);
     }
-    expect(css).not.toMatch(/\d(px|rem|em)\b/);
+    // Base px lengths resolve at --ui-unit.
+    expect(css.replaceAll("var(--ui-unit, 1) * 1px", "")).not.toMatch(/\d(px|rem|em)\b/);
     expect(css).not.toMatch(/box-shadow|outline:(?!\s*none)/);
   });
 
@@ -96,7 +97,7 @@ describe("closeButton.css", () => {
         String.raw` > \.ui-close-face\s*\) \{([^}]*)\}`,
     );
     expect(focus.exec(css)?.[1]).toContain("background-color: var(--ui-colour-button-focus-face");
-    expect(css).not.toMatch(/:where\(\.ui-close-button:focus-visible > /);
+    expect(css).not.toMatch(/:where\(\.ui-close-button:focus-visible > \.ui-close-face\) \{/);
     const pressed = /\.ui-close-button\[data-ui-pressed\] > \.ui-close-face\) \{([^}]*)\}/.exec(
       css,
     );
@@ -109,6 +110,30 @@ describe("closeButton.css", () => {
       /\[data-ui-pressed\] > \.ui-close-face\) \{\s*background-color: ButtonText;\s*color: ButtonFace;/,
     );
     expect(forced).toContain("GrayText");
+  });
+
+  it("draws a resting disc of the game's size behind the face, recoloured under focus but not a press", () => {
+    const rule = (selector: string) =>
+      new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(
+        css,
+      )?.[1] ?? "";
+    expect(rule(":where(.ui-close-button)")).toContain("isolation: isolate;");
+    const disc = rule(":where(.ui-close-button > .ui-close-face)::before");
+    expect(disc).toContain("z-index: -1;");
+    expect(disc).toContain("width: calc(var(--ui-close-disc, 0) * var(--ui-unit, 1) * 1px);");
+    expect(disc).toContain("height: calc(var(--ui-close-disc, 0) * var(--ui-unit, 1) * 1px);");
+    expect(disc).toContain("border-radius: 50%;");
+    expect(disc).toContain("--ui-close-disc-fill: var(--ui-close-disc-colour, transparent);");
+    expect(disc).toContain("background-color: var(--ui-close-disc-fill);");
+    expect(
+      rule(
+        ":where(.ui-close-button:focus-visible:not([data-ui-pressed]) > .ui-close-face)::before",
+      ),
+    ).toContain(
+      "--ui-close-disc-fill: var(--ui-close-disc-focus-colour, var(--ui-close-disc-colour, transparent));",
+    );
+    const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+    expect(forced).toMatch(/\.ui-close-face\)::before \{\s*background-color: ButtonFace;/);
   });
 });
 
