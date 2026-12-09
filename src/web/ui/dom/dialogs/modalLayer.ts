@@ -7,7 +7,7 @@ import type { ForegroundInput, ForegroundSurface } from "../foregroundInput.ts";
 // wrapping and trapped in them; Enter and Space click the focused control once per press; Escape
 // and P close a closeable card (ui/focusKeys). It marks the card aria-modal, makes the rest of the
 // root inert apart from the card's layer and live elements by default. Dialog isolation keeps
-// only its subtree and the exact caller backdrop interactive. It focuses the default action on
+// only its subtree, its live elements and the exact caller backdrop interactive. It focuses the default action on
 // open and restores the focus on close. It moves the focus through focusTarget (focusModality),
 // so the ring shows only after keyboard input, and tracks the document's input modality from its
 // creation. It does not use <dialog>.showModal() or popover: the top layer renders outside a
@@ -31,6 +31,8 @@ export interface ModalOptions {
   // take presses, and the card's keys reach them: Tab and the arrows step on from the card's
   // controls through each one's, in this order, and Enter and Space click the one focused. Inert
   // goes on the siblings along the path from root to each, so one may sit inside another layer.
+  // With dialog isolation each must be a distinct element under root, outside the dialog and
+  // not holding it, the backdrop, another live element or a card below; open copies the list.
   readonly live?: readonly HTMLElement[];
   // Where the focus goes on close when the element focused before open is gone, hidden or inert.
   readonly restore?: () => HTMLElement | null | undefined;
@@ -186,14 +188,44 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
     }
     return false;
   };
+  // A strict card's live elements still under root and not hidden or made inert by the game.
+  const liveOf = (modal: OpenModal) =>
+    (modal.options.live ?? []).filter((element) => owned(false, element) && !obstructed(element));
+  const strictWithin = (modal: OpenModal, node: Node | null) =>
+    modal.dialog.contains(node) || liveOf(modal).some((element) => element.contains(node));
   const strictState = (modal: OpenModal) => {
     const { backdrop } = modal.options;
     return {
       backdrop:
         backdrop === undefined ||
-        (owned(true, backdrop) && !modal.dialog.contains(backdrop) && !obstructed(backdrop)),
+        (owned(true, backdrop) &&
+          !modal.dialog.contains(backdrop) &&
+          !(modal.options.live ?? []).some((element) => element.contains(backdrop)) &&
+          !obstructed(backdrop)),
       dialog: owned(false, modal.dialog) && !obstructed(modal.dialog),
     };
+  };
+  const validLive = (options: ModalOptions, dialog: HTMLElement): boolean => {
+    const { live } = options;
+    if (live === undefined) {
+      return true;
+    }
+    if (!Array.isArray(live)) {
+      return false;
+    }
+    const elements: unknown[] = [...(live as readonly unknown[])];
+    return elements.every(
+      (element, index) =>
+        owned(false, element) &&
+        !obstructed(element) &&
+        !element.contains(dialog) &&
+        !dialog.contains(element) &&
+        (options.backdrop === undefined || !element.contains(options.backdrop)) &&
+        !stack.some((modal) => element.contains(modal.dialog)) &&
+        elements.every(
+          (other, at) => at === index || !(other instanceof Node) || !element.contains(other),
+        ),
+    );
   };
   const prepare = (options: ModalOptions, dialog: HTMLElement): ModalOptions => {
     if (
@@ -215,8 +247,7 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
       !owned(false, dialog) ||
       obstructed(dialog) ||
       stack.some((modal) => dialog.contains(modal.dialog)) ||
-      (snapshot.live !== undefined &&
-        (!Array.isArray(snapshot.live) || snapshot.live.length !== 0)) ||
+      !validLive(snapshot, dialog) ||
       (snapshot.backdrop !== undefined &&
         (!owned(true, snapshot.backdrop) ||
           dialog.contains(snapshot.backdrop) ||
@@ -228,7 +259,7 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
     ) {
       throw new RangeError("Invalid dialog isolation ownership, focus or live configuration");
     }
-    return { ...snapshot, live: [] };
+    return { ...snapshot, live: Object.freeze([...(snapshot.live ?? [])]) };
   };
   const syncObserver = () => {
     const modal = top();
@@ -277,7 +308,7 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
               : inertTargets(
                   root,
                   undefined,
-                  state.backdrop && state.dialog ? [modal.dialog] : [],
+                  state.backdrop && state.dialog ? [modal.dialog, ...liveOf(modal)] : [],
                   state.backdrop && modal.options.backdrop !== undefined
                     ? [modal.options.backdrop]
                     : [],
@@ -435,7 +466,7 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
     }
     const state = strictState(modal);
     const node = event.target as Node | null;
-    const inside = state.backdrop && state.dialog && modal.dialog.contains(node);
+    const inside = state.backdrop && state.dialog && strictWithin(modal, node);
     const keyboard =
       event.type === "keydown" || event.type === "keypress" || event.type === "keyup";
     if (!inside && (keyboard || !state.backdrop || event.target !== modal.options.backdrop)) {
@@ -460,7 +491,7 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
       keyOwner.get(event) !== modal ||
       !state.dialog ||
       !state.backdrop ||
-      !modal.dialog.contains(event.target as Node | null)
+      !strictWithin(modal, event.target as Node | null)
     ) {
       refuse(event);
       return;
@@ -554,6 +585,9 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
               foreground?.ready?.() !== false
             );
           },
+          ...(accepted.live === undefined || accepted.live.length === 0
+            ? {}
+            : { live: accepted.live }),
           root: dialog,
           tabTargets: () => modalTargets(modal),
         });

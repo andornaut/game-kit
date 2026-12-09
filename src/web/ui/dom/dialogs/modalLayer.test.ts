@@ -374,6 +374,10 @@ describe("createModalLayer dialog isolation", () => {
     const { backdrop, parent } = sharedScene();
     const detached = document.createElement("section");
     const foreign = document.implementation.createHTMLDocument().body;
+    const holder = document.createElement("div");
+    const held = document.createElement("div");
+    holder.append(held);
+    parts.cards.append(holder);
     const lower = layer.open({ focus: parts.first, isolation: "dialog" }, parts.dialog);
     const candidate = document.createElement("section");
     const inside = document.createElement("button");
@@ -382,7 +386,14 @@ describe("createModalLayer dialog isolation", () => {
     for (const [options, dialog] of [
       [{ isolation: "other" }, candidate],
       [{ backdrop }, candidate],
-      [{ isolation: "dialog", live: [parent] }, candidate],
+      [{ isolation: "dialog", live: [parts.dialog] }, candidate],
+      [{ isolation: "dialog", live: [inside] }, candidate],
+      [{ isolation: "dialog", live: [parts.cards] }, candidate],
+      [{ isolation: "dialog", live: [parent, parent] }, candidate],
+      [{ isolation: "dialog", live: [detached] }, candidate],
+      [{ isolation: "dialog", live: [foreign] }, candidate],
+      [{ isolation: "dialog", live: parent }, candidate],
+      [{ backdrop: held, isolation: "dialog", live: [holder] }, candidate],
       [{ isolation: "dialog" }, parts.root],
       [{ isolation: "dialog" }, detached],
       [{ isolation: "dialog" }, foreign],
@@ -407,6 +418,40 @@ describe("createModalLayer dialog isolation", () => {
     parts.cards.inert = false;
     layer.dispose();
     expect(() => layer.open({ isolation: "dialog" }, parts.dialog)).toThrow(RangeError);
+  });
+
+  it("keeps its live elements interactive and in the focus order, and the rest refused", () => {
+    const { backdrop, outside, parent } = sharedScene();
+    const pressed = vi.fn();
+    const refused = vi.fn();
+    parent.addEventListener("click", pressed);
+    outside.addEventListener("click", refused);
+    parts.hud.addEventListener("click", refused);
+    const live = [parent];
+    const close = layer.open(
+      { backdrop, focus: parts.last, isolation: "dialog", live },
+      parts.dialog,
+    );
+    live.length = 0;
+    expect(parent.closest("[inert]")).toBeNull();
+    expect(outside.inert).toBe(true);
+    expect(parts.hud.inert).toBe(true);
+    parent.click();
+    outside.click();
+    parts.hud.click();
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(refused).not.toHaveBeenCalled();
+    key("Tab");
+    expect(document.activeElement).toBe(parent);
+    key("Enter");
+    expect(pressed).toHaveBeenCalledTimes(2);
+    key("Tab");
+    expect(document.activeElement).toBe(parts.first);
+    parent.hidden = true;
+    parent.click();
+    expect(pressed).toHaveBeenCalledTimes(2);
+    close();
+    expect(parent.inert).toBe(false);
   });
 
   it("fails closed for moved backdrops and detachment, and never refreshes closed or disposed entries", async () => {

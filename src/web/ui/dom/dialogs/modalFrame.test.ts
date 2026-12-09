@@ -434,6 +434,55 @@ describe("createModalFrame", () => {
     layer.dispose();
   });
 
+  it("keeps companion controls live beside the card, after its controls in the focus order", () => {
+    const parts = page();
+    layOut(parts.frame, parts);
+    const companion = document.createElement("button");
+    parts.frame.element.append(companion);
+    const pressed = vi.fn();
+    const covered = vi.fn();
+    companion.addEventListener("click", pressed);
+    parts.opener.addEventListener("click", covered);
+    const layer = createModalLayer(parts.root);
+    const dismiss = vi.fn();
+    const session = parts.frame.open({
+      close: dismiss,
+      focus: parts.leave,
+      input: createModalInputGate(),
+      layer,
+      live: [companion],
+      outsideTap: { tapMaxDistance: 8 },
+    });
+    expect(companion.closest("[inert]")).toBeNull();
+    expect(parts.hud.inert).toBe(true);
+    companion.click();
+    parts.opener.click();
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(covered).not.toHaveBeenCalled();
+    parts.close.focus();
+    const tab = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Tab" });
+    parts.close.dispatchEvent(tab);
+    expect(document.activeElement).toBe(companion);
+    expect(dismiss).not.toHaveBeenCalled();
+    session.close();
+    expect(parts.hud.inert).toBe(false);
+    layer.dispose();
+  });
+
+  it("refuses live elements on a page and ones inside the card", () => {
+    const parts = page();
+    layOut(parts.frame, parts);
+    const layer = createModalLayer(parts.root);
+    expect(() => parts.frame.open({ layer, live: [parts.stay] })).toThrow(RangeError);
+    expect(parts.frame.card.hasAttribute("aria-modal")).toBe(false);
+    parts.frame.layout(
+      { content: { height: 500, width: 960, x: 0, y: 40 }, variant: "page" },
+      { scroll: "game" },
+    );
+    expect(() => parts.frame.open({ live: [parts.opener] })).toThrow(RangeError);
+    layer.dispose();
+  });
+
   it("closes its session and releases its marks on dispose", () => {
     const parts = page();
     layOut(parts.frame, parts);

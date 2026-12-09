@@ -33,6 +33,8 @@ export interface ForegroundSurface {
   // Let Escape go below an actionless, ready and unblocked surface. Other keys stay scoped.
   readonly escape?: "pass-through";
   readonly targets?: () => readonly HTMLElement[];
+  // Elements outside root that belong to the surface, such as a modal card's live elements.
+  readonly live?: readonly HTMLElement[];
   // Explicitly preserves a caller control's native or target-owned key handling.
   readonly preserveKey?: (event: KeyboardEvent) => boolean;
   // Modal Tab trap in its existing order. Pages leave Tab to the browser.
@@ -210,7 +212,8 @@ export function bindForegroundInput(
   const capture = (surface: ForegroundSurface, event: Event) =>
     surface.guard === undefined ? always : capturePressGuard(surface.guard, event.timeStamp);
   const inside = (surface: ForegroundSurface, node: unknown): node is Node =>
-    node instanceof view.Node && surface.root.contains(node);
+    node instanceof view.Node &&
+    [surface.root, ...(surface.live ?? [])].some((element) => element.contains(node));
   const enabled = (element: HTMLElement) =>
     visible(element, view) &&
     !element.matches(":disabled") &&
@@ -253,7 +256,13 @@ export function bindForegroundInput(
     const active = document.activeElement;
     const candidates = tab
       ? (surface.tabTargets?.() ?? [])
-      : (surface.targets?.() ?? Array.from(surface.root.querySelectorAll<HTMLElement>(FOCUSABLE)));
+      : (surface.targets?.() ?? [
+          ...surface.root.querySelectorAll<HTMLElement>(FOCUSABLE),
+          ...(surface.live ?? []).flatMap((element) => [
+            ...(element.matches(FOCUSABLE) ? [element] : []),
+            ...element.querySelectorAll<HTMLElement>(FOCUSABLE),
+          ]),
+        ]);
     const targets = candidates.filter(
       (element) =>
         (tab || inside(surface, element)) &&

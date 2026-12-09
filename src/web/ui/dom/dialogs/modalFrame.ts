@@ -143,6 +143,10 @@ export interface ModalFrameOpen {
   readonly focus?: HTMLElement;
   // The game's modal input gate: open() takes a scope on it for the frame's life.
   readonly input?: ModalInputGate;
+  // Controls of the same screen drawn outside the card that stay live with it: the modal layer's
+  // live elements, after the card's controls in the focus order. Each must sit above the backdrop
+  // to take presses, such as appended to element after the card. Not for a page.
+  readonly live?: readonly HTMLElement[];
   // Calls close for a tap on the backdrop (domPress listenOutsideTaps) under the input scope.
   // Requires close and input. Not for a page.
   readonly outsideTap?: {
@@ -380,9 +384,12 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
     if (
       openOptions.layer !== undefined ||
       openOptions.close !== undefined ||
+      openOptions.live !== undefined ||
       openOptions.outsideTap !== undefined
     ) {
-      throw new RangeError("A page opens without the modal layer, a dismissal or outside taps");
+      throw new RangeError(
+        "A page opens without the modal layer, a dismissal, live elements or outside taps",
+      );
     }
     const opener = document.activeElement;
     if (!card.hasAttribute("tabindex")) {
@@ -430,6 +437,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         isolation: "dialog",
         ...(openOptions.close === undefined ? {} : { close: openOptions.close }),
         ...(openOptions.focus === undefined ? {} : { focus: openOptions.focus }),
+        ...(openOptions.live === undefined ? {} : { live: openOptions.live }),
         ...(openOptions.restore === undefined ? {} : { restore: openOptions.restore }),
       },
       card,
