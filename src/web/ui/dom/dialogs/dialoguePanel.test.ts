@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createDialoguePanel } from "./dialoguePanel.ts";
+import {
+  createDialoguePanel,
+  createHostedDialoguePanel,
+  DIALOGUE_PAGING_CLASS,
+  DIALOGUE_PANEL_CLASS,
+} from "./dialoguePanel.ts";
 
 function sized(element: HTMLElement, size: { height: number; width: number }): void {
   vi.spyOn(element, "getClientRects").mockReturnValue([size] as unknown as DOMRectList);
@@ -88,5 +96,87 @@ describe("createDialoguePanel", () => {
     expect(() =>
       createDialoguePanel(document, { id: "talk", label: "Talk", next: button, previous: button }),
     ).toThrow(RangeError);
+  });
+});
+
+describe("createHostedDialoguePanel", () => {
+  // A card's body content holding the panel, with the card's own footer action after it.
+  function hosted() {
+    const button = (name: string) => {
+      const element = document.createElement("button");
+      element.textContent = name;
+      return element;
+    };
+    const [previous, next, undock] = ["Previous", "Next", "Undock"].map(button);
+    const card = document.createElement("div");
+    const host = document.createElement("div");
+    card.append(host, undock!);
+    document.body.append(card);
+    const view = createHostedDialoguePanel({ next: next!, previous: previous! }, host);
+    sized(previous!, { height: 48, width: 100 });
+    sized(next!, { height: 48, width: 80 });
+    return { card, host, next: next!, previous: previous!, undock: undock!, view };
+  }
+
+  it("fills the host with the framed panel's parts and no header, footer or close", () => {
+    const { card, host, next, previous, undock, view } = hosted();
+    const choice = document.createElement("button");
+    view.choices.append(choice);
+    expect(host.lastElementChild).toBe(view.element);
+    expect(view.element.className).toBe(DIALOGUE_PANEL_CLASS);
+    expect([...view.element.children]).toEqual([view.lead, view.choices, view.paging.element]);
+    expect(view.paging.element.classList.contains(DIALOGUE_PAGING_CLASS)).toBe(true);
+    expect([...view.lead.children]).toEqual([view.portrait, view.speaker, view.words]);
+    expect(view.words.getAttribute("aria-live")).toBe("polite");
+    expect(view.portrait.getAttribute("aria-hidden")).toBe("true");
+    expect(card.querySelector(".ui-modal-header, .ui-modal-footer, .ui-modal-close")).toBeNull();
+    expect([...card.querySelectorAll("button")]).toEqual([choice, previous, next, undock]);
+  });
+
+  it("places Previous and Next at the paging row's edges beside the lead column", () => {
+    const { next, previous, view } = hosted();
+    // 600 - 200 - 8 = 392 room beside the lead column.
+    const paging = view.layout({ lead: 200, width: 600 });
+    expect(paging.group.width).toBe(392);
+    const [back, forward] = paging.actions;
+    expect(back).toMatchObject({ face: { width: 100, x: 0 }, key: previous });
+    expect(forward).toMatchObject({ face: { width: 80, x: 312 }, key: next });
+    expect(view.element.style.getPropertyValue("--ui-dialogue-lead")).toBe("200");
+    expect(view.element.style.getPropertyValue("--ui-dialogue-panel-gap")).toBe("8");
+    next.hidden = true;
+    expect(view.layout({ gap: 16, lead: 200, width: 600 }).actions[1]).toMatchObject({
+      hidden: true,
+    });
+    expect(view.element.style.getPropertyValue("--ui-dialogue-panel-gap")).toBe("16");
+  });
+
+  it("refuses lengths that leave the choices no room", () => {
+    const { view } = hosted();
+    expect(() => view.layout({ lead: 200, width: 208 })).toThrow(RangeError);
+    expect(() => view.layout({ lead: 200.5, width: 600 })).toThrow(RangeError);
+  });
+
+  it("leaves the host on dispose, keeping the game's buttons", () => {
+    const { host, next, view } = hosted();
+    view.layout({ lead: 200, width: 600 });
+    view.dispose();
+    expect(host.childElementCount).toBe(0);
+    expect(next.classList.contains("ui-action")).toBe(false);
+  });
+
+  it("refuses a button used twice", () => {
+    const button = document.createElement("button");
+    const host = document.createElement("div");
+    expect(() => createHostedDialoguePanel({ next: button, previous: button }, host)).toThrow(
+      RangeError,
+    );
+  });
+
+  it("lays the lead column beside the choices over the paging row at --ui-unit", () => {
+    const css = readFileSync(join(import.meta.dirname, "modalFrame.css"), "utf8");
+    const rule = /:where\(\.ui-dialogue-panel\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toContain("--ui-modal-length: calc(var(--ui-unit, 1) * 1px);");
+    expect(rule).toContain("calc(var(--ui-dialogue-lead) * var(--ui-modal-length))");
+    expect(rule).toContain("gap: calc(var(--ui-dialogue-panel-gap) * var(--ui-modal-length));");
   });
 });

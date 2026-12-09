@@ -290,3 +290,41 @@
 :where(.ui-dialogue-speaker, .ui-dialogue-words) {
   margin: 0;
 }
+
+/* A hosted dialogue panel (createHostedDialoguePanel) in the game's own card or frame, at
+   --ui-unit: the lead column, --ui-dialogue-lead base px wide, beside the choices over the paging
+   row, --ui-dialogue-panel-gap base px apart, as the framed panel places its lead column, body and
+   footer. Given a definite height, the lead column and the choices scroll their content. */
+:where(.ui-dialogue-panel) {
+  --ui-modal-length: calc(var(--ui-unit, 1) * 1px);
+  display: grid;
+  grid-template-columns:
+    calc(var(--ui-dialogue-lead) * var(--ui-modal-length))
+    minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: calc(var(--ui-dialogue-panel-gap) * var(--ui-modal-length));
+  min-height: 0;
+}
+
+:where(.ui-dialogue-panel > .ui-dialogue-lead) {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+}
+
+:where(.ui-dialogue-panel > .ui-dialogue-lead, .ui-dialogue-panel > .ui-dialogue-choices) {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+:where(.ui-dialogue-panel > .ui-dialogue-choices) {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+:where(.ui-dialogue-panel > .ui-dialogue-paging) {
+  grid-row: 2;
+  grid-column: 2;
+}
