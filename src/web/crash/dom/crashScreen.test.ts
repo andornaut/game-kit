@@ -279,7 +279,9 @@ it("selects the details for a manual copy where the clipboard is missing", async
   fake.error(privateError());
   const all = descendants(fake.body);
   all.find((element) => element.textContent === "Copy")!.dispatchEvent(new Event("click"));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
   expect(selectAllChildren).toHaveBeenCalledWith(
     all.find((element) => element.className === "crash-stack"),
   );

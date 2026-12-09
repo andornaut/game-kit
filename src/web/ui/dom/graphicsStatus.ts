@@ -219,6 +219,8 @@ export function mountGraphicsStatus(
   refresh();
   parent.append(element);
   return {
+    build,
+    copy: control.element,
     dispose() {
       if (!disposed) {
         disposed = true;
@@ -229,8 +231,6 @@ export function mountGraphicsStatus(
         }
       }
     },
-    build,
-    copy: control.element,
     element,
     feedback,
     manual,
