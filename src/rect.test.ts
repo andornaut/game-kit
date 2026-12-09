@@ -6,9 +6,15 @@ import {
   type EdgeBox,
   edgeBoxesOverlap,
   insetRect,
+  insideWithin,
+  overlapsWithin,
+  type Rect,
   rectAboveIn,
   rectContains,
   rectsOverlap,
+  spanInsideWithin,
+  spansOverlapWithin,
+  spansTouchWithin,
 } from "./rect.ts";
 
 describe("containsPoint", () => {
@@ -135,5 +141,89 @@ describe("clampInto", () => {
     ["below the bottom edge, onto the last row", { x: 100, y: 700 }, { x: 100, y: 579 }],
   ])("%s", (_, point, expected) => {
     expect(clampInto(rect, point)).toEqual(expected);
+  });
+});
+
+// Verbatim game copies, the oracles, with Chibi's EDGE (src/core/geometry.ts) as a parameter.
+// Chibi src/rules/boss/behaviourIdle.ts, the reached test's box within goal.
+const chibiInside = (EDGE: number, goal: Rect, box: Rect) =>
+  box.x >= goal.x - EDGE &&
+  box.x + box.width <= goal.x + goal.width + EDGE &&
+  box.y >= goal.y - EDGE &&
+  box.y + box.height <= goal.y + goal.height + EDGE;
+// Chibi src/rules/boss/movementMaps.ts overlaps and touches.
+function chibiOverlaps(EDGE: number, a: Rect, b: Rect): boolean {
+  return (
+    a.x < b.x + b.width - EDGE &&
+    b.x < a.x + a.width - EDGE &&
+    a.y < b.y + b.height - EDGE &&
+    b.y < a.y + a.height - EDGE
+  );
+}
+function chibiTouches(EDGE: number, a: Rect, b: Rect): boolean {
+  return (
+    a.x < b.x + b.width - EDGE &&
+    b.x < a.x + a.width - EDGE &&
+    a.y <= b.y + b.height + EDGE &&
+    b.y <= a.y + a.height + EDGE
+  );
+}
+// Chibi src/rules/boss/flyLanding.ts fitsOn's span test, object width as at's rect width.
+const chibiFitsAcross = (EDGE: number, at: Rect, rect: Rect) =>
+  at.x >= rect.x - EDGE && at.x + at.width <= rect.x + rect.width + EDGE;
+
+const xSpan = (rect: Rect) => ({ length: rect.width, start: rect.x });
+const ySpan = (rect: Rect) => ({ length: rect.height, start: rect.y });
+
+// Rects around the 10x10 square at 0, 0, on and within 1e-6 of its edges, fractions included.
+function* rectPairs(): Generator<[Rect, Rect]> {
+  const outer = { height: 10, width: 10, x: 0, y: 0 };
+  const starts = [-1e-6, -5e-7, 0, 0.1, 5, 10 - 1e-6, 10, 10 + 5e-7, 10 + 1e-6, -3];
+  const lengths = [0, 1e-6, 2, 10, 10 + 1e-6, 10 + 2e-6];
+  for (const x of starts) {
+    for (const width of lengths) {
+      for (const y of [0, 0.1 + 0.2, 10 + 1e-6]) {
+        yield [outer, { height: 3, width, x, y }];
+      }
+    }
+  }
+}
+
+describe("epsilon predicates", () => {
+  it("match Chibi's copies bit for bit", () => {
+    for (const epsilon of [0, 1e-6, 0.5]) {
+      for (const [a, b] of rectPairs()) {
+        for (const [p, q] of [
+          [a, b],
+          [b, a],
+        ] as const) {
+          expect(insideWithin(epsilon, p, q)).toBe(chibiInside(epsilon, p, q));
+          expect(overlapsWithin(epsilon, p, q)).toBe(chibiOverlaps(epsilon, p, q));
+          expect(
+            spansOverlapWithin(epsilon, xSpan(p), xSpan(q)) &&
+              spansTouchWithin(epsilon, ySpan(p), ySpan(q)),
+          ).toBe(chibiTouches(epsilon, p, q));
+          expect(spanInsideWithin(epsilon, xSpan(p), xSpan(q))).toBe(
+            chibiFitsAcross(epsilon, q, p),
+          );
+        }
+      }
+    }
+  });
+
+  it("are rectContains and rectsOverlap at zero epsilon", () => {
+    for (const [a, b] of rectPairs()) {
+      expect(insideWithin(0, a, b)).toBe(rectContains(a, b));
+      expect(overlapsWithin(0, a, b)).toBe(rectsOverlap(a, b));
+    }
+  });
+
+  it("count touching only for spansTouchWithin", () => {
+    const a = { length: 10, start: 0 };
+    const touching = { length: 5, start: 10 };
+    expect(spansOverlapWithin(0, a, touching)).toBe(false);
+    expect(spansTouchWithin(0, a, touching)).toBe(true);
+    expect(spansTouchWithin(1e-6, a, { length: 5, start: 10 + 1e-6 })).toBe(true);
+    expect(spansTouchWithin(1e-6, a, { length: 5, start: 10 + 2e-6 })).toBe(false);
   });
 });

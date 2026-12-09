@@ -44,6 +44,56 @@ export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+// One axis of a rect: its start (x or y) and length (width or height).
+export interface Span {
+  readonly length: number;
+  readonly start: number;
+}
+
+// Whether inner lies within outer grown by epsilon on every side, edges included: rectContains
+// with a tolerance. A negative epsilon shrinks outer.
+export function insideWithin(
+  epsilon: number,
+  outer: Readonly<Rect>,
+  inner: Readonly<Rect>,
+): boolean {
+  return (
+    inner.x >= outer.x - epsilon &&
+    inner.y >= outer.y - epsilon &&
+    inner.x + inner.width <= outer.x + outer.width + epsilon &&
+    inner.y + inner.height <= outer.y + outer.height + epsilon
+  );
+}
+
+// Whether a and b overlap by more than epsilon on both axes: rectsOverlap with a tolerance, so
+// rects that touch or overlap by epsilon or less do not overlap.
+export function overlapsWithin(epsilon: number, a: Readonly<Rect>, b: Readonly<Rect>): boolean {
+  return (
+    a.x < b.x + b.width - epsilon &&
+    b.x < a.x + a.width - epsilon &&
+    a.y < b.y + b.height - epsilon &&
+    b.y < a.y + a.height - epsilon
+  );
+}
+
+// insideWithin on one axis.
+export function spanInsideWithin(epsilon: number, outer: Span, inner: Span): boolean {
+  return (
+    inner.start >= outer.start - epsilon &&
+    inner.start + inner.length <= outer.start + outer.length + epsilon
+  );
+}
+
+// overlapsWithin on one axis: the spans share more than epsilon.
+export function spansOverlapWithin(epsilon: number, a: Span, b: Span): boolean {
+  return a.start < b.start + b.length - epsilon && b.start < a.start + a.length - epsilon;
+}
+
+// Whether the spans meet or come within epsilon of each other: touching counts.
+export function spansTouchWithin(epsilon: number, a: Span, b: Span): boolean {
+  return a.start <= b.start + b.length + epsilon && b.start <= a.start + a.length + epsilon;
+}
+
 // Compares the supplied edges directly. Touching edges do not overlap.
 export function edgeBoxesOverlap(a: EdgeBox, b: EdgeBox): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;

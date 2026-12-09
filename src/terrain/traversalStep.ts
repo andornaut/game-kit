@@ -2,7 +2,7 @@
 // `stepTraversal` validates every call's geometry, and `stepStaticTraversal` serves a builder that
 // validated its static geometry once.
 import { clampFromMinimum } from "../numbers.ts";
-import type { Point, Rect } from "../rect.ts";
+import { insideWithin, overlapsWithin, type Point, type Rect } from "../rect.ts";
 
 export interface TraversalMotionSegment {
   readonly startSeconds: number;
@@ -92,22 +92,6 @@ export function box<Id>(
     x: state.x + context.body.offset.x,
     y: state.y + context.body.offset.y,
   };
-}
-export function inside(outer: Readonly<Rect>, inner: Readonly<Rect>, epsilon: number): boolean {
-  return (
-    inner.x >= outer.x - epsilon &&
-    inner.y >= outer.y - epsilon &&
-    inner.x + inner.width <= outer.x + outer.width + epsilon &&
-    inner.y + inner.height <= outer.y + outer.height + epsilon
-  );
-}
-export function overlaps(a: Readonly<Rect>, b: Readonly<Rect>, epsilon: number): boolean {
-  return (
-    a.x < b.x + b.width - epsilon &&
-    b.x < a.x + a.width - epsilon &&
-    a.y < b.y + b.height - epsilon &&
-    b.y < a.y + a.height - epsilon
-  );
 }
 const finite = Number.isFinite;
 const positive = (v: number) => Number.isFinite(v) && v > 0;
@@ -423,7 +407,7 @@ function startStep<Id>(
 ): StepStart<Id> {
   const { dtSeconds: dt, epsilon: e } = context;
   const body = box(context, state);
-  if (!inside(context.bounds, body, e)) {
+  if (!insideWithin(e, context.bounds, body)) {
     return OUT_OF_BOUNDS;
   }
   const first = context.sampleColliders(time, dt, body);
@@ -518,7 +502,7 @@ function solidOverlap<Id>(
   endpoint: "before" | "after",
 ): boolean {
   for (const c of colliders) {
-    if (c.kind === "solid" && overlaps(body, c[endpoint], epsilon)) {
+    if (c.kind === "solid" && overlapsWithin(epsilon, body, c[endpoint])) {
       return true;
     }
   }
@@ -712,10 +696,10 @@ function advanceStep<Id>(
         startSeconds: now,
         to: next,
       };
-      if (!inside(context.bounds, next, e)) {
+      if (!insideWithin(e, context.bounds, next)) {
         return failed("out-of-bounds", state);
       }
-      if (!inside(query, next, e)) {
+      if (!insideWithin(e, query, next)) {
         return failed("geometry-unavailable", state);
       }
       fallFromY = Math.min(fallFromY, next.y + next.height);
@@ -746,7 +730,7 @@ function advanceStep<Id>(
       for (const c of colliders) {
         if (
           c.kind === "solid" &&
-          overlaps(body, checks === "static" ? c.before : atTime(time, dt, c, now), e)
+          overlapsWithin(e, body, checks === "static" ? c.before : atTime(time, dt, c, now))
         ) {
           return failed("blocked", state);
         }

@@ -1,4 +1,4 @@
-import type { Point, Rect } from "../rect.ts";
+import { insideWithin, overlapsWithin, type Point, type Rect } from "../rect.ts";
 import { fnv1a64 } from "./fnv1a64.ts";
 import { popSearchEntry, pushSearchEntry } from "./searchHeap.ts";
 import {
@@ -211,25 +211,8 @@ function union3(a: Readonly<Rect> | undefined, b: Readonly<Rect>, c: Readonly<Re
     y: top,
   };
 }
-function overlaps(epsilon: number, a: Readonly<Rect>, b: Readonly<Rect>): boolean {
-  return (
-    a.x < b.x + b.width - epsilon &&
-    b.x < a.x + a.width - epsilon &&
-    a.y < b.y + b.height - epsilon &&
-    b.y < a.y + a.height - epsilon
-  );
-}
 function finite(...values: number[]): boolean {
   return values.every(Number.isFinite);
-}
-// Whether `rect` lies inside `outer` widened by `margin` on every side.
-function inside(margin: number, outer: Readonly<Rect>, rect: Readonly<Rect>): boolean {
-  return (
-    rect.x >= outer.x - margin &&
-    rect.y >= outer.y - margin &&
-    rect.x + rect.width <= outer.x + outer.width + margin &&
-    rect.y + rect.height <= outer.y + outer.height + margin
-  );
 }
 function clamp(low: number, high: number, value: number): number {
   return Math.min(high, Math.max(low, value));
@@ -478,7 +461,7 @@ function spans<Id>(
         box.y < bounds.y - e ||
         box.x + w > bounds.x + bounds.width + e ||
         box.y + h > bounds.y + bounds.height + e ||
-        solids.some((s) => overlaps(e, box, s))
+        solids.some((s) => overlapsWithin(e, box, s))
       ) {
         return undefined;
       }
@@ -1198,7 +1181,7 @@ export function buildMovementMap<Id>(
         for (const x of columns) {
           const column: Rect = { height: height + h, width: w, x, y: top.y - h };
           if (
-            area.colliders.some((c) => c.kind === "solid" && overlaps(e, column, c.before)) ||
+            area.colliders.some((c) => c.kind === "solid" && overlapsWithin(e, column, c.before)) ||
             area.blocked(column)
           ) {
             continue;
@@ -1291,7 +1274,7 @@ export function buildMovementMap<Id>(
     for (const c of group) {
       sweep = union(sweep, c.sweep);
     }
-    return inside(e, window, sweep!);
+    return insideWithin(e, window, sweep!);
   });
   const merged = kept.map((group) => {
     const first = group[0]!;

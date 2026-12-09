@@ -1,8 +1,6 @@
-import type { Rect } from "../rect.ts";
+import { insideWithin, overlapsWithin, type Rect } from "../rect.ts";
 import {
   box,
-  inside,
-  overlaps,
   siblingSteps,
   stepKernel,
   supports,
@@ -248,7 +246,10 @@ function findKernel<Id>(
     state: request.start,
   };
   const terminal = (node: Node): TraversalResult<Id> | undefined => {
-    if (node.state.grounded && inside(request.goal, box(context, node.state), context.epsilon)) {
+    if (
+      node.state.grounded &&
+      insideWithin(context.epsilon, request.goal, box(context, node.state))
+    ) {
       // Validate even an empty witness against actual geometry and caller safety.
       const body = box(context, node.state);
       const time = request.timeSeconds + node.depth * context.dtSeconds;
@@ -264,8 +265,10 @@ function findKernel<Id>(
       }
       if (
         supports(context.epsilon, body, g.colliders, "before") &&
-        !g.colliders.some((c) => c.kind === "solid" && overlaps(body, c.before, context.epsilon)) &&
-        inside(context.bounds, body, context.epsilon) &&
+        !g.colliders.some(
+          (c) => c.kind === "solid" && overlapsWithin(context.epsilon, body, c.before),
+        ) &&
+        insideWithin(context.epsilon, context.bounds, body) &&
         terminalContext.safe({
           endSeconds: time,
           from: body,
