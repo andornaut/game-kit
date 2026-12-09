@@ -10,18 +10,64 @@ import { writeLayoutProperties } from "../layoutProperties.ts";
 export interface ButtonFrameContext {
   // Logical artwork units, excluding the lip or other non-face artwork.
   readonly faceInsets: ButtonFaceInsets;
-  // Actual CSS border widths in CSS pixels, already rounded by the caller's skin.
-  // Omit for borderless controls. This adapter never changes the native border or transform.
-  readonly borderWidths?: ButtonFaceInsets;
+  // Actual CSS border widths in CSS pixels, already rounded by the caller's skin, or "computed" to
+  // read the element's computed border widths at each call, after the caller's class and size
+  // changes. Omit for borderless controls. This adapter never changes the native border or
+  // transform.
+  readonly borderWidths?: ButtonFaceInsets | "computed";
+  // How "computed" treats a width it cannot read. "skip" (the default) writes nothing and returns
+  // false when the document has no window or any side is not a finite nonnegative number. "zero"
+  // reads a side that does not parse, and every side without a window, as 0; a parsed negative or
+  // infinite width still throws.
+  readonly unreadableBorders?: "skip" | "zero";
+}
+
+const COMPUTED_BORDERS = {
+  bottom: "borderBottomWidth",
+  left: "borderLeftWidth",
+  right: "borderRightWidth",
+  top: "borderTopWidth",
+} as const;
+
+// The element's computed border widths, or undefined to skip the write.
+function computedBorderWidths(
+  policy: NonNullable<ButtonFrameContext["unreadableBorders"]>,
+  element: HTMLElement,
+): ButtonFaceInsets | undefined {
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element);
+  if (style === undefined && policy === "skip") {
+    return undefined;
+  }
+  const width = (side: keyof typeof COMPUTED_BORDERS) => {
+    const value = Number.parseFloat(style?.[COMPUTED_BORDERS[side]] ?? "0");
+    return policy === "zero" && Number.isNaN(value) ? 0 : value;
+  };
+  const widths = {
+    bottom: width("bottom"),
+    left: width("left"),
+    right: width("right"),
+    top: width("top"),
+  };
+  return policy === "skip" &&
+    !Object.values(widths).every((value) => Number.isFinite(value) && value >= 0)
+    ? undefined
+    : widths;
 }
 
 // Apply on the control or its group. Reapply rounded border widths when the view unit changes.
 // Each scaled face inset plus metrics padding must cover that side's actual border width.
 export function setButtonFrame(context: ButtonFrameContext, element: HTMLElement): boolean {
+  const borderWidths =
+    context.borderWidths === "computed"
+      ? computedBorderWidths(context.unreadableBorders ?? "skip", element)
+      : context.borderWidths;
+  if (context.borderWidths === "computed" && borderWidths === undefined) {
+    return false;
+  }
   const values: Record<string, number | string> = {};
   for (const side of ["top", "right", "bottom", "left"] as const) {
     const inset = context.faceInsets[side];
-    const border = context.borderWidths?.[side] ?? 0;
+    const border = borderWidths?.[side] ?? 0;
     if (!Number.isFinite(inset) || inset < 0 || !Number.isFinite(border) || border < 0) {
       throw new RangeError("Face insets and CSS border widths must be finite and nonnegative");
     }

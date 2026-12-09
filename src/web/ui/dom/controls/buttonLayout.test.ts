@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ButtonPlacement, ButtonRole } from "../../../../ui/actions/buttonLayout.ts";
 import {
@@ -131,6 +131,90 @@ describe("setButtonFrame", () => {
       setButtonFrame({ borderWidths: { ...faceInsets, left: invalid }, faceInsets }, button),
     ).toThrow(RangeError);
     expect(button.outerHTML).toBe(before);
+  });
+
+  describe('borderWidths: "computed"', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const computed = (widths: Partial<Record<string, string>>) =>
+      vi
+        .spyOn(window, "getComputedStyle")
+        .mockImplementation(() => widths as unknown as CSSStyleDeclaration);
+    const borders = (element: HTMLElement) =>
+      (["top", "right", "bottom", "left"] as const).map((side) =>
+        element.style.getPropertyValue(`--ui-button-border-${side}`),
+      );
+    const WIDTHS = {
+      borderBottomWidth: "7px",
+      borderLeftWidth: "5.5px",
+      borderRightWidth: "4px",
+      borderTopWidth: "3px",
+    };
+
+    it("reads the element's computed border widths at each call", () => {
+      const button = document.createElement("button");
+      const read = computed(WIDTHS);
+      expect(setButtonFrame({ borderWidths: "computed", faceInsets }, button)).toBe(true);
+      expect(read).toHaveBeenLastCalledWith(button);
+      expect(borders(button)).toEqual(["3px", "4px", "7px", "5.5px"]);
+      computed({ ...WIDTHS, borderTopWidth: "1px" });
+      expect(setButtonFrame({ borderWidths: "computed", faceInsets }, button)).toBe(true);
+      expect(borders(button)[0]).toBe("1px");
+    });
+
+    // Chibi's policy: an unreadable side leaves the whole frame as it was.
+    it.each(["", "auto", "-1px", "Infinity"])(
+      "skips the whole write by default when a side reads %j",
+      (width) => {
+        const button = document.createElement("button");
+        setButtonFrame(
+          { borderWidths: { bottom: 2, left: 2, right: 2, top: 2 }, faceInsets },
+          button,
+        );
+        const before = button.outerHTML;
+        computed({ ...WIDTHS, borderLeftWidth: width });
+        const changed = { ...faceInsets, top: 9 };
+        expect(setButtonFrame({ borderWidths: "computed", faceInsets: changed }, button)).toBe(
+          false,
+        );
+        expect(
+          setButtonFrame(
+            { borderWidths: "computed", faceInsets: changed, unreadableBorders: "skip" },
+            button,
+          ),
+        ).toBe(false);
+        expect(button.outerHTML).toBe(before);
+      },
+    );
+
+    it("skips without a window by default and writes zero borders with zero", () => {
+      const detached = document.implementation.createHTMLDocument("");
+      expect(detached.defaultView).toBeNull();
+      const button = detached.createElement("button");
+      expect(setButtonFrame({ borderWidths: "computed", faceInsets }, button)).toBe(false);
+      expect(button.getAttribute("style")).toBeNull();
+      expect(
+        setButtonFrame({ borderWidths: "computed", faceInsets, unreadableBorders: "zero" }, button),
+      ).toBe(true);
+      expect(borders(button)).toEqual(["0px", "0px", "0px", "0px"]);
+    });
+
+    // Ada's policy: a side that does not parse is written as 0; a parsed invalid width throws.
+    it("writes zero for a side that does not parse with zero", () => {
+      const button = document.createElement("button");
+      computed({ ...WIDTHS, borderLeftWidth: "", borderTopWidth: undefined });
+      expect(
+        setButtonFrame({ borderWidths: "computed", faceInsets, unreadableBorders: "zero" }, button),
+      ).toBe(true);
+      expect(borders(button)).toEqual(["0px", "4px", "7px", "0px"]);
+      computed({ ...WIDTHS, borderLeftWidth: "-1px" });
+      expect(() =>
+        setButtonFrame({ borderWidths: "computed", faceInsets, unreadableBorders: "zero" }, button),
+      ).toThrow(RangeError);
+      expect(borders(button)).toEqual(["0px", "4px", "7px", "0px"]);
+    });
   });
 
   it("allows metrics to grow beyond the named minimum without changing frame compensation", () => {
