@@ -8,6 +8,7 @@
     "src/build/vite/buildInfo.d.ts",
     "src/build/vite/contentHash.ts",
     "src/build/vite/gameConfig.ts",
+    "src/build/vite/generatedStylesheetPlugin.ts",
     "src/build/vite/gitHead.ts",
     "src/build/vite/hashedIconsPlugin.ts",
     "src/build/vite/phaserBuild/phaserBuildPlugin.ts",

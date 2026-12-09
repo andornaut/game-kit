@@ -64,6 +64,7 @@ The inventory uses implementation paths relative to `src/`, and tests sit beside
 | `build/vite/phaserBuild/phaserBuildPlugin`, `build/vite/phaserBuild/phaserSource`, `build/vite/phaserBuild/phaserUses`                            | Vite, Node build time    | Reduced Phaser bundles from source, and a static check of a game's Phaser use                                  |
 | `build/vite/hashedIconsPlugin`, `build/vite/precache/precachePlugin`, `build/vite/precache/groupArchive`, `build/vite/precache/buildArchiveFiles` | Vite, Node build time    | Content-hashed icon names, the router worker, build manifest and pointer, and the group archive encoder        |
 | `build/vite/webManifestPlugin`                                                                                                                    | Vite, Node build time    | A value written into the web app manifest in dev and in the build output                                       |
+| `build/vite/generatedStylesheetPlugin`                                                                                                            | Vite, Node build time    | Stylesheets computed in TypeScript and served as CSS files                                                     |
 
 A module's directory names its environment, and its `tsconfig.<environment>.json` lists it explicitly.
 

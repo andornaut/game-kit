@@ -54,6 +54,31 @@ default hook order. `hashedIconsPlugin` emits the manifest earlier in the same h
 game lists this plugin after it, and `precachePlugin` reads the manifest later in its `post`
 ordered hook.
 
+## Generated stylesheets
+
+`build/generatedStylesheetPlugin` serves CSS a game computes in TypeScript at build time as a
+file, so the page's `style-src 'self'` CSP holds without inline style. It exports one plugin per
+delivery route rather than one plugin with a mode option, since each route takes different
+options and hooks:
+
+- `generatedStylesheetModulePlugin` serves a virtual CSS module the game's script imports. The
+  id ends in `.css`, so Vite's CSS pipeline bundles it into the importing chunk's stylesheet.
+  Each load evaluates the source module with `runnerImport` and `configFile: false`, so an edit
+  shows on the next load without a stale module cache.
+- `generatedStylesheetTransformPlugin` fills a stylesheet the page links directly, which paints
+  before any script runs. Its `pre` transform replaces `var(--<prefix>-<name>)` with values from
+  a record export, and only for the exact stylesheet path.
+- `generatedStylesheetLinkPlugin` takes CSS computed once when the Vite config loads, writes it
+  under a content-hashed name in the assets directory and links it before `</head>` on pages that
+  hold a marker. Its `post` HTML transform runs after Vite's own, and the dev server answers the
+  same path with the same bytes. It has no watch, since the text is fixed for the config's
+  lifetime.
+
+The first two register the source and every file its evaluation read as watch files. On the dev
+server a change to one reloads the stylesheet module in every environment. `stubStylesheetImports` loads
+`.css` imports as empty modules during evaluation, because Vite's CSS transform needs state only
+its build start sets, while `?raw` imports keep their text.
+
 ## Work items
 
 | ID      | Title                                        | Link                             |

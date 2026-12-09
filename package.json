@@ -70,6 +70,7 @@
     "./build/buildVersion": "./src/build/buildVersion.ts",
     "./build/contentHash": "./src/build/vite/contentHash.ts",
     "./build/gameConfig": "./src/build/vite/gameConfig.ts",
+    "./build/generatedStylesheetPlugin": "./src/build/vite/generatedStylesheetPlugin.ts",
     "./build/gitHead": "./src/build/vite/gitHead.ts",
     "./build/groupArchive": "./src/build/vite/precache/groupArchive.ts",
     "./build/hashedIcons": "./src/build/hashedIcons.ts",
