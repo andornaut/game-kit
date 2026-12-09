@@ -26,8 +26,27 @@ describe("progressAt", () => {
 });
 
 describe("easeProgress", () => {
+  it("eases quadratically in and out as Archie's walk-up and Ada's fleck reach do", () => {
+    for (const progress of [0, 0.2, 0.5, 0.75, 1]) {
+      expect(easeProgress("quadIn", progress)).toBe(progress * progress);
+      // Ada src/art/weaponEffects.ts: 1 - (1 - m) ** 2.
+      expect(easeProgress("quadOut", progress)).toBe(1 - (1 - progress) ** 2);
+      // Archie src/home/returnHome.ts walkUpOffset: left * left, left = 1 - t.
+      const left = 1 - progress;
+      expect(1 - easeProgress("quadOut", progress)).toBeCloseTo(left * left, 12);
+    }
+  });
+
   it("has fixed endpoints and symmetric sine easing", () => {
-    for (const easing of ["linear", "sineIn", "sineInOut", "sineOut", "smoothstep"] as const) {
+    for (const easing of [
+      "linear",
+      "quadIn",
+      "quadOut",
+      "sineIn",
+      "sineInOut",
+      "sineOut",
+      "smoothstep",
+    ] as const) {
       expect(easeProgress(easing, -Infinity)).toBe(0);
       expect(easeProgress(easing, Infinity)).toBe(1);
       expect(easeProgress(easing, Number.NaN)).toBeNaN();
@@ -38,6 +57,11 @@ describe("easeProgress", () => {
       }
     }
     expect(easeProgress("sineInOut", 0.25)).toBeLessThan(0.25);
+    for (const progress of [0, 0.1, 0.25, 0.5, 0.9, 1]) {
+      expect(easeProgress("quadIn", progress) + easeProgress("quadOut", 1 - progress)).toBeCloseTo(
+        1,
+      );
+    }
     expect(easeProgress("sineInOut", 0.75)).toBeGreaterThan(0.75);
   });
 

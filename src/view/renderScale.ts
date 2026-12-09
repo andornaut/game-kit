@@ -81,6 +81,17 @@ export function viewShift(
   return { x: view.x / fit.zoom, y: view.y / fit.zoom };
 }
 
+// The inverse of viewShift: where a point in the whole backing's logical coordinates, such as a
+// pointer on the canvas, sits in the view's own coordinates. view as for viewShift.
+export function viewPoint(
+  fit: RenderFit,
+  point: Readonly<Point>,
+  view: Readonly<Pick<Rect, "x" | "y">> = topCentredViewport(fit),
+): Point {
+  const shift = viewShift(fit, view);
+  return { x: point.x - shift.x, y: point.y - shift.y };
+}
+
 // Texels for a screen-density texture logical pixels long, drawn at zoom device pixels per
 // logical pixel: at least one.
 export function densityTexels(zoom: number, logical: number): number {

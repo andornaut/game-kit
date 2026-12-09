@@ -10,6 +10,7 @@ import {
   renderFit,
   renderScale,
   topCentredViewport,
+  viewPoint,
   viewShift,
 } from "./renderScale.ts";
 
@@ -146,6 +147,25 @@ describe("view placement in the backing", () => {
       for (const key of ["height", "width", "x", "y"] as const) {
         expect(Object.is(bounds[key], archie[key])).toBe(true);
       }
+    }
+  });
+
+  it("maps a canvas point back into the view as Chibi's shifted(shift, point, -1) does", () => {
+    for (const fit of FITS) {
+      const shift = chibiViewShift(fit);
+      for (const point of [
+        { x: 0, y: 0 },
+        { x: 123.5, y: 77.25 },
+      ]) {
+        expect(viewPoint(fit, point)).toStrictEqual({ x: point.x - shift.x, y: point.y - shift.y });
+        const back = viewShift(fit);
+        const there = viewPoint(fit, point);
+        expect(there.x + back.x).toBeCloseTo(point.x, 9);
+        expect(there.y + back.y).toBeCloseTo(point.y, 9);
+      }
+      const ada = adaPlayViewport(fit);
+      const shifted = viewPoint(fit, { x: 10, y: 20 }, ada);
+      expect(shifted).toStrictEqual({ x: 10 - adaViewShift(fit).x, y: 20 - adaViewShift(fit).y });
     }
   });
 
