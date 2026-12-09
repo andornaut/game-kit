@@ -90,6 +90,17 @@ export function staticBundleDependencies(
   return dependencyClosure(false, bundle, entryFileNames);
 }
 
+// The bundle files the roots reach only through a dynamic import: bundleDependencies less
+// staticBundleDependencies, sorted. With build/precachePlugin's bundleRoots, these are the files a
+// site loads only once a script imports them lazily, such as a game loaded after its install.
+export function deferredBundleFiles(
+  bundle: Readonly<Record<string, BundleFile>>,
+  rootFileNames: readonly string[],
+): string[] {
+  const direct = new Set(staticBundleDependencies(bundle, rootFileNames));
+  return bundleDependencies(bundle, rootFileNames).filter((fileName) => !direct.has(fileName));
+}
+
 // The icons a web app manifest names.
 export function webManifestIconUrls(manifestJson: unknown): string[] {
   const icons = (manifestJson as { icons?: unknown } | null)?.icons;

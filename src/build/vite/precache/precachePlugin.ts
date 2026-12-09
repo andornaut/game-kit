@@ -29,6 +29,7 @@ import { isBuildId } from "../../buildVersion.ts";
 import {
   bundleDependencies,
   type BundleFile,
+  deferredBundleFiles,
   precacheFingerprint,
   rootRelativeUrls,
   staticBundleDependencies,
@@ -79,8 +80,14 @@ export interface PrecachePluginOptions {
   // Assign each canonical offline URL to a stable update group. Sound alternatives of each format
   // form their own group under that name, tagged with the format.
   readonly updateGroup?: (url: string) => string;
-  // Install from the prebuilt groups and omit selected logical URLs from the loose output.
-  readonly groupedFirstInstall?: { readonly archiveOnly: (url: string) => boolean };
+  // Install from the prebuilt groups and omit selected logical URLs from the loose output: each
+  // listed URL archiveOnly selects and, with deferDynamicImports, each listed bundle file the
+  // site reaches only through a dynamic import (deferredBundleFiles from bundleRoots). Needs at
+  // least one of the two.
+  readonly groupedFirstInstall?: {
+    readonly archiveOnly?: (url: string) => boolean;
+    readonly deferDynamicImports?: true;
+  };
   // Omit the decoded archive-<sha256>-0.bin copy of each compressed group, which only pages on
   // GameKit 0.72.0 and earlier read. Set once no live client predates the compressed transport.
   // Requires updateGroup.
@@ -109,6 +116,45 @@ export interface PrecachePluginOptions {
   // The worker's file name in the build output; DEFAULT_SERVICE_WORKER_FILE_NAME ("sw.js") when
   // unset.
   serviceWorkerFileName?: string;
+}
+
+// A build output file as bundleRoots reads it: a chunk, which may be an entry, or an asset with
+// its source. A Rollup or Vite output bundle's files fit as they are.
+export interface BundleOutputFile extends BundleFile {
+  isEntry?: boolean;
+  source?: string | Uint8Array;
+}
+
+// The bundle files a built site loads before any dynamic import runs: every entry chunk, every
+// HTML page, and each bundle file a page or stylesheet (.html or .css) in the bundle names by a
+// root-relative URL (rootRelativeUrls, without its query or fragment), sorted. A URL the bundle
+// does not hold, such as a route or a public file copied later, is left out.
+export function bundleRoots(bundle: Readonly<Record<string, BundleOutputFile>>): string[] {
+  const decoder = new TextDecoder();
+  const roots = new Set<string>();
+  for (const [fileName, file] of Object.entries(bundle)) {
+    if (file.type === "chunk") {
+      if (file.isEntry === true) {
+        roots.add(fileName);
+      }
+      continue;
+    }
+    if (!/\.(?:css|html)$/.test(fileName)) {
+      continue;
+    }
+    if (fileName.endsWith(".html")) {
+      roots.add(fileName);
+    }
+    const { source = "" } = file;
+    const text = typeof source === "string" ? source : decoder.decode(source);
+    for (const url of rootRelativeUrls(text)) {
+      const linked = url.slice(1).split(/[?#]/, 1)[0] ?? "";
+      if (Object.hasOwn(bundle, linked)) {
+        roots.add(linked);
+      }
+    }
+  }
+  return [...roots].sort();
 }
 
 // Sound alternatives split from their named group by format, so a device downloads only its own
@@ -258,6 +304,12 @@ export function precachePlugin({
       throw new TypeError(
         "precache: groupedFirstInstall cannot be combined with packs or wholeBuild",
       );
+    }
+    if (
+      groupedFirstInstall.archiveOnly === undefined &&
+      groupedFirstInstall.deferDynamicImports !== true
+    ) {
+      throw new TypeError("precache: groupedFirstInstall needs archiveOnly or deferDynamicImports");
     }
   }
   if (updateGroup !== undefined && wholeBuild === true) {
@@ -500,32 +552,20 @@ export function precachePlugin({
               cacheKeyFor,
             ),
           );
-          // Find the direct closure of all emitted entry pages, excluding lazy imports.
-          const entryFiles: string[] = [];
-          for (const [fileName, file] of Object.entries(bundle)) {
-            if (file.type === "chunk") {
-              if (file.isEntry) {
-                entryFiles.push(fileName);
-              }
-            } else if (fileName.endsWith(".html")) {
-              directUrls.add(cacheKeyFor(`/${fileName}`));
-              const html =
-                typeof file.source === "string" ? file.source : decoder.decode(file.source);
-              for (const url of rootRelativeUrls(html)) {
-                directUrls.add(cacheKeyFor(url));
-              }
-            }
-          }
-          const staticFiles = staticBundleDependencies(
-            bundle as Readonly<Record<string, BundleFile>>,
-            [...entryFiles, ...[...directUrls].map((url) => url.slice(1))],
-          );
-          for (const fileName of staticFiles) {
+          // The direct closure of every entry, page and stylesheet link, excluding lazy imports.
+          const files = bundle as Readonly<Record<string, BundleOutputFile>>;
+          const roots = [...bundleRoots(files), ...[...directUrls].map((url) => url.slice(1))];
+          for (const fileName of staticBundleDependencies(files, roots)) {
             directUrls.add(cacheKeyFor(`/${fileName}`));
           }
+          const deferredUrls = new Set(
+            groupedFirstInstall.deferDynamicImports === true
+              ? deferredBundleFiles(files, roots).map((fileName) => cacheKeyFor(`/${fileName}`))
+              : [],
+          );
 
           for (const url of [...listed.keys()].sort()) {
-            if (!groupedFirstInstall.archiveOnly(url)) {
+            if (!deferredUrls.has(url) && groupedFirstInstall.archiveOnly?.(url) !== true) {
               continue;
             }
             if (directUrls.has(url)) {

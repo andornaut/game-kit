@@ -4,6 +4,7 @@ import type { CachePolicy } from "../web/pwa/cachePolicy.ts";
 import {
   bundleDependencies,
   type BundleFile,
+  deferredBundleFiles,
   precacheFingerprint,
   quotedRootRelativeUrls,
   rootRelativeUrls,
@@ -106,6 +107,42 @@ describe("bundleDependencies", () => {
       "assets/main.js",
       "assets/shared.js",
     ]);
+    expect(bundle).toEqual(before);
+  });
+});
+
+describe("deferredBundleFiles", () => {
+  const bundle: Record<string, BundleFile> = {
+    "assets/game.js": { imports: ["assets/shared.js", "assets/world.js"], type: "chunk" },
+    "assets/linked-lazy.js": { type: "chunk" },
+    "assets/orphan.png": { type: "asset" },
+    "assets/play.js": {
+      dynamicImports: ["assets/game.js", "assets/linked-lazy.js"],
+      imports: ["assets/shared.js"],
+      type: "chunk",
+    },
+    "assets/shared.js": { type: "chunk" },
+    "assets/world.js": {
+      type: "chunk",
+      viteMetadata: { importedAssets: new Set(["assets/world.png"]), importedCss: new Set() },
+    },
+    "assets/world.png": { type: "asset" },
+  };
+
+  it("finds what the roots reach only through a dynamic import", () => {
+    const before = structuredClone(bundle);
+    expect(deferredBundleFiles(bundle, ["assets/linked-lazy.js", "assets/play.js"])).toEqual([
+      "assets/game.js",
+      "assets/world.js",
+      "assets/world.png",
+    ]);
+    expect(deferredBundleFiles(bundle, ["assets/play.js"])).toEqual([
+      "assets/game.js",
+      "assets/linked-lazy.js",
+      "assets/world.js",
+      "assets/world.png",
+    ]);
+    expect(deferredBundleFiles(bundle, ["assets/game.js"])).toEqual([]);
     expect(bundle).toEqual(before);
   });
 });

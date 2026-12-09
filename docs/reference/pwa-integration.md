@@ -258,14 +258,19 @@ still has one activation, and interrupted staging preserves the active build.
 First install can use the current build’s ordinary files or install packs.
 Grouped staging requires a controller that supports group archives.
 
-Set `groupedFirstInstall: { archiveOnly }` with `updateGroup` to use the same
-prebuilt group archives for first install and updates. The game supplies an
-`archiveOnly(url)` predicate for emitted members that only need to be served
-inside the installed game. These members stay in the build manifest and group
-archives. Keep bootstrap resources and anything the site serves directly out
-of the predicate. Keep selected members out of any separate public asset copy
-step as well. This option uses static archives and is incompatible with install
-packs and whole-build archives.
+Set `groupedFirstInstall` with `updateGroup` to use the same prebuilt group
+archives for first install and updates. It selects the emitted members that
+only need to be served inside the installed game with `archiveOnly(url)`, a
+predicate the game supplies, `deferDynamicImports: true`, or both.
+`deferDynamicImports` selects every listed bundle file the site reaches only
+through a dynamic import, such as the game a page imports after its install
+([deferred bundle files](../design/build.md#dependency-closure)). These members
+stay in the build manifest and group archives. Keep bootstrap resources and
+anything the site serves directly out of the predicate; the build fails for a
+selected file that an entry, page or stylesheet loads directly. Keep selected
+members out of any separate public asset copy step as well. This option uses
+static archives and is incompatible with install packs and whole-build
+archives.
 
 Sound alternatives form their own group per format under the name
 `updateGroup` returns, and the pointer tags each such group with its

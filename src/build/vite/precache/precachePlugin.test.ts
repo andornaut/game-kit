@@ -38,7 +38,12 @@ import {
 import { CI_COMMIT_VARIABLE } from "../../buildVersion.ts";
 import { gitBuildMetadata, gitHead } from "../gitHead.ts";
 import { assertClassicWorker } from "./classicWorker.ts";
-import { precachePlugin, type PrecachePluginOptions } from "./precachePlugin.ts";
+import {
+  type BundleOutputFile,
+  bundleRoots,
+  precachePlugin,
+  type PrecachePluginOptions,
+} from "./precachePlugin.ts";
 
 const POLICY: CachePolicy = {
   cacheNamePrefix: "game-",
@@ -223,6 +228,42 @@ async function precache({
   const manifest = validateBuildManifest(json(pointer.manifest.slice(1)));
   return { manifest, output, pointer };
 }
+
+describe("bundleRoots", () => {
+  it("roots every entry, page and file a page or stylesheet links, without query or fragment", () => {
+    const bundle: Record<string, BundleOutputFile> = {
+      "assets/backdrop.png": { source: new Uint8Array([1]), type: "asset" },
+      "assets/game.js": { type: "chunk" },
+      "assets/home.js": { isEntry: true, type: "chunk" },
+      "assets/linked.js": { type: "chunk" },
+      "assets/orphan.png": { source: "unlinked", type: "asset" },
+      "assets/play.js": { dynamicImports: ["assets/game.js"], isEntry: true, type: "chunk" },
+      "assets/site.css": {
+        source: "body { background: url(/assets/backdrop.png#a); }",
+        type: "asset",
+      },
+      "index.html": {
+        source: '<link href="/assets/site.css?v=2"><a href="/play/"></a><img src="/missing.png">',
+        type: "asset",
+      },
+      "play/index.html": {
+        source: new TextEncoder().encode('<script src="/assets/linked.js"></script>'),
+        type: "asset",
+      },
+    };
+    const before = structuredClone(bundle);
+    expect(bundleRoots(bundle)).toEqual([
+      "assets/backdrop.png",
+      "assets/home.js",
+      "assets/linked.js",
+      "assets/play.js",
+      "assets/site.css",
+      "index.html",
+      "play/index.html",
+    ]);
+    expect(bundle).toEqual(before);
+  });
+});
 
 describe("precachePlugin", { timeout: 60_000 }, () => {
   it("emits the pointer and the immutable manifest named by the version", async () => {
@@ -690,6 +731,69 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     }
   });
 
+  it("archives what only a dynamic import reaches with deferDynamicImports", async () => {
+    const root = site("icon");
+    writeFileSync(
+      join(root, "main.js"),
+      'import { boot } from "./boot.js"; boot(); globalThis.loadGame = () => import("./lazy.js");',
+    );
+    writeFileSync(join(root, "boot.js"), "export const boot = () => console.log('boot');");
+    writeFileSync(
+      join(root, "lazy.js"),
+      'import { boot } from "./boot.js"; boot(); export const game = true;',
+    );
+    const art = (url: string) => url === "/art/archive.png";
+    const options: Build = {
+      emitted: { "art/archive.png": "archive only" },
+      hashedFiles: () => ({ sounds: {}, urls: ["/art/archive.png"] }),
+      root,
+      updateGroup: (url) => (url.startsWith("/art/") ? "art" : "boot"),
+    };
+    const explicit = await precache({
+      ...options,
+      groupedFirstInstall: {
+        archiveOnly: (url) => art(url) || /^\/assets\/lazy-.*\.js$/.test(url),
+      },
+    });
+    const derived = await precache({
+      ...options,
+      groupedFirstInstall: { archiveOnly: art, deferDynamicImports: true },
+    });
+    expect(derived.pointer).toEqual(explicit.pointer);
+    expect([...derived.output.keys()].sort()).toEqual([...explicit.output.keys()].sort());
+    const lazy = derived.manifest.files.filter(({ url }) => /^\/assets\/lazy-/.test(url));
+    expect(lazy).toHaveLength(1);
+    expect(derived.output.has(lazy[0]!.url.slice(1))).toBe(false);
+    expect(derived.output.has("art/archive.png")).toBe(false);
+
+    const codeOnly = await precache({
+      ...options,
+      groupedFirstInstall: { deferDynamicImports: true },
+    });
+    expect(codeOnly.output.has(lazy[0]!.url.slice(1))).toBe(false);
+    expect(codeOnly.output.has("art/archive.png")).toBe(true);
+    const direct = codeOnly.manifest.files.filter(({ url }) =>
+      /^\/assets\/index-.*\.js$/.test(url),
+    );
+    expect(direct).toHaveLength(1);
+    expect(codeOnly.output.has(direct[0]!.url.slice(1))).toBe(true);
+  });
+
+  it("keeps art a built stylesheet links hosted", async () => {
+    await expect(
+      precache({
+        emitted: {
+          "art/backdrop.png": "backdrop",
+          "art/site.css": "body { background: url(/art/backdrop.png); }",
+          "gallery/index.html": '<link rel="stylesheet" href="/art/site.css">',
+        },
+        groupedFirstInstall: { archiveOnly: (url) => url === "/art/backdrop.png" },
+        hashedFiles: () => ({ sounds: {}, urls: ["/art/backdrop.png"] }),
+        updateGroup: () => "group",
+      }),
+    ).rejects.toThrow("groupedFirstInstall must serve bootstrap URL /art/backdrop.png directly");
+  });
+
   it.each(["/", "/icon.png", "/sw.js", "entry CSS", "entry script"] as const)(
     "keeps the direct bootstrap %s hosted",
     async (protectedFile) => {
@@ -1113,6 +1217,11 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
         "precache: groupedFirstInstall cannot be combined with packs or wholeBuild",
       ],
     ),
+    [
+      "grouped first install that selects nothing",
+      { groupedFirstInstall: {}, updateGroup: () => "group" },
+      "precache: groupedFirstInstall needs archiveOnly or deferDynamicImports",
+    ],
     [
       "omitted decoded group copies without update groups",
       { omitDecodedGroupCopies: true },
