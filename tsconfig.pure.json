@@ -25,6 +25,7 @@
     "src/clock/timer.ts",
     "src/colour.ts",
     "src/fnv1a64.ts",
+    "src/input/heldKeys.ts",
     "src/input/hold.ts",
     "src/input/index.ts",
     "src/input/listScroll.ts",

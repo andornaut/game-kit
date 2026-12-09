@@ -1,0 +1,80 @@
+import {
+  admitsShortcutKey,
+  admitsShortcutTarget,
+  type ShortcutEvent,
+  type ShortcutEventOptions,
+  type ShortcutTargetEvent,
+  type ShortcutTargetOptions,
+} from "./shortcutKeys.ts";
+
+// The gameplay keys a player holds, such as movement, by KeyboardEvent.code. A key down that the
+// shortcut admission and the caller admit is the game's: its default is prevented, and it is held
+// unless it is an auto-repeat, so a repeat never revives a key a clear released. Key up always
+// releases. Duck-typed like shortcutKeys, so it needs no DOM; web/input/dom/heldKeys binds it to a
+// page.
+
+export interface HeldKeyEvent extends ShortcutEvent, ShortcutTargetEvent {
+  readonly code: string;
+  preventDefault(): void;
+}
+
+export interface HeldKeysOptions {
+  // The gameplay keys, by KeyboardEvent.code.
+  readonly codes: ReadonlySet<string>;
+  // The caller's admission at key down, such as its modal input gate and whether the target is
+  // bare play. Default: every key.
+  readonly accepts?: (event: HeldKeyEvent) => boolean;
+  // The shortcut admission (admitsShortcutKey) at key down, and the target half at focus().
+  // Default {}: composition, system modifiers, a prevented key, keyCode 229 and text entry reject.
+  readonly admission?: ShortcutEventOptions & ShortcutTargetOptions;
+}
+
+export interface HeldKeys {
+  // The codes held now. Live: it changes as keys go down and up.
+  readonly held: ReadonlySet<string>;
+  // A key down: prevents an admitted gameplay key's default and holds it unless it repeats.
+  // Returns whether it newly held the key.
+  down(event: HeldKeyEvent): boolean;
+  up(event: { readonly code: string }): void;
+  // Releases every key, such as when the modal gate changes or the page loses focus.
+  clear(): void;
+  // The focus moved to target: releases each held key the target owns (the admission's target
+  // half), such as every key in a text field.
+  focus(target: unknown): void;
+  has(code: string): boolean;
+}
+
+export function createHeldKeys(options: HeldKeysOptions): HeldKeys {
+  const { accepts, admission = {}, codes } = options;
+  const held = new Set<string>();
+  return {
+    clear: () => held.clear(),
+    down(event) {
+      if (
+        !codes.has(event.code) ||
+        !admitsShortcutKey(admission, event) ||
+        (accepts !== undefined && !accepts(event))
+      ) {
+        return false;
+      }
+      event.preventDefault();
+      if (event.repeat === true || held.has(event.code)) {
+        return false;
+      }
+      held.add(event.code);
+      return true;
+    },
+    focus(target) {
+      for (const code of [...held]) {
+        if (!admitsShortcutTarget(admission, { code, target })) {
+          held.delete(code);
+        }
+      }
+    },
+    has: (code) => held.has(code),
+    held,
+    up(event) {
+      held.delete(event.code);
+    },
+  };
+}

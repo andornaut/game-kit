@@ -1,4 +1,10 @@
 // What other areas import from input/; consumers import the package exports.
+export {
+  createHeldKeys,
+  type HeldKeyEvent,
+  type HeldKeys,
+  type HeldKeysOptions,
+} from "./heldKeys.ts";
 export { type HoldPress, type HoldRule, moveHold, startHold, tickHold } from "./hold.ts";
 export { type ModalInputGate, type ModalInputScope } from "./modalInput.ts";
 export { followOnePress } from "./onePress.ts";

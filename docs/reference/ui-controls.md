@@ -51,6 +51,24 @@ Load it before the first paint, so the pre-script loading screen is covered too:
 
 Rules express each control policy. For example, `{ keys: ({ code }) => code === "ArrowLeft" || code === "ArrowRight", selector: 'input[type="range" i], [role="slider"]', self: true }` leaves horizontal adjustment to a slider and admits vertical keys, `{ keys: ({ code }) => code === "Enter" || code === "Space", selector: "button" }` leaves confirmation to a native button, and `activators: "reject"` leaves every key to an activator. A rule for `dialog[open]` leaves keys to an open native dialog.
 
+## Held gameplay keys
+
+`createHeldKeys(options)` from `runtime/input/heldKeys` keeps the gameplay keys a player holds, such as movement, by `KeyboardEvent.code`. `codes` names the keys, `admission` is the [shortcut admission](#shortcut-key-admission) (`admitsShortcutKey` options, default `{}`) and `accepts(event)` is the caller's own, such as its modal input gate and a bare play target. `down(event)` prevents the default of an admitted gameplay key and holds it unless it is an auto-repeat, so a repeat never revives a key a clear released. It returns whether it newly held the key, for an action on the first press. `up(event)` releases the key whatever its target, `clear()` releases every key, `focus(target)` releases each held key the target owns under the admission's target half (every key in text entry by default, every key on a button with `activators: "reject"`), and `has(code)` and the live `held` set read them. It needs no DOM.
+
+`bindHeldKeys(context, held)` from `runtime/web/input/dom/heldKeys` binds it to a page: key down and up on `context.keys` (default `context.view`, the window), `focus` on every `focusin` in the document, and `clear` on the window's blur, on a hidden page or `pagehide` (`watchPageHideSignals`) and on each change `context.subscribe(invalidate)` reports, such as the modal input gate's. The returned removal also clears the keys. Read `held` from the game loop.
+
+```ts
+const keys = createHeldKeys({
+  accepts: () => gate.accepts() && !playCovered(),
+  admission: { activators: "reject", keyCode229: "admit" },
+  codes: MOVE_KEYS,
+});
+const unbind = bindHeldKeys(
+  { subscribe: (invalidate) => gate.subscribe(invalidate), view: window },
+  keys,
+);
+```
+
 ## Dialog-subtree isolation
 
 `runtime/web/ui/dom/modalLayer` accepts `ModalOptions.isolation: "dialog"` to keep only the top dialog subtree interactive. Omission or `"layer"` retains the existing containing-layer behaviour. Strict mode also keeps its `live` elements interactive, after the dialog's controls in the focus order. Each must be a distinct element under the root, outside the dialog and not holding it, the backdrop, another live element or a card below, else `open` throws `RangeError`. `open` copies the list. A live element the game detaches, hides or makes inert takes no input. Optional `backdrop` names the exact element allowed to receive pointer actions outside the dialog. Its other descendants are not allowed. The caller retains the original outside-dismissal callback and mandatory-choice policy.
