@@ -4,10 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Scroller tab stops in every engine and the required graphics Copy hold in 0.130.0
+## Build identity attestation, scroller tab stops in every engine and the required graphics Copy hold in 0.130.0
 
 Adopt 0.129.0 first or in the same commit. Breaking for `mountGraphicsStatus` types only.
 
+- Build identity: a build without a readable Git repository (such as a game container that masks `.git`) attests its source with `GAME_KIT_SOURCE_REVISION` (the full commit) and `GAME_KIT_SOURCE_CLEAN` (`true` or `false`), exported as `SOURCE_REVISION_VARIABLE` and `SOURCE_CLEAN_VARIABLE` from `build/buildVersion`. Git state still wins when readable; a clean, valid attestation that matches `WORKERS_CI_COMMIT_SHA` (when set) yields `buildId`, and malformed values yield none. Export both in the container's bundle step from `CHECK_REVISION` and `CHECK_SOURCE_DIRTY` (inverted) before `vite build`, so hosted builds stop reporting no build id.
 - Scrollers: a scrolling marked scroller that holds a shown, enabled focusable control takes a Kit-owned `tabindex="-1"`, removed once it fits, so it stays out of the Tab order in Firefox too. Clicking it outside its controls focuses it without a ring, and Up and Down then scroll it. Update tests that expect no tabindex on such a scroller to expect `"-1"`. A game tabindex is unchanged.
 - `mountGraphicsStatus` takes exactly one of `bindHoldAction` (the root's `actions.bindHoldAction`, or the root-free `bindHoldAction` from `runtime/web/ui/dom/actionRoot`) or `createCopyAction`; neither or both is a type error (and a `TypeError` at mount from plain JavaScript), and the click-only default Copy is gone. Ada, Archie and Chibi already pass one.
 
