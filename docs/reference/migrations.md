@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Scroller ring layer and ring room padding in 0.131.0
+
+Adopt 0.130.0 first or in the same commit. Breaking for scroller styling.
+
+- A keyboard-focused scroller's ring is drawn on its `::before`, a Kit-owned layer over the scroller's own background and border image and under its content, held in place while scrolling by a scroll-driven translate. A game face drawn with a `border-image` fill no longer hides it, and a game `box-shadow` on the scroller no longer replaces it. Keep the scroller's `::before` free. While the ring shows, the scroller gets `isolation: isolate`, and `position: relative` unless a game rule positions it, so absolutely positioned children of a static scroller are placed relative to the scroller. Capture focused scrollers with animations allowed (Playwright `animations: "disabled"` draws the layer in the wrong place after a scroll). In Chromium at DPR 1 a focused scroller's text draws with greyscale smoothing.
+- Ring room owns the scroller's padding and `box-sizing`: padding on every side is the ring depth plus `--ui-scroll-padding` (the game's own padding, default `0px`), with `box-sizing: content-box`, so a game with its own padding adopts ring room with no shift. A game `padding` or `box-sizing` rule on a ring-room scroller is ignored: set its padding through `--ui-scroll-padding` and give sizes as content sizes.
+
 ## Build identity attestation, scroller tab stops in every engine and the required graphics Copy hold in 0.130.0
 
 Adopt 0.129.0 first or in the same commit. Breaking for `mountGraphicsStatus` types only.
