@@ -94,6 +94,14 @@ workflow pin in one commit; do not bump Game Kit alone.
   still re-exports it.
 - `mountGraphicsStatus` takes `bindHoldAction`: pass the root's `actions.bindHoldAction` so the
   default Copy refuses under modals.
+- Kit form rows and press contexts measure in the turned frame's axes. `readFrameAxes(document)`
+  and `frameBox(axes, element)` (`runtime/web/view/dom/frameAxes`) measure a game's own layout the
+  same way; a game deletes its own rotated-frame measurement and adopts `measureFormRowPaint`.
+- `createHostedDialoguePanel({ previous, next }, host)` mounts the dialogue panel's parts and paging
+  inside an existing card body, with no header, footer or close; call `layout({ width, lead })`.
+  A game deletes its own in-card dialogue panel.
+- `--ui-close-disc`, `--ui-close-disc-colour` and `--ui-close-disc-focus-colour` draw a resting
+  disc around the close face; a game deletes its own disc style.
 
 ## Shared game APIs in 0.124.0
 
