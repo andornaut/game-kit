@@ -43,6 +43,31 @@ ignored. The returned stop function is idempotent and safe to call inside
 `onTeardown`. Restore platform Back after a back-forward cache return through
 `createPageBackNavigation` (below); other restore work stays with the caller.
 
+## Audio after the first unlock
+
+Use `keepAudioRunning({ source, allowed?, visibility?, onResumeError? }, window)`
+from `runtime/web/pwa/dom/audioUnlock` when a phone can stop a running
+`AudioContext` again (a call, Siri, switching apps). It listens for every
+`AUDIO_UNLOCK_EVENTS` type on the window in the capture phase (passive) and
+never stops after the first unlock. Each gesture, while `allowed()` (asked each
+time, default true) holds, resumes a context whose state is `suspended` or
+`interrupted`, never a `closed` one. `source` is one of two kinds:
+
+- `{ kind: "existing", get }`: `get()` is read on each gesture and resume, and
+  `undefined` (no context yet, or a sound manager without Web Audio) is
+  skipped. Disposal leaves the context open.
+- `{ kind: "lazy", create }`: `create()` runs only inside an allowed gesture
+  while there is no context. A `create` that throws leaves none and the next
+  gesture tries again. Disposal closes the created context and ignores a
+  rejection.
+
+With `visibility: document`, each return to the foreground (`watchVisibility`)
+resumes too. The returned `{ context, resume, dispose }` gives the current
+context (`undefined` after disposal), `resume()` for an unmute or volume change
+(it never creates a context), and an idempotent `dispose()` that removes the
+listeners. `onResumeError` receives only the first rejected or thrown resume.
+`unlockAudioOnFirstGesture` keeps its one-shot behaviour.
+
 ## Build output
 
 `build/precachePlugin` builds the worker entry through Vite's isolated worker pipeline as one self-contained classic script, which embeds no manifest. Shared page modules cannot split it into ESM chunks, and the build rejects worker imports or additional emitted files. Games keep classic registration through `createLaunch`.
