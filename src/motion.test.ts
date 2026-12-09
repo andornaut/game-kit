@@ -27,9 +27,12 @@ describe("progressAt", () => {
 
 describe("easeProgress", () => {
   it("has fixed endpoints and symmetric sine easing", () => {
-    for (const easing of ["linear", "sineInOut", "smoothstep"] as const) {
+    for (const easing of ["linear", "sineIn", "sineInOut", "sineOut", "smoothstep"] as const) {
       expect(easeProgress(easing, -Infinity)).toBe(0);
       expect(easeProgress(easing, Infinity)).toBe(1);
+      expect(easeProgress(easing, Number.NaN)).toBeNaN();
+    }
+    for (const easing of ["linear", "sineInOut", "smoothstep"] as const) {
       for (const progress of [0, 0.1, 0.25, 0.5, 0.9, 1]) {
         expect(easeProgress(easing, progress) + easeProgress(easing, 1 - progress)).toBeCloseTo(1);
       }
@@ -105,5 +108,31 @@ describe("segmentAt", () => {
       expect(forward.x).toBeCloseTo(backward.x);
       expect(forward.y).toBeCloseTo(backward.y);
     }
+  });
+});
+
+describe("sine easings", () => {
+  // Phaser's Sine.easeIn, Sine.easeOut and Sine.easeInOut (math/easing/sine), as Phaser computes them.
+  const phaser = {
+    sineIn: (v: number) => (v === 0 ? 0 : v === 1 ? 1 : 1 - Math.cos((v * Math.PI) / 2)),
+    sineInOut: (v: number) => (v === 0 ? 0 : v === 1 ? 1 : 0.5 * (1 - Math.cos(Math.PI * v))),
+    sineOut: (v: number) => (v === 0 ? 0 : v === 1 ? 1 : Math.sin((v * Math.PI) / 2)),
+  } as const;
+
+  it.each(Object.keys(phaser) as (keyof typeof phaser)[])(
+    "%s matches Phaser bit for bit",
+    (easing) => {
+      for (let step = 0; step <= 4096; step++) {
+        const v = step / 4096;
+        expect(Object.is(easeProgress(easing, v), phaser[easing](v))).toBe(true);
+      }
+      expect(easeProgress(easing, 1)).toBe(1);
+    },
+  );
+
+  it("eases in slowly and out quickly, and the reverse", () => {
+    expect(easeProgress("sineIn", 0.5)).toBeCloseTo(1 - Math.SQRT1_2);
+    expect(easeProgress("sineOut", 0.5)).toBeCloseTo(Math.SQRT1_2);
+    expect(easeProgress("sineIn", 0.3) + easeProgress("sineOut", 0.7)).toBeCloseTo(1);
   });
 });

@@ -3,8 +3,9 @@ import type { Point } from "./rect.ts";
 
 export type { Point } from "./rect.ts";
 
-// smoothstep is h * h * (3 - 2 * h) with h = Math.max(0, Math.min(1, progress)).
-export type Easing = "linear" | "sineInOut" | "smoothstep";
+// smoothstep is h * h * (3 - 2 * h) with h = Math.max(0, Math.min(1, progress)). The sine curves
+// are bit for bit Phaser's Sine.easeIn, Sine.easeOut and Sine.easeInOut over 0 to 1.
+export type Easing = "linear" | "sineIn" | "sineInOut" | "sineOut" | "smoothstep";
 
 // Coordinates use the caller's units, independently on each axis.
 // Start and duration use the same progress unit, such as seconds or road scroll.
@@ -32,7 +33,20 @@ export function easeProgress(easing: Easing, progress: number): number {
     return h * h * (3 - 2 * h);
   }
   const held = clamp01(progress);
-  return easing === "sineInOut" ? (1 - Math.cos(Math.PI * held)) / 2 : held;
+  switch (easing) {
+    case "linear":
+      return held;
+    case "sineIn":
+      // Phaser keeps both ends exact, where 1 - cos(PI / 2) would round below 1.
+      return held === 0 || held === 1 ? held : 1 - Math.cos((held * Math.PI) / 2);
+    case "sineInOut":
+      return (1 - Math.cos(Math.PI * held)) / 2;
+    case "sineOut":
+      return held === 0 || held === 1 ? held : Math.sin((held * Math.PI) / 2);
+    default:
+      easing satisfies never;
+      throw new RangeError(`Unknown easing ${String(easing)}`);
+  }
 }
 
 // Evaluate without changing the segment, drawing randomness or advancing a clock.
