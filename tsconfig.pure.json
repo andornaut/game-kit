@@ -65,6 +65,7 @@
     "src/testing/storageFailures.ts",
     "src/testing/storageFixture.ts",
     "src/text/bitmapFont.ts",
+    "src/text/fontFace.ts",
     "src/text/index.ts",
     "src/text/overflow.ts",
     "src/text/pixelFont.ts",

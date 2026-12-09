@@ -137,6 +137,7 @@
     "./runtime/terrain/movementMap": "./src/terrain/movementMap.ts",
     "./runtime/terrain/traversal": "./src/terrain/traversal.ts",
     "./runtime/text/bitmapFont": "./src/text/bitmapFont.ts",
+    "./runtime/text/fontFace": "./src/text/fontFace.ts",
     "./runtime/text/overflow": "./src/text/overflow.ts",
     "./runtime/text/phaser/phaserBitmapFont": "./src/text/phaser/phaserBitmapFont.ts",
     "./runtime/text/phaser/registerPixelFont": "./src/text/phaser/registerPixelFont.ts",
