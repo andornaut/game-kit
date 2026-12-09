@@ -351,9 +351,15 @@ export function bindHudDiscHeld(options: HudDiscHeldOptions, disc: HudDiscView):
       change(false);
     }
   };
+  // In document capture, ahead of the disc's own click handling.
   const onClick = (event: MouseEvent) => {
     const { pointerId } = event as MouseEvent & { readonly pointerId?: number };
-    if (event.detail > 0 && (pointerId === undefined ? ended.size > 0 : ended.has(pointerId))) {
+    if (
+      event.detail > 0 &&
+      event.target instanceof Node &&
+      element.contains(event.target) &&
+      (pointerId === undefined ? ended.size > 0 : ended.has(pointerId))
+    ) {
       event.preventDefault();
       event.stopImmediatePropagation();
       ended.clear();
@@ -371,7 +377,7 @@ export function bindHudDiscHeld(options: HudDiscHeldOptions, disc: HudDiscView):
     }
   };
   element.addEventListener("pointerdown", onDown);
-  element.addEventListener("click", onClick, true);
+  document.addEventListener("click", onClick, true);
   document.addEventListener("pointerup", onUp, true);
   document.addEventListener("pointercancel", onUp, true);
   document.addEventListener("visibilitychange", onHide);
@@ -384,7 +390,7 @@ export function bindHudDiscHeld(options: HudDiscHeldOptions, disc: HudDiscView):
       release();
       disposed = true;
       element.removeEventListener("pointerdown", onDown);
-      element.removeEventListener("click", onClick, true);
+      document.removeEventListener("click", onClick, true);
       document.removeEventListener("pointerup", onUp, true);
       document.removeEventListener("pointercancel", onUp, true);
       document.removeEventListener("visibilitychange", onHide);

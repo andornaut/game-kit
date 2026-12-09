@@ -241,7 +241,7 @@ export function bindForegroundInput(
     if (dialog !== null && !dialog.contains(surface?.root ?? null)) {
       return true;
     }
-    return !admitsShortcutTarget(NATIVE_TARGETS, { key: event.key, target });
+    return !admitsShortcutTarget(NATIVE_TARGETS, { code: event.code, key: event.key, target });
   };
   const step = (surface: ForegroundSurface, direction: "next" | "previous", tab: boolean) => {
     const active = document.activeElement;
