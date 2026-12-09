@@ -59,6 +59,8 @@ for (const entry of Object.values(manifest.exports)) {
 }
 assert.equal(manifest.license, "MIT");
 assert.deepEqual(Object.keys(manifest.peerDependencies), [
+  "@cloudflare/config",
+  "@cloudflare/vite-plugin",
   "eslint-plugin-import-x",
   "phaser",
   "typescript",
@@ -522,6 +524,24 @@ assert.deepEqual(
 `,
 );
 execFileSync(process.execPath, ["vite-bootstrap.mjs"], { cwd: consumer, stdio: "inherit" });
+// A Cloudflare game's config imports build/cloudflareBuild, which imports its optional peers.
+symlinkSync(resolve(root, "node_modules/@cloudflare"), join(consumer, "node_modules/@cloudflare"));
+execFileSync(
+  process.execPath,
+  [
+    "--input-type=module",
+    "--eval",
+    [
+      "import assert from 'node:assert/strict';",
+      "import { cloudflareBuild } from '@andornaut/game-kit/build/cloudflareBuild';",
+      "const build = cloudflareBuild();",
+      "assert.equal(build.workerEnvironment, 'worker');",
+      "const names = build.plugins((path) => path).map(({ name }) => name);",
+      "assert.ok(names.includes('vite-plugin-cloudflare'), names.join());",
+    ].join("\n"),
+  ],
+  { cwd: consumer, stdio: "inherit" },
+);
 // A pending retry owns disabled state while the registry truthfully remains failed.
 symlinkSync(resolve(root, "node_modules/happy-dom"), join(consumer, "node_modules/happy-dom"));
 writeFileSync(

@@ -6,6 +6,7 @@
   },
   "files": [
     "src/build/vite/buildInfo.d.ts",
+    "src/build/vite/cloudflareBuild.ts",
     "src/build/vite/contentHash.ts",
     "src/build/vite/gameConfig.ts",
     "src/build/vite/generatedStylesheetPlugin.ts",

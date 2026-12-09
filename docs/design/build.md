@@ -112,8 +112,9 @@ send a joined `Cache-Control`. Rule comments in `_headers` come from the preset.
 ## Game config defaults
 
 `build/gameConfig`'s `gameViteConfig` returns a game's whole Vite and Vitest config. Beyond the
-layout (`pages/` as root, `public/`, `src/`, `dist/`), Phaser's own chunk and the build
-constants, it sets these Vitest defaults, which a game overrides by spreading the result:
+layout (`pages/` as root, `public/`, `src/`, `dist/` or the [Cloudflare build](#cloudflare-build)'s
+output), Phaser's own chunk and the build constants, it sets these Vitest defaults, which a game
+overrides by spreading the result:
 
 - `include: ["src/**/*.test.ts"]`: the game's own tests, not those of installed packages.
 - `maxWorkers: 4`: at most four test files at once, the CPU limit of the check containers.
@@ -122,6 +123,78 @@ constants, it sets these Vitest defaults, which a game overrides by spreading th
 
 It leaves `build.copyPublicDir` at Vite's default, so a game without a public files plugin
 still ships `public/`. `publicFilesPlugin` turns the copy off itself.
+
+## Cloudflare build
+
+A game that deploys to Cloudflare Workers opts in with `gameViteConfig`'s `cloudflare` option,
+set to `cloudflareBuild(options?)` from `@andornaut/game-kit/build/cloudflareBuild`. A game
+without the option builds `dist/` exactly as before and needs none of the Cloudflare packages.
+
+```ts
+import { cloudflareBuild } from "@andornaut/game-kit/build/cloudflareBuild";
+import { gameViteConfig } from "@andornaut/game-kit/build/gameConfig";
+
+export default gameViteConfig<typeof ConfigModules>({
+  cloudflare: cloudflareBuild(), // or cloudflareBuild({ config: "deploy/cloudflare.config.ts" })
+  // ...the other options as before
+});
+```
+
+`cloudflareBuild` imports the optional peers `@cloudflare/vite-plugin` (2.0.1 qualified) and
+`@cloudflare/config`, which the game installs as exact-pinned devDependencies. With the option:
+
+- `vite build` writes the Cloudflare Build Output to the repository's `.cloudflare/output/v1/`
+  (`BUILD_OUTPUT` is `.cloudflare/output`) in place of `dist/`: `config.json`,
+  `workers/default/worker.config.json`, the site in `workers/default/assets/` and, for a game
+  with a Worker, the Worker in `workers/default/bundle/`. Delivery Kit's default `build_output`
+  names this directory, so a game passes only `worker_name`. The build removes any earlier Build
+  Output first, so a failed build leaves nothing stale to deploy.
+- The Cloudflare plugin reads its config file and writes its output under the Vite root, which is
+  `pages/`. The kit loads the repository's `cloudflare.config.ts` (or `options.config`) with
+  `@cloudflare/config` and hands it to the plugin, so no `pages/cloudflare.config.ts` re-export
+  exists. A relative Worker `entrypoint` resolves against the config file's directory. After the
+  plugin writes `pages/.cloudflare/output/v1/`, the kit moves it to the repository root and
+  removes the then empty `pages/.cloudflare/`. The plugin generates no
+  `.cloudflare/types/index.d.ts` for a config it did not read itself.
+- `vite preview` runs the Build Output from the repository root in the Workers runtime.
+- The dev server and Vitest run without the Cloudflare plugins, as a game without the option.
+- The pages' build input and the Phaser chunk group move to the `client` environment. The
+  Worker builds in the `worker` environment (`WORKER_ENVIRONMENT`), which would otherwise
+  inherit the top-level input and fail with `UNRESOLVED_ENTRY`. Vite leaves a server-side build
+  unminified, so the kit sets `minify` for the Worker environment.
+- Every plugin the game's `plugins` option returns, the kit's own plugins included, stays out of
+  the Worker environment: `gameViteConfig` wraps each one's `applyToEnvironment` to refuse the
+  `worker` environment and otherwise defer to the plugin's own. Plugins that process pages and
+  site files therefore never see the Worker build. A plugin a game adds outside `plugins`, for
+  example by spreading the resolved config, goes through
+  `outsideEnvironment(WORKER_ENVIRONMENT, plugins)` from `build/gameConfig` itself. The wrapping
+  excludes the Worker environment rather than admitting only `client`, because Vitest runs Node
+  tests in the `ssr` environment and a game's plugins keep applying there.
+
+Every game writes `cloudflare.config.ts` by hand at its repository root; `cf migrate` cannot
+rewrite a config that exports `gameViteConfig(...)`. An assets-only site omits `entrypoint` and
+`env`. A game with a Worker names its entrypoint and binds the site's assets:
+
+```ts
+import { bindings, defineConfig } from "@cloudflare/config/public";
+
+export default defineConfig({
+  accountId: "<32 lowercase hex digits>",
+  worker: {
+    compatibilityDate: "2026-11-10",
+    domains: ["<custom domain>"],
+    entrypoint: "./src/pwa/originWorker.ts",
+    env: { ASSETS: bindings.assets() },
+    name: "<worker name>",
+    previewUrls: false,
+    workersDev: false,
+  },
+});
+```
+
+The Worker reads its site files through `env.ASSETS`, so a game that built its Worker with its own
+Vite plugin, writing `dist/.worker/` and `.assetsignore`, deletes that plugin and the Wrangler
+`main` and `assets` settings it served. The game ignores `.cloudflare/` in Git.
 
 ## TypeScript preset
 

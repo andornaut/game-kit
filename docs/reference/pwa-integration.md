@@ -91,6 +91,8 @@ listeners. `onResumeError` receives only the first rejected or thrown resume.
 
 ## Build output
 
+A game builds `dist/`, or with `gameViteConfig`'s `cloudflare: cloudflareBuild()` option the Cloudflare Build Output at `.cloudflare/output/v1/`, whose `workers/default/assets/` holds the same site files and whose `workers/default/bundle/` holds any Worker. Delivery Kit deploys that directory by default. See [Cloudflare build](../design/build.md#cloudflare-build).
+
 `build/precachePlugin` builds the worker entry through Vite's isolated worker pipeline as one self-contained classic script, which embeds no manifest. Shared page modules cannot split it into ESM chunks, and the build rejects worker imports or additional emitted files. Games keep classic registration through `createLaunch`.
 
 The plugin also writes the build's manifest at `/.game-kit/manifest-<version>.json` (`buildContract`'s `buildManifestUrl`) and the pointer at `/.game-kit/build.json` (`BUILD_POINTER_URL`). The manifest lists every file the complete build needs offline under the URL the page requests, with its full SHA-256 and exact byte size, including the page, the build output it loads, the public files it links, the web app manifest's icons and the files `hashedFiles` names, every sound alternative included. Each alternative's URL extension names its format, and the page installs only the alternatives in its `soundFormat`. It also records each sound's alternatives, the `boot` files the game reads after install and any verified JSON families. The version changes with any listed file's content and with the build ID, sounds or boot files. The pointer names the version, its build ID and its manifest URL. `build/buildManifest` constructs and strictly validates both. The page and the router read them with checks that ignore fields a later kit version adds.
@@ -308,6 +310,12 @@ transport size and the whole archive's size and SHA-256 from the pointer. It ret
 instance. An unknown path returns `undefined` so the host can try ordinary
 assets. A known path with a missing or invalid archive rejects. The host owns
 HTTP method and cache policy.
+
+A Cloudflare Worker host reads the archive bodies through its `ASSETS` binding.
+With `cloudflareBuild()`, `cloudflare.config.ts` names the Worker's source as
+`entrypoint` and binds `env: { ASSETS: bindings.assets() }`, and the build
+bundles it into the Build Output beside the site. The game keeps no Vite plugin
+of its own that builds the Worker.
 
 To test such a reader against real archives, build groups with
 `encodeGroupArchive({ soundFormat }, members)` from `build/groupArchive`. It

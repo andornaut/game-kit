@@ -124,6 +124,7 @@ describe("gameViteConfig", () => {
     ["roots Vite at pages/", (built) => built.root, join(repo, "pages")],
     ["builds to dist/", (built) => built.build?.outDir, join(repo, "dist")],
     ["copies public/", (built) => built.publicDir, join(repo, "public")],
+    ["builds without Cloudflare environments", (built) => built.environments, undefined],
     [
       "builds each page in order",
       (built) => built.build?.rolldownOptions?.input,
