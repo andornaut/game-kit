@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## HUD disc press-area cuts and touch screens in 0.129.0
+
+Adopt 0.128.0 first or in the same commit. Additive.
+
+- HUD discs: `setHudDiscHitArea({ ..., awayFrom, round })` cuts a diagonal pair's press areas along the line midway between the two discs (`awayFrom` is the neighbour's centre in base px from this face's centre) and `round: true` makes the area the ellipse inside the rectangle. `hudDisc.css` clips the press area to `--ui-hud-disc-hit-outline`, and the browser hit test follows it exactly; `runtime/ui/hudDisc` exports `hudDiscHitAreaContains`, `hudDiscHitOutline` and `checkHudDiscHitArea` for game routing and tests. The disc's `setSize` re-applies the area and throws if a cut would cross the face. Delete game `clip-path` rules on the press area and game press-outline code. Rectangles are unchanged.
+- `bindHudDiscHeld` takes `pointerTypes` (all types by default), and `runtime/web/input/dom/coarsePointer` adds `touchScreen(window)` (any coarse pointer or touch points, whatever the primary pointer). A game that hides touch discs by `coarsePointer` makes them pressable by `touchScreen`, passing `pointerTypes: ["pen", "touch"]` where it handles mouse buttons itself.
+
 ## Hosted dialogue panel, root-free holds, boot read share and shared Size in 0.128.0
 
 Adopt 0.127.0 first or in the same commit. Additive except where noted (root-free bindings now hold without a root).
