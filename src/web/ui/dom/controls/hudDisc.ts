@@ -14,7 +14,8 @@ import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
 
 // The HTML HUD disc (hudDisc.css): one standard button (button.ts) whose box is the round face, at
 // its size token in base px times --ui-unit. Place it, alone or with neighbours, as an action of
-// an action group (actionGroup.ts), which owns its press area and spacing. The face takes the
+// an action group (actionGroup.ts), which owns its press area and spacing, or where the game puts
+// it, its press area then its box and any hit area (setHudDiscHitArea). The face takes the
 // theme's button slots (uiTheme.css) and controls.css's one focus fill, and optionally the game's
 // art under the icon; state changes only the face fill or image and the icon colour, never the
 // disc's geometry. The icon box holds the game's SVG or art, its ink centred on the face. With
@@ -158,6 +159,45 @@ export function createHudDisc(document: Document, options: HudDiscOptions): HudD
       place(view.element, next, token, bearings);
     },
     size: () => token,
+  };
+}
+
+// How far a disc's press area reaches past its face on each side, in base px at --ui-unit.
+export interface HudDiscHitArea {
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+}
+
+const HIT_PROPERTIES = {
+  bottom: "--ui-hud-disc-hit-bottom",
+  left: "--ui-hud-disc-hit-left",
+  right: "--ui-hud-disc-hit-right",
+  top: "--ui-hud-disc-hit-top",
+} as const;
+
+// Extends the press area of a disc placed outside an action group past its face by area on each
+// side (hudDisc.css), replacing the extension set before, such as a touch Jump's toward the
+// screen's corner. Layout, face and focus ring are unchanged, and a press there is on the disc's
+// button, for the browser's hit test, bindHudDiscHeld and the action root's holds alike. Returns a
+// function that removes the extension. Throws RangeError, before any change, on a side that is
+// not finite and nonnegative.
+export function setHudDiscHitArea(area: HudDiscHitArea, disc: HudDiscView): () => void {
+  const sides = Object.keys(HIT_PROPERTIES) as (keyof HudDiscHitArea)[];
+  for (const side of sides) {
+    const length = area[side];
+    if (!(Number.isFinite(length) && length >= 0)) {
+      throw new RangeError(`The hit area's ${side} must be finite and nonnegative`);
+    }
+  }
+  const { element } = disc;
+  writeLayoutProperties(
+    Object.fromEntries(sides.map((side) => [HIT_PROPERTIES[side], area[side]])),
+    element,
+  );
+  return () => {
+    Object.values(HIT_PROPERTIES).forEach((name) => element.style.removeProperty(name));
   };
 }
 

@@ -4,7 +4,7 @@
    which puts no fill on the face, and the focus ring from controls.css, whose opt-in focus fill
    skips the disc. A state changes only the face's fill or image and the icon's colour:
    the disc's box, face and icon box keep their geometry, and the press area is the action
-   group's. A game sets --ui-hud-disc-edge (base px, default 0) for an edge drawn in every state,
+   group's, or for a disc outside a group its box and hit extension. A game sets --ui-hud-disc-edge (base px, default 0) for an edge drawn in every state,
    in the frame slot, and --ui-hud-disc-image and its focus, pressed and disabled variants for art
    faces, such as a button skin's cut frames, with a pressed sprite strip for a disc made with
    pressedStrip.
@@ -44,6 +44,20 @@
 
 :where(.ui-hud-disc[hidden]) {
   display: none;
+}
+
+/* The press area of a disc the game places itself: the button's ::before, reaching
+   --ui-hud-disc-hit-top, -right, -bottom and -left (base px, default 0) past the face on each
+   side, so a press there is on the button, as a press on the face is. It paints nothing and takes
+   no layout, so the face and focus ring stay where they are. An action group's action takes the
+   group's press area instead (actionGroup.css). */
+:where(.ui-hud-disc:not(.ui-action))::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--ui-hud-disc-hit-top, 0) * var(--ui-unit, 1) * -1px);
+  right: calc(var(--ui-hud-disc-hit-right, 0) * var(--ui-unit, 1) * -1px);
+  bottom: calc(var(--ui-hud-disc-hit-bottom, 0) * var(--ui-unit, 1) * -1px);
+  left: calc(var(--ui-hud-disc-hit-left, 0) * var(--ui-unit, 1) * -1px);
 }
 
 /* The round face fills the disc's box. Its edge is the same in every state. */

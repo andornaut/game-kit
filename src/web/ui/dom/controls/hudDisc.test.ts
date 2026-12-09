@@ -17,6 +17,7 @@ import {
   HUD_DISC_ICON_CLASS,
   HUD_DISC_PRESSED_STRIP_ATTRIBUTE,
   setHudDiscFaces,
+  setHudDiscHitArea,
 } from "./hudDisc.ts";
 
 const rule = { holdMs: 500, slopPx: 5 };
@@ -180,6 +181,8 @@ const rules = (source: string) =>
     body: match[2]!,
     selector: match[1]!.replace(/\s+/g, " ").trim(),
   }));
+// The face's fill layer rules, not the button's press area.
+const FACE_LAYER = /\.ui-hud-disc-face\)::before\s*\{([^}]*)\}/g;
 const properties = (body: string) => [...body.matchAll(/([a-z-]+)\s*:/g)].map((match) => match[1]);
 
 describe("hudDisc.css", () => {
@@ -341,7 +344,7 @@ describe("hudDisc.css", () => {
   // The ring sits its inset inside the edge in every state, 0 by default, and the fill covers the
   // band between: only the fill layer's box moves, never the disc's.
   it("insets the ring by one token, in every state, with the fill under the band", () => {
-    const layers = [...css.matchAll(/::before\s*\{([^}]*)\}/g)].map((match) => match[1]!);
+    const layers = [...css.matchAll(FACE_LAYER)].map((match) => match[1]!);
     const [base, ...states] = layers;
     expect(base).toContain(`inset: ${RING_INSET};`);
     expect(base!.replace(/\s+/g, " ")).toContain(SHADOWS);
@@ -356,7 +359,7 @@ describe("hudDisc.css", () => {
   // the fill takes the rest of the band. With no rim tokens, the band is the ring inset and all
   // fill, as before.
   it("draws the rim at the disc's edge, one width and inset in every state", () => {
-    const [base] = [...css.matchAll(/::before\s*\{([^}]*)\}/g)].map((match) => match[1]!);
+    const [base] = [...css.matchAll(FACE_LAYER)].map((match) => match[1]!);
     const band = [
       "--ui-hud-disc-layer-band: calc(",
       "(var(--ui-hud-disc-ring-inset, 0) - var(--ui-hud-disc-rim-inset, 0))",
@@ -365,6 +368,27 @@ describe("hudDisc.css", () => {
     expect(base!.replace(/\s+/g, " ")).toContain(band);
     expect(css.match(/--ui-hud-disc-rim,/g)).toHaveLength(1);
     expect(css.match(/--ui-hud-disc-rim-inset\b/g)).toHaveLength(1);
+  });
+
+  // Only a disc outside an action group takes the hit area, on its button's ::before: an empty,
+  // unpainted box each side's extension past the face, in base px at --ui-unit, 0 by default.
+  it("extends a disc's press area past its face by the hit area, outside an action group", () => {
+    const hit = rules(css).filter(({ selector }) =>
+      /^:where\(\.ui-hud-disc\b[^>]*\)::before$/.test(selector),
+    );
+    expect(hit.map(({ selector }) => selector)).toEqual([
+      ":where(.ui-hud-disc:not(.ui-action))::before",
+    ]);
+    const body = hit[0]!.body.replace(/\s+/g, " ").trim();
+    expect(properties(body)).toEqual(["content", "position", "top", "right", "bottom", "left"]);
+    expect(body).toContain('content: "";');
+    expect(body).toContain("position: absolute;");
+    for (const side of ["top", "right", "bottom", "left"]) {
+      expect(body).toContain(
+        `${side}: calc(var(--ui-hud-disc-hit-${side}, 0) * var(--ui-unit, 1) * -1px);`,
+      );
+      expect(css.match(new RegExp(`--ui-hud-disc-hit-${side}\\b`, "g"))).toHaveLength(1);
+    }
   });
 });
 
@@ -417,6 +441,37 @@ describe("a HUD disc in a theme root", () => {
     expect(view.element.matches(":focus-visible")).toBe(true);
     expect(getComputedStyle(view.face).backgroundColor).not.toBe("rgb(1, 2, 3)");
     expect(["", "1"]).toContain(icon(view.face));
+  });
+});
+
+describe("setHudDiscHitArea", () => {
+  const HIT = ["top", "right", "bottom", "left"].map((side) => `--ui-hud-disc-hit-${side}`);
+  const hit = (view: { element: HTMLElement }) => HIT.map((name) => value(view.element, name));
+
+  it("writes each side's extension, replaces it and removes it, leaving the rest of the disc alone", () => {
+    const jump = disc();
+    const before = Array.from(jump.element.style).filter((name) => !HIT.includes(name));
+    const { className } = jump.element;
+    const clear = setHudDiscHitArea({ bottom: 40.5, left: 2, right: 60, top: 25 }, jump);
+    expect(hit(jump)).toEqual(["25", "60", "40.5", "2"]);
+    const clearNext = setHudDiscHitArea({ bottom: 0, left: 0, right: 12, top: 0 }, jump);
+    expect(hit(jump)).toEqual(["0", "12", "0", "0"]);
+    clearNext();
+    expect(hit(jump)).toEqual(["", "", "", ""]);
+    clear();
+    expect(Array.from(jump.element.style)).toEqual(before);
+    expect(jump.element.className).toBe(className);
+  });
+
+  it("refuses a side that is not finite and nonnegative, before any change", () => {
+    const use = disc();
+    setHudDiscHitArea({ bottom: 1, left: 1, right: 1, top: 1 }, use);
+    for (const length of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => setHudDiscHitArea({ bottom: 5, left: 5, right: 5, top: length }, use)).toThrow(
+        RangeError,
+      );
+    }
+    expect(hit(use)).toEqual(["1", "1", "1", "1"]);
   });
 });
 
