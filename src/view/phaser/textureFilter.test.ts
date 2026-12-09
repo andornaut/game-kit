@@ -171,4 +171,60 @@ describe("setTextureFilters", () => {
     expect(dirty.setFilter).not.toHaveBeenCalled();
     expect(page.setFilter).not.toHaveBeenCalled();
   });
+
+  it("sets a live WebGL texture's parameters in place, restoring unit 0, with inPlace", () => {
+    const UnitsWrapper = load(
+      join(phaser, "src/renderer/webgl/wrappers/WebGLTextureUnitsWrapper.js"),
+    ) as typeof Renderer.WebGL.Wrappers.WebGLTextureUnitsWrapper;
+    const bound: unknown[] = [];
+    const gl = {
+      LINEAR: 0x2601,
+      NEAREST: 0x2600,
+      TEXTURE_2D: 0x0de1,
+      TEXTURE_MAG_FILTER: 0x2800,
+      TEXTURE_MIN_FILTER: 0x2801,
+      bindTexture: (_: number, texture: unknown) => bound.push(texture),
+      isContextLost: () => false,
+      texImage2D: vi.fn(),
+      texParameteri: vi.fn(),
+    };
+    const previous = { webGLTexture: "previous" };
+    // Phaser's own unit binding, over a renderer with only what bind reads.
+    const units = Object.assign(Object.create(UnitsWrapper.prototype) as object, {
+      renderer: { gl, glWrapper: { updateBindingsActiveTexture: vi.fn() } },
+      units: [previous],
+    });
+    const renderer = { gl, glTextureUnits: units };
+    const image = { height: 24, width: 24 };
+    const glTexture = {
+      magFilter: gl.NEAREST,
+      minFilter: gl.NEAREST,
+      pixels: image,
+      webGLTexture: "svg",
+    };
+    const svg = source({ glTexture, renderer, scaleMode: FilterMode.NEAREST });
+    const shared = source({
+      glTexture: { ...glTexture, pixels: glTexture, webGLTexture: "shared" },
+      renderer,
+      scaleMode: FilterMode.NEAREST,
+    });
+    const canvas = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
+    setTextureFilters(
+      { inPlace: true, skipUnchanged: true, textures: manager({ art: [svg, shared, canvas] }) },
+      new Map([["art", "linear"]]),
+    );
+    expect(svg.setFilter).not.toHaveBeenCalled();
+    expect(gl.texImage2D).not.toHaveBeenCalled();
+    expect(gl.texParameteri.mock.calls).toEqual([
+      [gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+      [gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+    ]);
+    expect(bound).toEqual(["svg", "previous"]);
+    expect(svg).toMatchObject({
+      glTexture: { magFilter: gl.LINEAR, minFilter: gl.LINEAR, pixels: image },
+      scaleMode: FilterMode.LINEAR,
+    });
+    expect(shared.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.LINEAR);
+    expect(canvas.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.LINEAR);
+  });
 });
