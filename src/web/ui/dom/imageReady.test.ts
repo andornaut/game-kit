@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDecodedImageCache,
   createImageCache,
-  decodeImage,
   cssImageUrls,
+  decodeImage,
   PENDING_ATTRIBUTE,
   revealWhenDecoded,
 } from "./imageReady.ts";
@@ -111,7 +111,9 @@ describe("createDecodedImageCache", () => {
     expect(load.image("jump.png")).toBe(image);
     // An unobserved rejection would fail the run: the image's own request handles it.
     decodes.get("jump.png")!.fail();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     const retry = load.image("jump.png");
     const request = load("jump.png");
     decodes.get("jump.png")!.finish();

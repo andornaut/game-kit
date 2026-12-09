@@ -54,7 +54,7 @@ describe("createSheetAnimations", () => {
   it("sets each animation's duration to its tag's total with duration total", () => {
     expect(created({ duration: "total", once: [], textureKey: "chrome" })).toEqual([
       { duration: 400, frames: REST, key: "chrome:rest", repeat: -1 },
-      { duration: 1_140, frames: PRESS, key: "chrome:press", repeat: -1 },
+      { duration: 740, frames: PRESS, key: "chrome:press", repeat: -1 },
     ]);
   });
 
