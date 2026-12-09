@@ -14,6 +14,9 @@ export interface Rect {
   y: number;
 }
 
+// A width and height in the caller's coordinate units.
+export type Size = Readonly<Pick<Rect, "height" | "width">>;
+
 // Box edges in the caller's coordinate units.
 export interface EdgeBox {
   readonly left: number;

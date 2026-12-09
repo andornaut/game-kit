@@ -6,6 +6,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 ## Hosted dialogue panel region and speaker heading in 0.128.0
 
+- `runtime/rect` exports `Size` (`Readonly<Pick<Rect, "height" | "width">>`), the type the play-view and render-scale functions take; delete local size types.
 - `createHostedDialoguePanel` takes `region`: the panel, or the named region, carries `data-ui-dialogue-region` (`DIALOGUE_REGION_ATTRIBUTE`) and shows the modal card's inset ring after a key. Delete game rules that remove the outline on that region.
 - Both dialogue panels take `speaker: { level }` (a whole number from 1 to 6, else `RangeError`) to make the speaker name a heading; the default stays a paragraph. Delete game `role="heading"` and `aria-level` writes on the speaker.
 - `words` is a paragraph the game fills with text or nodes (such as a span carrying a trimmed line); the panel never writes its children.

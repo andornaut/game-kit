@@ -1,7 +1,5 @@
-import type { Point, Rect } from "../rect.ts";
+import type { Point, Rect, Size } from "../rect.ts";
 import { placeArea, viewScale } from "./playView.ts";
-
-type Size = Readonly<Pick<Rect, "height" | "width">>;
 
 // The default cap on the WebGL backing's device pixels per CSS pixel.
 export const MAX_RENDER_SCALE = 2;

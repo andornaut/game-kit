@@ -1,6 +1,4 @@
-import type { Rect } from "../rect.ts";
-
-type Size = Pick<Rect, "height" | "width">;
+import type { Rect, Size } from "../rect.ts";
 
 // How far, in CSS pixels, the canvas may reach past the visible area, or the play area's size
 // differ from the size the last fit used, before the game refits: rounding between layout and

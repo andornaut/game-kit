@@ -1,4 +1,4 @@
-import type { EdgeBox, Rect } from "../rect.ts";
+import type { EdgeBox, Rect, Size } from "../rect.ts";
 
 // The play-view geometry in a game's logical pixels: the logical view a CSS box shows at the
 // largest scale that fits the game's base view, the base game area placed in it, the safe-area
@@ -10,8 +10,6 @@ import type { EdgeBox, Rect } from "../rect.ts";
 // edgeOffsets is the one rule for them: the left and right edges both clear the larger of the
 // left and right insets, so the layout does not shift when the phone turns over, and the top and
 // bottom edges clear their own.
-
-type Size = Readonly<Pick<Rect, "height" | "width">>;
 
 export const NO_INSETS: EdgeBox = { bottom: 0, left: 0, right: 0, top: 0 };
 
