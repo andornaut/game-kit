@@ -5,6 +5,7 @@ import {
   animationSpecs,
   type AsepriteDirection,
   type AsepriteSheet,
+  frameAtMs,
   sheetTags,
   tagMs,
   tagRepeat,
@@ -94,5 +95,64 @@ describe("animationKey", () => {
       animationKey("ui-touch-jump", "press"),
     ];
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("frameAtMs", () => {
+  const durations = [100, 50, 0, 150];
+
+  it.each([
+    [0, 0],
+    [99, 0],
+    [100, 1],
+    [149, 1],
+    [150, 3],
+    [299, 3],
+    [300, 0],
+    [450, 1],
+    [-1, 3],
+    [-150, 3],
+    [-151, 1],
+    [-300, 0],
+  ])("loops to the frame showing at %i ms: %i", (ms, index) => {
+    expect(frameAtMs({ repeat: "loop" }, durations, ms)).toBe(index);
+  });
+
+  it.each([
+    [-50, 0],
+    [0, 0],
+    [120, 1],
+    [299, 3],
+    [300, 3],
+    [10_000, 3],
+  ])("holds the last frame past the end, at %i ms: %i", (ms, index) => {
+    expect(frameAtMs({ repeat: "hold" }, durations, ms)).toBe(index);
+  });
+
+  it.each([
+    [-50, 0],
+    [120, 1],
+    [299, 3],
+    [300, undefined],
+  ])("ends after the last frame, at %i ms: %s", (ms, index) => {
+    expect(frameAtMs({ repeat: "end" }, durations, ms)).toBe(index);
+  });
+
+  it("loops a run of zero-duration frames on its first frame", () => {
+    expect(frameAtMs({ repeat: "loop" }, [0, 0], 40)).toBe(0);
+  });
+
+  it("matches a phase given as a fraction of the loop, as ms + phase x total", () => {
+    const total = durations.reduce((sum, duration) => sum + duration, 0);
+    expect(frameAtMs({ repeat: "loop" }, durations, 20 + 0.5 * total)).toBe(3);
+  });
+
+  it.each([
+    ["no frames", [], 0],
+    ["a negative duration", [100, -1], 0],
+    ["a nonfinite duration", [Number.NaN], 0],
+    ["a nonfinite time", [100], Number.POSITIVE_INFINITY],
+  ])("refuses %s", (_, bad, ms) => {
+    expect(() => frameAtMs({ repeat: "loop" }, bad, ms)).toThrow(RangeError);
   });
 });

@@ -66,6 +66,16 @@ Node and edge construction, window clipping and the canonical line format are do
 
 `ai/utility` scores candidate actions as `gate × base × Π curveValue × multiplier` and chooses one with hysteresis and a single seeded draw among near-equal scores, so replays from the same seed and inputs choose the same actions. Games own the inputs, actions, values and behaviour. Curves, hold rules and result reasons are documented in `src/ai/utility.ts`.
 
+## Animation frames
+
+`runtime/art/aseprite` turns an Aseprite export into tags (`sheetTags`), Phaser animations (`animationSpecs`, `tagRepeat`) and a tag's length (`tagMs`). `frameAtMs(options, durations, ms)` is the index of the frame showing `ms` after a run of frames starts, each showing for its duration in ms, for scene-clocked art drawn without a Phaser animation. Zero-duration frames never show.
+
+- `repeat: "loop"` wraps `ms` into the run with `numbers.modulo`, so a negative `ms` counts back from the end. A run whose durations are all 0 shows its first frame.
+- `repeat: "hold"` shows the first frame before the start and the last frame from the end on, such as a tag that plays once.
+- `repeat: "end"` shows the first frame before the start and gives `undefined` from the end on, when the art has played.
+
+No frames, a negative or nonfinite duration or a nonfinite `ms` throws `RangeError`. The caller keeps its own start phase, reduced-motion still frame and frame names. A phase in ms adds to `ms`. A phase given as a fraction of the loop converts as `ms + phase * total`, with `total` the durations' sum. Pass `durations` from `sheetTags` frames as `frames.map(({ duration }) => duration)`.
+
 ## Numbers, rects and text measurement
 
 - `numbers.clamp(minimum, maximum, value)` is `Math.min(maximum, Math.max(minimum, value))`: it does not reorder bounds, the maximum wins when they are reversed, and NaN propagates. `clampFromMinimum(minimum, maximum, value)` is `Math.max(minimum, Math.min(maximum, value))`, the same except that the minimum wins when bounds are reversed. `lerp` does not clamp. See `src/numbers.ts`.

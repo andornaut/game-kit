@@ -1,3 +1,5 @@
+import { modulo } from "../numbers.ts";
+
 // An Aseprite "hash" JSON export, as the game has parsed it, and the animations its tags make.
 // The game validates the JSON: this takes the parsed shape.
 
@@ -96,6 +98,71 @@ export function tagMs(tags: ReadonlyMap<string, readonly AnimationFrame[]>, tag:
     throw new Error(`No tag ${tag}`);
   }
   return frames.reduce((sum, { duration }) => sum + duration, 0);
+}
+
+// What a run of frames does after its last frame ends: start again, keep showing the last frame,
+// or show nothing.
+export type FrameRepeat = "end" | "hold" | "loop";
+
+export interface FrameAtOptions<Repeat extends FrameRepeat = FrameRepeat> {
+  readonly repeat: Repeat;
+}
+
+// The index of the frame showing ms after a run of frames starts, each frame showing for its
+// duration in ms (zero-duration frames never show). "loop" wraps ms into the run, a negative ms
+// counting back from its end, and is 0 when every duration is 0. "hold" and "end" show the
+// first frame before the start; past the end "hold" shows the last frame and "end" gives
+// undefined. Throws RangeError on no frames, a negative or nonfinite duration or a nonfinite ms.
+export function frameAtMs(
+  options: FrameAtOptions<"hold" | "loop">,
+  durations: readonly number[],
+  ms: number,
+): number;
+export function frameAtMs(
+  options: FrameAtOptions,
+  durations: readonly number[],
+  ms: number,
+): number | undefined;
+export function frameAtMs(
+  options: FrameAtOptions,
+  durations: readonly number[],
+  ms: number,
+): number | undefined {
+  if (durations.length === 0) {
+    throw new RangeError("frameAtMs needs at least one frame");
+  }
+  if (!durations.every((duration) => Number.isFinite(duration) && duration >= 0)) {
+    throw new RangeError(`Frame durations ${durations.join(", ")} are not all finite and >= 0`);
+  }
+  if (!Number.isFinite(ms)) {
+    throw new RangeError(`Frame time ${ms} is not finite`);
+  }
+  const total = durations.reduce((sum, duration) => sum + duration, 0);
+  const repeat = options.repeat;
+  let at: number;
+  switch (repeat) {
+    case "loop":
+      if (total === 0) {
+        return 0;
+      }
+      at = modulo(total, ms);
+      break;
+    case "hold":
+    case "end":
+      at = Math.max(0, ms);
+      break;
+    default:
+      repeat satisfies never;
+      throw new RangeError(`Frame repeat ${String(repeat)} is not loop, hold or end`);
+  }
+  for (const [index, duration] of durations.entries()) {
+    if (at < duration) {
+      return index;
+    }
+    at -= duration;
+  }
+  // Past the end, or a loop's rounding at its end.
+  return repeat === "loop" ? 0 : repeat === "hold" ? durations.length - 1 : undefined;
 }
 
 // A tag's Phaser repeat count: 0 plays it once and holds its last frame, -1 loops it. once names
