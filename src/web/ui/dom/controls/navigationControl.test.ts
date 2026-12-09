@@ -1,13 +1,22 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HUD_DISC_PRESSED_STRIP_ATTRIBUTE } from "./hudDisc.ts";
 import {
   createNavigationButton,
   createNavigationDisc,
+  NAVIGATION_GLYPHS_CLASS,
   NAVIGATION_MODE_ATTRIBUTE,
   type NavigationLooks,
 } from "./navigationControl.ts";
+
+const css = readFileSync(join(import.meta.dirname, "navigationControl.css"), "utf8").replace(
+  /\/\*[\s\S]*?\*\//g,
+  "",
+);
 
 const rule = { holdMs: 500, slopPx: 5 };
 
@@ -107,5 +116,31 @@ describe("createNavigationButton", () => {
     button.element.click();
     expect(activate).toHaveBeenCalledOnce();
     button.dispose();
+  });
+});
+
+describe("navigationControl.css", () => {
+  const rules = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].map((match) => ({
+    body: match[2]!.replace(/\s+/g, " ").trim(),
+    selector: match[1]!.replace(/\s+/g, " ").trim(),
+  }));
+
+  it("matches only through zero-specificity selectors", () => {
+    expect(rules.length).toBeGreaterThan(0);
+    for (const { selector } of rules) {
+      expect(selector).toMatch(/^:where\(/);
+    }
+  });
+
+  // The user agent's [hidden] rule matches HTML elements only, so an SVG glyph needs the Kit's,
+  // after the sizing rule's display so it also wins for a hidden HTML glyph.
+  it("sizes every glyph to the glyph box and hides the other modes' glyphs, SVG included", () => {
+    expect(rules).toEqual([
+      {
+        body: "display: block; width: 100%; height: 100%;",
+        selector: `:where(.${NAVIGATION_GLYPHS_CLASS}, .${NAVIGATION_GLYPHS_CLASS} > *)`,
+      },
+      { body: "display: none;", selector: `:where(.${NAVIGATION_GLYPHS_CLASS} > [hidden])` },
+    ]);
   });
 });

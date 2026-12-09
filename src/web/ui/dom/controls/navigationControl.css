@@ -1,0 +1,16 @@
+/* Opt-in navigation entry glyphs (navigationControl), loaded with hudDisc.css for a disc or
+   controls.css for a button. Every rule matches through :where(), with zero specificity, so a
+   game's component class always wins. The glyph box fills its icon box, the disc's icon box or
+   the button's content slot, and each mode's glyph fills the glyph box. Only the current mode's
+   glyph shows: the user agent's [hidden] rule covers HTML elements only, so an SVG glyph needs
+   this one, and it follows the sizing rule so a hidden HTML glyph stays hidden too. */
+
+:where(.ui-navigation-glyphs, .ui-navigation-glyphs > *) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+:where(.ui-navigation-glyphs > [hidden]) {
+  display: none;
+}

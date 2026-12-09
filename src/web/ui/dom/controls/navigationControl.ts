@@ -11,7 +11,8 @@ import {
 // with one look per mode, as a HUD disc or a square icon button. The caller keeps the control's
 // action, availability, placement and skin. A mode change shows that mode's accessible name and
 // glyph, and a disc's faces. Every mode's glyph is added once into one decorative box and only the
-// current one shows, so a mode change never replaces an element a press is on.
+// current one shows (navigationControl.css), so a mode change never replaces an element a press
+// is on.
 
 export const NAVIGATION_MODES = ["exit", "menu", "pause"] as const;
 export type NavigationMode = (typeof NAVIGATION_MODES)[number];

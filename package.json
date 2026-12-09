@@ -249,6 +249,7 @@
     "./runtime/web/ui/dom/modalLayer": "./src/web/ui/dom/dialogs/modalLayer.ts",
     "./runtime/web/ui/dom/modalUnderlay": "./src/web/ui/dom/dialogs/modalUnderlay.ts",
     "./runtime/web/ui/dom/navigationControl": "./src/web/ui/dom/controls/navigationControl.ts",
+    "./runtime/web/ui/dom/navigationControl.css": "./src/web/ui/dom/controls/navigationControl.css",
     "./runtime/web/ui/dom/pager": "./src/web/ui/dom/controls/pager.ts",
     "./runtime/web/ui/dom/pager.css": "./src/web/ui/dom/controls/pager.css",
     "./runtime/web/ui/dom/reducedMotion": "./src/web/ui/dom/reducedMotion.ts",
