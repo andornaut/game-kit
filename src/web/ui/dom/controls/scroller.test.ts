@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
-import { bindScroller, clearScroller, markScroller } from "./scroller.ts";
+import {
+  bindScroller,
+  clearScroller,
+  markScroller,
+  SCROLL_RING_ROOM_ATTRIBUTE,
+} from "./scroller.ts";
 
 // Gives scroller a viewport 100 tall and a content height, which the reserve makes reserved
 // taller, as narrower text wraps to more lines.
@@ -80,6 +85,23 @@ describe("markScroller", () => {
     expect(element.hasAttribute("tabindex")).toBe(false);
   });
 
+  it("sets or removes the ring room before it measures, and leaves it when not given", () => {
+    const element = scroller();
+    // The ring room's padding makes the content taller than the viewport.
+    Object.defineProperty(element, "clientHeight", { configurable: true, value: 100 });
+    Object.defineProperty(element, "scrollHeight", {
+      configurable: true,
+      get: () => (element.hasAttribute(SCROLL_RING_ROOM_ATTRIBUTE) ? 104 : 96),
+    });
+    expect(markScroller({ ringRoom: true }, element)).toBe(true);
+    expect(element.hasAttribute(SCROLL_RING_ROOM_ATTRIBUTE)).toBe(true);
+    expect(markScroller({}, element)).toBe(true);
+    clearScroller(element);
+    expect(element.hasAttribute(SCROLL_RING_ROOM_ATTRIBUTE)).toBe(true);
+    expect(markScroller({ ringRoom: false }, element)).toBe(false);
+    expect(element.hasAttribute(SCROLL_RING_ROOM_ATTRIBUTE)).toBe(false);
+  });
+
   it("leaves the game's own tabindex alone", () => {
     const element = scroller();
     element.tabIndex = -1;
@@ -141,14 +163,34 @@ describe("ui.css", () => {
     );
   });
 
+  it("keeps the focus ring's depth as one length on marked and ring room scrollers", () => {
+    const rule =
+      /:where\(\[data-ui-scrolls\], \[data-ui-scroll-ring-room\]\) \{([^}]*)\}/.exec(css)?.[1] ??
+      "";
+    expect(rule.replace(/\s+/g, " ")).toContain(
+      "--ui-scroll-ring-room: calc( ( var(--ui-focus-ring-1-width, 2) + " +
+        "var(--ui-focus-ring-2-width, 0) + var(--ui-focus-ring-3-width, 0) ) * " +
+        "var(--ui-unit, 1) * 1px );",
+    );
+  });
+
   it("keeps the focus ring's depth as the scroll margin of a marked scroller's controls", () => {
     const rule =
       /:where\(\[data-ui-scrolls\]\)\s*:where\([^)]*\[tabindex\]\) \{([^}]*)\}/.exec(css)?.[1] ??
       "";
-    expect(rule.replace(/\s+/g, " ")).toContain(
-      "scroll-margin: calc( ( var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +",
+    expect(rule).toContain("scroll-margin: var(--ui-scroll-ring-room);");
+  });
+
+  it("grows a ring room scroller outward by the ring's depth as padding, the reserve after it", () => {
+    const room = /:where\(\[data-ui-scroll-ring-room\]\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(room).toContain("box-sizing: content-box;");
+    expect(room).toContain("margin: calc(-1 * var(--ui-scroll-ring-room));");
+    expect(room).toContain("padding: var(--ui-scroll-ring-room);");
+    const end =
+      /:where\(\[data-ui-scroll-ring-room\]\[data-ui-scrolls\]\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(end.replace(/\s+/g, " ")).toContain(
+      "padding-inline-end: calc( var(--ui-scroll-ring-room) + var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px );",
     );
-    expect(rule).toContain("var(--ui-unit, 1) * 1px");
   });
 
   it("draws a key's focus ring inside the scroller's edge and a pointer's none", () => {
@@ -158,7 +200,8 @@ describe("ui.css", () => {
     const ring = /:where\(\[data-ui-scrolls\]:focus-visible\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(ring).toContain("var(--ui-focus-ring-1-colour, Highlight)");
     expect(ring).toContain(
-      "outline-offset: calc(var(--ui-scroll-focus-depth) * var(--ui-unit, 1) * -1px);",
+      "outline: var(--ui-scroll-ring-room) solid var(--ui-focus-ring-1-colour, Highlight);",
     );
+    expect(ring).toContain("outline-offset: calc(-1 * var(--ui-scroll-ring-room));");
   });
 });

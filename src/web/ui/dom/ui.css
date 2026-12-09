@@ -91,16 +91,10 @@
    so the content never runs under an overlay track. A scroller in the Tab order shows no ring
    after a pointer or a script's focus, and when a key focuses it, the focus ring's whole depth
    inside its edge in the first band's colour, as an outline that forced colours keep, as a modal
-   card holding the focus does. */
-:where([data-ui-scrolls]) {
-  padding-inline-end: calc(var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px);
-}
-
-/* A control in a marked scroller takes the focus ring's whole depth as its scroll margin, so the
-   browser scrolls it into view with an outside ring fully shown. */
-:where([data-ui-scrolls])
-  :where(a[href], button, input, select, summary, textarea, [contenteditable], [tabindex]) {
-  scroll-margin: calc(
+   card holding the focus does. --ui-scroll-ring-room is the focus ring's whole depth, which the
+   scroller's own ring, its controls' scroll margin and its ring room share. */
+:where([data-ui-scrolls], [data-ui-scroll-ring-room]) {
+  --ui-scroll-ring-room: calc(
     (
         var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
           var(--ui-focus-ring-3-width, 0)
@@ -109,18 +103,41 @@
   );
 }
 
+:where([data-ui-scrolls]) {
+  padding-inline-end: calc(var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px);
+}
+
+/* A control in a marked scroller takes the focus ring's whole depth as its scroll margin, so the
+   browser scrolls it into view with an outside ring fully shown. */
+:where([data-ui-scrolls])
+  :where(a[href], button, input, select, summary, textarea, [contenteditable], [tabindex]) {
+  scroll-margin: var(--ui-scroll-ring-room);
+}
+
 :where([data-ui-scrolls]:focus:not(:focus-visible)) {
   outline: none;
 }
 
 :where([data-ui-scrolls]:focus-visible) {
-  --ui-scroll-focus-depth: calc(
-    var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
-      var(--ui-focus-ring-3-width, 0)
+  outline: var(--ui-scroll-ring-room) solid var(--ui-focus-ring-1-colour, Highlight);
+  outline-offset: calc(-1 * var(--ui-scroll-ring-room));
+}
+
+/* A scroller with ring room (markScroller ringRoom) keeps the focus ring's whole depth as padding
+   inside each edge, the reserve after it at its end, so a ring outside a row at the list's edge
+   stays inside its clip. Its content box stays where the game places it: the box grows outward
+   by the room on every side, through content-box sizing and a negative margin of the same depth.
+   A game rule that sets the scroller's box-sizing or margin wins. */
+:where([data-ui-scroll-ring-room]) {
+  box-sizing: content-box;
+  margin: calc(-1 * var(--ui-scroll-ring-room));
+  padding: var(--ui-scroll-ring-room);
+}
+
+:where([data-ui-scroll-ring-room][data-ui-scrolls]) {
+  padding-inline-end: calc(
+    var(--ui-scroll-ring-room) + var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px
   );
-  outline: calc(var(--ui-scroll-focus-depth) * var(--ui-unit, 1) * 1px) solid
-    var(--ui-focus-ring-1-colour, Highlight);
-  outline-offset: calc(var(--ui-scroll-focus-depth) * var(--ui-unit, 1) * -1px);
 }
 
 /* The refusal cue (refusalCue). It overrides the colour of the control and of each label in it

@@ -10,6 +10,12 @@ import { watchRefits } from "./actionGroup.ts";
 // scrolls it into view. A tabindex the game sets is left alone. While a marked scroller holds the
 // focus, Up and Down scroll it rather than step the focus (ui/focusKeys scrollsFocused). A key's
 // focus draws the focus ring inside its edge (ui.css). bindScroller marks again on each refit.
+// With ringRoom, the scroller keeps the focus ring's depth as room inside each edge (ui.css), so
+// a ring drawn outside a row at the list's edge stays inside its clip.
+
+// On a scroller that keeps the focus ring's depth as room inside each edge (ScrollerOptions
+// ringRoom).
+export const SCROLL_RING_ROOM_ATTRIBUTE = "data-ui-scroll-ring-room";
 
 // What takes the focus itself, so a scroller holding one needs no tab stop of its own.
 const FOCUSABLE = [
@@ -32,6 +38,10 @@ export interface ScrollerOptions {
   // Places the scroller's content again after its reserve changes, such as a stack fitted to the
   // scroller's room.
   readonly fit?: () => unknown;
+  // true marks the scroller with SCROLL_RING_ROOM_ATTRIBUTE: it keeps the focus ring's depth as
+  // padding inside each edge and grows outward by as much, so its content stays where it is
+  // placed. false removes the mark; undefined leaves it as it is.
+  readonly ringRoom?: boolean;
 }
 
 export interface ScrollerBindingOptions extends ScrollerOptions {
@@ -60,10 +70,14 @@ function holdsFocusable(scroller: HTMLElement): boolean {
 
 // Marks scroller with SCROLLS_ATTRIBUTE while its content is taller than it, measured without the
 // reserve first, then with it; options.fit places the content again after each change of the
-// reserve. A scrolling scroller without a focusable control and without a tabindex of the game's
-// takes tabindex 0, which it loses once it fits. Returns whether it scrolls.
+// reserve. options.ringRoom sets or removes the ring room mark first, so the measure includes it.
+// A scrolling scroller without a focusable control and without a tabindex of the game's takes
+// tabindex 0, which it loses once it fits. Returns whether it scrolls.
 export function markScroller(options: ScrollerOptions, scroller: HTMLElement): boolean {
-  const { fit } = options;
+  const { fit, ringRoom } = options;
+  if (ringRoom !== undefined) {
+    scroller.toggleAttribute(SCROLL_RING_ROOM_ATTRIBUTE, ringRoom);
+  }
   if (scroller.hasAttribute(SCROLLS_ATTRIBUTE)) {
     scroller.removeAttribute(SCROLLS_ATTRIBUTE);
     fit?.();
@@ -87,7 +101,7 @@ export function markScroller(options: ScrollerOptions, scroller: HTMLElement): b
 }
 
 // Removes markScroller's marks from scroller, for one that no longer scrolls natively: the
-// attribute and a tab stop markScroller gave it.
+// attribute and a tab stop markScroller gave it. The ring room mark stays.
 export function clearScroller(scroller: HTMLElement): void {
   scroller.removeAttribute(SCROLLS_ATTRIBUTE);
   if (tabStops.delete(scroller)) {

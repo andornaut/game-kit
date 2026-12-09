@@ -264,10 +264,13 @@ describe("kit focus rings", () => {
         path,
       ).toBe(true);
     }
-    // Outlines elsewhere: the modal card's inset ring and forced colours' ring.
+    // Outlines elsewhere: the modal card's inset ring, a scroller's ring (the whole depth as
+    // --ui-scroll-ring-room, scroller.test.ts) and forced colours' ring.
     for (const rule of rules.filter(({ body }) => /(^|;)\s*outline:(?!\s*none)/.test(body))) {
       expect(rule.selector, where(rule)).toMatch(/:focus-visible/);
-      expect(rule.body, where(rule)).toContain("var(--ui-focus-ring-3-width, 0)");
+      expect(rule.body, where(rule)).toMatch(
+        /var\(--ui-focus-ring-3-width, 0\)|outline: var\(--ui-scroll-ring-room\) solid/,
+      );
     }
   });
 
