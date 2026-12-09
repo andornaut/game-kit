@@ -4,7 +4,9 @@
 // without 'unsafe-inline'), in the game's colours, which the screen sets as CSS variables. The
 // stylesheet takes the uiTheme text roles and colour slots set on the document root, else these
 // colours and its own type. It tracks the input modality from install and focuses Reload through
-// focusTarget (web/ui/dom/focusModality), so the focus fill shows only after keyboard input.
+// focusTarget (web/ui/dom/focusModality), so the focus fill shows only after keyboard input. A
+// touch press marks its button data-ui-pressed until the touch lifts, cancels or moves off it,
+// since a touch shows no :active before it lifts.
 import type { HoldActionBinding } from "../../input/dom/index.ts";
 import { copyText } from "../../ui/dom/copyText.ts";
 import { focusTarget, trackInputModality } from "../../ui/dom/focusModality.ts";
@@ -33,6 +35,11 @@ export interface CrashColours {
   readonly text: string;
 }
 
+// Where Reload sits: "panel" puts it last in the panel, after the details and their own Copy row;
+// "actions" puts it in one action row after the details, after Copy, which moves out of the
+// details, or alone in that row without them.
+export type CrashReloadPlacement = "actions" | "panel";
+
 export interface CrashScreenOptions {
   readonly bindHoldAction?: HoldActionBinding;
   // A line naming the build (web/buildLabel), above the details.
@@ -41,6 +48,8 @@ export interface CrashScreenOptions {
   // Whether the screen shows the message and stack, with a Copy button.
   readonly dev: boolean;
   readonly foregroundInput?: ForegroundInput;
+  // Default "panel".
+  readonly reloadPlacement?: CrashReloadPlacement;
   // Default: CRASH_TEXT.
   readonly words?: CrashWords;
 }
@@ -80,11 +89,49 @@ function button(
   return element;
 }
 
+// Marks a crash button data-ui-pressed for the primary touch pressing it, and clears the mark when
+// the touch lifts, cancels or moves off the button. Other pointers keep the native :active.
+function trackTouchPresses(document: Document, screen: HTMLElement): void {
+  let pressed: { readonly button: Element; readonly pointerId: number } | undefined;
+  const release = (event: PointerEvent) => {
+    if (pressed !== undefined && event.pointerId === pressed.pointerId) {
+      pressed.button.removeAttribute("data-ui-pressed");
+      pressed = undefined;
+    }
+  };
+  screen.addEventListener("pointerdown", (event) => {
+    const { target } = event;
+    const button = target instanceof Element ? target.closest(".crash-button") : null;
+    if (
+      pressed !== undefined ||
+      event.pointerType !== "touch" ||
+      !event.isPrimary ||
+      button === null
+    ) {
+      return;
+    }
+    pressed = { button, pointerId: event.pointerId };
+    button.setAttribute("data-ui-pressed", "");
+  });
+  screen.addEventListener("pointermove", (event) => {
+    if (
+      pressed !== undefined &&
+      event.pointerId === pressed.pointerId &&
+      !pressed.button.contains(document.elementFromPoint(event.clientX, event.clientY))
+    ) {
+      release(event);
+    }
+  });
+  screen.addEventListener("pointerup", release);
+  screen.addEventListener("pointercancel", release);
+}
+
 // The details are for developers, so their words are the kit's.
 function detailsSection(
   page: CrashPage,
   actions: Parameters<HoldActionBinding>[0][],
   text: string,
+  copyRow: HTMLElement | undefined,
 ): HTMLDetailsElement {
   const { document } = page;
   const pre = el(document, "pre", "crash-stack", text);
@@ -101,13 +148,26 @@ function detailsSection(
       status.textContent = "Copy failed: the text is selected.";
     });
   };
+  const copyButton = button(document, actions, "Copy", copy);
+  // In a shared action row Copy goes there and the details keep only the status.
+  if (copyRow !== undefined) {
+    copyRow.append(copyButton);
+    return el(
+      document,
+      "details",
+      "crash-details",
+      el(document, "summary", "", "Error details"),
+      pre,
+      status,
+    );
+  }
   return el(
     document,
     "details",
     "crash-details",
     el(document, "summary", "", "Error details"),
     pre,
-    el(document, "div", "crash-actions", button(document, actions, "Copy", copy)),
+    el(document, "div", "crash-actions", copyButton),
     status,
   );
 }
@@ -123,10 +183,18 @@ function showCrashScreen(page: CrashPage, options: CrashScreenOptions, report: C
   const reload = button(document, actions, view.reload, () => page.location.reload());
   reload.setAttribute("data-ui-button-role", "primary");
   const panel = el(document, "div", "crash-panel", title, body);
+  const row =
+    options.reloadPlacement === "actions" ? el(document, "div", "crash-actions") : undefined;
   if (view.details !== undefined) {
-    panel.append(detailsSection(page, actions, `${options.buildLabel}\n${view.details}`));
+    panel.append(detailsSection(page, actions, `${options.buildLabel}\n${view.details}`, row));
   }
-  panel.append(reload);
+  if (row === undefined) {
+    panel.append(reload);
+  } else {
+    row.setAttribute("data-crash-placement", "actions");
+    row.append(reload);
+    panel.append(row);
+  }
   const screen = el(document, "div", "crash", panel);
   const { colours } = options;
   for (const [name, colour] of [
@@ -144,6 +212,7 @@ function showCrashScreen(page: CrashPage, options: CrashScreenOptions, report: C
   screen.setAttribute("aria-describedby", body.id);
   // A game may listen for keys on window (Phaser does) and swallow Enter or Space.
   screen.addEventListener("keydown", (event) => event.stopPropagation());
+  trackTouchPresses(document, screen);
 
   for (const child of document.body.children) {
     child.toggleAttribute("inert", true);
@@ -180,10 +249,15 @@ function showCrashScreen(page: CrashPage, options: CrashScreenOptions, report: C
 }
 
 // Listens on page (the game's window) for uncaught errors and unhandled rejections and shows the
-// screen on the first crash (crashGate). Call it before any other game module loads, so an error
-// thrown while one loads shows the screen rather than a blank page. Phaser 4 does not catch errors in its game step:
-// they reach window's error event and stop its requestAnimationFrame loop.
+// screen on the first crash (crashGate). Throws RangeError on an unknown reloadPlacement. Call it
+// before any other game module loads, so an error thrown while one loads shows the screen rather
+// than a blank page. Phaser 4 does not catch errors in its game step: they reach window's error
+// event and stop its requestAnimationFrame loop.
 export function installCrashScreen(options: CrashScreenOptions, page: CrashPage): CrashScreen {
+  const placement = options.reloadPlacement;
+  if (placement !== undefined && placement !== "actions" && placement !== "panel") {
+    throw new RangeError("Unknown crash Reload placement");
+  }
   // From install, so the keys pressed before a crash decide whether Reload shows its ring.
   trackInputModality(page.document);
   const accept = crashGate();

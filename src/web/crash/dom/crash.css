@@ -101,7 +101,8 @@
   );
 }
 
-.crash-button:active {
+/* A touch press marks its button data-ui-pressed, since a touch shows no :active before it lifts. */
+.crash-button:is(:active, [data-ui-pressed]) {
   padding: 4px 20px 0;
   background-color: var(--ui-colour-button-pressed-face, var(--crash-action-face));
   box-shadow: inset 0 4px 0 var(--crash-button-lip);
@@ -121,6 +122,15 @@
 
 .crash-actions {
   text-align: center;
+}
+
+/* The shared action row after the details (reloadPlacement "actions"): Copy and Reload centred as
+   one group 16px apart, Reload on the right, or Reload centred alone; a narrow panel wraps it. */
+.crash-actions[data-crash-placement="actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
 }
 
 .crash-details summary {

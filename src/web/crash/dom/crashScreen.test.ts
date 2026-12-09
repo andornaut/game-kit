@@ -300,3 +300,47 @@ it("uses the shared crash words where the game supplies none", () => {
   const texts = descendants(fake.body).map((element) => element.textContent);
   expect(texts).toEqual(expect.arrayContaining(Object.values(CRASH_TEXT)));
 });
+
+describe("reloadPlacement", () => {
+  const classes = (element: FakeElement | undefined) =>
+    element?.children.map((child) => child.className);
+
+  it("puts Copy then Reload in one action row after the details", () => {
+    const fake = fakePage();
+    installCrashScreen({ ...OPTIONS, dev: true, reloadPlacement: "actions" }, fake.page);
+    fake.error(privateError());
+    const content = descendants(fake.body);
+    const panel = content.find((element) => element.className === "crash-panel");
+    expect(classes(panel)).toEqual(["crash-title", "crash-body", "crash-details", "crash-actions"]);
+    const row = panel?.children.at(-1);
+    expect(row?.attributes.get("data-crash-placement")).toBe("actions");
+    expect(row?.children.map((element) => element.textContent)).toEqual([
+      "Copy",
+      OPTIONS.words.reload,
+    ]);
+    expect(row?.children.at(-1)?.attributes.get("data-ui-button-role")).toBe("primary");
+    const details = content.find((element) => element.className === "crash-details");
+    expect(classes(details)).toEqual(["", "crash-stack", "crash-status"]);
+    // Reload keeps the focus.
+    expect(row?.children.at(-1)?.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("centres Reload alone in the row without details, and keeps the panel by default", () => {
+    const actions = fakePage();
+    installCrashScreen({ ...OPTIONS, reloadPlacement: "actions" }, actions.page);
+    actions.error(privateError());
+    const row = descendants(actions.body).find((element) => element.className === "crash-actions");
+    expect(row?.children.map((element) => element.textContent)).toEqual([OPTIONS.words.reload]);
+    const plain = fakePage();
+    installCrashScreen({ ...OPTIONS, reloadPlacement: "panel" }, plain.page);
+    plain.error(privateError());
+    const panel = descendants(plain.body).find((element) => element.className === "crash-panel");
+    expect(classes(panel)).toEqual(["crash-title", "crash-body", "crash-button"]);
+  });
+
+  it("refuses an unknown placement at install", () => {
+    expect(() =>
+      installCrashScreen({ ...OPTIONS, reloadPlacement: "top" as never }, fakePage().page),
+    ).toThrow(RangeError);
+  });
+});

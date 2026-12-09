@@ -545,7 +545,7 @@ rows.element.append(music.element);
 
 ## Caller action order
 
-For the DOM action group's ordering rules, see [Action groups and UI theme](#action-groups-and-ui-theme). The crash screen places Reload after its optional developer details and centres Copy in its own row. `CrashScreenOptions.words` defaults to `CRASH_TEXT` from `runtime/web/crash/crashModel`: "Something went wrong", "The game stopped. Reload to play again." and Reload. A game passes `words` only to word the screen otherwise.
+For the DOM action group's ordering rules, see [Action groups and UI theme](#action-groups-and-ui-theme). The crash screen places Reload after its optional developer details and centres Copy in its own row. With `reloadPlacement: "actions"` (`CrashReloadPlacement`, default `"panel"`), Copy leaves the details for one action row after them, Copy then Reload, centred as a group 16 px apart, and Reload sits alone and centred in that row without details. An unknown placement throws `RangeError` from `installCrashScreen`. A primary touch press on a crash button sets `data-ui-pressed`, which `crash.css` styles as `:active`, until the touch lifts, cancels or moves off the button, since a touch shows no `:active` before it lifts. Mouse and pen presses keep the native `:active`. `CrashScreenOptions.words` defaults to `CRASH_TEXT` from `runtime/web/crash/crashModel`: "Something went wrong", "The game stopped. Reload to play again." and Reload. A game passes `words` only to word the screen otherwise.
 
 ## Explicit pointer-release actions
 
