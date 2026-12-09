@@ -1,12 +1,15 @@
+import type { Rect } from "../../../../rect.ts";
 import {
   checkHudDiscSize,
   hudDiscIconOffset,
   type HudDiscSize,
   type IconBearings,
   NO_BEARINGS,
+  pressedStripTiming,
 } from "../../../../ui/actions/hudDisc.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
+import { cutFrame } from "../sheetFrames.ts";
 import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
 
 // The HTML HUD disc (hudDisc.css): one standard button (button.ts) whose box is the round face, at
@@ -155,5 +158,239 @@ export function createHudDisc(document: Document, options: HudDiscOptions): HudD
       place(view.element, next, token, bearings);
     },
     size: () => token,
+  };
+}
+
+// A pressed strip ready to show: its image URL, its frame count and how long its frames play.
+export interface HudDiscPressedStrip {
+  readonly durationMs: number;
+  readonly frames: number;
+  readonly url: string;
+}
+
+// A disc's art faces, each an image URL: rest (--ui-hud-disc-image) and its focus, pressed and
+// disabled variants, and the pressed strip. A face left out shows the kit's for that state.
+export interface HudDiscFaces {
+  readonly disabled?: string;
+  readonly focus?: string;
+  readonly pressed?: string;
+  readonly pressedStrip?: HudDiscPressedStrip;
+  readonly rest?: string;
+}
+
+const FACE_PROPERTIES = {
+  disabled: "--ui-hud-disc-disabled-image",
+  focus: "--ui-hud-disc-focus-image",
+  pressed: "--ui-hud-disc-pressed-image",
+  rest: "--ui-hud-disc-image",
+} as const;
+
+const STRIP_PROPERTIES = [
+  "--ui-hud-disc-pressed-duration",
+  "--ui-hud-disc-pressed-frames",
+  "--ui-hud-disc-pressed-strip",
+] as const;
+
+// The strip mark each disc had before setHudDiscFaces first changed it.
+const createdStrips = new WeakMap<HTMLElement, boolean>();
+
+const cssUrl = (url: string) => `url(${JSON.stringify(url)})`;
+
+// Shows faces on disc, replacing the faces set before. With a pressed strip the disc plays it
+// (HUD_DISC_PRESSED_STRIP_ATTRIBUTE), over durationMs, or at once under reducedMotion; without
+// one it presses in its pressed face or fill. Returns a function that removes these faces and
+// restores the strip mark the disc was made with. Throws RangeError on a strip of fewer than two
+// frames or a duration that is not finite and nonnegative.
+export function setHudDiscFaces(
+  context: { readonly reducedMotion: boolean },
+  faces: HudDiscFaces,
+  disc: HudDiscView,
+): () => void {
+  const { element } = disc;
+  const strip = faces.pressedStrip;
+  if (
+    strip !== undefined &&
+    (!Number.isInteger(strip.frames) ||
+      strip.frames < 2 ||
+      !(Number.isFinite(strip.durationMs) && strip.durationMs >= 0))
+  ) {
+    throw new RangeError("A pressed strip needs at least two frames and a finite duration");
+  }
+  const marked = element.hasAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE);
+  const created = createdStrips.get(element) ?? marked;
+  createdStrips.set(element, created);
+  for (const [face, name] of Object.entries(FACE_PROPERTIES)) {
+    const url = faces[face as keyof typeof FACE_PROPERTIES];
+    if (url === undefined) {
+      element.style.removeProperty(name);
+    } else {
+      element.style.setProperty(name, cssUrl(url));
+    }
+  }
+  if (strip === undefined) {
+    STRIP_PROPERTIES.forEach((name) => element.style.removeProperty(name));
+  } else {
+    writeLayoutProperties(
+      {
+        "--ui-hud-disc-pressed-duration": `${context.reducedMotion ? 0 : strip.durationMs}ms`,
+        "--ui-hud-disc-pressed-frames": strip.frames,
+        "--ui-hud-disc-pressed-strip": cssUrl(strip.url),
+      },
+      element,
+    );
+  }
+  element.toggleAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE, strip !== undefined);
+  return () => {
+    [...Object.values(FACE_PROPERTIES), ...STRIP_PROPERTIES].forEach((name) =>
+      element.style.removeProperty(name),
+    );
+    element.toggleAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE, created);
+  };
+}
+
+// One frame of a pressed strip: the rect of an already loaded image source and its authored
+// duration in ms, such as an Aseprite tag's frames (runtime/art/aseprite sheetTags) with their
+// texture frames' cut rects.
+export interface PressedStripFrame {
+  readonly durationMs: number;
+  readonly rect: Rect;
+  readonly source: CanvasImageSource;
+}
+
+// The frames side by side, in order, as one PNG blob: URL (sheetFrames cutFrame), which the
+// caller revokes, with the strip's timing (pressedStripTiming). Rejects on frames of different
+// sizes, timing pressedStripTiming refuses, or without a 2D canvas or encoder.
+export async function cutPressedStrip(
+  document: Document,
+  frames: readonly PressedStripFrame[],
+): Promise<HudDiscPressedStrip> {
+  const timing = pressedStripTiming(frames.map(({ durationMs }) => durationMs));
+  const { height, width } = frames[0]!.rect;
+  if (frames.some(({ rect }) => rect.width !== width || rect.height !== height)) {
+    throw new RangeError("A pressed strip's frames must share one size");
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = width * frames.length;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (context === null) {
+    throw new Error("No 2D canvas to cut a pressed strip with");
+  }
+  frames.forEach(({ rect, source }, index) => {
+    context.drawImage(source, rect.x, rect.y, width, height, index * width, 0, width, height);
+  });
+  const url = await cutFrame(document, canvas, { height, width: canvas.width, x: 0, y: 0 });
+  return { ...timing, url };
+}
+
+export interface HudDiscHeldOptions {
+  // Whether a new pointer may hold the disc now: the game's readiness, scene and modal guards.
+  // Read at each pointerdown.
+  readonly accepts?: () => boolean;
+  // Called with true when the first pointer goes down on the disc and with false when the last
+  // pointer holding it lifts or is cancelled, or on release() or dispose().
+  readonly onHeld: (held: boolean) => void;
+}
+
+export interface HudDiscHeld {
+  held(): boolean;
+  // Lets go of every pointer at once, such as when the scene pauses or a modal opens.
+  release(): void;
+  dispose(): void;
+}
+
+// A continuous HUD disc, such as a touch Jump or Use the player holds: held from the first pointer
+// down on it to the last one up or cancelled, for touches, a pen or a primary mouse button. Any
+// number of touches may hold it at once, beside touches on other controls, and each touch holds
+// it until it lifts, wherever it moves. The disc paints pressed while held. The native click a
+// held press ends in is consumed, so a hold never also activates the disc's action; keyboard and
+// accessibility clicks keep it. A disabled or unavailable disc takes no hold. This is separate
+// from the discrete hold rule of bindHoldActions, which the disc's action keeps.
+export function bindHudDiscHeld(options: HudDiscHeldOptions, disc: HudDiscView): HudDiscHeld {
+  const { element } = disc;
+  const document = element.ownerDocument;
+  const view = document.defaultView;
+  const pointers = new Set<number>();
+  // Pointers whose release click is still to come.
+  const ended = new Set<number>();
+  let disposed = false;
+  const change = (held: boolean) => {
+    disc.setPressed(held);
+    options.onHeld(held);
+  };
+  const usable = () =>
+    !element.disabled &&
+    element.getAttribute("aria-disabled") !== "true" &&
+    element.closest("[inert]") === null;
+  const onDown = (event: PointerEvent) => {
+    if (
+      disposed ||
+      (event.pointerType === "mouse" && event.button !== 0) ||
+      pointers.has(event.pointerId) ||
+      !usable() ||
+      options.accepts?.() === false
+    ) {
+      return;
+    }
+    // A held press neither scrolls, selects nor focuses.
+    event.preventDefault();
+    pointers.add(event.pointerId);
+    if (pointers.size === 1) {
+      change(true);
+    }
+  };
+  const onUp = (event: PointerEvent) => {
+    if (!pointers.delete(event.pointerId)) {
+      return;
+    }
+    if (event.type === "pointerup") {
+      ended.add(event.pointerId);
+      view?.setTimeout(() => ended.delete(event.pointerId), 0);
+    }
+    if (pointers.size === 0) {
+      change(false);
+    }
+  };
+  const onClick = (event: MouseEvent) => {
+    const { pointerId } = event as MouseEvent & { readonly pointerId?: number };
+    if (event.detail > 0 && (pointerId === undefined ? ended.size > 0 : ended.has(pointerId))) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      ended.clear();
+    }
+  };
+  const release = () => {
+    if (pointers.size > 0) {
+      pointers.clear();
+      change(false);
+    }
+  };
+  const onHide = () => {
+    if (document.visibilityState === "hidden") {
+      release();
+    }
+  };
+  element.addEventListener("pointerdown", onDown);
+  element.addEventListener("click", onClick, true);
+  document.addEventListener("pointerup", onUp, true);
+  document.addEventListener("pointercancel", onUp, true);
+  document.addEventListener("visibilitychange", onHide);
+  view?.addEventListener("blur", release);
+  return {
+    dispose() {
+      if (disposed) {
+        return;
+      }
+      release();
+      disposed = true;
+      element.removeEventListener("pointerdown", onDown);
+      element.removeEventListener("click", onClick, true);
+      document.removeEventListener("pointerup", onUp, true);
+      document.removeEventListener("pointercancel", onUp, true);
+      document.removeEventListener("visibilitychange", onHide);
+      view?.removeEventListener("blur", release);
+    },
+    held: () => pointers.size > 0,
+    release,
   };
 }

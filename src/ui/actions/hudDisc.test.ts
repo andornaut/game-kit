@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { checkHudDiscSize, hudDiscGeometry, hudDiscIconOffset } from "./hudDisc.ts";
+import {
+  checkHudDiscSize,
+  hudDiscGeometry,
+  hudDiscIconOffset,
+  pressedStripTiming,
+} from "./hudDisc.ts";
 
 describe("hudDiscIconOffset", () => {
   it("centres the icon box on the face, the odd unit right and below", () => {
@@ -58,4 +63,18 @@ describe("hudDiscGeometry", () => {
       RangeError,
     );
   });
+});
+
+describe("pressedStripTiming", () => {
+  it("counts the frames and plays each for the first frame's time", () => {
+    expect(pressedStripTiming([60, 60, 200])).toEqual({ durationMs: 180, frames: 3 });
+    expect(pressedStripTiming([40, 10])).toEqual({ durationMs: 80, frames: 2 });
+  });
+
+  it.each([[[60]], [[60, 80, 60]], [[0, 0]], [[60, Number.POSITIVE_INFINITY]]])(
+    "refuses %j",
+    (durations) => {
+      expect(() => pressedStripTiming(durations)).toThrow(RangeError);
+    },
+  );
 });

@@ -1,0 +1,111 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { HUD_DISC_PRESSED_STRIP_ATTRIBUTE } from "./hudDisc.ts";
+import {
+  createNavigationButton,
+  createNavigationDisc,
+  NAVIGATION_MODE_ATTRIBUTE,
+  type NavigationLooks,
+} from "./navigationControl.ts";
+
+const rule = { holdMs: 500, slopPx: 5 };
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+function looks(): NavigationLooks {
+  const glyph = (mode: string) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("data-mode", mode);
+    return svg;
+  };
+  return {
+    exit: { glyph: glyph("exit"), name: "Exit" },
+    menu: { faces: { rest: "/ui/menu.png" }, glyph: glyph("menu"), name: "Menu" },
+    pause: {
+      faces: {
+        pressedStrip: { durationMs: 180, frames: 3, url: "blob:pause" },
+        rest: "/ui/pause.png",
+      },
+      glyph: glyph("pause"),
+      name: "Pause",
+    },
+  };
+}
+
+const shownGlyphs = (element: HTMLElement) =>
+  [...element.querySelectorAll<SVGElement>("svg")]
+    .filter((svg) => !svg.hasAttribute("hidden"))
+    .map((svg) => svg.getAttribute("data-mode"));
+
+describe("createNavigationDisc", () => {
+  it("shows each mode's name, glyph and faces, keeping every glyph element", () => {
+    const disc = createNavigationDisc(document, {
+      getAction: () => ({ activate: vi.fn() }),
+      looks: looks(),
+      mode: "menu",
+      reducedMotion: () => true,
+      rule,
+      size: "large",
+      sizes: { large: { face: 35, icon: 20 } },
+    });
+    const { element } = disc;
+    const glyphs = [...element.querySelectorAll("svg")];
+    expect(element.getAttribute("aria-label")).toBe("Menu");
+    expect(element.getAttribute(NAVIGATION_MODE_ATTRIBUTE)).toBe("menu");
+    expect(shownGlyphs(element)).toEqual(["menu"]);
+    expect(element.style.getPropertyValue("--ui-hud-disc-image")).toBe('url("/ui/menu.png")');
+    expect(element.hasAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE)).toBe(false);
+    disc.setMode("pause");
+    expect(disc.mode()).toBe("pause");
+    expect(element.getAttribute("aria-label")).toBe("Pause");
+    expect(shownGlyphs(element)).toEqual(["pause"]);
+    expect(element.hasAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE)).toBe(true);
+    expect(element.style.getPropertyValue("--ui-hud-disc-pressed-duration")).toBe("0ms");
+    expect([...element.querySelectorAll("svg")]).toEqual(glyphs);
+    disc.setMode("exit");
+    expect(element.style.getPropertyValue("--ui-hud-disc-image")).toBe("");
+    disc.dispose();
+  });
+
+  it("refuses a mode without a look", () => {
+    const { exit, pause } = looks();
+    const disc = createNavigationDisc(document, {
+      getAction: () => null,
+      looks: { exit: exit!, pause: pause! },
+      mode: "pause",
+      reducedMotion: () => false,
+      rule,
+      size: "large",
+      sizes: { large: { face: 35, icon: 20 } },
+    });
+    expect(() => disc.setMode("menu")).toThrow(RangeError);
+    disc.dispose();
+  });
+});
+
+describe("createNavigationButton", () => {
+  it("is a square icon button whose mode swaps its name and glyph in place", () => {
+    const activate = vi.fn();
+    const button = createNavigationButton(document, {
+      appearance: { className: "game-top-button", layout: "caller", role: "navigation" },
+      getAction: () => ({ activate }),
+      looks: looks(),
+      mode: "pause",
+      rule,
+    });
+    document.body.append(button.element);
+    expect(button.element.className).toContain("game-top-button");
+    expect(button.element.getAttribute("aria-label")).toBe("Pause");
+    expect(shownGlyphs(button.element)).toEqual(["pause"]);
+    button.setMode("menu");
+    expect(button.element.getAttribute("aria-label")).toBe("Menu");
+    expect(button.element.getAttribute(NAVIGATION_MODE_ATTRIBUTE)).toBe("menu");
+    expect(shownGlyphs(button.element)).toEqual(["menu"]);
+    button.element.click();
+    expect(activate).toHaveBeenCalledOnce();
+    button.dispose();
+  });
+});

@@ -95,3 +95,25 @@ export function hudDiscGeometry(
     icon: place(origin.x + offset.x, origin.y + offset.y, size.icon),
   };
 }
+
+// A pressed strip's play (hudDisc.css): how many equal frames it has and how long they play
+// before the last holds, from each frame's authored duration in ms in order. The CSS shares the
+// time equally, so every frame but the last must last as long as the first, and the strip plays
+// for that times the frame count. Throws RangeError on fewer than two frames, a duration that is
+// not finite and positive, or uneven durations before the last.
+export function pressedStripTiming(durations: readonly number[]): {
+  readonly durationMs: number;
+  readonly frames: number;
+} {
+  const [first] = durations;
+  if (first === undefined || durations.length < 2) {
+    throw new RangeError("A pressed strip needs at least two frames");
+  }
+  if (!durations.every((duration) => Number.isFinite(duration) && duration > 0)) {
+    throw new RangeError("A pressed strip's durations must be finite and positive");
+  }
+  if (durations.slice(0, -1).some((duration) => duration !== first)) {
+    throw new RangeError("A pressed strip's frames before its last must share one duration");
+  }
+  return { durationMs: first * durations.length, frames: durations.length };
+}

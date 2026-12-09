@@ -480,6 +480,39 @@ Ada's Pause plays its press frames and then its held pose, three 35 px frames of
 }
 ```
 
+**Disc faces.** `setHudDiscFaces({ reducedMotion }, faces, disc)` shows a disc's art faces as image URLs: `rest`, `focus`, `pressed` and `disabled` (`--ui-hud-disc-image` and its variants) and `pressedStrip` (`{ url, frames, durationMs }`, the `--ui-hud-disc-pressed-*` properties). A face left out shows the kit's for that state. With a strip the disc takes `data-ui-hud-disc-pressed-strip` and plays it, over `0ms` when `reducedMotion` is true; without one it presses in its pressed face or fill. Each call replaces the faces set before, and the returned function removes them and restores the strip mark the disc was made with. A strip of fewer than two frames or a nonfinite duration throws `RangeError`. `cutPressedStrip(document, frames)` builds a strip from `{ source, rect, durationMs }` frames of a loaded image, such as an Aseprite tag's frames (`runtime/art/aseprite` `sheetTags`) with their texture frames' cut rects, side by side as one PNG `blob:` URL the caller revokes. `runtime/ui/hudDisc` `pressedStripTiming(durations)` gives its `frames` and `durationMs`: every frame but the last must last as long as the first, since the CSS shares the time equally, and the last holds. Fewer than two frames, uneven or nonpositive durations, or frames of different sizes reject with `RangeError`.
+
+**Held discs.** `bindHudDiscHeld({ onHeld, accepts? }, disc)` makes a disc a continuous control the player holds, such as a touch Jump or Use. `onHeld(true)` runs when the first pointer goes down on it and `onHeld(false)` when the last pointer holding it lifts or is cancelled, on `release()`, `dispose()`, window blur or a hidden page. Any number of touches may hold it, beside touches on other controls, and each holds it until it lifts, wherever it moves. Touches, pens and the primary mouse button hold, and `accepts()` (the game's readiness and modal guards), a disabled or `aria-disabled` disc or an inert ancestor refuses a new hold. The disc paints pressed while held, and a held press's release click is consumed, so a hold never also activates the disc's action. Keyboard and accessibility clicks keep the action. Leave a held disc out of the root's `bindHoldActions` resolver: the discrete hold rule applies to discrete controls, and a held disc is continuous. `held()` says whether it is held.
+
+```ts
+const jump = createHudDisc(document, { ...JUMP_DISC, getAction: () => null, name: words.jump });
+const jumping = bindHudDiscHeld(
+  { accepts: () => scene.playing(), onHeld: (held) => input.setJump(held) },
+  jump,
+);
+scene.onPause(() => jumping.release());
+```
+
+**Navigation entry.** `runtime/web/ui/dom/navigationControl` makes the one entry control (Pause in game, Menu on the title, Exit where it closes the app, `NavigationMode`) with a look per mode: `{ name, glyph?, faces? }`, its player-text accessible name, decorative glyph (such as an SVG from the game's control glyphs, in `currentColor`) and a disc's faces. `createNavigationDisc(document, { ...hudDiscOptions, looks, mode, reducedMotion })` is a HUD disc and `createNavigationButton(document, { ...buttonOptions, looks, mode })` a square icon button in the caller's appearance and skin. `setMode(mode)` shows that mode's name, glyph and, on a disc, faces through `setHudDiscFaces` with `reducedMotion()` read then, and sets `data-ui-navigation` to the mode. Every glyph is added once into one decorative box and only the current one shows, so a mode change never replaces an element a press is on. `mode()` reads it. A mode without a look throws `RangeError`. The action, availability, placement and which mode applies stay the caller's.
+
+```ts
+import { createNavigationDisc } from "@andornaut/game-kit/runtime/web/ui/dom/navigationControl";
+
+const entry = createNavigationDisc(document, {
+  getAction: () => ({ activate: () => openMenu(entry.mode()) }),
+  looks: {
+    menu: { faces: MENU_FACES, glyph: controlGlyph("menu"), name: words.menu },
+    pause: { faces: PAUSE_FACES, glyph: controlGlyph("pause"), name: words.pause },
+  },
+  mode: "menu",
+  reducedMotion: () => settings.reducedMotion,
+  rule: HOLD_RULE,
+  size: "navigation",
+  sizes: HUD_DISC_SIZES,
+});
+onPlayStart(() => entry.setMode("pause"));
+```
+
 ## Slider
 
 `runtime/web/ui/dom/slider` `createSlider(document, options)` with `slider.css` (load it after `formRow.css`) makes a slider row for the `createFormRows` list. The first line uses the list's columns and holds the optional state-free `icon`, the `label` and optional `note`, and the value word `getState().value` (player text, such as 50% or Muted) in the value column, placed as the list places a state word (`value.state` and `value.bearing`, so `"end"` puts its ink's right edge on the column's). Under that line the lane spans the row's content, `layout.gap` below it and `layout.inset` in from its sides. The row is `role="slider"` with `aria-valuemin` 0, `aria-valuemax` `steps`, `aria-valuenow` the step and `aria-valuetext` the value word. ArrowLeft and ArrowRight move one step, as do the keys at A and H (left) and D and L (right) by `KeyboardEvent.code`, and Home and End move to the ends. Up and down keys stay with focus navigation. A mouse or pen press anywhere on the row drags the thumb's centre along the track. A touch drags once it travels `slop` base px sideways, a tap sets the step where it lifts, and a vertical travel is left to the browser's scrolling (`touch-action: pan-y`). `change(step)` sets the value and `commit(step)` follows a key change or an uncancelled drag or tap. With `getState().refused` the row is `aria-disabled`, keeps its focus and value, shows the disabled art and plays `refusal` on a press, a drag or a step key. `refusal` is a `SliderRefusal` (`ButtonRefusal<HTMLElement>`). The form `{ cue, reducedMotion }` plays the `refusalCue` `refuse` on the row, restarting a cue already playing there, and `{ refuse, reducedMotion }` calls the game's `refuse(reducedMotion, control)` in its place on every refusal, with `reducedMotion()` read at that refusal and the slider row, as the pager and standard buttons do. The slider then never calls the kit cue's `refuse`, `refusing` or `stopRefusal`, and the game owns its cue's replay and stopping. `active()` is the caller's guard.

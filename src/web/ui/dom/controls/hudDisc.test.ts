@@ -6,12 +6,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createActionGroup } from "./actionGroup.ts";
 import {
+  bindHudDiscHeld,
   createHudDisc,
+  cutPressedStrip,
   HUD_DISC_ART_CLASS,
   HUD_DISC_CLASS,
   HUD_DISC_FACE_CLASS,
   HUD_DISC_ICON_CLASS,
   HUD_DISC_PRESSED_STRIP_ATTRIBUTE,
+  setHudDiscFaces,
 } from "./hudDisc.ts";
 
 const rule = { holdMs: 500, slopPx: 5 };
@@ -309,5 +312,202 @@ describe("hudDisc.css", () => {
     expect(base!.replace(/\s+/g, " ")).toContain(band);
     expect(css.match(/--ui-hud-disc-rim,/g)).toHaveLength(1);
     expect(css.match(/--ui-hud-disc-rim-inset\b/g)).toHaveLength(1);
+  });
+});
+
+const disc = (extra: { pressedStrip?: boolean } = {}) => {
+  const view = createHudDisc(document, {
+    getAction: () => ({ activate: vi.fn() }),
+    name: "Pause",
+    rule,
+    size: "large",
+    sizes,
+    ...extra,
+  });
+  document.body.append(view.element);
+  return view;
+};
+
+describe("setHudDiscFaces", () => {
+  it("shows the art faces and the pressed strip, and clears them", () => {
+    const view = disc();
+    const { element } = view;
+    const clear = setHudDiscFaces(
+      { reducedMotion: false },
+      {
+        disabled: "/ui/pause-disabled.png",
+        focus: "/ui/pause-focus.png",
+        pressedStrip: { durationMs: 180, frames: 3, url: "blob:strip" },
+        rest: "/ui/pause.png",
+      },
+      view,
+    );
+    expect(value(element, "--ui-hud-disc-image")).toBe('url("/ui/pause.png")');
+    expect(value(element, "--ui-hud-disc-focus-image")).toBe('url("/ui/pause-focus.png")');
+    expect(value(element, "--ui-hud-disc-disabled-image")).toBe('url("/ui/pause-disabled.png")');
+    expect(value(element, "--ui-hud-disc-pressed-image")).toBe("");
+    expect(value(element, "--ui-hud-disc-pressed-strip")).toBe('url("blob:strip")');
+    expect(value(element, "--ui-hud-disc-pressed-frames")).toBe("3");
+    expect(value(element, "--ui-hud-disc-pressed-duration")).toBe("180ms");
+    expect(element.hasAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE)).toBe(true);
+    clear();
+    expect(value(element, "--ui-hud-disc-image")).toBe("");
+    expect(value(element, "--ui-hud-disc-pressed-strip")).toBe("");
+    expect(element.hasAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE)).toBe(false);
+  });
+
+  it("plays the strip at once under reduced motion and keeps the creation mark on clear", () => {
+    const view = disc({ pressedStrip: true });
+    const strip = { durationMs: 180, frames: 3, url: "blob:strip" };
+    setHudDiscFaces({ reducedMotion: true }, { pressedStrip: strip }, view);
+    expect(value(view.element, "--ui-hud-disc-pressed-duration")).toBe("0ms");
+    const clear = setHudDiscFaces({ reducedMotion: false }, { pressed: "/ui/down.png" }, view);
+    expect(view.element.hasAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE)).toBe(false);
+    expect(value(view.element, "--ui-hud-disc-pressed-duration")).toBe("");
+    clear();
+    expect(view.element.hasAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE)).toBe(true);
+  });
+
+  it.each([
+    { durationMs: 180, frames: 1, url: "blob:strip" },
+    { durationMs: Number.NaN, frames: 3, url: "blob:strip" },
+  ])("refuses the strip %j", (pressedStrip) => {
+    expect(() => setHudDiscFaces({ reducedMotion: false }, { pressedStrip }, disc())).toThrow(
+      RangeError,
+    );
+  });
+});
+
+describe("cutPressedStrip", () => {
+  it("draws the frames side by side and times the strip by its first frame", async () => {
+    const context = { drawImage: vi.fn() };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      context as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
+      callback(new Blob(["png"], { type: "image/png" })),
+    );
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:strip");
+    const source = document.createElement("img");
+    const frame = (x: number, durationMs: number) => ({
+      durationMs,
+      rect: { height: 35, width: 35, x, y: 0 },
+      source,
+    });
+    const strip = await cutPressedStrip(document, [frame(0, 60), frame(35, 60), frame(70, 200)]);
+    expect(strip).toEqual({ durationMs: 180, frames: 3, url: "blob:strip" });
+    expect(context.drawImage).toHaveBeenNthCalledWith(3, source, 70, 0, 35, 35, 70, 0, 35, 35);
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["one frame", [{ durationMs: 60, rect: { height: 35, width: 35, x: 0, y: 0 } }]],
+    [
+      "uneven frames",
+      [
+        { durationMs: 60, rect: { height: 35, width: 35, x: 0, y: 0 } },
+        { durationMs: 80, rect: { height: 35, width: 35, x: 35, y: 0 } },
+        { durationMs: 60, rect: { height: 35, width: 35, x: 70, y: 0 } },
+      ],
+    ],
+    [
+      "frames of two sizes",
+      [
+        { durationMs: 60, rect: { height: 35, width: 35, x: 0, y: 0 } },
+        { durationMs: 60, rect: { height: 34, width: 35, x: 35, y: 0 } },
+      ],
+    ],
+  ])("rejects %s", async (_, frames) => {
+    const source = document.createElement("img");
+    await expect(
+      cutPressedStrip(
+        document,
+        frames.map((frame) => ({ ...frame, source })),
+      ),
+    ).rejects.toThrow(RangeError);
+  });
+});
+
+describe("bindHudDiscHeld", () => {
+  const pointer = (type: string, target: EventTarget, pointerId: number, init = {}) => {
+    const event = new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId,
+      pointerType: "touch",
+      ...init,
+    });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  it("holds from the first touch down to the last touch up, beside other touches", () => {
+    const jump = disc();
+    const onHeld = vi.fn();
+    const held = bindHudDiscHeld({ onHeld }, jump);
+    expect(pointer("pointerdown", jump.element, 1).defaultPrevented).toBe(true);
+    expect(onHeld).toHaveBeenLastCalledWith(true);
+    expect(jump.element.hasAttribute("data-ui-pressed")).toBe(true);
+    pointer("pointerdown", jump.element, 2);
+    // A touch elsewhere, such as on the move stick, changes nothing.
+    pointer("pointerdown", document.body, 3);
+    pointer("pointerup", document.body, 3);
+    pointer("pointerup", document.body, 1);
+    expect(held.held()).toBe(true);
+    pointer("pointercancel", jump.element, 2);
+    expect(held.held()).toBe(false);
+    expect(onHeld.mock.calls).toEqual([[true], [false]]);
+    expect(jump.element.hasAttribute("data-ui-pressed")).toBe(false);
+    held.dispose();
+  });
+
+  it("consumes the release click but not a keyboard click", () => {
+    const activate = vi.fn();
+    const use = createHudDisc(document, {
+      getAction: () => ({ activate }),
+      name: "Use",
+      rule,
+      size: "large",
+      sizes,
+    });
+    document.body.append(use.element);
+    const held = bindHudDiscHeld({ onHeld: vi.fn() }, use);
+    pointer("pointerdown", use.element, 4);
+    pointer("pointerup", use.element, 4);
+    const click = new PointerEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      detail: 1,
+      pointerId: 4,
+    });
+    use.element.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(activate).not.toHaveBeenCalled();
+    use.element.click();
+    expect(activate).toHaveBeenCalledOnce();
+    held.dispose();
+    use.dispose();
+  });
+
+  it("takes no hold while refused by the guard or unavailable, and lets go on release", () => {
+    const jump = disc();
+    let accepts = false;
+    const onHeld = vi.fn();
+    const held = bindHudDiscHeld({ accepts: () => accepts, onHeld }, jump);
+    pointer("pointerdown", jump.element, 1);
+    expect(onHeld).not.toHaveBeenCalled();
+    accepts = true;
+    pointer("pointerdown", jump.element, 1, { button: 2, pointerType: "mouse" });
+    expect(onHeld).not.toHaveBeenCalled();
+    pointer("pointerdown", jump.element, 1);
+    held.release();
+    expect(onHeld.mock.calls).toEqual([[true], [false]]);
+    pointer("pointerup", jump.element, 1);
+    expect(onHeld).toHaveBeenCalledTimes(2);
+    pointer("pointerdown", jump.element, 5);
+    held.dispose();
+    expect(onHeld.mock.calls).toEqual([[true], [false], [true], [false]]);
+    pointer("pointerdown", jump.element, 6);
+    expect(onHeld).toHaveBeenCalledTimes(4);
   });
 });
