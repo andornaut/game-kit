@@ -2,9 +2,11 @@
 export { type AppCloseHost, type AppWindowHost, canExitApp, runsInAppWindow } from "./appWindow.ts";
 export {
   BACK_GUARD_GESTURES,
+  backCloseWatcher,
   backGuardState,
   ESCAPE_KEY,
   isBackGuardState,
+  isFirefoxAndroidApp,
 } from "./backNavigation.ts";
 export {
   ACTIVE_RECORD_PATH,

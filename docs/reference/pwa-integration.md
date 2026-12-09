@@ -67,7 +67,32 @@ A game's own build steps can select output files with `build/precacheList`. `bun
 
 ## Platform Back and confirmed exit
 
-Create one page-level guard with `createBackNavigationGuard` from
+Create the page's Back owner with
+`createPageBackNavigation({ onBack, stateKey, bindExit?, firefoxAndroidApp? }, window)`
+from `@andornaut/game-kit/runtime/web/pwa/dom/pageBackNavigation`. It selects the
+close watcher with `backCloseWatcher` from the window's `CloseWatcher`, reads
+`canExitApp` once before the guard exists and keeps it as `exitOffered` for the
+page's life, builds one `createBackNavigationGuard` with the window's `history`
+as history, timer and event target, and enables it. It returns `{ exitOffered,
+guarded, canLeave, leave, setEnabled, dispose }`. `canLeave()` and `leave()` are
+the guard's. A persisted `pageshow` enables the guard again while the last
+`setEnabled` value is true (true from creation), so Back is owned again after a
+departure through `leave()` and a back-forward cache return. A non-persisted
+`pagehide` disposes it. `dispose()` runs the `bindExit` release, disposes the
+guard and removes both page listeners, and is idempotent. Creating another page
+navigation for the same window and `stateKey` (a relaunch or a hot module
+reload) disposes the earlier one first.
+
+- `bindExit(exit)` is called once with the guard's `{ canLeave, leave }` before
+  the guard is enabled. The function it returns runs first at disposal.
+- `firefoxAndroidApp` is `"guard"` by default: Firefox for Android's installed
+  app (`isFirefoxAndroidApp`) gets the guard as any other browser. `"skip"`
+  builds no guard, adds no listeners and never calls `bindExit` there, so the
+  browser keeps its own Back. `exitOffered` is read either way. `guarded` reports
+  whether a guard was built.
+
+The game keeps `onBack` routing. To assemble the parts directly, create one
+page-level guard with `createBackNavigationGuard` from
 `@andornaut/game-kit/runtime/web/pwa/dom/backNavigation`. Pass the actual window `history`,
 the window as timer and event target, the game's `stateKey`, and the existing `onBack` route.
 Use `backCloseWatcher(navigator.userAgent, browserCloseWatcher())` to select the watcher.

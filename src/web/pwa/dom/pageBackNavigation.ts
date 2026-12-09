@@ -1,0 +1,159 @@
+// The page's one platform Back owner: createBackNavigationGuard assembled with the page's close
+// watcher, its Exit eligibility read at load and its back-forward cache lifecycle.
+import { type AppCloseHost, backCloseWatcher, canExitApp, isFirefoxAndroidApp } from "../index.ts";
+import {
+  type BackNavigationGuard,
+  createBackNavigationGuard,
+  type DestroyableCloseWatcher,
+  type HistoryLike,
+  type TimerHost,
+} from "./backNavigation.ts";
+
+// The departure a platform confirmation's Exit uses.
+export interface PlatformBackExit {
+  /** Whether the enabled scope has a known platform departure. */
+  canLeave(): boolean;
+  /** Attempt the known departure once. True acknowledges a close or observed traversal. */
+  leave(): Promise<boolean>;
+}
+
+// The page's window, or a fake with the same parts. CloseWatcher is read from it, where the
+// browser has one.
+export type PageBackHost = AppCloseHost &
+  EventTarget &
+  TimerHost & {
+    readonly history: HistoryLike;
+  };
+
+export interface PageBackNavigationOptions {
+  /**
+   * Called once with the guard's departure when the guard is built, before it is enabled. The
+   * function it returns runs first at disposal. Not called where no guard is built.
+   */
+  readonly bindExit?: (exit: PlatformBackExit) => () => void;
+  /**
+   * In Firefox for Android's installed app (isFirefoxAndroidApp): "guard" (the default) builds
+   * the guard as anywhere else; "skip" builds no guard and adds no listeners, so the browser
+   * keeps its own Back. Exit eligibility is read either way.
+   */
+  readonly firefoxAndroidApp?: "guard" | "skip";
+  /** Called on each Back the guard keeps on the game, for the game to route. */
+  readonly onBack: () => void;
+  /** The game's history state key (createBackNavigationGuard's stateKey). */
+  readonly stateKey: string;
+}
+
+export interface PageBackNavigation extends PlatformBackExit {
+  /**
+   * Whether the page offers Exit: canExitApp, read once as the page navigation was created,
+   * before the guard could add a history entry, and kept for the page's life.
+   */
+  readonly exitOffered: boolean;
+  /** Whether a guard was built: false under firefoxAndroidApp "skip" in that app. */
+  readonly guarded: boolean;
+  /** Releases the binding, disposes the guard and removes both page listeners. Idempotent. */
+  dispose(): void;
+  /**
+   * Whether the game owns platform Back; true from creation. A persisted pageshow enables the
+   * guard again while this is true, a departure through leave() included.
+   */
+  setEnabled(enabled: boolean): void;
+}
+
+// The live page navigation per window and state key, so a second setup (a relaunch or a hot
+// module reload) disposes the first.
+const live = new WeakMap<object, Map<string, PageBackNavigation>>();
+
+function closeWatcherOf(host: object): (() => DestroyableCloseWatcher) | undefined {
+  const CloseWatcher = (host as { CloseWatcher?: new () => DestroyableCloseWatcher }).CloseWatcher;
+  return CloseWatcher === undefined ? undefined : () => new CloseWatcher();
+}
+
+const persisted = (event: Event) => (event as Partial<PageTransitionEvent>).persisted === true;
+
+// Builds the page's Back guard once and enables it: the close watcher is backCloseWatcher's for
+// the host, and Exit eligibility is read before the guard exists. A persisted pageshow enables
+// the guard again while setEnabled's last value is true. A non-persisted pagehide disposes it.
+// An earlier live page navigation for the same host and stateKey is disposed first.
+export function createPageBackNavigation(
+  { bindExit, firefoxAndroidApp = "guard", onBack, stateKey }: PageBackNavigationOptions,
+  host: PageBackHost,
+): PageBackNavigation {
+  let perHost = live.get(host);
+  if (perHost === undefined) {
+    perHost = new Map();
+    live.set(host, perHost);
+  }
+  perHost.get(stateKey)?.dispose();
+
+  const { userAgent } = host.navigator;
+  const createCloseWatcher = backCloseWatcher(userAgent, closeWatcherOf(host));
+  const exitOffered = canExitApp(createCloseWatcher, host);
+  const skip =
+    firefoxAndroidApp === "skip" &&
+    isFirefoxAndroidApp(userAgent, (query) => host.matchMedia(query).matches);
+
+  // Built before any listener of the page navigation's own, and bound before it is enabled.
+  const guard: BackNavigationGuard | undefined = skip
+    ? undefined
+    : createBackNavigationGuard(
+        { createCloseWatcher, history: host.history, onBack, stateKey, timer: host },
+        host,
+      );
+  const release =
+    guard === undefined
+      ? undefined
+      : bindExit?.({ canLeave: () => guard.canLeave(), leave: () => guard.leave() });
+  let disposed = false;
+  let wanted = true;
+
+  const onPageShow = (event: Event) => {
+    if (persisted(event) && wanted) {
+      guard?.setEnabled(true);
+    }
+  };
+  const onPageHide = (event: Event) => {
+    if (!persisted(event)) {
+      navigation.dispose();
+    }
+  };
+
+  const navigation: PageBackNavigation = {
+    canLeave: () => guard?.canLeave() ?? false,
+    dispose() {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      if (perHost.get(stateKey) === navigation) {
+        perHost.delete(stateKey);
+      }
+      if (guard === undefined) {
+        return;
+      }
+      host.removeEventListener("pagehide", onPageHide);
+      host.removeEventListener("pageshow", onPageShow);
+      try {
+        release?.();
+      } finally {
+        guard.dispose();
+      }
+    },
+    exitOffered,
+    guarded: guard !== undefined,
+    leave: () => guard?.leave() ?? Promise.resolve(false),
+    setEnabled(enabled) {
+      if (!disposed) {
+        wanted = enabled;
+        guard?.setEnabled(enabled);
+      }
+    },
+  };
+  perHost.set(stateKey, navigation);
+  if (guard !== undefined) {
+    host.addEventListener("pagehide", onPageHide);
+    host.addEventListener("pageshow", onPageShow);
+    guard.setEnabled(true);
+  }
+  return navigation;
+}
