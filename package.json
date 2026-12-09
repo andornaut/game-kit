@@ -231,6 +231,7 @@
     "./runtime/web/ui/dom/sheetFrames": "./src/web/ui/dom/sheetFrames.ts",
     "./runtime/web/ui/dom/slider": "./src/web/ui/dom/controls/slider.ts",
     "./runtime/web/ui/dom/slider.css": "./src/web/ui/dom/controls/slider.css",
+    "./runtime/web/ui/dom/textSelection.css": "./src/web/ui/dom/textSelection.css",
     "./runtime/web/ui/dom/ui.css": "./src/web/ui/dom/ui.css",
     "./runtime/web/ui/dom/uiTheme": "./src/web/ui/dom/uiTheme.ts",
     "./runtime/web/ui/dom/uiTheme.css": "./src/web/ui/dom/uiTheme.css",

@@ -1,0 +1,16 @@
+/* Noneditable page text cannot be selected, including by a long press on a phone, which also
+   shows no callout. The root's none reaches every element left at auto, so a component that sets
+   its own value (crash.css's selectable report) keeps it for its subtree. Text fields, read-only
+   ones such as a manual copy field included, and editable content keep native selection and the
+   callout. Every rule has zero specificity, so a game's own rule wins. */
+:where(html) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:where(input, textarea, :read-write) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}

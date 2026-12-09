@@ -28,6 +28,17 @@ Secondary pointer activation resolves the current action on guarded release. Dra
 surface changes and loss of availability prevent activation. Context-menu suppression is scoped
 to the gesture. With the router omitted, existing modal and recovery bindings retain their defaults.
 
+## Text selection
+
+Load `runtime/web/ui/dom/textSelection.css` on every game page so noneditable text, such as labels, counters and the HUD, cannot be selected, including by a mobile long press, which also shows no callout. It sets `user-select: none` and `-webkit-touch-callout: none` on the root, which every element left at `auto` follows, and gives `input`, `textarea` and editable content (`:read-write`) back native selection and the callout, read-only copy fields included. A component that sets its own value keeps it for its subtree, as the crash screen's selectable report does. Every rule has zero specificity. Delete a game's own page-wide `user-select` and `-webkit-touch-callout` rules when adopting it.
+
+Load it before the first paint, so the pre-script loading screen is covered too: `@import` it at the top of the stylesheet the page's `index.html` links in its head.
+
+```css
+/* The game's head stylesheet. */
+@import "@andornaut/game-kit/runtime/web/ui/dom/textSelection.css";
+```
+
 ## Shortcut key admission
 
 `runtime/input/shortcutKeys` decides whether a key is free for a game shortcut. It reads events and targets by duck typing, so it runs in any environment and admits a missing, window, document or plain-object target. The foreground router uses it for its own admission.
