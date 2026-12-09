@@ -1,6 +1,12 @@
 // The page's one platform Back owner: createBackNavigationGuard assembled with the page's close
 // watcher, its Exit eligibility read at load and its back-forward cache lifecycle.
-import { type AppCloseHost, backCloseWatcher, canExitApp, isFirefoxAndroidApp } from "../index.ts";
+import {
+  type AppCloseHost,
+  backCloseWatcher,
+  canExitApp,
+  isFirefoxAndroidApp,
+  PAGE_BACK_EVENT,
+} from "../index.ts";
 import {
   type BackNavigationGuard,
   createBackNavigationGuard,
@@ -37,8 +43,11 @@ export interface PageBackNavigationOptions {
    * keeps its own Back. Exit eligibility is read either way.
    */
   readonly firefoxAndroidApp?: "guard" | "skip";
-  /** Called on each Back the guard keeps on the game, for the game to route. */
-  readonly onBack: () => void;
+  /**
+   * Called on each Back the guard keeps on the game, for the game to route. Without it each such
+   * Back dispatches a plain Event of type PAGE_BACK_EVENT on the host.
+   */
+  readonly onBack?: () => void;
   /** The game's history state key (createBackNavigationGuard's stateKey). */
   readonly stateKey: string;
 }
@@ -72,11 +81,17 @@ function closeWatcherOf(host: object): (() => DestroyableCloseWatcher) | undefin
 const persisted = (event: Event) => (event as Partial<PageTransitionEvent>).persisted === true;
 
 // Builds the page's Back guard once and enables it: the close watcher is backCloseWatcher's for
-// the host, and Exit eligibility is read before the guard exists. A persisted pageshow enables
+// the host, and Exit eligibility is read before the guard exists. Each Back the guard keeps goes
+// to onBack, or by default to a PAGE_BACK_EVENT Event dispatched on the host. A persisted pageshow enables
 // the guard again while setEnabled's last value is true. A non-persisted pagehide disposes it.
 // An earlier live page navigation for the same host and stateKey is disposed first.
 export function createPageBackNavigation(
-  { bindExit, firefoxAndroidApp = "guard", onBack, stateKey }: PageBackNavigationOptions,
+  {
+    bindExit,
+    firefoxAndroidApp = "guard",
+    onBack = () => host.dispatchEvent(new Event(PAGE_BACK_EVENT)),
+    stateKey,
+  }: PageBackNavigationOptions,
   host: PageBackHost,
 ): PageBackNavigation {
   let perHost = live.get(host);

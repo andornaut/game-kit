@@ -113,7 +113,7 @@ A game's own build steps can select output files with `build/precacheList`. `bun
 ## Platform Back and confirmed exit
 
 Create the page's Back owner with
-`createPageBackNavigation({ onBack, stateKey, bindExit?, firefoxAndroidApp? }, window)`
+`createPageBackNavigation({ stateKey, onBack?, bindExit?, firefoxAndroidApp? }, window)`
 from `@andornaut/game-kit/runtime/web/pwa/dom/pageBackNavigation`. It selects the
 close watcher with `backCloseWatcher` from the window's `CloseWatcher`, reads
 `canExitApp` once before the guard exists and keeps it as `exitOffered` for the
@@ -128,6 +128,10 @@ guard and removes both page listeners, and is idempotent. Creating another page
 navigation for the same window and `stateKey` (a relaunch or a hot module
 reload) disposes the earlier one first.
 
+- `onBack()` is called on each Back the guard keeps on the game. Without it,
+  each such Back dispatches a plain `Event` of type `PAGE_BACK_EVENT`
+  (`"back-pressed"`, from `runtime/web/pwa/backNavigation`) on the window, and
+  the game's screens listen for that type on the window.
 - `bindExit(exit)` is called once with the guard's `{ canLeave, leave }` before
   the guard is enabled. The function it returns runs first at disposal.
 - `firefoxAndroidApp` is `"guard"` by default: Firefox for Android's installed
@@ -136,7 +140,8 @@ reload) disposes the earlier one first.
   browser keeps its own Back. `exitOffered` is read either way. `guarded` reports
   whether a guard was built.
 
-The game keeps `onBack` routing. To assemble the parts directly, create one
+The game keeps Back routing, through `onBack` or its `PAGE_BACK_EVENT`
+listeners. To assemble the parts directly, create one
 page-level guard with `createBackNavigationGuard` from
 `@andornaut/game-kit/runtime/web/pwa/dom/backNavigation`. Pass the actual window `history`,
 the window as timer and event target, the game's `stateKey`, and the existing `onBack` route.

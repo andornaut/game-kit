@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { PAGE_BACK_EVENT } from "../backNavigation.ts";
 import {
   createPageBackNavigation,
   type PageBackHost,
@@ -79,6 +80,22 @@ describe("createPageBackNavigation", () => {
 
     page.latest()?.dispatchEvent(new Event("close"));
     expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("dispatches PAGE_BACK_EVENT on the window for each kept Back without onBack", () => {
+    const page = new FakePage();
+    const heard = vi.fn();
+    page.addEventListener("back-pressed", heard);
+    const navigation = createPageBackNavigation(
+      { stateKey: "gameBack" },
+      page as unknown as PageBackHost,
+    );
+    expect(PAGE_BACK_EVENT).toBe("back-pressed");
+
+    page.latest()?.dispatchEvent(new Event("close"));
+    expect(heard).toHaveBeenCalledOnce();
+    expect(heard.mock.calls[0]?.[0]).toMatchObject({ type: PAGE_BACK_EVENT });
+    navigation.dispose();
   });
 
   it("binds the guard's departure before enabling it and leaves through it", async () => {

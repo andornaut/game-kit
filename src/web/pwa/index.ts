@@ -7,6 +7,7 @@ export {
   ESCAPE_KEY,
   isBackGuardState,
   isFirefoxAndroidApp,
+  PAGE_BACK_EVENT,
 } from "./backNavigation.ts";
 export {
   ACTIVE_RECORD_PATH,
