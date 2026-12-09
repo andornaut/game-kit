@@ -1,4 +1,4 @@
-import type { Rect } from "../rect.ts";
+import type { Point, Rect } from "../rect.ts";
 
 type Size = Readonly<Pick<Rect, "height" | "width">>;
 
@@ -37,6 +37,48 @@ export function renderFit(base: Size, r: number, css: Size): RenderFit {
     view: { height: Math.round(base.height * zoom), width: Math.round(base.width * zoom) },
     zoom,
   };
+}
+
+// The fitted view in the backing, in whole device pixels: fit.view's size at the backing's top,
+// centred across with Math.floor, so an odd spare pixel goes to the right bar. A camera's
+// viewport.
+export function topCentredViewport(fit: RenderFit): Rect {
+  return {
+    height: fit.view.height,
+    width: fit.view.width,
+    x: Math.floor((fit.backing.width - fit.view.width) / 2),
+    y: 0,
+  };
+}
+
+// The whole backing in logical pixels, at fit.zoom: what a camera at that zoom over the whole
+// backing shows.
+export function canvasSize(fit: RenderFit): Size {
+  return { height: fit.backing.height / fit.zoom, width: fit.backing.width / fit.zoom };
+}
+
+// canvasSize placed in the view's logical coordinates: its origin is the backing's top-left,
+// (0 - view.x) / zoom and (0 - view.y) / zoom from the topCentredViewport's top-left, so it is
+// zero or negative.
+export function canvasBounds(fit: RenderFit): Rect {
+  const view = topCentredViewport(fit);
+  return {
+    height: fit.backing.height / fit.zoom,
+    width: fit.backing.width / fit.zoom,
+    x: (0 - view.x) / fit.zoom,
+    y: (0 - view.y) / fit.zoom,
+  };
+}
+
+// How far content placed in the view's logical coordinates moves to sit in the whole backing:
+// view's top-left over fit.zoom, which can be fractional since view is whole in device pixels.
+// view defaults to topCentredViewport(fit); pass a game's own viewport where it places the view
+// otherwise.
+export function viewShift(
+  fit: RenderFit,
+  view: Readonly<Pick<Rect, "x" | "y">> = topCentredViewport(fit),
+): Point {
+  return { x: view.x / fit.zoom, y: view.y / fit.zoom };
 }
 
 // Texels for a screen-density texture logical pixels long, drawn at zoom device pixels per
