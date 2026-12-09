@@ -718,6 +718,53 @@ describe("bindActionGroupFit", () => {
     }
   });
 
+  it("holds one binding per group, which removes every listener it added on its group's disposal", () => {
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    const listening = (target: EventTarget) => {
+      const live = new Map<string, number>();
+      const count = (type: string, step: number) => {
+        live.set(type, (live.get(type) ?? 0) + step);
+      };
+      vi.spyOn(target, "addEventListener").mockImplementation((type) => {
+        count(type, 1);
+      });
+      vi.spyOn(target, "removeEventListener").mockImplementation((type) => {
+        count(type, -1);
+      });
+      return live;
+    };
+    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+    try {
+      const { actions, body, group } = fitFixture();
+      const windowListeners = listening(window);
+      const fontListeners = listening(fonts);
+      const fit = bindActionGroupFit({ events: ["game-view-scale"] }, group, actions);
+      expect(Object.fromEntries(windowListeners)).toEqual({ "game-view-scale": 1, resize: 1 });
+      expect(Object.fromEntries(fontListeners)).toEqual({ loadingdone: 1 });
+      expect(() => bindActionGroupFit({}, group, actions)).toThrow("one fit binding");
+      group.dispose();
+      expect(Object.fromEntries(windowListeners)).toEqual({ "game-view-scale": 0, resize: 0 });
+      expect(Object.fromEntries(fontListeners)).toEqual({ loadingdone: 0 });
+      expect(disconnect).toHaveBeenCalledOnce();
+      expect(fit.fit()).toBeUndefined();
+      expect(() => bindActionGroupFit({}, group, actions)).toThrow("disposed");
+      body.remove();
+    } finally {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
+  it("takes a new binding once the last is disposed", () => {
+    const { actions, body, group } = fitFixture();
+    bindActionGroupFit({}, group, actions).dispose();
+    const fit = bindActionGroupFit({}, group, actions);
+    expect(fit.fit()?.axis).toBe("row");
+    group.dispose();
+    body.remove();
+  });
+
   it("wraps a face wider than the room at the height it measures at the room's width", () => {
     const { actions, back, body, group } = fitFixture();
     back.button.style.width = "100px";

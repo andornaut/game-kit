@@ -225,6 +225,8 @@ interface GroupState {
   arranged?: Arranged;
   context?: PressContext;
   disposed?: true;
+  // The group's one live fit binding (bindActionGroupFit), which its disposal ends.
+  fit?: ActionGroupFit;
   projected?: boolean;
 }
 
@@ -403,6 +405,7 @@ export function createActionGroup(
       if (disposed) {
         return;
       }
+      state.fit?.dispose();
       state.context?.remove(view);
       state.disposed = true;
       delete state.arranged;
@@ -489,7 +492,8 @@ export interface ActionGroupFit {
   // Measures and arranges the actions now. Undefined, changing nothing, while the group is not
   // shown or a shown face measures empty (not laid out yet).
   fit(): ActionArrangement<HTMLElement> | ActionGridArrangement<HTMLElement> | undefined;
-  // Stops fitting on window, font and hidden changes. The group and its placement stay.
+  // Removes every listener the binding added: window resize and options.events, the font and
+  // hidden refits. The group and its placement stay. The group's disposal also calls it.
   dispose(): void;
 }
 
@@ -511,13 +515,21 @@ function parentRoom(padding: "content" | "padding", unit: number, parent: HTMLEl
 // on each window resize and options.events, each time the document's fonts finish loading
 // (document.fonts loadingdone), and when an action in the group is shown or hidden (its hidden
 // attribute). actions() lists the actions in the caller's order at each fit. The caller fits it
-// when it shows or a label changes.
+// when it shows or a label changes. Bind once per group, for the group's life: a group holds one
+// live binding, and a second throws until the first is disposed.
 export function bindActionGroupFit(
   options: ActionGroupFitOptions,
   group: ActionGroupView,
   actions: () => readonly FitAction[],
 ): ActionGroupFit {
   const { element } = group;
+  const state = groupStates.get(element);
+  if (state?.disposed === true) {
+    throw new Error("Action group has been disposed");
+  }
+  if (state?.fit !== undefined) {
+    throw new Error("An action group takes one fit binding");
+  }
   const document = element.ownerDocument;
   let disposed = false;
   // Action index's face height in whole base px at width, measured with the face held at width.
@@ -629,9 +641,15 @@ export function bindActionGroupFit(
     view?.addEventListener(type, fit);
   }
   const stopRefits = watchRefits(fit, element);
-  return {
+  const binding: ActionGroupFit = {
     dispose() {
+      if (disposed) {
+        return;
+      }
       disposed = true;
+      if (state?.fit === binding) {
+        delete state.fit;
+      }
       for (const type of events) {
         view?.removeEventListener(type, fit);
       }
@@ -639,6 +657,10 @@ export function bindActionGroupFit(
     },
     fit,
   };
+  if (state !== undefined) {
+    state.fit = binding;
+  }
+  return binding;
 }
 
 // Calls fit each time the document's fonts finish loading and after an element in subtree is

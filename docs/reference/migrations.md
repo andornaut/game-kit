@@ -80,6 +80,9 @@ workflow pin in one commit; do not bump Game Kit alone.
 - `bindActionGroupFit` and `mountModalCard` refit when fonts finish loading and when an element
   inside them is shown or hidden; `watchRefits(fit, subtree)` does the same for a game's own
   measured layouts. Remove the game's own refits around Kit groups and cards.
+- `bindActionGroupFit` takes one live binding per group: a second throws until the first is
+  disposed, and the group's `dispose()` disposes its binding. Bind once per group and call
+  `fit()` from the game's layout passes; a game that bound and disposed a fit per pass binds once.
 - `easeProgress` adds `"quadIn"` and `"quadOut"`; `viewPoint(fit, point, view?)` inverts
   `viewShift`; `createFrameCuts()` caches `cutFrame` results.
 - `keepPressesFromCanvas(element)` (`runtime/web/input/dom/canvasPresses`) stops `mousedown` and
