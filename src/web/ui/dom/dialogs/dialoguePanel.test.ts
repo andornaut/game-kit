@@ -9,6 +9,7 @@ import {
   createHostedDialoguePanel,
   DIALOGUE_PAGING_CLASS,
   DIALOGUE_PANEL_CLASS,
+  DIALOGUE_SCROLLS_ATTRIBUTE,
 } from "./dialoguePanel.ts";
 
 // Gives element a layout box of size while it is shown. A hidden element has none, as in a
@@ -28,6 +29,19 @@ function sized(element: HTMLElement, size: { height: number; width: number }): v
         } as CSSStyleDeclaration)
       : previous(target, pseudo),
   );
+}
+
+// Gives column a viewport height and a content height, which the scroll reserve makes reserved
+// taller, as narrower text wraps to more lines.
+function overflow(column: HTMLElement, height: { content: number; reserved?: number }): void {
+  Object.defineProperty(column, "clientHeight", { configurable: true, value: 100 });
+  Object.defineProperty(column, "scrollHeight", {
+    configurable: true,
+    get: () =>
+      column.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)
+        ? (height.reserved ?? height.content)
+        : height.content,
+  });
 }
 
 afterEach(() => {
@@ -108,6 +122,24 @@ describe("createDialoguePanel", () => {
     expect(view.lead.dataset.uiDialogueSide).toBe("end");
     view.setSide("start");
     expect(view.lead.dataset.uiDialogueSide).toBe("start");
+  });
+
+  it("marks the lead column and body that scroll, the lead column in the Tab order", () => {
+    const { close, view } = panel();
+    const choice = document.createElement("button");
+    view.choices.append(choice);
+    overflow(view.frame.leadSlot, { content: 300 });
+    overflow(view.frame.body, { content: 240 });
+    view.layout(CONTEXT, { close, lead: 200 });
+    expect(view.frame.leadSlot.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(view.frame.leadSlot.tabIndex).toBe(0);
+    // The choices take the focus themselves, which scrolls them into view.
+    expect(view.frame.body.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(view.frame.body.hasAttribute("tabindex")).toBe(false);
+    overflow(view.frame.leadSlot, { content: 80 });
+    view.layout(CONTEXT, { close, lead: 200 });
+    expect(view.frame.leadSlot.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(view.frame.leadSlot.hasAttribute("tabindex")).toBe(false);
   });
 
   it("drops a hidden Skip from the header", () => {
@@ -207,6 +239,39 @@ describe("createHostedDialoguePanel", () => {
     );
   });
 
+  it("marks a scrolling column, measured without its reserve, and puts the words in Tab order", () => {
+    const { view } = hosted();
+    // 120 fits without the reserve; the reserve is measured only once the column scrolls.
+    overflow(view.lead, { content: 120, reserved: 140 });
+    overflow(view.choices, { content: 80, reserved: 140 });
+    view.layout({ lead: 200, width: 600 });
+    expect(view.lead.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(view.lead.tabIndex).toBe(0);
+    expect(view.choices.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(view.choices.hasAttribute("tabindex")).toBe(false);
+    // A page whose words fit drops the reserve and the tab stop.
+    overflow(view.lead, { content: 90, reserved: 110 });
+    view.layout({ lead: 200, width: 600 });
+    expect(view.lead.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(view.lead.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("keeps the game's own tabindex and a column with a control out of the Tab order", () => {
+    const { view } = hosted();
+    view.lead.tabIndex = -1;
+    const choice = document.createElement("button");
+    view.choices.append(choice);
+    overflow(view.lead, { content: 300 });
+    overflow(view.choices, { content: 300 });
+    view.layout({ lead: 200, width: 600 });
+    expect(view.lead.getAttribute("tabindex")).toBe("-1");
+    expect(view.choices.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(view.choices.hasAttribute("tabindex")).toBe(false);
+    overflow(view.lead, { content: 80 });
+    view.layout({ lead: 200, width: 600 });
+    expect(view.lead.getAttribute("tabindex")).toBe("-1");
+  });
+
   it("sets the portrait's side on the lead column", () => {
     const { view } = hosted();
     expect(view.lead.dataset.uiDialogueSide).toBe("start");
@@ -274,6 +339,9 @@ describe("createHostedDialoguePanel", () => {
     );
     expect(css).toMatch(
       /:where\(\.ui-dialogue-lead\[data-ui-dialogue-side="end"\] > \.ui-dialogue-portrait\) \{\s*align-self: flex-end;/,
+    );
+    expect(css).toMatch(
+      /:where\(\[data-ui-dialogue-scrolls\]\) \{\s*padding-inline-end: calc\(var\(--ui-dialogue-scroll-reserve, 0\) \* var\(--ui-unit, 1\) \* 1px\);/,
     );
   });
 });

@@ -350,3 +350,28 @@
 :where(.ui-dialogue-panel[data-ui-dialogue-paging="hosted"] > .ui-dialogue-lead) {
   grid-row: 1;
 }
+
+/* A dialogue panel's scroll column while its content is taller than it (dialoguePanel): the lead
+   column and choices, or a framed panel's lead column and body. It reserves
+   --ui-dialogue-scroll-reserve base px at its end for the scroll track (0 by default), as its
+   end padding, so the content never runs under an overlay track. A column in the Tab order shows
+   no ring after a pointer or a script's focus, and when a key focuses it, the focus ring's whole
+   depth inside its edge in the first band's colour, as an outline that forced colours keep, as a
+   card holding the focus does. */
+:where([data-ui-dialogue-scrolls]) {
+  padding-inline-end: calc(var(--ui-dialogue-scroll-reserve, 0) * var(--ui-unit, 1) * 1px);
+}
+
+:where([data-ui-dialogue-scrolls]:focus:not(:focus-visible)) {
+  outline: none;
+}
+
+:where([data-ui-dialogue-scrolls]:focus-visible) {
+  --ui-dialogue-focus-depth: calc(
+    var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
+      var(--ui-focus-ring-3-width, 0)
+  );
+  outline: calc(var(--ui-dialogue-focus-depth) * var(--ui-unit, 1) * 1px) solid
+    var(--ui-focus-ring-1-colour, Highlight);
+  outline-offset: calc(var(--ui-dialogue-focus-depth) * var(--ui-unit, 1) * -1px);
+}

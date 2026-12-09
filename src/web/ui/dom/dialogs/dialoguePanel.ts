@@ -26,7 +26,11 @@ import {
 // the lead column, the choices, Previous, then Next; a paging host the game gives takes Previous
 // and Next out of the panel to the game's place for them. The game's buttons (createButton) decide
 // their own visibility: a hidden Previous, Next or Skip takes no place. setSide puts the portrait
-// on the speaker's side of the lead column, page by page.
+// on the speaker's side of the lead column, page by page. Each layout marks a scroll column whose
+// content is taller than it (the lead column and the choices, or the framed panel's lead column
+// and body) with DIALOGUE_SCROLLS_ATTRIBUTE: it reserves --ui-dialogue-scroll-reserve at its end
+// for the scroll track, and a column without a focusable control of its own, such as the words,
+// takes a place in the Tab order so a keyboard can scroll it.
 
 export const DIALOGUE_PORTRAIT_CLASS = "ui-dialogue-portrait";
 export const DIALOGUE_SPEAKER_CLASS = "ui-dialogue-speaker";
@@ -35,6 +39,41 @@ export const DIALOGUE_LEAD_CLASS = "ui-dialogue-lead";
 export const DIALOGUE_CHOICES_CLASS = "ui-dialogue-choices";
 export const DIALOGUE_PANEL_CLASS = "ui-dialogue-panel";
 export const DIALOGUE_PAGING_CLASS = "ui-dialogue-paging";
+// On a scroll column while its content is taller than it.
+export const DIALOGUE_SCROLLS_ATTRIBUTE = "data-ui-dialogue-scrolls";
+
+// The controls that take the focus themselves, so a scroll column holding one needs no tab stop.
+const FOCUSABLE =
+  "a[href], button, input, select, textarea, [contenteditable], [tabindex]:not([tabindex='-1'])";
+
+// The scroll columns the panel put in the Tab order, and only those it takes out again.
+const tabStops = new WeakSet<HTMLElement>();
+
+// Marks column with DIALOGUE_SCROLLS_ATTRIBUTE while its content is taller than it, measured
+// without the reserve first, then with it; fit places the column's content again after each
+// change of the reserve. A scrolling column without a focusable control and without a tabindex of
+// the game's takes tabindex 0, which it loses once it no longer scrolls.
+function markScrolling(column: HTMLElement, fit: () => void = () => undefined): void {
+  if (column.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)) {
+    column.removeAttribute(DIALOGUE_SCROLLS_ATTRIBUTE);
+    fit();
+  }
+  const scrolls = column.scrollHeight > column.clientHeight + 1;
+  if (scrolls) {
+    column.setAttribute(DIALOGUE_SCROLLS_ATTRIBUTE, "");
+    fit();
+  }
+  const owned = tabStops.has(column);
+  if (owned || !column.hasAttribute("tabindex")) {
+    if (scrolls && column.querySelector(FOCUSABLE) === null) {
+      column.tabIndex = 0;
+      tabStops.add(column);
+    } else if (owned) {
+      column.removeAttribute("tabindex");
+      tabStops.delete(column);
+    }
+  }
+}
 
 // The lead column's side the portrait takes: the start edge or the end edge.
 export type DialogueSide = "end" | "start";
@@ -77,8 +116,9 @@ export interface DialogueParts {
 
 export interface DialoguePanelView extends DialogueParts {
   readonly frame: ModalFrameView;
-  // Measures the shown Previous and Next and lays the frame out. Lay out again after the page,
-  // the buttons' visibility, the fonts or the content rect change.
+  // Measures the shown Previous and Next, lays the frame out and marks the lead column and body
+  // that scroll. Lay out again after the page, the buttons' visibility, the fonts or the content
+  // rect change.
   layout(
     context: DialoguePanelContext,
     parts?: DialoguePanelParts,
@@ -144,7 +184,7 @@ export function createDialoguePanel(
     layout(context, layoutParts = {}) {
       const { lead: leadHeight, skip: skipSize, ...frameParts } = layoutParts;
       const shownSkip = skip !== undefined && !skip.hidden;
-      return frame.layout(context, {
+      const laidOut = frame.layout(context, {
         ...frameParts,
         ...(shownSkip ? { end: { content: skip, ...skipSize } } : {}),
         footer: { actions: pagingActions(frame.footer, previous, next) },
@@ -153,6 +193,9 @@ export function createDialoguePanel(
           ...(leadHeight === undefined ? {} : { height: leadHeight }),
         },
       });
+      markScrolling(frame.leadSlot);
+      markScrolling(frame.body);
+      return laidOut;
     },
   };
 }
@@ -188,8 +231,8 @@ export interface HostedDialoguePanelView extends DialogueParts {
   // paging host's.
   readonly paging: ActionGroupView;
   // Measures the shown Previous and Next and places them in the room beside the lead column, or
-  // across the paging width in a paging host. Lay out again after the widths, the buttons'
-  // visibility or the fonts change. Throws RangeError on lengths that are not whole units, leave
+  // across the paging width in a paging host, then marks the lead column and choices that scroll.
+  // Lay out again after the page, the widths, the buttons' visibility or the fonts change. Throws RangeError on lengths that are not whole units, leave
   // the paging row no room, or a paging width without a paging host or the reverse. With a paging
   // host the lead column may take the whole width, leaving no choices column.
   layout(context: HostedDialogueContext): ActionArrangement<HTMLElement>;
@@ -255,7 +298,10 @@ export function createHostedDialoguePanel(
         { "--ui-dialogue-lead": lead, "--ui-dialogue-panel-gap": gap },
         element,
       );
-      return paging.arrange({ variant: "footer", width: row }, actions);
+      const arrangement = paging.arrange({ variant: "footer", width: row }, actions);
+      markScrolling(parts.lead);
+      markScrolling(parts.choices);
+      return arrangement;
     },
     paging,
   };
