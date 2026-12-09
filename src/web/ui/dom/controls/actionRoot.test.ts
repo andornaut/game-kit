@@ -8,6 +8,7 @@ import {
   actionRootOf,
   createActionRoot,
 } from "./actionRoot.ts";
+import { createButton } from "./button.ts";
 
 function pointer(type: string, target: EventTarget, init: PointerEventInit = {}) {
   const event = new PointerEvent(type, {
@@ -312,6 +313,68 @@ describe("createActionRoot", () => {
     expect(activate).toHaveBeenCalledTimes(2);
     stop();
     expect(root.resolveHold(element)).toBeNull();
+  });
+
+  it("admits a late-bound view's native clicks as it admits a root-built one's", () => {
+    const activate = vi.fn();
+    const view = createButton(document, {
+      content: { kind: "text", label: "Mute" },
+      getAction: () => ({ activate }),
+      rule: { holdMs: 500, slopPx: 5 },
+    });
+    host.append(view.element);
+    const root = actionRoot();
+    const built = root.button({
+      content: { kind: "text", label: "Play" },
+      getAction: () => ({ activate }),
+    });
+    host.append(built.element);
+    const stop = root.bindView(view);
+    const refused = () => {
+      for (const element of [view.element, built.element]) {
+        expect(tap(element).defaultPrevented).toBe(true);
+        expect(click(element, 0).defaultPrevented).toBe(true);
+      }
+      expect(activate).not.toHaveBeenCalled();
+    };
+    current = false;
+    refused();
+    current = true;
+    const scope = gate.open();
+    refused();
+    scope.close();
+    host.hidden = true;
+    refused();
+    host.hidden = false;
+    const outside = document.createElement("div");
+    document.body.append(outside);
+    outside.append(view.element, built.element);
+    refused();
+    host.append(view.element, built.element);
+    tap(view.element);
+    click(view.element, 0);
+    tap(built.element);
+    expect(activate).toHaveBeenCalledTimes(3);
+    stop();
+    current = false;
+    click(view.element, 0);
+    expect(activate).toHaveBeenCalledTimes(4);
+  });
+
+  it("refuses an element-answered click the root does not admit", () => {
+    const root = actionRoot();
+    const element = document.createElement("button");
+    const activate = vi.fn();
+    element.addEventListener("click", activate);
+    host.append(element);
+    root.bindHoldAction({ activate, available: () => true, element });
+    current = false;
+    expect(click(element, 0).defaultPrevented).toBe(true);
+    tap(element);
+    expect(activate).not.toHaveBeenCalled();
+    current = true;
+    click(element, 0);
+    expect(activate).toHaveBeenCalledOnce();
   });
 
   it("leaves pointer taps and holds of a caller-owned control to the caller", () => {

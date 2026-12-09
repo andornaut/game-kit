@@ -19,7 +19,9 @@ import { createPager, type PagerOptions, type PagerView } from "./pager.ts";
 // dispatcher (holdActions) and the click guard (domPress guardClicks) on root, keeps an action
 // registry, and builds the kit's buttons, close buttons, form rows, HUD discs and pagers already
 // bound to it.
-// A nested root owns its subtree. Every root above an element must still admit it.
+// A nested root owns its subtree. Every root above an element must still admit it. A native click
+// that an element's own listener answers (bindView, bindHoldAction, click: "element") passes the
+// root's admission in document capture first, as a root-built control's click does.
 
 // The discrete controls assertBound requires to be bound, unless the context names its own.
 export const DISCRETE_CONTROLS = [
@@ -70,7 +72,8 @@ export interface RootAction {
   readonly identity?: unknown;
   readonly ownAriaDisabled?: HoldAction["ownAriaDisabled"];
   readonly beginPressFeedback?: HoldAction["beginPressFeedback"];
-  // Who answers native clicks: a root listener (the default) or one the element already has.
+  // Who answers native clicks: a root listener (the default) or one the element already has,
+  // which runs only for a click the root admits.
   readonly click?: "root" | "element";
   // "caller": the caller's own gesture takes pointer taps and holds; keys still come here.
   readonly pointer?: "root" | "caller";
@@ -113,7 +116,8 @@ export interface ActionRoot {
   readonly guard: PressGuard;
   // Registers action on element and answers its native clicks. One binding per element.
   bind(action: RootAction, element: HTMLElement): () => void;
-  // Registers a kit view created elsewhere. Its own native click handler stays.
+  // Registers a kit view created elsewhere. Its own native click handler stays and runs only for
+  // a click the root admits, so the view acts as one the root built.
   bindView(view: ActionView): () => void;
   // The loading-failure and crash-screen port: binds their original element and action.
   readonly bindHoldAction: HoldActionBinding;
@@ -145,6 +149,8 @@ interface RootRecord {
 interface Entry {
   readonly action?: RootAction;
   readonly element: HTMLElement;
+  // The element's own listener answers native clicks, behind the root's admission.
+  readonly ownClick: boolean;
   readonly pointer: "root" | "caller";
   readonly record: RootRecord;
   readonly view?: ActionView;
@@ -399,7 +405,14 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
   };
 
   const bind = (action: RootAction, element: HTMLElement) => {
-    const entry: Entry = { action, element, pointer: action.pointer ?? "root", record };
+    const listens = action.click !== "element";
+    const entry: Entry = {
+      action,
+      element,
+      ownClick: !listens,
+      pointer: action.pointer ?? "root",
+      record,
+    };
     const onClick = (event: MouseEvent) => {
       if (
         (action.hitTarget === "self" && event.target !== element) ||
@@ -412,7 +425,6 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
       }
       action.activate();
     };
-    const listens = action.click !== "element";
     add(entry, () => {
       if (listens) {
         element.removeEventListener("click", onClick);
@@ -449,6 +461,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     });
     const owned = add({
       element: created.element,
+      ownClick: false,
       pointer: options.pointer ?? "root",
       record,
       view: created,
@@ -490,6 +503,32 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     );
   })();
   const stopClicks = guardClicks(context.guard, root);
+  // Refuses, before any element listener, a native click on an element-answered binding of this
+  // root that the root does not admit now. Document capture also covers an element moved out of
+  // the root, which a root-built control refuses through its action.
+  const admitOwnClick = (event: MouseEvent) => {
+    const { target } = event;
+    for (
+      let node = target instanceof view.Element ? target : null;
+      node !== null;
+      node = node.parentElement
+    ) {
+      const entry = node instanceof view.HTMLElement ? entries.get(node) : undefined;
+      if (entry !== undefined) {
+        if (
+          entry.record === record &&
+          entry.ownClick &&
+          (entry.action?.hitTarget !== "self" || node === target) &&
+          !live(entry)
+        ) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+        return;
+      }
+    }
+  };
+  document.addEventListener("click", admitOwnClick, true);
   const cancel = () => {
     if (record.active) {
       stopHolds.cancel();
@@ -540,7 +579,13 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
         action.element,
       ),
     bindView(kitView) {
-      const entry = add({ element: kitView.element, pointer: "root", record, view: kitView });
+      const entry = add({
+        element: kitView.element,
+        ownClick: true,
+        pointer: "root",
+        record,
+        view: kitView,
+      });
       return () => remove(entry);
     },
     button: (options) => {
@@ -577,6 +622,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
         }
         stopSubscription?.();
         stopVisibility();
+        document.removeEventListener("click", admitOwnClick, true);
         stopClicks();
         stopHolds();
       }
@@ -616,7 +662,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
         },
       });
       const owned = [pager.previous, pager.next].map((step) =>
-        add({ element: step.element, pointer: "root", record, view: step }),
+        add({ element: step.element, ownClick: false, pointer: "root", record, view: step }),
       );
       mounted.group = pager.element;
       mounted.steps = owned;
