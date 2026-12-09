@@ -6,6 +6,7 @@
 // colours and its own type. It tracks the input modality from install and focuses Reload through
 // focusTarget (web/ui/dom/focusModality), so the focus fill shows only after keyboard input.
 import type { HoldActionBinding } from "../../input/dom/index.ts";
+import { copyText } from "../../ui/dom/copyText.ts";
 import { focusTarget, trackInputModality } from "../../ui/dom/focusModality.ts";
 import type { ForegroundInput } from "../../ui/dom/foregroundInput.ts";
 import { createNativeButton } from "../../ui/dom/nativeButton.ts";
@@ -49,10 +50,8 @@ export interface CrashScreen {
 }
 
 // The page the screen listens on and draws in: the game's window.
-export type CrashPage = Pick<
-  Window,
-  "addEventListener" | "document" | "getSelection" | "location" | "navigator"
->;
+// Its document's window holds the clipboard.
+export type CrashPage = Pick<Window, "addEventListener" | "document" | "getSelection" | "location">;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   document: Document,
@@ -89,23 +88,16 @@ function detailsSection(
   const pre = el(document, "pre", "crash-stack", text);
   const status = el(document, "p", "crash-status");
   status.setAttribute("role", "status");
-  // Over http the clipboard API is missing, so the text is selected for a manual copy.
-  const selectText = (note: string) => {
-    page.getSelection()?.selectAllChildren(pre);
-    status.textContent = note;
-  };
+  // Where the clipboard is missing (plain http) or refuses, the text is selected for a manual copy.
   const copy = () => {
-    const clipboard: Clipboard | undefined = page.navigator.clipboard;
-    if (clipboard === undefined) {
-      selectText("No clipboard here: the text is selected.");
-      return;
-    }
-    clipboard.writeText(text).then(
-      () => {
+    void copyText({ document }, text).then((result) => {
+      if (result === "copied") {
         status.textContent = "Copied.";
-      },
-      () => selectText("Copy failed: the text is selected."),
-    );
+        return;
+      }
+      page.getSelection()?.selectAllChildren(pre);
+      status.textContent = "Copy failed: the text is selected.";
+    });
   };
   return el(
     document,

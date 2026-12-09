@@ -72,6 +72,7 @@ function fakePage(navigator: object = {}) {
     location: { reload },
     navigator,
   }) as unknown as CrashPage;
+  Object.assign(document, { defaultView: page });
   const error = (thrown: Error, filename = "/game.js") =>
     window.dispatchEvent(
       Object.assign(new Event("error"), { error: thrown, filename, message: thrown.message }),
@@ -267,4 +268,21 @@ it("cleans completed bindings after a later binding throws and retains native cr
   } finally {
     log.mockRestore();
   }
+});
+
+it("selects the details for a manual copy where the clipboard is missing", async () => {
+  const fake = fakePage();
+  const selectAllChildren = vi.fn();
+  Object.assign(fake.page, { getSelection: () => ({ selectAllChildren }) });
+  installCrashScreen({ ...OPTIONS, dev: true }, fake.page);
+  fake.error(privateError());
+  const all = descendants(fake.body);
+  all.find((element) => element.textContent === "Copy")!.dispatchEvent(new Event("click"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(selectAllChildren).toHaveBeenCalledWith(
+    all.find((element) => element.className === "crash-stack"),
+  );
+  expect(all.find((element) => element.className === "crash-status")?.textContent).toBe(
+    "Copy failed: the text is selected.",
+  );
 });

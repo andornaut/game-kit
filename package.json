@@ -211,6 +211,7 @@
     "./runtime/web/ui/dom/controlPresentation": "./src/web/ui/dom/layout/controlPresentation.ts",
     "./runtime/web/ui/dom/controlPresentation.css": "./src/web/ui/dom/layout/controlPresentation.css",
     "./runtime/web/ui/dom/controls.css": "./src/web/ui/dom/controls/controls.css",
+    "./runtime/web/ui/dom/copyText": "./src/web/ui/dom/copyText.ts",
     "./runtime/web/ui/dom/domPress": "./src/web/ui/dom/domPress.ts",
     "./runtime/web/ui/dom/focusModality": "./src/web/ui/dom/focusModality.ts",
     "./runtime/web/ui/dom/formRow": "./src/web/ui/dom/controls/formRow.ts",

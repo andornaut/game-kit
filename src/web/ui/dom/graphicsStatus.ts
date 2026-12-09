@@ -1,3 +1,4 @@
+import { copyText } from "./copyText.ts";
 import { createNativeButton } from "./nativeButton.ts";
 
 export type GraphicsContext =
@@ -148,27 +149,16 @@ export function mountGraphicsStatus(
 
   const copy = async () => {
     feedback.textContent = "";
-    manual.value = "";
-    manual.hidden = true;
     const text = formatGraphicsDiagnostics(options.getContext());
-    let copied = false;
-    try {
-      const clipboard = document.defaultView?.navigator.clipboard;
-      if (clipboard) {
-        await clipboard.writeText(text);
-        copied = true;
-      }
-    } catch {
-      // The browser can refuse clipboard access even when the API is present.
-    }
+    const result = await copyText({ document, manual }, text);
     if (disposed) {
+      manual.value = "";
+      manual.hidden = true;
       return;
     }
-    if (copied) {
+    if (result === "copied") {
       return;
     }
-    manual.value = text;
-    manual.hidden = false;
     feedback.textContent = "Copy the diagnostics from the text field.";
     if (element.contains(document.activeElement)) {
       manual.select();

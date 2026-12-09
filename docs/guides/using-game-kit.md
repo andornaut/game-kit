@@ -26,7 +26,7 @@ Use `mountGraphicsStatus({ getContext }, parent)` from `@andornaut/game-kit/runt
 
 The optional `createCopyAction({ label, activate })` returns an `element` and `dispose()`. Use the existing game button action binding to dispatch `activate` once. The default is a native button. The row inherits its container's font and colours and wraps at the available width.
 
-Copy diagnostics writes to the clipboard or reveals a read-only field for manual copy. If focus remains in the row, the fallback selects the text and scrolls the field into view. Driver text only appears in that user-initiated path. For callers that need the underlying reads, `readGraphicsStatus(context)` returns the API and acceleration and `formatGraphicsDiagnostics(context)` returns copy text. Neither sends telemetry.
+Copy diagnostics writes to the clipboard through `copyText` (`runtime/web/ui/dom/copyText`) or reveals a read-only field for manual copy. If focus remains in the row, the fallback selects the text and scrolls the field into view. Driver text only appears in that user-initiated path. For callers that need the underlying reads, `readGraphicsStatus(context)` returns the API and acceleration and `formatGraphicsDiagnostics(context)` returns copy text. Neither sends telemetry.
 
 ## API namespaces and migration
 

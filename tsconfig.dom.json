@@ -61,6 +61,7 @@
     "src/web/ui/dom/controls/slider.ts",
     "src/web/ui/dom/dialogs/modalFrame.ts",
     "src/web/ui/dom/dialogs/modalLayer.ts",
+    "src/web/ui/dom/copyText.ts",
     "src/web/ui/dom/domPress.ts",
     "src/web/ui/dom/focusModality.ts",
     "src/web/ui/dom/foregroundInput.ts",
