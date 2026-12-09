@@ -295,6 +295,24 @@ describe("createModalFrame", () => {
     expect(x()).toBe("388");
   });
 
+  it("lays out a footer whose hidden action has no size", () => {
+    const { close, frame, leave, stay } = page();
+    height(frame.title, 28);
+    height(frame.content, 100);
+    leave.hidden = true;
+    const { footer } = frame.layout(CONTEXT, {
+      close,
+      footer: {
+        actions: [
+          { element: stay, role: "secondary", size: { height: 48, width: 80 } },
+          { edge: "end", element: leave, role: "primary" },
+        ],
+      },
+    });
+    expect(footer!.actions.map(({ hidden }) => hidden)).toEqual([false, true]);
+    expect(value(stay, "--ui-action-width")).toBe("80");
+  });
+
   it("passes the footer's align through, so edges pins two actions at the room's edges", () => {
     const { close, frame, leave, stay } = page();
     height(frame.title, 28);

@@ -14,8 +14,8 @@ import { textRoleClass } from "../../../../ui/uiTheme.ts";
 import { keepPressesFromCanvas } from "../canvasPresses.ts";
 import {
   type ActionGroupView,
+  type ArrangeAction,
   createActionGroup,
-  type DomAction,
   type DomActionGroupContext,
 } from "../controls/actionGroup.ts";
 import { guardClicks, listenOutsideTaps, type PressGuard } from "../domPress.ts";
@@ -100,11 +100,12 @@ export interface ModalFrameParts {
   // context.close and only then. The frame keeps it the card's last child.
   readonly close?: HTMLElement;
   // The footer's actions, direct children of footer.element, or the game's own footer: its height
-  // in units, its content in footerSlot. Omit for no footer. A projected frame projects its kit
-  // footer with its own projection.
+  // in units, its content in footerSlot. Omit for no footer. A hidden action needs no size, and a
+  // DomAction list passes as it is. A projected frame projects its kit footer with its own
+  // projection.
   readonly footer?:
     | {
-        readonly actions: readonly DomAction[];
+        readonly actions: readonly ArrangeAction[];
         readonly context?: ModalFooterContext;
       }
     | { readonly height: number };
@@ -276,7 +277,7 @@ function releaseSlot(slot: HTMLElement): void {
 
 // A kit footer's arrangement in units, placing nothing.
 function arrangeFooter(
-  footer: { readonly actions: readonly DomAction[]; readonly context?: ModalFooterContext },
+  footer: { readonly actions: readonly ArrangeAction[]; readonly context?: ModalFooterContext },
   width: number,
 ): ActionArrangement<HTMLElement> {
   const { middle, ...rest } = footer.context ?? {};

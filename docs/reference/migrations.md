@@ -96,6 +96,8 @@ workflow pin in one commit; do not bump Game Kit alone.
 - `createActionRoot`: a `bind` listener on an ancestor no longer answers a click whose target is
   inside a bound control nested in its element; only the nearest bound control acts. A game
   deletes an `admitClick` that refused those clicks; `admitClick` still refuses other clicks.
+- `ModalFrameParts.footer.actions` takes `ArrangeAction`s, so a hidden footer action needs no
+  `size`. A game deletes the placeholder size it gave hidden footer actions.
 - `FPS_COUNTER_TEXT` is in `runtime/ui/fpsCounter` for non-DOM layers; `runtime/web/ui/dom/fpsReadout`
   still re-exports it.
 - `mountGraphicsStatus` takes `bindHoldAction`: pass the root's `actions.bindHoldAction` so the

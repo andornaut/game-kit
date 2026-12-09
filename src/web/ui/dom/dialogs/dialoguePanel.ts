@@ -1,5 +1,4 @@
 import type { ActionArrangement } from "../../../../ui/actions/actionGroup.ts";
-import type { ButtonSize } from "../../../../ui/actions/buttonLayout.ts";
 import { MODAL_FRAME } from "../../../../ui/layout/modalFrame.ts";
 import { textRoleClass } from "../../../../ui/uiTheme.ts";
 import {
@@ -106,7 +105,7 @@ function pagingActions(
   group: Pick<ActionGroupView, "measure">,
   previous: HTMLElement,
   next: HTMLElement,
-): readonly (ArrangeAction & { readonly size: ButtonSize })[] {
+): readonly ArrangeAction[] {
   const [previousSize, nextSize] = group.measure([previous, next]);
   return [
     { edge: "start", element: previous, role: "secondary", size: previousSize! },
