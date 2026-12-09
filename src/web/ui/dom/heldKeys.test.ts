@@ -81,4 +81,22 @@ describe("bindHeldKeys", () => {
     unbind();
     expect(held.has("KeyA")).toBe(false);
   });
+
+  it("keeps a held key while the focus moves to a button that focusAdmission admits", () => {
+    const held = createHeldKeys({
+      admission: { activators: "reject" },
+      codes: new Set(["KeyA", "Space"]),
+      focusAdmission: {},
+    });
+    const button = document.createElement("button");
+    document.body.append(button);
+    const unbind = bindHeldKeys({ view: window }, held);
+    keyboard("keydown", "KeyA", document.body);
+    button.focus();
+    expect(held.has("KeyA")).toBe(true);
+    const space = keyboard("keydown", "Space", button);
+    expect(space.defaultPrevented).toBe(false);
+    expect([...held.held]).toEqual(["KeyA"]);
+    unbind();
+  });
 });

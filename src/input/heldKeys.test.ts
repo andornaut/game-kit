@@ -94,4 +94,31 @@ describe("createHeldKeys", () => {
     sliders.focus(slider);
     expect([...sliders.held]).toEqual(["Space"]);
   });
+
+  it("keeps a held key on the targets focusAdmission admits, with its repeats there", () => {
+    const keys = createHeldKeys({
+      admission: { activators: "reject" },
+      codes: CODES,
+      focusAdmission: {},
+    });
+    const button = document.createElement("button");
+    const field = document.createElement("input");
+    keys.down(key("KeyA", { target: document.body }));
+    keys.focus(button);
+    expect(keys.has("KeyA")).toBe(true);
+    const repeat = key("KeyA", { repeat: true, target: button });
+    expect(keys.down(repeat)).toBe(false);
+    expect(repeat.preventDefault).toHaveBeenCalledOnce();
+    // A key pressed on the button, and a repeat of a key not held, stay the button's.
+    for (const event of [
+      key("Space", { target: button }),
+      key("KeyD", { repeat: true, target: button }),
+    ]) {
+      expect(keys.down(event)).toBe(false);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+    }
+    expect([...keys.held]).toEqual(["KeyA"]);
+    keys.focus(field);
+    expect(keys.held.size).toBe(0);
+  });
 });

@@ -1,4 +1,5 @@
 import {
+  admitsShortcutEvent,
   admitsShortcutKey,
   admitsShortcutTarget,
   type ShortcutEvent,
@@ -24,9 +25,15 @@ export interface HeldKeysOptions {
   // The caller's admission at key down, such as its modal input gate and whether the target is
   // bare play. Default: every key.
   readonly accepts?: (event: HeldKeyEvent) => boolean;
-  // The shortcut admission (admitsShortcutKey) at key down, and the target half at focus().
-  // Default {}: composition, system modifiers, a prevented key, keyCode 229 and text entry reject.
+  // The shortcut admission (admitsShortcutKey) at key down. Default {}: composition, system
+  // modifiers, a prevented key, keyCode 229 and text entry reject.
   readonly admission?: ShortcutEventOptions & ShortcutTargetOptions;
+  // The target half at focus(): a held key the newly focused target does not admit is released,
+  // and a held key's auto-repeat there still belongs to the held press. Default: admission's, so
+  // a held key survives exactly the targets a key down is admitted on. { activators: "reject" } in
+  // admission with {} here keeps a held key while the focus moves to a button, and a key pressed
+  // on that button stays the button's.
+  readonly focusAdmission?: ShortcutTargetOptions;
   // Called with each key down that newly holds its key, after its default is prevented: the first
   // press, for an action that runs once per press.
   readonly press?: (event: HeldKeyEvent) => void;
@@ -41,23 +48,26 @@ export interface HeldKeys {
   up(event: { readonly code: string }): void;
   // Releases every key, such as when the modal gate changes or the page loses focus.
   clear(): void;
-  // The focus moved to target: releases each held key the target owns (the admission's target
-  // half), such as every key in a text field.
+  // The focus moved to target: releases each held key the target owns (focusAdmission), such as
+  // every key in a text field.
   focus(target: unknown): void;
   has(code: string): boolean;
 }
 
 export function createHeldKeys(options: HeldKeysOptions): HeldKeys {
   const { accepts, admission = {}, codes, press } = options;
+  const kept = options.focusAdmission ?? admission;
   const held = new Set<string>();
+  // An auto-repeat of a held key continues the press the focus kept, so it is read against the
+  // target rule a focus change applies.
+  const admits = (event: HeldKeyEvent) =>
+    event.repeat === true && held.has(event.code)
+      ? admitsShortcutEvent(admission, event) && admitsShortcutTarget(kept, event)
+      : admitsShortcutKey(admission, event);
   return {
     clear: () => held.clear(),
     down(event) {
-      if (
-        !codes.has(event.code) ||
-        !admitsShortcutKey(admission, event) ||
-        (accepts !== undefined && !accepts(event))
-      ) {
+      if (!codes.has(event.code) || !admits(event) || (accepts !== undefined && !accepts(event))) {
         return false;
       }
       event.preventDefault();
@@ -70,7 +80,7 @@ export function createHeldKeys(options: HeldKeysOptions): HeldKeys {
     },
     focus(target) {
       for (const code of [...held]) {
-        if (!admitsShortcutTarget(admission, { code, target })) {
+        if (!admitsShortcutTarget(kept, { code, target })) {
           held.delete(code);
         }
       }

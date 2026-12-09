@@ -55,7 +55,9 @@ Rules express each control policy. For example, `{ keys: ({ code }) => code === 
 
 ## Held gameplay keys
 
-`createHeldKeys(options)` from `runtime/input/heldKeys` keeps the gameplay keys a player holds, such as movement, by `KeyboardEvent.code`. `codes` names the keys, `admission` is the [shortcut admission](#shortcut-key-admission) (`admitsShortcutKey` options, default `{}`) and `accepts(event)` is the caller's own, such as its modal input gate and a bare play target. `down(event)` prevents the default of an admitted gameplay key and holds it unless it is an auto-repeat, so a repeat never revives a key a clear released. It returns whether it newly held the key, and `press(event)`, when given, is called with that key down after its default is prevented, for an action that runs once per press, such as firing on a key that also stays held. `up(event)` releases the key whatever its target, `clear()` releases every key, `focus(target)` releases each held key the target owns under the admission's target half (every key in text entry by default, every key on a button with `activators: "reject"`), and `has(code)` and the live `held` set read them. It needs no DOM.
+`createHeldKeys(options)` from `runtime/input/heldKeys` keeps the gameplay keys a player holds, such as movement, by `KeyboardEvent.code`. `codes` names the keys, `admission` is the [shortcut admission](#shortcut-key-admission) (`admitsShortcutKey` options, default `{}`) and `accepts(event)` is the caller's own, such as its modal input gate and a bare play target. `down(event)` prevents the default of an admitted gameplay key and holds it unless it is an auto-repeat, so a repeat never revives a key a clear released. It returns whether it newly held the key, and `press(event)`, when given, is called with that key down after its default is prevented, for an action that runs once per press, such as firing on a key that also stays held. `up(event)` releases the key whatever its target, `clear()` releases every key, `focus(target)` releases each held key the target owns under `focusAdmission`, a target half (`ShortcutTargetOptions`) that defaults to the admission's (every key in text entry by default, every key on a button with `activators: "reject"`), and `has(code)` and the live `held` set read them. An auto-repeat of a held key continues its press: it is read against `focusAdmission`'s target half, so its default is prevented wherever the key stayed held. It needs no DOM.
+
+The two target rules differ when a key the player holds should survive a focus move that a fresh press there would not belong to the game. `admission: { activators: "reject" }` with `focusAdmission: {}` keeps held movement keys while the focus moves to a button, such as by Tab, and releases them in text entry, while a key pressed on the focused button stays the button's: it activates the button and is not held. Focus repeat on pages and dialogs (the foreground router) acts only while a surface is open, when the modal input gate passed as `accepts` or `subscribe` has already released the held keys, so the two never share a press.
 
 `bindHeldKeys(context, held)` from `runtime/web/input/dom/heldKeys` binds it to a page: key down and up on `context.keys` (default `context.view`, the window), `focus` on every `focusin` in the document, and `clear` on the window's blur, on a hidden page or `pagehide` (`watchPageHideSignals`) and on each change `context.subscribe(invalidate)` reports, such as the modal input gate's. `context.press(event)` is called with each key down that `down` newly holds, for a page action on the first press, such as a mode switch or a Use request. The returned removal also clears the keys. Read `held` from the game loop.
 
@@ -64,6 +66,12 @@ const keys = createHeldKeys({
   accepts: () => gate.accepts() && !playCovered(),
   admission: { activators: "reject", keyCode229: "admit" },
   codes: MOVE_KEYS,
+  focusAdmission: {},
+  press: (event) => {
+    if (event.code === "Space") {
+      fire();
+    }
+  },
 });
 const unbind = bindHeldKeys(
   { subscribe: (invalidate) => gate.subscribe(invalidate), view: window },
