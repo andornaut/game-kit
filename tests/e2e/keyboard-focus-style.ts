@@ -1520,6 +1520,99 @@ try {
     });
     await page.emulateMedia({ forcedColors: "none" });
 
+    // Every keyboard activation shows the standard press: E, F, Enter and Space on a Kit close
+    // button built on an action root under the foreground router. A quick trusted press paints
+    // the pressed fill for at least the cue time, also when the action moves the focus away.
+    await page.goto(`${origin}close`);
+    const cueMs = await page.evaluate(async () => {
+      const inputPath = "/src/web/ui/dom/foregroundInput.ts";
+      const { KEY_PRESS_CUE_MS, bindForegroundInput } = (await import(
+        inputPath
+      )) as typeof import("../../src/web/ui/dom/foregroundInput.ts");
+      const rootPath = "/src/web/ui/dom/controls/actionRoot.ts";
+      const { createActionRoot } = (await import(
+        rootPath
+      )) as typeof import("../../src/web/ui/dom/controls/actionRoot.ts");
+      const element = document.querySelector<HTMLElement>("#close-root")!;
+      const input = bindForegroundInput({}, document);
+      const root = createActionRoot(
+        {
+          current: () => true,
+          guard: { gate: { accepts: () => true, capture: () => () => true } },
+          holdMs: 500,
+          slopPx: () => 5,
+        },
+        element,
+      );
+      const state = { activations: 0, changes: [] as [number, boolean][], samples: [] as string[] };
+      const next = root.button({
+        content: { kind: "text", label: "Next" },
+        getAction: () => ({ activate: () => undefined }),
+      });
+      const close = root.closeButton({
+        getAction: () => ({
+          activate: () => {
+            state.activations += 1;
+            next.element.focus();
+          },
+        }),
+        name: "Close",
+      });
+      close.element.id = "close";
+      element.append(close.element, next.element);
+      input.register({ guard: root.guard, resolve: root.resolveForeground, root: element });
+      const face = close.element.querySelector(":scope > .ui-close-face")!;
+      new MutationObserver(() =>
+        state.changes.push([performance.now(), close.element.hasAttribute("data-ui-pressed")]),
+      ).observe(close.element, { attributeFilter: ["data-ui-pressed"] });
+      const sample = () => {
+        if (close.element.hasAttribute("data-ui-pressed")) {
+          state.samples.push(getComputedStyle(face).backgroundColor);
+        }
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      Object.assign(window, { fixtureCue: state });
+      return KEY_PRESS_CUE_MS;
+    });
+    const pressCue = async (key: string, activations: number) => {
+      await page.evaluate(() => {
+        const { fixtureCue } = window as unknown as {
+          fixtureCue: { changes: unknown[]; samples: unknown[] };
+        };
+        fixtureCue.changes.length = 0;
+        fixtureCue.samples.length = 0;
+        document.querySelector<HTMLElement>("#close")!.focus();
+      });
+      await page.keyboard.press(key);
+      await page.waitForTimeout(cueMs * 3);
+      await nextPaint(page);
+      const cue = await page.evaluate(() => {
+        const { fixtureCue } = window as unknown as {
+          fixtureCue: { activations: number; changes: [number, boolean][]; samples: string[] };
+        };
+        return { ...fixtureCue, focus: document.activeElement?.textContent };
+      });
+      assert.equal(cue.activations, activations, key);
+      assert.equal(cue.focus, "Next", key);
+      assert.deepEqual(
+        cue.changes.map(([, pressed]) => pressed),
+        [true, false],
+        key,
+      );
+      const [from, to] = cue.changes.map(([at]) => at) as [number, number];
+      assert.ok(to - from >= cueMs - 2, `${key} cue lasted ${to - from} ms`);
+      assert.ok(cue.samples.length > 0, `${key} cue was never painted`);
+      assert.ok(
+        cue.samples.every((fill) => fill === closeColours.pressedFill),
+        `${key} painted ${cue.samples.join(", ")}`,
+      );
+    };
+    await pressCue("KeyE", 1);
+    await pressCue("KeyF", 2);
+    await pressCue("Enter", 3);
+    await pressCue("Space", 4);
+
     // A scroller that clips its overflow cuts the ring outside a control at its edge; under the
     // inset attribute the same bands draw inside the control's edge, and forced colours draw the
     // whole depth inside it.

@@ -69,6 +69,10 @@ export interface ForegroundInputBinding extends ForegroundInput {
   refresh(): void;
 }
 
+// The least time a keyboard activation shows its press cue, the standard press dip a pointer press
+// shows, so a quick key or an action that moves the focus still shows it.
+export const KEY_PRESS_CUE_MS = 100;
+
 const PRIORITY = { crash: 3, modal: 1, page: 0, recovery: 2 };
 const FOCUSABLE =
   'a[href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [tabindex]';
@@ -112,15 +116,25 @@ const NATIVE_TARGETS: ShortcutTargetOptions = {
 // Text entry for a secondary press, with the same nearest-contenteditable decision.
 const TEXT_ENTRY_TARGETS: ShortcutTargetOptions = { contentEditable: "admit" };
 
+// The press paint of one admitted key: its release, and the timer that runs for KEY_PRESS_CUE_MS
+// from the paint. A settling cue ends when the timer does.
+interface KeyCue {
+  readonly end: () => void;
+  settling: boolean;
+  timer: number | undefined;
+}
+
 interface OwnedKey {
   readonly surface?: ForegroundSurface;
   readonly check: () => boolean;
   readonly semanticAlias?: true;
   action?: ForegroundAction;
   cancelled?: true;
+  // The press activated, or its native click is due: a release or invalidation settles its cue.
+  committed?: true;
   native?: true;
   focus?: Element;
-  endFeedback?: () => void;
+  cue?: KeyCue;
 }
 
 interface SecondaryPress {
@@ -185,6 +199,7 @@ export function bindForegroundInput(
   }
   const surfaces = new Set<ForegroundSurface>();
   const ownedKeys = new Map<string, OwnedKey>();
+  const cues = new Set<KeyCue>();
   let disposed = false;
   let secondary: SecondaryPress | undefined;
   let released: SecondaryRelease | undefined;
@@ -280,21 +295,46 @@ export function bindForegroundInput(
       focusTarget(next);
     }
   };
-  const clearFeedback = (held: OwnedKey) => {
-    const end = held.endFeedback;
-    delete held.endFeedback;
-    try {
-      end?.();
-    } catch (error) {
-      view.reportError(error);
+  const endCue = (cue: KeyCue) => {
+    view.clearTimeout(cue.timer);
+    cue.timer = undefined;
+    if (cues.delete(cue)) {
+      try {
+        cue.end();
+      } catch (error) {
+        view.reportError(error);
+      }
     }
+  };
+  const flushCues = () => {
+    for (const cue of [...cues]) {
+      endCue(cue);
+    }
+  };
+  // Ends the paint at once: a press that never activated.
+  const clearFeedback = (held: OwnedKey) => {
+    const { cue } = held;
+    delete held.cue;
+    if (cue !== undefined) {
+      endCue(cue);
+    }
+  };
+  // Releases the paint, which an activated press keeps until it has shown for KEY_PRESS_CUE_MS.
+  const releaseFeedback = (held: OwnedKey) => {
+    const { cue } = held;
+    if (held.committed !== true || cue?.timer === undefined) {
+      clearFeedback(held);
+      return;
+    }
+    delete held.cue;
+    cue.settling = true;
   };
   const invalidateKey = (held: OwnedKey) => {
     held.cancelled = true;
     delete held.action;
     delete held.focus;
     delete held.native;
-    clearFeedback(held);
+    releaseFeedback(held);
   };
   const beginFeedback = (
     held: OwnedKey,
@@ -303,7 +343,15 @@ export function bindForegroundInput(
     try {
       const end = begin();
       if (end !== undefined) {
-        held.endFeedback = end;
+        const cue: KeyCue = { end, settling: false, timer: undefined };
+        cue.timer = view.setTimeout(() => {
+          cue.timer = undefined;
+          if (cue.settling) {
+            endCue(cue);
+          }
+        }, KEY_PRESS_CUE_MS);
+        cues.add(cue);
+        held.cue = cue;
       }
     } catch (error) {
       view.reportError(error);
@@ -385,8 +433,12 @@ export function bindForegroundInput(
     if (event.type !== "keydown") {
       if (held !== undefined) {
         if (event.type === "keyup") {
+          // The release of a native Space press that is still showing its cue activates it.
+          if (held.native === true && held.cue?.timer !== undefined && nativePhase(held, event)) {
+            held.committed = true;
+          }
           // Leave the key reachable while releasing paint so a reentrant invalidation can find it.
-          clearFeedback(held);
+          releaseFeedback(held);
         }
         const native = nativePhase(held, event) && ownedKeys.get(id) === held;
         if (event.type === "keyup" && ownedKeys.get(id) === held) {
@@ -437,7 +489,7 @@ export function bindForegroundInput(
     }
     ownedKeys.delete(id);
     if (held !== undefined) {
-      clearFeedback(held);
+      releaseFeedback(held);
     }
     if (input === undefined || !admitsShortcutEvent(semanticAlias ? {} : UNSHIFTED, event)) {
       return;
@@ -498,6 +550,9 @@ export function bindForegroundInput(
           if (!nativePhase(press, event) || ownedKeys.get(id) !== press) {
             event.preventDefault();
             invalidateKey(press);
+          } else if (key === "enter") {
+            // Enter's native click follows this keydown.
+            press.committed = true;
           }
         }
         return;
@@ -511,10 +566,7 @@ export function bindForegroundInput(
       ) {
         return;
       }
-      if (
-        (admitted.native === true && !semanticAlias) ||
-        admitted.beginPressFeedback === undefined
-      ) {
+      if (admitted.beginPressFeedback === undefined) {
         admitted.activate();
         return;
       }
@@ -529,6 +581,7 @@ export function bindForegroundInput(
         invalidateKey(press);
         return;
       }
+      press.committed = true;
       try {
         current.activate();
       } finally {
@@ -730,9 +783,11 @@ export function bindForegroundInput(
       invalidateKey(key);
     }
   };
+  // Window blur and disposal end every cue at once, a settling one included.
   const clear = () => {
     invalidateActions();
     ownedKeys.clear();
+    flushCues();
     secondary = undefined;
     clearRelease();
   };
@@ -764,6 +819,7 @@ export function bindForegroundInput(
           invalidateKey(key);
         }
       }
+      flushCues();
     }
   };
   const invalidateCovered = () => {

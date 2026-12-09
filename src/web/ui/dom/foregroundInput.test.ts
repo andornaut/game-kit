@@ -7,7 +7,11 @@ import { createButton } from "./controls/button.ts";
 import { createFormRow } from "./controls/formRow.ts";
 import { createModalLayer } from "./dialogs/modalLayer.ts";
 import { trackInputModality } from "./focusModality.ts";
-import { bindForegroundInput, type ForegroundInputOptions } from "./foregroundInput.ts";
+import {
+  bindForegroundInput,
+  type ForegroundInputOptions,
+  KEY_PRESS_CUE_MS,
+} from "./foregroundInput.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -490,6 +494,7 @@ describe("foreground input", () => {
 });
 
 it("paints the current form row for native Enter and Space without synthesizing activation", () => {
+  vi.useFakeTimers();
   const { input, root } = fixture();
   const act = vi.fn();
   const row = createFormRow(document, {
@@ -514,11 +519,16 @@ it("paints the current form row for native Enter and Space without synthesizing 
     }
     expect(key(value, { repeat: true })).toBe(true);
     expect(key(value, {}, "keyup")).toBe(false);
-    expect(row.element.hasAttribute("data-ui-pressed")).toBe(false);
+    // A quick press keeps its cue up for the cue time, Space's click included.
+    expect(row.element.hasAttribute("data-ui-pressed")).toBe(true);
     if (value === " ") {
       row.element.click();
     }
     expect(act).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(KEY_PRESS_CUE_MS - 1);
+    expect(row.element.hasAttribute("data-ui-pressed")).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(row.element.hasAttribute("data-ui-pressed")).toBe(false);
   }
 });
 
@@ -604,8 +614,9 @@ it.each(["Enter", " "])("keeps native %s when admitted feedback declines paint",
 });
 
 it.each(["start", "release"] as const)(
-  "blocks native Space when feedback %s changes the admitted action",
+  "blocks native Space when feedback %s after the cue time changes the admitted action",
   (phase) => {
+    vi.useFakeTimers();
     const { input, root } = fixture();
     const original = control(root);
     let identity = "original";
@@ -629,6 +640,7 @@ it.each(["start", "release"] as const)(
     });
     original.element.focus();
     expect(key(" ")).toBe(phase === "start");
+    vi.advanceTimersByTime(KEY_PRESS_CUE_MS);
     expect(key(" ", {}, "keyup")).toBe(true);
     expect(end).toHaveBeenCalledOnce();
     expect(original.activate).not.toHaveBeenCalled();
@@ -638,6 +650,7 @@ it.each(["start", "release"] as const)(
 it.each(["Enter", " ", "e"])(
   "paints a semantic form row and activates %s once on keydown",
   (value) => {
+    vi.useFakeTimers();
     const { input, root } = fixture();
     const native = vi.fn();
     const row = createFormRow(document, {
@@ -669,6 +682,8 @@ it.each(["Enter", " ", "e"])(
     expect(key(value, { repeat: true })).toBe(true);
     expect(row.element.hasAttribute("data-ui-pressed")).toBe(true);
     expect(key(value, {}, "keyup")).toBe(true);
+    expect(row.element.hasAttribute("data-ui-pressed")).toBe(true);
+    vi.advanceTimersByTime(KEY_PRESS_CUE_MS);
     expect(row.element.hasAttribute("data-ui-pressed")).toBe(false);
     expect(activate).toHaveBeenCalledOnce();
     expect(native).not.toHaveBeenCalled();
@@ -676,8 +691,9 @@ it.each(["Enter", " ", "e"])(
 );
 
 it.each(["identity", "readiness", "modal scope"] as const)(
-  "releases semantic paint on %s invalidation without activating again",
+  "settles semantic paint on %s invalidation without activating again",
   (loss) => {
+    vi.useFakeTimers();
     const { input, root } = fixture();
     const action = control(root);
     const end = vi.fn();
@@ -702,6 +718,9 @@ it.each(["identity", "readiness", "modal scope"] as const)(
       ready = loss !== "readiness";
       input.refresh();
     }
+    // The activated press keeps its cue up for the cue time.
+    expect(end).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(KEY_PRESS_CUE_MS);
     expect(end).toHaveBeenCalledOnce();
     expect(key(" ", { repeat: true })).toBe(true);
     expect(key(" ", {}, "keyup")).toBe(true);
@@ -709,6 +728,106 @@ it.each(["identity", "readiness", "modal scope"] as const)(
     expect(action.activate).toHaveBeenCalledOnce();
   },
 );
+
+it.each(["e", "f"])(
+  "paints the default %s alias on a Kit button and activates on keydown",
+  (value) => {
+    vi.useFakeTimers();
+    const { input, root } = fixture();
+    const activate = vi.fn();
+    const view = createButton(document, {
+      content: { kind: "text", label: "Use" },
+      getAction: () => ({ activate }),
+      pressFeedback: "owned",
+      rule: { holdMs: 500, slopPx: 8 },
+    });
+    cleanups.push(view.dispose);
+    root.append(view.element);
+    input.register({ resolve: view.foregroundAction, root });
+    view.element.focus();
+    expect(key(value)).toBe(true);
+    expect(activate).toHaveBeenCalledOnce();
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+    expect(key(value, {}, "keyup")).toBe(true);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+    vi.advanceTimersByTime(KEY_PRESS_CUE_MS);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+    expect(activate).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["e", "Enter", " "])(
+  "keeps the cue of %s for the cue time when its action opens a modal",
+  (value) => {
+    vi.useFakeTimers();
+    const { input, root } = fixture();
+    const modal = document.createElement("aside");
+    const inside = document.createElement("button");
+    modal.append(inside);
+    document.body.append(modal);
+    let closeModal = () => undefined as void;
+    const open = vi.fn(() => {
+      closeModal = input.register({ layer: "modal", root: modal });
+      inside.focus();
+    });
+    const view = createButton(document, {
+      content: { kind: "text", label: "Pause" },
+      getAction: () => ({ activate: open }),
+      pressFeedback: "owned",
+      rule: { holdMs: 500, slopPx: 8 },
+    });
+    cleanups.push(view.dispose, () => closeModal());
+    root.append(view.element);
+    input.register({ resolve: view.foregroundAction, root });
+    view.element.focus();
+    key(value);
+    // happy-dom doesn't perform the browser's native key default.
+    if (value === "Enter") {
+      view.element.click();
+    }
+    if (value === " ") {
+      key(value, {}, "keyup");
+      view.element.click();
+    }
+    expect(open).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(inside);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+    vi.advanceTimersByTime(KEY_PRESS_CUE_MS);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+  },
+);
+
+it("ends a settling cue at once on window blur, a hidden page and router disposal", () => {
+  vi.useFakeTimers();
+  const { input, root } = fixture();
+  const view = createButton(document, {
+    content: { kind: "text", label: "Use" },
+    getAction: () => ({ activate: vi.fn() }),
+    pressFeedback: "owned",
+    rule: { holdMs: 500, slopPx: 8 },
+  });
+  cleanups.push(view.dispose);
+  root.append(view.element);
+  input.register({ resolve: view.foregroundAction, root });
+  const hide = () => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "hidden");
+  };
+  for (const cancel of [
+    () => window.dispatchEvent(new Event("blur")),
+    hide,
+    () => input.dispose(),
+  ]) {
+    view.element.focus();
+    expect(key("e")).toBe(true);
+    expect(key("e", {}, "keyup")).toBe(true);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+    cancel();
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
+  }
+  expect(vi.getTimerCount()).toBe(0);
+});
 
 it("admits a semantic action that declines paint but rejects a replacement during begin", () => {
   const { input, root } = fixture();
@@ -747,6 +866,7 @@ const physicalAliases: ForegroundInputOptions = {
 };
 
 it("classifies shifted physical aliases immediately without sharing native confirmation", () => {
+  vi.useFakeTimers();
   const { input, root } = fixture(physicalAliases);
   const activate = vi.fn();
   const view = createButton(document, {
@@ -773,6 +893,7 @@ it("classifies shifted physical aliases immediately without sharing native confi
     expect(key("a", { code: code!, repeat: true })).toBe(true);
     expect(document.activeElement).toBe(view.element);
     expect(key(value!, { code: code! }, "keyup")).toBe(true);
+    vi.advanceTimersByTime(KEY_PRESS_CUE_MS);
     expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
   }
   expect(key("e", { code: "KeyQ" })).toBe(false);
