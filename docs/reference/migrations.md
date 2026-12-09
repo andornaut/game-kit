@@ -4,6 +4,10 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## HUD disc press areas in 0.127.0
+
+- Extend a HUD disc press area past its face with `setHudDiscHitArea({ top, right, bottom, left }, disc)` (`runtime/web/ui/dom/hudDisc`, `--ui-hud-disc-hit-*` in base px) where the game places the disc itself; a disc in an action group keeps the group press area. The face, press dip, focus ring and layout are unchanged, and no existing disc changes. Delete game press shapes and canvas touch-role routing for discs this covers.
+
 ## Safe-area edges, play-view geometry, action root ancestry and press cue in 0.126.0
 
 Breaking. Adopt 0.125.0 (with its Delivery Kit 10.0.0 coupling) first or in the same commit.
