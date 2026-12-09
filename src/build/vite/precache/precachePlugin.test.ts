@@ -70,7 +70,7 @@ function cleanSite(icon = "icon"): { root: string; buildId: string } {
     "-m",
     "Fixture",
   ]);
-  return { buildId: gitHead(root).trim(), root };
+  return { buildId: gitHead(root), root };
 }
 
 const INDEX = `<!doctype html>

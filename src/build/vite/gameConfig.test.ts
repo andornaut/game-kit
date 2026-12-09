@@ -82,7 +82,7 @@ beforeAll(async () => {
 
 describe("gameViteConfig", () => {
   it("shares one immutable clean app/plugin ID and withholds it when dirty", async () => {
-    const head = gitHead(repo).trim();
+    const head = gitHead(repo);
     vi.stubEnv(CI_COMMIT_VARIABLE, head);
     let seenMetadata: BuildMetadata | undefined;
     const configure = () =>

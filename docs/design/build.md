@@ -24,6 +24,15 @@ to settle. Each call settles with its own `fn` result, and a rejection frees its
 slot for the next waiting call. A limit that is not a positive integer throws a
 `RangeError`.
 
+## Repository source state
+
+`build/gitHead`'s `gitHead(dir)` is the full hash of HEAD in `dir`'s repository,
+trimmed. `gitSourceState(dir)` returns `{ head, dirty }`: `head` as `gitHead`
+returns it, and `dirty` true when tracked files differ from HEAD, when nonignored
+untracked files exist, or when `git status` cannot be read. Both throw when git
+is missing or `dir` is not in a repository. `gitBuildMetadata(dir, env)` builds
+the `BuildMetadata` that `gameViteConfig` captures from the same state.
+
 ## Dependency closure
 
 `build/precacheList`'s `bundleDependencies(bundle, entryFileNames)` returns every bundle file
