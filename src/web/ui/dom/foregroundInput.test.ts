@@ -1086,3 +1086,72 @@ it("reserves actual navigation, dismissal and native confirmation ahead of a per
   expect(first.activate).not.toHaveBeenCalled();
   expect(second.activate).not.toHaveBeenCalled();
 });
+
+it("moves the focus again on each repeat of a held focus-move key, by a fresh press's route", () => {
+  const { input, root } = fixture();
+  const act = vi.fn();
+  const [first, second, third] = [control(root, act), control(root), control(root)];
+  const slider = document.createElement("div");
+  slider.tabIndex = 0;
+  slider.setAttribute("role", "slider");
+  root.append(slider);
+  input.register({ resolveKey: (target) => (target === first.element ? first : null), root });
+  const hold = (value: string, code: string, repeats: number) => {
+    const moved = [key(value, { code })];
+    const focused = [document.activeElement];
+    for (let count = 0; count < repeats; count++) {
+      moved.push(key(value, { code, repeat: true }));
+      focused.push(document.activeElement);
+    }
+    key(value, { code }, "keyup");
+    return { focused, moved };
+  };
+
+  first.element.focus();
+  expect(hold("s", "KeyS", 4)).toEqual({
+    focused: [second.element, third.element, slider, first.element, second.element],
+    moved: [true, true, true, true, true],
+  });
+  expect(hold("k", "KeyK", 2).focused).toEqual([first.element, slider, third.element]);
+  // A slider keeps its horizontal keys, so the repeats that reach it adjust it instead.
+  expect(hold("ArrowRight", "ArrowRight", 2)).toEqual({
+    focused: [slider, slider, slider],
+    moved: [true, false, false],
+  });
+  // A repeat with no fresh press here, such as a key held while the page opened, moves too.
+  expect(key("ArrowDown", { code: "ArrowDown", repeat: true })).toBe(true);
+  expect(document.activeElement).toBe(first.element);
+
+  for (const [value, code] of [
+    ["e", "KeyE"],
+    ["Enter", "Enter"],
+  ] as const) {
+    expect(hold(value, code, 3)).toEqual({
+      focused: Array.from({ length: 4 }, () => first.element),
+      moved: [true, true, true, true],
+    });
+  }
+  expect(act).toHaveBeenCalledTimes(2);
+});
+
+it("repeats a held Tab or Shift+Tab through a modal's Tab order, wrapping", () => {
+  const { input, root } = fixture();
+  const dialog = document.createElement("article");
+  root.append(dialog);
+  const buttons = [control(dialog), control(dialog), control(dialog)].map(({ element }) => element);
+  const layer = createModalLayer(root, input);
+  cleanups.push(layer.dispose);
+  layer.open({ close: vi.fn(), focus: buttons[0]! }, dialog);
+  const hold = (shiftKey: boolean) => {
+    const focused = [];
+    for (const repeat of [false, true, true, true]) {
+      expect(key("Tab", { code: "Tab", repeat, shiftKey })).toBe(true);
+      focused.push(document.activeElement);
+    }
+    key("Tab", { code: "Tab", shiftKey }, "keyup");
+    return focused;
+  };
+  const [a, b, c] = buttons;
+  expect(hold(false)).toEqual([b, c, a, b]);
+  expect(hold(true)).toEqual([a, c, b, a]);
+});

@@ -471,20 +471,11 @@ export function bindForegroundInput(
       : classify !== undefined && !nativeConfirm && logical === "press"
         ? undefined
         : logical;
-    if (event.repeat && held !== undefined) {
+    // A held focus-move key's repeats take the same route as a fresh press, so each one moves
+    // the focus again. Activation and close keys act once per press.
+    const move = input === "next" || input === "previous";
+    if (event.repeat && held !== undefined && !move) {
       consume(event);
-      const { surface } = held;
-      if (
-        surface !== undefined &&
-        held.semanticAlias !== true &&
-        admitsShortcutEvent(MODIFIERS, event) &&
-        (input === "next" || input === "previous") &&
-        top() === surface &&
-        ready(surface) &&
-        held.check()
-      ) {
-        step(surface, input, tab);
-      }
       return;
     }
     ownedKeys.delete(id);
@@ -511,7 +502,7 @@ export function bindForegroundInput(
 
     recordInputModality(document, "keyboard");
     event.stopImmediatePropagation();
-    if (event.repeat) {
+    if (event.repeat && !move) {
       event.preventDefault();
       ownedKeys.set(id, { check: () => false });
       return;
