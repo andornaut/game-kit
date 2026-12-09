@@ -182,6 +182,39 @@ describe("mountUpdateOfferCard", () => {
     expect(pending.saves).toHaveLength(2);
   });
 
+  it("waits for the game's dim before showing the card and taking input, and releases it first", async () => {
+    let ready = () => {};
+    const order: string[] = [];
+    const dim = vi.fn(() => ({
+      ready: new Promise<void>((resolve) => {
+        ready = resolve;
+      }),
+      release: () => order.push("dim"),
+    }));
+    released.mockImplementation(() => order.push("pause"));
+    const card = mount({ dim });
+    const { offer } = fakeOffer();
+    state.offer(offer);
+    expect(dim).toHaveBeenCalledOnce();
+    expect(card.frame.element.hidden).toBe(false);
+    expect(card.frame.card.hasAttribute("data-ui-pending")).toBe(true);
+    const cancel = card.frame.footer.element.children[0] as HTMLButtonElement;
+    press(cancel);
+    expect(offer.dismiss).not.toHaveBeenCalled();
+    ready();
+    await vi.waitFor(() => expect(card.frame.card.inert).toBe(false));
+    expect(card.frame.card.hasAttribute("data-ui-pending")).toBe(false);
+    press(cancel);
+    expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(order).toEqual(["dim", "pause"]);
+    state.offer(fakeOffer("3").offer);
+    expect(card.frame.card.hasAttribute("data-ui-pending")).toBe(true);
+    state.dismiss();
+    expect(card.frame.card.hasAttribute("data-ui-pending")).toBe(false);
+    expect(order).toEqual(["dim", "pause", "dim", "pause"]);
+    released.mockReset();
+  });
+
   it("shows the game's words", () => {
     const text = { ...UPDATE_OFFER_TEXT, accept: "Restart", title: "New version" };
     const card = mount({ text });

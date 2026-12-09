@@ -226,8 +226,9 @@ normally. Automatic and save-required activation use their existing reporting.
 
 `mountUpdateOfferCard(context, offer)` from `runtime/web/pwa/dom/updateOfferCard` is the in-session **Update now** card every game shows over whatever screen is up. It follows an `UpdateOfferState` ([update offer presentation](integration-contracts.md#offline-play-and-saves)): a visible offer opens it and the card closes when the offer goes. It is a `createModalFrame` card (`role="alertdialog"`, no body) laid out by `mountModalCard`, with secondary **Cancel** on the left, primary **Update now** on the right and the close X last, each built through the game's action root (`actions.button` and `actions.closeButton`).
 
-- **Context.** `actions` (the game's `createActionRoot`), `host` (a child layer of the modal layer's root, inside the action root), `layer` (the game's `createModalLayer`), `card` (`mountModalCard`'s context without `parts`, with the close geometry in `card.frame.close`), `pause()` and `save()`. Optional: `appearance` (`button` for both buttons' `ButtonAppearance`, whose role the card sets; `close` for the close control's `className`, `faceClassName`, `glyph` and `shape`; `frame` for `cardClassName`, `skinClassName`, `titleClassName` and `backdropCover`), `id` (default `"update-offer"`), `input` (the modal input gate the open card takes a scope on), `outsideTap` (a backdrop tap dismisses; needs `input`), `restore` (the frame's fallback focus target) and `text`.
+- **Context.** `actions` (the game's `createActionRoot`), `host` (a child layer of the modal layer's root, inside the action root), `layer` (the game's `createModalLayer`), `card` (`mountModalCard`'s context without `parts`, with the close geometry in `card.frame.close`), `pause()` and `save()`. Optional: `appearance` (`button` for both buttons' `ButtonAppearance`, whose role the card sets; `close` for the close control's `className`, `faceClassName`, `glyph` and `shape`; `frame` for `cardClassName`, `skinClassName`, `titleClassName` and `backdropCover`), `dim` (below), `id` (default `"update-offer"`), `input` (the modal input gate the open card takes a scope on), `outsideTap` (a backdrop tap dismisses; needs `input`), `restore` (the frame's fallback focus target) and `text`.
 - **Pause and focus.** `pause()` runs as the card opens and returns the release, called after it closes. Keep any pause already in effect inside it. Closing restores the focus to the opener, else `restore()`.
+- **Dim.** By default the card shows at once over the frame backdrop, which paints `--ui-modal-backdrop` (unset, nothing). A game that dims its canvas under the card passes `dim()`, which runs as the card opens, after `pause()`, starts the dim and returns `{ ready, release }`: such as the Kit's `addModalShade` with `onceBeforeRender`, or `mountModalBackdrop` and its `ready` ([display and controls](integration-contracts.md#display-and-controls)). The card stays hidden (`data-ui-pending`) and takes no input until `ready` settles (a rejection counts), then shows and takes input after the next paint (the frame's `reveal`). `release()` runs after the card closes, before the pause's release.
 - **Dismissal.** Cancel, the X, Escape, P, back and, with `outsideTap`, a backdrop tap call the offer's `dismiss()`. Play continues on this build and the next cold launch applies the staged one.
 - **Update now.** Calls `offer.accept(save)`. While `accepting`, the card stays visible and takes no input (`setEnabled(false)`), and no control acts. A failure the state keeps for a retry (`failure: "retry"`) shows `text.failure` as the title and takes input again.
 - **Words.** `UPDATE_OFFER_TEXT` from `runtime/web/pwa/updateOfferText` holds `title` (Update available), `failure` (The update could not finish. Try again.), `cancel` (Cancel), `accept` (Update now) and `close` (Close). Pass `text` to replace any of them.
@@ -253,6 +254,11 @@ mountUpdateOfferCard(
     input: gate,
     layer,
     pause: () => holdPlay(game),
+    // Optional: the game's canvas dim, shown before the card.
+    dim: () => {
+      const backdrop = mountWorldDim(game);
+      return { ready: backdrop.ready, release: () => backdrop.destroy() };
+    },
     save: settleSaves,
   },
   offer,

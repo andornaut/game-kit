@@ -21,7 +21,19 @@ import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 // Cancel, the X, Escape, P, back and, with outsideTap, a backdrop tap dismiss the offer, and the
 // card closes, restores the focus and releases the pause. Update now passes the caller's save to
 // the state. While Update now switches builds the card stays visible without input; a failure the
-// state keeps for a retry ("retry") shows the failure title.
+// state keeps for a retry ("retry") shows the failure title. With dim, the game's canvas dim
+// starts as the card opens, and the card stays hidden and without input until it is ready.
+
+// ui.css hides a layer that carries it, keeping its layout (imageReady's PENDING_ATTRIBUTE).
+const PENDING = "data-ui-pending";
+
+// The game's dim under the open card, such as addModalShade or mountModalBackdrop over its world.
+export interface UpdateOfferDim {
+  // Settles once the dim is painted; a rejection counts as painted.
+  readonly ready: PromiseLike<unknown>;
+  // Removes the dim, called after the card closes and before the pause's release.
+  release(): void;
+}
 
 export interface UpdateOfferCardContext {
   // The game's action root, which builds Cancel, Update now and the close control. host is inside
@@ -52,6 +64,10 @@ export interface UpdateOfferCardContext {
       "backdropCover" | "cardClassName" | "skinClassName" | "titleClassName"
     >;
   };
+  // Starts the game's dim under the card as it opens. The card stays hidden (data-ui-pending) and
+  // takes no input until the dim is ready, then shows and takes input after the next paint.
+  // Undefined shows the card at once, over the frame backdrop's --ui-modal-backdrop.
+  readonly dim?: () => UpdateOfferDim;
   // The frame's id. Default "update-offer".
   readonly id?: string;
   // The game's modal input gate, which the open card takes a scope on.
@@ -138,11 +154,36 @@ export function mountUpdateOfferCard(
       card.fit();
     }
   };
+  let undim: (() => void) | undefined;
+  // The card's reveal over the game's dim: hidden until the dim is ready, or until cancelled.
+  const revealOver = (dim: UpdateOfferDim): NonNullable<ModalFrameOpen["reveal"]> => {
+    frame.card.setAttribute(PENDING, "");
+    let pending = true;
+    let settle: (revealed: boolean) => void = () => {};
+    const revealed = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    const finish = (shown: boolean) => {
+      if (pending) {
+        pending = false;
+        frame.card.removeAttribute(PENDING);
+        settle(shown);
+      }
+    };
+    void Promise.resolve(dim.ready).then(
+      () => finish(true),
+      () => finish(true),
+    );
+    return { cancel: () => finish(false), revealed };
+  };
   const shut = () => {
     const closing = session;
     session = undefined;
     closing?.close();
     frame.element.hidden = true;
+    const undimming = undim;
+    undim = undefined;
+    undimming?.();
     const releasing = release;
     release = undefined;
     releasing?.();
@@ -155,6 +196,9 @@ export function mountUpdateOfferCard(
     }
     if (session === undefined) {
       release = context.pause();
+      const dim = context.dim?.();
+      undim = dim === undefined ? undefined : () => dim.release();
+      const reveal = dim === undefined ? undefined : revealOver(dim);
       frame.element.hidden = false;
       title = "";
       retitle();
@@ -164,6 +208,7 @@ export function mountUpdateOfferCard(
         ...(context.input === undefined ? {} : { input: context.input }),
         ...(context.outsideTap === undefined ? {} : { outsideTap: context.outsideTap }),
         ...(context.restore === undefined ? {} : { restore: context.restore }),
+        ...(reveal === undefined ? {} : { reveal }),
       });
     } else {
       retitle();
