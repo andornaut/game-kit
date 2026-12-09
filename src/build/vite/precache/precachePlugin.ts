@@ -12,6 +12,7 @@ import {
   type BuildPointer,
   cacheKeyFor,
   type CachePolicy,
+  DEFAULT_SERVICE_WORKER_FILE_NAME,
   isHashedAssetUrl,
   MAX_UPDATE_UNITS,
   packContentType,
@@ -105,7 +106,8 @@ export interface PrecachePluginOptions {
   // The worker entry's source module, as an absolute path. It calls web/pwa/dom/serviceWorker's
   // runServiceWorker with the policy.
   serviceWorkerSource: string;
-  // The worker's file name in the build output; "sw.js" when unset.
+  // The worker's file name in the build output; DEFAULT_SERVICE_WORKER_FILE_NAME ("sw.js") when
+  // unset.
   serviceWorkerFileName?: string;
 }
 
@@ -239,7 +241,7 @@ export function precachePlugin({
   pageHtmlFile,
   policy,
   publicFiles,
-  serviceWorkerFileName = "sw.js",
+  serviceWorkerFileName = DEFAULT_SERVICE_WORKER_FILE_NAME,
   serviceWorkerSource,
   updateGroup,
   verifiedJsonBodies,

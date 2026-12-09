@@ -6,6 +6,11 @@ import type { VerifiedJsonBody } from "./verifiedJsonBody.ts";
 // The no-store pointer the page fetches at launch and resume to discover the deployed build.
 export const BUILD_POINTER_URL = "/.game-kit/build.json";
 
+// The router worker's file name in the build output when precachePlugin's serviceWorkerFileName is
+// unset, and the URL a page registers it at with scope "/".
+export const DEFAULT_SERVICE_WORKER_FILE_NAME = "sw.js";
+export const DEFAULT_SERVICE_WORKER_URL = `/${DEFAULT_SERVICE_WORKER_FILE_NAME}`;
+
 // The immutable manifest of one build, named by its version.
 export function buildManifestUrl(version: string): string {
   return `/.game-kit/manifest-${encodeURIComponent(version)}.json`;

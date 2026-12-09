@@ -16,6 +16,27 @@ returned `failure` view owns its teardown. Supply `failure.presentation` or
 `failure.layout` in the preparation options to fit the existing game frame. The capability error has no
 Retry action. Recoverable failures still use the installer's Retry.
 
+## Landing page
+
+A site page that does not run the launch, such as `/`, calls
+`setupLandingPage({ installId, stepsId, serviceWorkerUrl, register }, window)`
+from `runtime/web/pwa/dom/landingPage` as its script loads. It calls
+`watchInstall(window)` at once, before any element lookup, then
+`wireInstallButton` on the `installId` button and the `stepsId` dialog. Wiring
+is skipped silently when the button is missing or the steps element is not an
+`HTMLDialogElement`. Only when `register` is true, such as
+`import.meta.env.PROD`, it then calls `registerRouter` with
+`navigator.serviceWorker`, or `undefined` where the browser has none, and
+`serviceWorkerUrl`, without awaiting it. Registering installs nothing; the
+game's launch does. The module imports only the install modules and router
+registration, so the landing chunk loads none of the game or the launch.
+
+`DEFAULT_SERVICE_WORKER_URL` (`"/sw.js"`) from `runtime/web/pwa/buildContract`
+is the router's URL when `precachePlugin`'s `serviceWorkerFileName` is unset
+(`DEFAULT_SERVICE_WORKER_FILE_NAME`, `"sw.js"`). Pass it as `serviceWorkerUrl`
+to the landing page and the launch. `registerRouter` remains exported from
+`runtime/web/pwa/dom/launch`.
+
 ## Page hide signals
 
 Use `watchPageHideSignals(window, document, onHide)` from

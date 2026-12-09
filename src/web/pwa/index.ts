@@ -28,6 +28,8 @@ export {
   type BuildPointer,
   type BuildPolicy,
   type BuildState,
+  DEFAULT_SERVICE_WORKER_FILE_NAME,
+  DEFAULT_SERVICE_WORKER_URL,
   GROUP_ARCHIVE_IDENTITY,
   type InstalledManifest,
   type LaunchFailure,
