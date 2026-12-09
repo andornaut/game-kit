@@ -108,20 +108,27 @@ export const GRAPHICS_STATUS_CLASSES = {
   status: "game-kit-graphics-status",
 } as const;
 
-export interface GraphicsStatusOptions {
+interface GraphicsStatusParts {
   // The version or build label, first in reading and focus order: text, which the status wraps
   // in a span, or the game's own element, which it moves into the row.
   readonly build?: string | HTMLElement;
-  // Binds the default copy button, such as to the game's action root (ActionRoot.bindHoldAction),
-  // or root-free (actionRoot's bindHoldAction) when the status is built before or outside its
-  // root, so its presses and native clicks pass the owning root's admission and it holds at the
-  // Kit's 500 ms with no root above it. A createCopyAction control is the
-  // caller's to bind.
-  readonly bindHoldAction?: HoldActionBinding;
   readonly getContext: () => GraphicsContext | null | undefined;
-  // Default: a native button, which ui.css draws as an underlined text action.
-  readonly createCopyAction?: (action: GraphicsCopyAction) => GraphicsCopyControl;
 }
+
+// The game passes exactly one of bindHoldAction and createCopyAction, so Copy always holds.
+// bindHoldAction binds the Kit's copy button, a native button that ui.css draws as an underlined
+// text action, such as to the game's action root (ActionRoot.bindHoldAction), or root-free
+// (actionRoot's bindHoldAction) when the status is built before or outside its root, so its
+// presses and native clicks pass the owning root's admission and it holds at the Kit's 500 ms
+// with no root above it. createCopyAction makes the game's own control, which it binds itself.
+export type GraphicsStatusOptions = GraphicsStatusParts &
+  (
+    | { readonly bindHoldAction: HoldActionBinding; readonly createCopyAction?: never }
+    | {
+        readonly bindHoldAction?: never;
+        readonly createCopyAction: (action: GraphicsCopyAction) => GraphicsCopyControl;
+      }
+  );
 
 export interface GraphicsStatusView {
   readonly element: HTMLDivElement;
@@ -138,7 +145,7 @@ export interface GraphicsStatusView {
 function nativeCopyAction(
   context: {
     readonly available: () => boolean;
-    readonly bindHoldAction: HoldActionBinding | undefined;
+    readonly bindHoldAction: HoldActionBinding;
     readonly document: Document;
   },
   action: GraphicsCopyAction,
@@ -146,7 +153,7 @@ function nativeCopyAction(
   const element = createNativeButton(context.document, action.label);
   element.addEventListener("click", action.activate);
   try {
-    const unbind = context.bindHoldAction?.({
+    const unbind = context.bindHoldAction({
       activate: action.activate,
       available: context.available,
       element,
@@ -154,7 +161,7 @@ function nativeCopyAction(
     return {
       dispose() {
         element.removeEventListener("click", action.activate);
-        unbind?.();
+        unbind();
       },
       element,
     };
@@ -234,15 +241,16 @@ export function mountGraphicsStatus(
     label: "Copy diagnostics",
   };
   const control =
-    options.createCopyAction?.(action) ??
-    nativeCopyAction(
-      {
-        available: () => !disposed && !busy,
-        bindHoldAction: options.bindHoldAction,
-        document,
-      },
-      action,
-    );
+    options.createCopyAction === undefined
+      ? nativeCopyAction(
+          {
+            available: () => !disposed && !busy,
+            bindHoldAction: options.bindHoldAction,
+            document,
+          },
+          action,
+        )
+      : options.createCopyAction(action);
   control.element.classList.add(GRAPHICS_STATUS_CLASSES.copy);
   row.append(...(build === undefined ? [] : [build]), summary, control.element);
   element.append(row, feedback, manual);

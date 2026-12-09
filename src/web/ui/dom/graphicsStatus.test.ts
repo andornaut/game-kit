@@ -8,6 +8,7 @@ import {
   GRAPHICS_STATUS_CLASSES,
   type GraphicsCopyAction,
   type GraphicsCopyControl,
+  type GraphicsStatusOptions,
   type GraphicsStatusView,
   mountGraphicsStatus,
   readGraphicsStatus,
@@ -136,7 +137,7 @@ it("scrolls a selected fallback into view only while the graphics row owns focus
       reject = () => fail(new Error("Clipboard denied"));
     });
   const writeText = vi.spyOn(navigator.clipboard, "writeText").mockImplementation(pending);
-  const view = mountGraphicsStatus({ getContext: () => context }, parent);
+  const view = mountGraphicsStatus({ bindHoldAction, getContext: () => context }, parent);
   try {
     const button = view.element.querySelector("button")!;
     const manual = view.element.querySelector("textarea")!;
@@ -252,10 +253,13 @@ it("binds the default copy button before its root to the root above it at each p
 
 it("puts the build label first, then the status and the underlined copy action", () => {
   const parent = document.createElement("div");
-  const text = mountGraphicsStatus({ build: "v1.2.3 · 0123abcd", getContext: () => null }, parent);
+  const text = mountGraphicsStatus(
+    { bindHoldAction, build: "v1.2.3 · 0123abcd", getContext: () => null },
+    parent,
+  );
   const label = document.createElement("p");
-  const own = mountGraphicsStatus({ build: label, getContext: () => null }, parent);
-  const none = mountGraphicsStatus({ getContext: () => null }, parent);
+  const own = mountGraphicsStatus({ bindHoldAction, build: label, getContext: () => null }, parent);
+  const none = mountGraphicsStatus({ bindHoldAction, getContext: () => null }, parent);
   try {
     const row = (view: GraphicsStatusView) => [
       ...view.element.querySelector(`.${GRAPHICS_STATUS_CLASSES.row}`)!.children,
@@ -278,4 +282,17 @@ it("puts the build label first, then the status and the underlined copy action",
     text.dispose();
     none.dispose();
   }
+});
+
+it("takes exactly one of a hold binding and a copy action", () => {
+  const parent = document.createElement("div");
+  const createCopyAction = () => ({ dispose: () => undefined, element: parent });
+  const getContext = () => null;
+  // @ts-expect-error Copy needs a hold binding or the game's own control.
+  const neither: GraphicsStatusOptions = { getContext };
+  // @ts-expect-error The game's own control is the game's to bind.
+  const both: GraphicsStatusOptions = { bindHoldAction, createCopyAction, getContext };
+  expect(() => mountGraphicsStatus(neither, parent)).toThrow(TypeError);
+  expect(parent.childElementCount).toBe(0);
+  expect(both.createCopyAction).toBe(createCopyAction);
 });
