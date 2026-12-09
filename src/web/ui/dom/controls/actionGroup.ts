@@ -700,6 +700,16 @@ export function bindActionGroupFit(
 interface Refit {
   readonly fit: () => unknown;
   readonly subtree: HTMLElement;
+  readonly triggers: RefitTriggers;
+}
+
+// What refits a watched subtree: "all", font loads and changes in or over it, or "fonts", font
+// loads alone, for a subtree whose own renders rewrite it.
+export type RefitTriggers = "all" | "fonts";
+
+export interface RefitOptions {
+  // Default "all".
+  readonly triggers?: RefitTriggers;
 }
 
 interface DocumentRefits {
@@ -757,6 +767,7 @@ function dueRefits(refits: DocumentRefits, records: readonly MutationRecord[]): 
     const changed = type === "attributes" ? [target] : [...addedNodes];
     for (const refit of refits.entries) {
       if (
+        refit.triggers === "all" &&
         !due.has(refit) &&
         (refit.subtree.contains(target) || changed.some((node) => node.contains(refit.subtree)))
       ) {
@@ -800,11 +811,22 @@ function refitsOf(document: Document): DocumentRefits {
 // attribute), a node added to or removed from it, its text changed, or subtree added to the
 // document. Each batch of changes, delivered together, fits each watched subtree it touches once,
 // outer subtrees first and again after those inside them; the changes the fits make are dropped.
-// A subtree not in its document is not fitted. Until the returned removal.
-export function watchRefits(fit: () => unknown, subtree: HTMLElement): () => void {
+// options.triggers "fonts" fits on font loads alone, and refitWithin still fits it. A subtree not
+// in its document is not fitted. Until the returned removal.
+export function watchRefits(fit: () => unknown, subtree: HTMLElement): () => void;
+export function watchRefits(
+  options: RefitOptions,
+  fit: () => unknown,
+  subtree: HTMLElement,
+): () => void;
+export function watchRefits(
+  ...args:
+    readonly [() => unknown, HTMLElement] | readonly [RefitOptions, () => unknown, HTMLElement]
+): () => void {
+  const [options, fit, subtree] = args.length === 2 ? [{}, ...args] : args;
   const document = subtree.ownerDocument;
   const refits = refitsOf(document);
-  const refit: Refit = { fit, subtree };
+  const refit: Refit = { fit, subtree, triggers: options.triggers ?? "all" };
   refits.entries.add(refit);
   const { fonts } = document as Partial<Pick<Document, "fonts">>;
   const onFonts = (event: Event) => {
@@ -832,9 +854,9 @@ export function watchRefits(fit: () => unknown, subtree: HTMLElement): () => voi
   };
 }
 
-// Fits every subtree watched (watchRefits) in root, root's own included, now and in the same order
-// as a batch of changes, such as after the game's view scale changes. Changes not yet delivered
-// join the batch, and the changes the fits make are dropped.
+// Fits every subtree watched (watchRefits) in root, root's own included and whatever its triggers,
+// now and in the same order as a batch of changes, such as after the game's view scale changes.
+// Changes not yet delivered join the batch, and the changes the fits make are dropped.
 export function refitWithin(root: Element): void {
   const refits = documentRefits.get(root.ownerDocument);
   if (refits === undefined) {

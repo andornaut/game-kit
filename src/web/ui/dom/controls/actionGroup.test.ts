@@ -968,6 +968,41 @@ describe("watchRefits", () => {
       Reflect.deleteProperty(document, "fonts");
     }
   });
+
+  it("fits a fonts-only subtree on font loads and refitWithin, never on its changes", async () => {
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    try {
+      const { inner, innerText, outer, settle, stop } = nested();
+      const map = document.createElement("div");
+      outer.append(map);
+      const settled: string[] = [];
+      const stopMap = watchRefits({ triggers: "fonts" }, () => settled.push("map"), map);
+      map.textContent = "Rendered";
+      map.hidden = true;
+      expect(await settle()).toEqual(["outer"]);
+      outer.hidden = true;
+      expect(await settle()).toEqual(["outer", "inner", "outer"]);
+      outer.hidden = false;
+      await settle();
+      expect(settled).toEqual([]);
+      map.hidden = false;
+      await settle();
+      fonts.dispatchEvent(new Event("loadingdone"));
+      expect(await settle()).toEqual(["outer", "inner", "outer"]);
+      expect(settled).toEqual(["map"]);
+      innerText.hidden = true;
+      refitWithin(outer);
+      await settle();
+      expect(settled).toEqual(["map", "map"]);
+      refitWithin(inner);
+      expect(settled).toEqual(["map", "map"]);
+      stopMap();
+      stop();
+    } finally {
+      Reflect.deleteProperty(document, "fonts");
+    }
+  });
 });
 
 describe("DomAction types", () => {
