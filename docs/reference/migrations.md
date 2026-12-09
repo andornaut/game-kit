@@ -4,6 +4,30 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Shared game APIs in 0.124.0
+
+Mostly additions for games to adopt in place of local copies. These changes can affect an
+existing game:
+
+- `runtime/input` no longer exports `TEXT_ENTRY_SELECTOR`. Use `TEXT_ENTRY_RULES`, where the
+  nearest element with a `contenteditable` attribute decides, so a `contenteditable="false"`
+  island inside editable content takes keys. Foreground input and shortcut admission now agree.
+- `hashedIconsPlugin` fails the build for an icon a page links or the web manifest names that
+  its list leaves out.
+- `securityHeadersPlugin` fails the build when two file rules set the same header on
+  overlapping paths. Remove the game's own `/.game-kit/archive-*` or other rules that repeat
+  `TRANSPORT_FILE_RULES` or `GAME_FILE_RULES`.
+- `rootRelativeUrls` also reads single-quoted and spaced attributes and CSS `url()`, so
+  `precachePlugin` checks those links in the game page too.
+- `gameViteConfig` sets `test.maxWorkers: 4` and inlines `@andornaut/game-kit` in Vitest.
+- `build/eslintBoundaries.mjs` needs the new optional peer `eslint-plugin-import-x` `^4.19.0`.
+- `gitHead(dir)` returns a trimmed hash.
+- `ModalFrameSession.scope` is `ModalInputScope | undefined` rather than optional.
+- The crash screen takes its clipboard from `document.defaultView`; `CrashPage` no longer has
+  `navigator`, and "No clipboard here" and "Copy failed" are one message.
+- The Kit slider steps with A, D, H and L as well as the arrows, and Up and Down move focus off it.
+- The close button fills its face on focus and press and no longer dims its glyph.
+
 ## Shared convergence helpers in 0.123.0
 
 Additions only. When adopting `TRANSPORT_FILE_RULES` from `build/securityHeaders`, remove the
