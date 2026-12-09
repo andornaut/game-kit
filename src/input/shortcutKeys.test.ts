@@ -2,12 +2,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ACTIVATOR_SELECTOR,
   admitsShortcutEvent,
   admitsShortcutKey,
   admitsShortcutTarget,
   type ShortcutEventOptions,
   type ShortcutTargetOptions,
   type ShortcutTargetRule,
+  TEXT_ENTRY_RULES,
   TEXT_ENTRY_SELECTOR,
 } from "./shortcutKeys.ts";
 
@@ -73,14 +75,41 @@ describe("admitsShortcutTarget", () => {
     const find = markup(
       '<input id="text"><input id="box" type="checkbox"><select id="pick"><option>a</option></select>' +
         '<textarea id="area"></textarea><div contenteditable id="edit"><b id="bold">b</b></div>' +
-        '<div contenteditable="false" id="locked"></div><button id="go">Go</button>',
+        '<div contenteditable="false" id="locked"></div><button id="go">Go</button>' +
+        '<div contenteditable><p contenteditable="false" id="island"><i id="art">i</i>' +
+        '<span contenteditable="true" id="inlet">t</span></p></div>',
     );
-    for (const id of ["text", "box", "pick", "area", "edit", "bold"]) {
+    for (const id of ["text", "box", "pick", "area", "edit", "bold", "inlet"]) {
       expect(admitsShortcutTarget({}, { key: "w", target: find(`#${id}`) })).toBe(false);
     }
-    for (const id of ["locked", "go"]) {
+    // A non-editable island inside editable content, and anything in it, is not text entry.
+    for (const id of ["locked", "go", "island", "art"]) {
       expect(admitsShortcutTarget({}, { key: "w", target: find(`#${id}`) })).toBe(true);
     }
+  });
+
+  it("rejects every key on an activator with activators reject, after the rules", () => {
+    const find = markup(
+      '<button id="go"><b id="label">Go</b></button><a href="/" id="link">x</a>' +
+        '<a id="bare">x</a><div role="button" id="role"></div><input id="text">',
+    );
+    for (const id of ["go", "label", "link", "role", "text"]) {
+      expect(
+        admitsShortcutTarget({ activators: "reject" }, { key: "q", target: find(`#${id}`) }),
+      ).toBe(false);
+    }
+    expect(
+      admitsShortcutTarget({ activators: "reject" }, { key: "q", target: find("#bare") }),
+    ).toBe(true);
+    expect(admitsShortcutTarget({}, { key: "q", target: find("#go") })).toBe(true);
+    // With rules of its own, activators still applies.
+    expect(
+      admitsShortcutTarget(
+        { activators: "reject", rules: [] },
+        { key: "q", target: find("#role") },
+      ),
+    ).toBe(false);
+    expect(ACTIVATOR_SELECTOR).toBe('a[href], button, [role="button"]');
   });
 
   it("admits a missing, window, document or plain target", () => {
@@ -121,6 +150,7 @@ describe("admitsShortcutTarget", () => {
   it("replaces the default rules", () => {
     const target = document.createElement("input");
     expect(admitsShortcutTarget({ rules: [] }, { target })).toBe(true);
+    expect(admitsShortcutTarget({ rules: TEXT_ENTRY_RULES }, { target })).toBe(false);
     expect(admitsShortcutTarget({ rules: [{ selector: TEXT_ENTRY_SELECTOR }] }, { target })).toBe(
       false,
     );
@@ -289,5 +319,15 @@ describe("game configurations", () => {
     };
     expect(admitsShortcutTarget(activators, { target: at("role") })).toBe(false);
     expect(admitsShortcutTarget(activators, { target: at("link") })).toBe(true);
+    // The Kit defaults: Q exit leaves a non-editable island's keys to the game, and the activators
+    // option leaves every key to a button.
+    const editor = markup(
+      '<div contenteditable><span contenteditable="false" id="island"></span><b id="typed"></b></div>',
+    );
+    expect(admitsShortcutTarget({}, { code: "KeyQ", target: editor("#island") })).toBe(true);
+    expect(admitsShortcutTarget({}, { code: "KeyQ", target: editor("#typed") })).toBe(false);
+    const kitControls: ShortcutTargetOptions = { activators: "reject", contentEditable: "admit" };
+    expect(admitsShortcutTarget(kitControls, { code: "KeyW", target: at("go") })).toBe(false);
+    expect(admitsShortcutTarget(kitControls, { code: "KeyW", target: at("inner") })).toBe(true);
   });
 });
