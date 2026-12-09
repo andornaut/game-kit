@@ -92,6 +92,7 @@ const SOURCE_BANDS = [
     "Engine and views",
     [
       [
+        "art/phaser",
         "clock/phaser",
         "input/phaser",
         "load/dom",

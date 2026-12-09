@@ -5,6 +5,7 @@
     "types": []
   },
   "files": [
+    "src/art/phaser/sheetAnimations.ts",
     "src/clock/phaser/capFrameRate.ts",
     "src/input/phaser/catchOutsideTaps.ts",
     "src/input/phaser/guardSceneInput.ts",

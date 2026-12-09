@@ -89,6 +89,7 @@
     "./runtime/ai/utility": "./src/ai/utility.ts",
     "./runtime/arrays": "./src/arrays.ts",
     "./runtime/art/aseprite": "./src/art/aseprite.ts",
+    "./runtime/art/phaser/sheetAnimations": "./src/art/phaser/sheetAnimations.ts",
     "./runtime/assertNever": "./src/assertNever.ts",
     "./runtime/clock/fixedStep": "./src/clock/fixedStep.ts",
     "./runtime/clock/frameCap": "./src/clock/frameCap.ts",
