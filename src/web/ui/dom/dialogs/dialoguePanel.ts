@@ -93,7 +93,8 @@ export interface DialogueParts {
   readonly portrait: HTMLElement;
   // The speaker's name: a paragraph, or a heading at options.speaker.level.
   readonly speaker: HTMLElement;
-  // Announced politely as it changes.
+  // A paragraph the game fills, announced politely as it changes: its text, or phrasing nodes such
+  // as a span carrying a trimmed line. The panel never writes its children.
   readonly words: HTMLElement;
   // The page's choices, stacked: the game's own content, or the choice stack (setChoices).
   readonly choices: HTMLElement;

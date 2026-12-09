@@ -464,6 +464,21 @@ describe("createHostedDialoguePanel", () => {
     view.dispose();
   });
 
+  it("keeps the game's line in the words through layout and paging", () => {
+    const { view } = hosted();
+    const line = document.createElement("span");
+    line.textContent = "The path home runs past the old mill.";
+    view.words.replaceChildren(line);
+    view.setSide("end");
+    view.layout({ lead: 200, width: 600 });
+    expect([...view.words.childNodes]).toEqual([line]);
+    expect(view.words.tagName).toBe("P");
+    expect(view.words.getAttribute("aria-live")).toBe("polite");
+    view.words.textContent = "A plain line.";
+    view.layout({ lead: 200, width: 600 });
+    expect(view.words.textContent).toBe("A plain line.");
+  });
+
   it("sets the portrait's side on the lead column", () => {
     const { view } = hosted();
     expect(view.lead.dataset.uiDialogueSide).toBe("start");
