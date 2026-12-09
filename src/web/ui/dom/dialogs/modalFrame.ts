@@ -17,7 +17,7 @@ import {
   type DomAction,
   type DomActionGroupContext,
 } from "../controls/actionGroup.ts";
-import { listenOutsideTaps, type PressGuard } from "../domPress.ts";
+import { guardClicks, listenOutsideTaps, type PressGuard } from "../domPress.ts";
 import { focusTarget } from "../focusModality.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { layoutBorderBoxSize } from "../layoutSize.ts";
@@ -52,6 +52,7 @@ export const MODAL_CONTENT_CLASS = "ui-modal-content";
 export const MODAL_TEXT_CLASS = "ui-modal-text";
 export const MODAL_FOOTER_CLASS = "ui-modal-footer";
 export const MODAL_CLOSE_CLASS = "ui-modal-close";
+export const MODAL_BACKDROP_COVER_ATTRIBUTE = "data-ui-modal-cover";
 
 export interface ModalFrameOptions {
   // The card's id, which the title's (-title) and description's (-text) ids extend.
@@ -71,6 +72,10 @@ export interface ModalFrameOptions {
   // Decorative art before the title's text, such as an item's icon, in the title's first slot,
   // hidden from assistive technology so the dialog's name stays the text. Titled frames only.
   readonly titleIcon?: Element;
+  // "viewport" fixes the backdrop over the whole viewport, letterbox bars included, in place of
+  // the frame root's box or a placed context.backdrop: the fixed containing block, which a turned
+  // page's transformed ancestor supplies. "frame" (the default) keeps it to the frame.
+  readonly backdropCover?: "frame" | "viewport";
 }
 
 // The pure context. content and backdrop are in base px from the frame root's corner, or with
@@ -154,13 +159,38 @@ export interface ModalFrameOpen {
     readonly tapGuard?: PressGuard["tapGuard"];
   };
   readonly restore?: () => HTMLElement | null | undefined;
+  // False opens a card or full-screen frame off the modal layer as a page opens, its backdrop
+  // hidden for the session, such as a panel beside live play. True by default, and false for a
+  // page.
+  readonly modal?: boolean;
+  // The frame's art reveal (imageReady's Reveal): the card takes no input and stays off the modal layer
+  // until the reveal settles revealed and the browser paints once more, then onPaint runs. A
+  // reveal settled false leaves the card without input. close() cancels it.
+  readonly reveal?: { readonly revealed: Promise<boolean>; cancel(): void };
+  readonly onPaint?: () => void;
+  // Applies domPress guardClicks to the card and each live element with the session as the gate,
+  // so a click completes only a press the session admitted and still admits.
+  readonly clickGuard?: { readonly tapGuard?: PressGuard["tapGuard"] };
 }
 
+// The session is the frame's press gate: it accepts while shown, not inert, enabled, painted and,
+// with an input gate, its scope (or for a page, the gate) on top. While it does not, the card is
+// inert and hidden from assistive technology, and a modal frame is off the modal layer; it goes
+// back on when it accepts again.
 export interface ModalFrameSession {
+  accepts(): boolean;
+  // Capture on press or key down; the check also fails after any state change.
+  capture(): () => boolean;
   // Takes the card off the layer, restores the focus to the opener and closes the input scope.
   // Calling it again does nothing.
   close(): void;
-  readonly scope?: ModalInputScope;
+  // The input scope while the frame is shown and not inert.
+  readonly scope: ModalInputScope | undefined;
+  // Leaves input on (true by default) or off, keeping the scope.
+  setEnabled(enabled: boolean): void;
+  // Inert keeps the frame visible but closes its scope; hidden hides the frame root as well.
+  setInert(inert: boolean): void;
+  setShown(shown: boolean): void;
 }
 
 export interface ModalFrameView {
@@ -311,6 +341,11 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
   };
   const root = element("div", MODAL_FRAME_CLASS);
   const backdrop = element("div", MODAL_BACKDROP_CLASS);
+  if (options.backdropCover === "viewport") {
+    backdrop.setAttribute(MODAL_BACKDROP_COVER_ATTRIBUTE, "viewport");
+  } else if (options.backdropCover !== undefined && options.backdropCover !== "frame") {
+    throw new RangeError("Unknown modal backdrop cover");
+  }
   const card = element("section", MODAL_CARD_CLASS);
   addClasses(card, options.cardClassName);
   card.id = options.id;
@@ -380,32 +415,200 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       throw new Error("Modal frame has been disposed");
     }
   };
-  const openPage = (openOptions: ModalFrameOpen): ModalFrameSession => {
+  // One session: a page or a frame opened with modal false stays off the modal layer, anything
+  // else goes on it once eligible, enabled and painted, and leaves it while not.
+  const openSession = (openOptions: ModalFrameOpen): ModalFrameSession => {
+    const { clickGuard, input, layer, live, outsideTap, reveal } = openOptions;
+    const modal = openOptions.modal ?? laidOut !== "page";
+    if (modal && laidOut === "page") {
+      throw new RangeError("A page is not modal");
+    }
     if (
-      openOptions.layer !== undefined ||
-      openOptions.close !== undefined ||
-      openOptions.live !== undefined ||
-      openOptions.outsideTap !== undefined
+      !modal &&
+      (layer !== undefined ||
+        openOptions.close !== undefined ||
+        live !== undefined ||
+        outsideTap !== undefined)
     ) {
       throw new RangeError(
-        "A page opens without the modal layer, a dismissal, live elements or outside taps",
+        "A page or non-modal frame opens without the modal layer, a dismissal, live elements or outside taps",
       );
     }
+    if (modal && layer === undefined) {
+      throw new RangeError("A modal frame opens on the game's modal layer");
+    }
+    if (outsideTap !== undefined && (openOptions.close === undefined || input === undefined)) {
+      throw new RangeError("Outside taps need the frame's close and an input gate");
+    }
     const opener = document.activeElement;
+    const hideBackdrop = !modal && !backdrop.hidden;
+    if (hideBackdrop) {
+      backdrop.hidden = true;
+    }
     if (!card.hasAttribute("tabindex")) {
       card.tabIndex = -1;
     }
-    focusTarget(openOptions.focus ?? card);
-    const scope = openOptions.input?.open();
-    let open = true;
-    return {
-      close() {
-        if (!open) {
+    let alive = true;
+    let shown = true;
+    let inert = false;
+    let enabled = true;
+    let painted = reveal === undefined;
+    let revision = 0;
+    let wasAccepted = false;
+    let focused = false;
+    let scope: ModalInputScope | undefined;
+    let closeLayer: (() => void) | undefined;
+    const eligible = () => alive && shown && !inert;
+    const owns = () => eligible() && (scope ?? input)?.accepts() !== false;
+    const accepts = () => owns() && enabled && painted;
+    const leaveLayer = () => {
+      const leave = closeLayer;
+      closeLayer = undefined;
+      leave?.();
+    };
+    const sync = () => {
+      if (!alive) {
+        return;
+      }
+      const accepted = accepts();
+      if (!(eligible() && enabled && painted)) {
+        leaveLayer();
+      }
+      root.hidden = !shown;
+      card.inert = !accepted;
+      if (accepted) {
+        card.removeAttribute("aria-hidden");
+      } else {
+        card.setAttribute("aria-hidden", "true");
+        const active = document.activeElement;
+        if (active !== null && active !== card && card.contains(active)) {
+          (active as HTMLElement).blur();
+        }
+      }
+      if (modal && accepted && closeLayer === undefined) {
+        closeLayer = layer!.open(
+          {
+            backdrop,
+            isolation: "dialog",
+            ...(openOptions.close === undefined ? {} : { close: openOptions.close }),
+            ...(openOptions.focus === undefined ? {} : { focus: openOptions.focus }),
+            ...(live === undefined ? {} : { live }),
+            ...(openOptions.restore === undefined ? {} : { restore: openOptions.restore }),
+          },
+          card,
+        );
+      } else if (!modal && accepted && !wasAccepted) {
+        focused = true;
+        focusTarget(openOptions.focus ?? card);
+      }
+      wasAccepted = accepted;
+    };
+    const gate = {
+      accepts,
+      capture() {
+        const accepted = accepts();
+        const started = revision;
+        const captured = (scope ?? input)?.capture() ?? (() => true);
+        return () => accepted && started === revision && captured() && accepts();
+      },
+    };
+    const stops: (() => void)[] = [];
+    const change = () => {
+      revision += 1;
+      if (!eligible()) {
+        const closing = scope;
+        scope = undefined;
+        closing?.close();
+      } else if (scope === undefined && input !== undefined) {
+        scope = input.open();
+      }
+      sync();
+    };
+    scope = input?.open();
+    if (outsideTap !== undefined) {
+      stops.push(
+        listenOutsideTaps(
+          {
+            gate,
+            ...(outsideTap.tapGuard === undefined ? {} : { tapGuard: outsideTap.tapGuard }),
+          },
+          outsideTap.tapMaxDistance,
+          openOptions.close!,
+          backdrop,
+        ),
+      );
+    }
+    if (clickGuard !== undefined) {
+      for (const element of [card, ...(live ?? [])]) {
+        stops.push(
+          guardClicks(
+            {
+              gate,
+              ...(clickGuard.tapGuard === undefined ? {} : { tapGuard: clickGuard.tapGuard }),
+            },
+            element,
+          ),
+        );
+      }
+    }
+    if (reveal !== undefined) {
+      const page = document.defaultView;
+      let frame: number | undefined;
+      void reveal.revealed.then((revealed) => {
+        if (!alive || !revealed) {
           return;
         }
-        open = false;
+        const paint = () => {
+          if (alive) {
+            painted = true;
+            openOptions.onPaint?.();
+            sync();
+          }
+        };
+        if (typeof page?.requestAnimationFrame === "function") {
+          frame = page.requestAnimationFrame(paint);
+        } else {
+          paint();
+        }
+      });
+      stops.push(() => {
+        if (frame !== undefined) {
+          page?.cancelAnimationFrame(frame);
+        }
+        reveal.cancel();
+      });
+    }
+    // Synchronizes at once, and after every change of the gate's stack.
+    if (input === undefined) {
+      sync();
+    } else {
+      stops.push(input.subscribe(sync));
+    }
+    return {
+      accepts,
+      capture: gate.capture,
+      close() {
+        if (!alive) {
+          return;
+        }
+        alive = false;
         session = undefined;
-        scope?.close();
+        stops.forEach((stop) => stop());
+        // The scope closes first, so a frame below accepts again before the layer restores the
+        // focus into it.
+        const closing = scope;
+        scope = undefined;
+        closing?.close();
+        leaveLayer();
+        root.hidden = false;
+        card.inert = false;
+        card.removeAttribute("aria-hidden");
+        if (hideBackdrop) {
+          backdrop.hidden = false;
+        }
+        if (modal || !focused) {
+          return;
+        }
         // Live chrome the player moved the focus to keeps it.
         const active = document.activeElement;
         if (active !== null && active !== document.body && !card.contains(active)) {
@@ -420,54 +623,27 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
           focusTarget(fallback);
         }
       },
-      ...(scope === undefined ? {} : { scope }),
-    };
-  };
-  const openModal = (openOptions: ModalFrameOpen): ModalFrameSession => {
-    const { input, layer, outsideTap } = openOptions;
-    if (layer === undefined) {
-      throw new RangeError("A modal frame opens on the game's modal layer");
-    }
-    if (outsideTap !== undefined && (openOptions.close === undefined || input === undefined)) {
-      throw new RangeError("Outside taps need the frame's close and an input gate");
-    }
-    const closeLayer = layer.open(
-      {
-        backdrop,
-        isolation: "dialog",
-        ...(openOptions.close === undefined ? {} : { close: openOptions.close }),
-        ...(openOptions.focus === undefined ? {} : { focus: openOptions.focus }),
-        ...(openOptions.live === undefined ? {} : { live: openOptions.live }),
-        ...(openOptions.restore === undefined ? {} : { restore: openOptions.restore }),
+      get scope() {
+        return scope;
       },
-      card,
-    );
-    const scope = input?.open();
-    const stopTaps =
-      outsideTap === undefined || scope === undefined
-        ? undefined
-        : listenOutsideTaps(
-            {
-              gate: scope,
-              ...(outsideTap.tapGuard === undefined ? {} : { tapGuard: outsideTap.tapGuard }),
-            },
-            outsideTap.tapMaxDistance,
-            openOptions.close!,
-            backdrop,
-          );
-    let open = true;
-    return {
-      close() {
-        if (!open) {
-          return;
+      setEnabled(next) {
+        if (alive && enabled !== next) {
+          enabled = next;
+          change();
         }
-        open = false;
-        session = undefined;
-        stopTaps?.();
-        closeLayer();
-        scope?.close();
       },
-      ...(scope === undefined ? {} : { scope }),
+      setInert(next) {
+        if (alive && inert !== next) {
+          inert = next;
+          change();
+        }
+      },
+      setShown(next) {
+        if (alive && shown !== next) {
+          shown = next;
+          change();
+        }
+      },
     };
   };
   const view: ModalFrameView = {
@@ -872,7 +1048,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       if (session !== undefined) {
         throw new Error("Modal frame is already open");
       }
-      session = laidOut === "page" ? openPage(openOptions) : openModal(openOptions);
+      session = openSession(openOptions);
       return session;
     },
     setTitle(text) {

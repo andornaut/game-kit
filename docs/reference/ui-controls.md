@@ -251,6 +251,14 @@ The kit screens outside the UI layer follow the same roles and slots where a gam
 
 `open({ layer, close, focus, input, live, outsideTap, restore })` opens the card on the game's `modalLayer` in dialog isolation with the backdrop as its only outside target. Covered chrome is inert under the backdrop, and the focus returns to the opener on close. `close` is the game's one-layer dismissal, the same action as the close control. Escape, P and back call it, and with `outsideTap: { tapMaxDistance, tapGuard? }` a backdrop tap does too. `input` takes a `modalInput` scope for the session. `live` names companion controls of the same screen drawn outside the card, which stay live after the card's controls in the focus order (the modal layer's `live`). Each must sit above the backdrop to take presses, such as appended to `element` after the card with `pointer-events: auto`, since the frame root takes none. The returned session's `close()` ends it.
 
+The session is the frame's press gate (`accepts()`, `capture()`) and its lifecycle:
+
+- **Reveal.** `reveal` (an `imageReady` `Reveal`) and `onPaint` hold the card inert, hidden from assistive technology and off the modal layer until the reveal settles revealed and the browser paints once more. Then `onPaint` runs and the card goes on the layer and takes the focus. A reveal settled false leaves the card without input. `close()` cancels the reveal.
+- **States.** `setShown(false)` hides the frame root, `setInert(true)` keeps it visible, and both close the input scope. `setEnabled(false)` keeps the scope, so input under the frame stays blocked. While any holds, or while another scope on the same gate is on top, the card is inert and hidden from assistive technology, and a modal frame leaves the modal layer. It goes back on, and takes a new scope, when the state clears. A capture fails after any state change.
+- **Non-modal.** `modal: false` opens a card or full-screen frame as a page opens: off the modal layer, with its backdrop hidden for the session, so play around it stays live. A page is never modal.
+- **Click guard.** `clickGuard: { tapGuard? }` applies `domPress` `guardClicks` to the card and each `live` element with the session as the gate.
+- **Viewport backdrop.** `createModalFrame` option `backdropCover: "viewport"` fixes the backdrop over the whole viewport, letterbox bars included, instead of the frame root's box or `context.backdrop`. A turned page's transformed ancestor is the fixed containing block, so it follows the page in both orientations.
+
 ```ts
 import { createModalFrame } from "@andornaut/game-kit/runtime/web/ui/dom/modalFrame";
 
@@ -278,7 +286,7 @@ const session = frame.open({ close: dismiss, focus: restart.element, input: gate
 
 Each addition is opt-in. A frame that uses none of them is placed and opened as before.
 
-- **Page.** `variant: "page"` is placed as a full-screen frame and is not modal. After a `page` layout the DOM frame hides its backdrop and `open({ focus, input, restore })` takes no `layer`, `close`, `live` or `outsideTap`. It focuses `focus` or the card, sets no `aria-modal` and no `inert`, so covered chrome such as a top bar stays live, and closing returns the focus to the opener unless the player moved it to live chrome. A card or full-screen frame still needs `layer`.
+- **Page.** `variant: "page"` is placed as a full-screen frame and is not modal. After a `page` layout the DOM frame hides its backdrop and `open({ focus, input, restore, reveal, onPaint, clickGuard })` takes no `layer`, `close`, `live` or `outsideTap`. It focuses `focus` or the card, sets no `aria-modal` and no `inert`, so covered chrome such as a top bar stays live, and closing returns the focus to the opener unless the player moved it to live chrome. A card or full-screen frame still needs `layer`.
 - **Insets.** `insets: { side, bottom }` (each default the padding) set the body content's and footer's side inset and the footer's (or, without a footer, the body content's) bottom inset. The title keeps the padding.
 - **Untitled.** Omit `sizes.title` for a frame without a title. Its header is the padding, or the close clearance when that is taller, and `title` is an empty box. In the DOM, omit `title` and pass `label`. The dialog takes `aria-label`, the title element is hidden and `setTitle` throws.
 - **Backdrop.** `context.backdrop`, a whole-unit rect in the content rect's space, places the backdrop independently of the frame, such as over letterbox bars. Round a fractional cover outward. Omitted, the backdrop fills the frame root as before.

@@ -9,6 +9,7 @@ import { createPressContext } from "../controls/actionGroup.ts";
 import { trackInputModality } from "../focusModality.ts";
 import {
   createModalFrame,
+  MODAL_BACKDROP_COVER_ATTRIBUTE,
   MODAL_BODY_CLASS,
   MODAL_CLOSE_CLASS,
   MODAL_END_CLASS,
@@ -647,6 +648,193 @@ describe("createModalFrame for pages, projection and Chibi's cards", () => {
   });
 });
 
+describe("createModalFrame sessions", () => {
+  const paintAtOnce = () =>
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((paint) => {
+      paint(0);
+      return 1;
+    });
+  const reveal = () => {
+    let settle!: (revealed: boolean) => void;
+    const revealed = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    return { cancel: vi.fn(), revealed, settle };
+  };
+
+  it("takes input and the modal layer only once its art is revealed and painted", async () => {
+    paintAtOnce();
+    const parts = page();
+    layOut(parts.frame, parts);
+    const layer = createModalLayer(parts.root);
+    const gate = createModalInputGate();
+    const art = reveal();
+    const onPaint = vi.fn();
+    const session = parts.frame.open({
+      focus: parts.leave,
+      input: gate,
+      layer,
+      onPaint,
+      reveal: art,
+    });
+    expect(gate.accepts()).toBe(false);
+    expect(session.accepts()).toBe(false);
+    expect(parts.frame.card.inert).toBe(true);
+    expect(parts.frame.card.getAttribute("aria-hidden")).toBe("true");
+    expect(parts.frame.card.hasAttribute("aria-modal")).toBe(false);
+    art.settle(true);
+    await vi.waitFor(() => expect(onPaint).toHaveBeenCalledOnce());
+    expect(session.accepts()).toBe(true);
+    expect(parts.frame.card.inert).toBe(false);
+    expect(parts.frame.card.hasAttribute("aria-hidden")).toBe(false);
+    expect(parts.frame.card.getAttribute("aria-modal")).toBe("true");
+    expect(document.activeElement).toBe(parts.leave);
+    session.close();
+    expect(art.cancel).toHaveBeenCalledOnce();
+    expect(gate.accepts()).toBe(true);
+    layer.dispose();
+  });
+
+  it("never takes input after a reveal settles unrevealed", async () => {
+    paintAtOnce();
+    const parts = page();
+    layOut(parts.frame, parts);
+    const layer = createModalLayer(parts.root);
+    const art = reveal();
+    const session = parts.frame.open({ layer, reveal: art });
+    art.settle(false);
+    await art.revealed;
+    await Promise.resolve();
+    expect(session.accepts()).toBe(false);
+    expect(parts.frame.card.hasAttribute("aria-modal")).toBe(false);
+    session.close();
+    layer.dispose();
+  });
+
+  it("leaves the layer while hidden, inert or disabled and goes back on after", () => {
+    const parts = page();
+    layOut(parts.frame, parts);
+    const layer = createModalLayer(parts.root);
+    const gate = createModalInputGate();
+    const session = parts.frame.open({ focus: parts.leave, input: gate, layer });
+    const onLayer = () => parts.frame.card.hasAttribute("aria-modal");
+    expect(onLayer()).toBe(true);
+    const check = session.capture();
+    session.setShown(false);
+    expect(check()).toBe(false);
+    expect(parts.frame.element.hidden).toBe(true);
+    expect(onLayer()).toBe(false);
+    expect(parts.hud.inert).toBe(false);
+    expect(session.scope).toBeUndefined();
+    expect(gate.accepts()).toBe(true);
+    session.setShown(true);
+    expect(parts.frame.element.hidden).toBe(false);
+    expect(onLayer()).toBe(true);
+    expect(gate.accepts()).toBe(false);
+    session.setInert(true);
+    expect(parts.frame.element.hidden).toBe(false);
+    expect(parts.frame.card.inert).toBe(true);
+    expect(onLayer()).toBe(false);
+    expect(gate.accepts()).toBe(true);
+    session.setInert(false);
+    expect(onLayer()).toBe(true);
+    session.setEnabled(false);
+    expect(parts.frame.card.inert).toBe(true);
+    expect(onLayer()).toBe(false);
+    expect(session.scope?.accepts()).toBe(true);
+    expect(gate.accepts()).toBe(false);
+    expect(session.accepts()).toBe(false);
+    session.setEnabled(true);
+    expect(onLayer()).toBe(true);
+    expect(session.accepts()).toBe(true);
+    session.close();
+    expect(parts.frame.card.inert).toBe(false);
+    expect(gate.accepts()).toBe(true);
+    layer.dispose();
+  });
+
+  it("returns the focus to a frame below when the frame over it closes", () => {
+    const lower = page();
+    layOut(lower.frame, lower);
+    const layer = createModalLayer(lower.root);
+    const gate = createModalInputGate();
+    const below = lower.frame.open({ focus: lower.stay, input: gate, layer });
+    const upper = createModalFrame(document, { id: "upper", title: "Sure?" });
+    const yes = document.createElement("button");
+    upper.content.append(yes);
+    lower.cards.append(upper.element);
+    height(upper.title, 28);
+    height(upper.content, 40);
+    upper.layout(PLAIN);
+    const above = upper.open({ focus: yes, input: gate, layer });
+    expect(below.accepts()).toBe(false);
+    expect(lower.frame.card.inert).toBe(true);
+    above.close();
+    expect(below.accepts()).toBe(true);
+    expect(lower.frame.card.inert).toBe(false);
+    expect(document.activeElement).toBe(lower.stay);
+    below.close();
+    layer.dispose();
+  });
+
+  it("opens a card off the modal layer with modal false, its backdrop hidden for the session", () => {
+    const parts = page();
+    layOut(parts.frame, parts);
+    const layer = createModalLayer(parts.root);
+    expect(() => parts.frame.open({ layer, modal: false })).toThrow(RangeError);
+    parts.opener.focus();
+    const session = parts.frame.open({ focus: parts.stay, modal: false });
+    expect(parts.frame.backdrop.hidden).toBe(true);
+    expect(parts.frame.card.hasAttribute("aria-modal")).toBe(false);
+    expect(parts.hud.inert).toBe(false);
+    expect(document.activeElement).toBe(parts.stay);
+    session.close();
+    expect(parts.frame.backdrop.hidden).toBe(false);
+    expect(document.activeElement).toBe(parts.opener);
+    parts.frame.layout(
+      { content: { height: 500, width: 960, x: 0, y: 40 }, variant: "page" },
+      { scroll: "game" },
+    );
+    expect(() => parts.frame.open({ modal: true })).toThrow(RangeError);
+    layer.dispose();
+  });
+
+  it("guards clicks on the card and live elements with the session as the gate", () => {
+    const parts = page();
+    layOut(parts.frame, parts);
+    const companion = document.createElement("button");
+    parts.frame.element.append(companion);
+    const layer = createModalLayer(parts.root);
+    const session = parts.frame.open({ clickGuard: {}, layer, live: [companion] });
+    const clicked = vi.fn();
+    parts.leave.addEventListener("click", clicked);
+    companion.addEventListener("click", clicked);
+    const click = (target: HTMLElement) =>
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    click(parts.leave);
+    click(companion);
+    expect(clicked).toHaveBeenCalledTimes(2);
+    session.setEnabled(false);
+    click(parts.leave);
+    click(companion);
+    expect(clicked).toHaveBeenCalledTimes(2);
+    session.close();
+    layer.dispose();
+  });
+
+  it("covers the viewport with its backdrop when asked", () => {
+    const frame = createModalFrame(document, {
+      backdropCover: "viewport",
+      id: "cover",
+      label: "Cover",
+    });
+    expect(frame.backdrop.getAttribute(MODAL_BACKDROP_COVER_ATTRIBUTE)).toBe("viewport");
+    expect(() =>
+      createModalFrame(document, { backdropCover: "screen" as never, id: "bad", label: "Bad" }),
+    ).toThrow(RangeError);
+  });
+});
+
 describe("modalFrame.css", () => {
   const css = readFileSync(join(import.meta.dirname, "modalFrame.css"), "utf8").replace(
     /\/\*[\s\S]*?\*\//g,
@@ -669,6 +857,14 @@ describe("modalFrame.css", () => {
     "--ui-modal-start-height",
   ])("reads %s at the frame's length", (name) => {
     expect(css).toContain(`var(${name}) * var(--ui-modal-length)`);
+  });
+
+  it("fixes a viewport backdrop over the whole viewport, after the placed rule", () => {
+    const rule = /:where\(\.ui-modal-backdrop\[data-ui-modal-cover="viewport"\]\) \{([^}]*)\}/.exec(
+      css,
+    );
+    expect(rule?.[1]).toMatch(/position: fixed;\s*inset: 0;\s*width: auto;\s*height: auto;/);
+    expect(css.indexOf("data-ui-modal-cover")).toBeGreaterThan(css.indexOf("data-ui-modal-placed"));
   });
 
   it("measures lengths at --ui-unit, or in CSS px on a projected frame", () => {

@@ -34,6 +34,14 @@
   height: calc(var(--ui-modal-backdrop-height) * var(--ui-modal-length));
 }
 
+/* A backdrop over the whole viewport, letterbox bars included (backdropCover "viewport"). */
+:where(.ui-modal-backdrop[data-ui-modal-cover="viewport"]) {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+}
+
 :where(.ui-modal-card) {
   position: absolute;
   box-sizing: border-box;
