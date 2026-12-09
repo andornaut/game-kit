@@ -46,6 +46,9 @@ export const DIALOGUE_CHOICES_CLASS = "ui-dialogue-choices";
 export const DIALOGUE_PANEL_CLASS = "ui-dialogue-panel";
 export const DIALOGUE_PAGING_CLASS = "ui-dialogue-paging";
 export const DIALOGUE_CHOICE_STACK_CLASS = "ui-dialogue-choice-stack";
+// Marks a hosted panel's focus region: a key's focus on it draws the modal card's inset focus ring
+// (modalFrame.css), and a pointer's or a script's focus after a press draws none.
+export const DIALOGUE_REGION_ATTRIBUTE = "data-ui-dialogue-region";
 // The lead column's side the portrait takes: the start edge or the end edge.
 export type DialogueSide = "end" | "start";
 
@@ -266,6 +269,10 @@ export interface HostedDialoguePanelOptions {
   readonly pagingHost?: HTMLElement;
   // The choice stack's gap and press areas (setChoices). Default the standard gap and HIT_RULE.
   readonly choiceStack?: DialogueChoiceContext;
+  // The element the game focuses for the conversation, such as its dialog region around the host,
+  // marked with DIALOGUE_REGION_ATTRIBUTE so a key's focus on it draws the modal card's inset focus
+  // ring. Default the panel element, for a game that gives the panel a tabindex and focuses it.
+  readonly region?: HTMLElement;
 }
 
 // The hosted panel's room, in whole units at the host's --ui-unit.
@@ -296,8 +303,8 @@ export interface HostedDialoguePanelView extends DialogueParts {
   // units, leave the paging row no room, or a paging width without a paging host or the reverse.
   // With a paging host the lead column may take the whole width, leaving no choices column.
   layout(context: HostedDialogueContext): ActionArrangement<HTMLElement>;
-  // Removes the panel and the paging row from their hosts and releases the paging group. The
-  // buttons stay the game's.
+  // Removes the panel and the paging row from their hosts and the mark from the region, and
+  // releases the paging group. The buttons stay the game's.
   dispose(): void;
 }
 
@@ -305,12 +312,13 @@ export interface HostedDialoguePanelView extends DialogueParts {
 // a modal frame's body content. The panel fills the host's width; with a definite height, the lead
 // column and the choices each scroll their content when taller. With options.pagingHost the paging
 // row fills that host instead, such as a compact top panel whose Previous and Next sit on a row
-// across the view's bottom. Load modalFrame.css and actionGroup.css.
+// across the view's bottom. options.region, or the panel, takes the keyboard-only inset focus ring.
+// Load modalFrame.css and actionGroup.css.
 export function createHostedDialoguePanel(
   options: HostedDialoguePanelOptions,
   host: HTMLElement,
 ): HostedDialoguePanelView {
-  const { choiceStack = {}, next, pagingHost, previous } = options;
+  const { choiceStack = {}, next, pagingHost, previous, region } = options;
   distinct([next, previous]);
   const document = host.ownerDocument;
   const parts = createParts(document);
@@ -327,6 +335,8 @@ export function createHostedDialoguePanel(
     pagingHost.append(paging.element);
   }
   host.append(element);
+  const focusRegion = region ?? element;
+  focusRegion.setAttribute(DIALOGUE_REGION_ATTRIBUTE, "");
   return {
     ...parts,
     dispose() {
@@ -334,6 +344,7 @@ export function createHostedDialoguePanel(
       paging.dispose();
       paging.element.remove();
       element.remove();
+      focusRegion.removeAttribute(DIALOGUE_REGION_ATTRIBUTE);
     },
     element,
     layout(context) {

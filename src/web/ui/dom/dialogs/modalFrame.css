@@ -55,14 +55,18 @@
   touch-action: none;
 }
 
-/* The card takes the focus only as the fallback target of the modal layer: no ring after a
-   pointer or a script's focus, and, when a key focuses it, the focus ring's whole depth inside
+/* The card takes the focus only as the fallback target of the modal layer, and a hosted dialogue
+   panel's region (data-ui-dialogue-region) as the conversation's own focus target: no ring after
+   a pointer or a script's focus, and, when a key focuses it, the focus ring's whole depth inside
    its edge in the first band's colour, as an outline that forced colours keep. */
-:where(.ui-modal-card:focus:not(:focus-visible)) {
+:where(
+  .ui-modal-card:focus:not(:focus-visible),
+  [data-ui-dialogue-region]:focus:not(:focus-visible)
+) {
   outline: none;
 }
 
-:where(.ui-modal-card:focus-visible) {
+:where(.ui-modal-card:focus-visible, [data-ui-dialogue-region]:focus-visible) {
   --ui-modal-focus-depth: calc(
     var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
       var(--ui-focus-ring-3-width, 0)

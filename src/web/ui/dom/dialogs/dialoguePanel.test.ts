@@ -11,6 +11,7 @@ import {
   DIALOGUE_CHOICE_STACK_CLASS,
   DIALOGUE_PAGING_CLASS,
   DIALOGUE_PANEL_CLASS,
+  DIALOGUE_REGION_ATTRIBUTE,
 } from "./dialoguePanel.ts";
 
 // Gives element a layout box of size while it is shown. A hidden element has none, as in a
@@ -280,6 +281,40 @@ describe("createHostedDialoguePanel", () => {
     view.dispose();
     expect(host.childElementCount).toBe(0);
     expect(next.classList.contains("ui-action")).toBe(false);
+  });
+
+  it("marks the panel, or the game's region, for the modal card's keyboard-only focus ring", () => {
+    const { host, view } = hosted();
+    expect(view.element.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(true);
+    expect(host.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(false);
+    const region = document.createElement("section");
+    const regionHost = document.createElement("div");
+    region.append(regionHost);
+    const [previous, next] = ["Previous", "Next"].map((name) => {
+      const button = document.createElement("button");
+      button.textContent = name;
+      return button;
+    });
+    const regioned = createHostedDialoguePanel(
+      { next: next!, previous: previous!, region },
+      regionHost,
+    );
+    expect(region.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(true);
+    expect(regioned.element.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(false);
+    regioned.dispose();
+    expect(region.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(false);
+    // The region shares the modal card's rules: no ring without a key, the inset ring with one.
+    const css = readFileSync(join(import.meta.dirname, "modalFrame.css"), "utf8").replace(
+      /\s+/g,
+      " ",
+    );
+    const mark = `[${DIALOGUE_REGION_ATTRIBUTE}]`;
+    expect(css).toContain(
+      `:where( .ui-modal-card:focus:not(:focus-visible), ${mark}:focus:not(:focus-visible) ) { outline: none; }`,
+    );
+    expect(css).toContain(
+      `:where(.ui-modal-card:focus-visible, ${mark}:focus-visible) { --ui-modal-focus-depth:`,
+    );
   });
 
   it("refuses a button used twice", () => {
