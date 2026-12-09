@@ -43,6 +43,17 @@ kind and a `.json` or `.bin` suffix, so no two of them, and none of them with a 
 rule and joins repeated header names, so this keeps one `Cache-Control` per path. The router
 script and the `/.game-kit/records/` Cache Storage keys have no rule.
 
+## Web app manifest value
+
+`webManifestPlugin` replaces one quoted JSON string token in the web app manifest with a
+caller value encoded by `JSON.stringify`, so the result stays valid JSON for any text. The
+replacement is literal, so `$` sequences in the value are written as they are. It requires
+exactly one occurrence: a missing token would ship the placeholder, and a repeated one would
+leave the meaning of the others unclear. The build hook runs at `enforce: "post"` with the
+default hook order. `hashedIconsPlugin` emits the manifest earlier in the same hook, so the
+game lists this plugin after it, and `precachePlugin` reads the manifest later in its `post`
+ordered hook.
+
 ## Work items
 
 | ID      | Title                                        | Link                             |

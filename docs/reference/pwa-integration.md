@@ -53,6 +53,8 @@ Spread `build/securityHeaders`' `TRANSPORT_FILE_RULES` into `securityHeadersPlug
 
 The patterns match no other Kit URL and none of `/assets/*`, `/play/*` or `/*.fnt`. The router script (`/sw.js` by default) has no rule and keeps the platform's revalidating default. `/.game-kit/records/` paths are Cache Storage keys and are never deployed.
 
+`build/webManifestPlugin`'s `webManifestPlugin({ token, value, webManifest })` writes a game value into the web app manifest. `token` is a quoted JSON string literal held in the manifest, such as `"%INSTALL_DESCRIPTION%"` with its quotes, and the plugin replaces it with `JSON.stringify(value)`. `webManifest` is the manifest's URL, `"/manifest.webmanifest"` by default, as `hashedIconsPlugin` names it. The token must occur exactly once. A missing or repeated token fails the build and passes an error to the dev server. In dev the plugin serves the public directory's manifest as `application/manifest+json` and falls through when it cannot read the file. In a build it rewrites the manifest asset `hashedIconsPlugin` emits and fails when that asset is absent. List it after `hashedIconsPlugin` and before `precachePlugin`, so the manifest the precache records holds the value.
+
 A game's own build steps can select output files with `build/precacheList`. `bundleDependencies(bundle, roots)` follows static and dynamic imports, imported CSS and imported assets from caller-chosen roots. `staticBundleDependencies(bundle, roots)` follows the same edges except dynamic imports, without changing the bundle. See [dependency closure](../design/build.md#dependency-closure).
 
 ## Platform Back and confirmed exit
