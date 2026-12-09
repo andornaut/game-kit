@@ -66,7 +66,8 @@ export interface FormRowLayout {
   // The switch's art-locked size.
   readonly switch?: { readonly height: number; readonly width: number };
   readonly value?: {
-    // The word's right side bearing, for "end" placement.
+    // The word's right side bearing: its ink's right edge ends on the switch's for "end", and its
+    // ink, not its box, centres on the switch for "center".
     readonly bearing?: number;
     // Centre the whole value stack in a start-aligned row in normal flow.
     readonly flowAlign?: "center";
@@ -263,9 +264,10 @@ export interface FormRowsGeometry {
 // by default); the padding, then the icon slot, the label column and the value column, columnGap
 // apart, the value column value.track wide at the content's end. The icon is centred in its slot;
 // down the first line the icon and the value stack are centred, or with align "start" at their
-// offsets. A switch is at the value column's end, or for a centred state word midway along it. A
-// slider's lane is gap under its first line, inset from the content sides. A one-action row's
-// face is centred in the whole row, padding included. Each odd unit goes right or below. Every
+// offsets. A switch is at the value column's end, or for a centred state word midway along it
+// with the odd unit right, and the word centres on the switch (formRow.css). A slider's lane is
+// gap under its first line, inset from the content sides. A one-action row's face is centred in
+// the whole row, padding included. Each odd unit goes right or below. Every
 // edge is projected on its own, but with artPixel the icon and switch keep their art size from
 // their projected corner and a press dip is that many art pixels; without it a press dip is
 // projected from the row's top.

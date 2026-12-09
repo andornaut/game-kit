@@ -293,6 +293,7 @@ function rowLengths(
     "--ui-form-state-bearing":
       project.x(valueRight) - project.x(valueRight - (layout.value?.bearing ?? 0)),
     "--ui-form-switch-end": 0,
+    "--ui-form-switch-start": 0,
     "--ui-form-value-gap": 0,
     "--ui-form-value-offset": stack.y - line.y,
     "--ui-switch-height": 0,
@@ -310,6 +311,7 @@ function rowLengths(
     const end = bottom(units.switch);
     lengths["--ui-form-switch-end"] =
       value.x + value.width - (placed.switch.x + placed.switch.width);
+    lengths["--ui-form-switch-start"] = placed.switch.x - value.x;
     lengths["--ui-form-value-gap"] =
       pairGap === undefined
         ? project.y(end + (layout.value?.gap ?? 0)) - project.y(end)

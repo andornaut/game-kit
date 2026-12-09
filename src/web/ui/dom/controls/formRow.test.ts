@@ -607,6 +607,41 @@ describe("formRow.css", () => {
     expect(row).not.toMatch(/(^|\s)(background|background-color|color)\s*:/m);
   });
 
+  // A centred state word takes the switch's own side margins, so both share one centre: the
+  // switch's right margin rounded up to whole units and the rest on its left, less the word's
+  // right bearing on the right; in a placed list the switch's placed start and end. Chromium
+  // checks the layout (tests/e2e/form-switch-centre.ts).
+  it("centres a centred state word on its switch, flowing or placed", () => {
+    const flat = css.replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+    const body = (selector: string) =>
+      new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(
+        flat,
+      )?.[1];
+    const spare = "(100% - var(--ui-switch-width) * var(--ui-form-length)) / 2";
+    const switchRule = body(':where(.ui-form-rows[data-ui-form-state="center"] .ui-switch)');
+    expect(switchRule).toContain(`round(up, ${spare}, var(--ui-form-length))`);
+    const word = body(
+      ':where(.ui-form-rows[data-ui-form-state="center"] .ui-form-row:has(.ui-switch) .ui-form-row-state)',
+    );
+    expect(word).toContain(
+      `margin-right: calc(round(up, ${spare}, var(--ui-form-length)) - ` +
+        "var(--ui-form-state-bearing, 0) * var(--ui-form-length));",
+    );
+    expect(word).toContain(`margin-left: round(down, ${spare}, var(--ui-form-length));`);
+    const placed = body(
+      ':where(.ui-form-rows[data-ui-form-projected][data-ui-form-state="center"] ' +
+        ".ui-form-row:has(.ui-switch) .ui-form-row-state)",
+    );
+    expect(placed).toContain(
+      "margin-right: calc((var(--ui-form-switch-end, 0) - var(--ui-form-state-bearing, 0)) * " +
+        "var(--ui-form-length));",
+    );
+    expect(placed).toContain(
+      "margin-left: calc(var(--ui-form-switch-start, 0) * var(--ui-form-length));",
+    );
+    expect(flat.indexOf(placed!)).toBeGreaterThan(flat.indexOf(word!));
+  });
+
   it("centres a one-action row's face in the whole row, without the list's padding", () => {
     const action = /:where\(\.ui-form-row\[data-ui-form-action\]\)\s*\{([^}]*)\}/.exec(css)?.[1];
     expect(action).toMatch(/(^|\s)padding: 0;/);

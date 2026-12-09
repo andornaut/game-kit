@@ -18,13 +18,17 @@ import { createModalFrame } from "./dialogs/modalFrame.ts";
 // section heading rules. A placed list without the 0.90.0 options (artPixel and gaps) writes what
 // 0.89.0 wrote. A placed list without per-row heights, and every row without an action, writes what
 // 0.90.0 wrote; those digests are of 0.90.0's output. A two-action kit footer with align edges
-// keeps 0.83.0's edge placement. Keyboard focus and press state rules, which 0.124.0 changed for
-// every caller, are removed from the stylesheets before their digests. The groups' children are
+// keeps 0.83.0's edge placement. Keyboard focus and press state rules, and the centred state
+// word's lane on its switch, which 0.124.0 changed for every caller, are removed from the
+// stylesheets before their digests. The groups' children are
 // appended in screen order, with the hidden action after the visible one before it in the caller's
 // order, so the group moves none of them.
 
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
-const markup = (...elements: Element[]) => elements.map((e) => e.outerHTML).join("\n");
+// Markup less the placed switch's start, a length 0.124.0 added beside its end for every placed
+// row; the digests predate it.
+const markup = (...elements: Element[]) =>
+  elements.map((e) => e.outerHTML.replace(/ --ui-form-switch-start: [^;]*;/g, "")).join("\n");
 
 const OPT_IN_RULES = new RegExp(
   String.raw`[^{}]*(projected|data-ui-form-(action|press-dip|spacing|dividers|icon-text-gap)` +
@@ -33,7 +37,8 @@ const OPT_IN_RULES = new RegExp(
   "g",
 );
 
-const STATE_RULES = /[^{}]*(:focus-visible|data-ui-pressed)[^{}]*\{[^{}]*\}/g;
+const STATE_RULES =
+  /[^{}]*(:focus-visible|data-ui-pressed|\.ui-form-row:has\(\.ui-switch\))[^{}]*\{[^{}]*\}/g;
 
 // A stylesheet as an unprojected caller resolves it: projected, opt-in and state rules gone and the
 // length variable replaced by its unprojected definition, calc(var(--ui-unit, 1) * 1px).

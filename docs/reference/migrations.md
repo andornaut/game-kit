@@ -47,6 +47,11 @@ existing game:
   selection keeps the idle ring and rim and shows by fill, ink, image or dip. Unset focus fill
   and ink keep the idle ones. New `--ui-hud-disc-opacity` fades the face without fading the
   focus ring, which the disc's button draws as a circle.
+- A centred state word (`value.state: "center"`) centres on its switch rather than across the
+  value column, so with an odd spare width it moves half a unit left to share the switch's
+  centre, and `value.bearing` now centres its ink there. Placed lists write the new
+  `--ui-form-switch-start` beside `--ui-form-switch-end`. Remove any game offset that nudged the
+  word onto the switch.
 - New `focusDefault` in `runtime/web/ui/dom/focusModality`. The modal layer, a modal frame's
   non-modal open and the crash screen focus their default control through it, so on a touch
   device nothing (in a modal layer card, the card itself) is focused until a key is pressed.

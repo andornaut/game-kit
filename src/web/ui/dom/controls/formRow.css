@@ -211,6 +211,27 @@
   text-align: center;
 }
 
+/* A centred state word centres on the switch, not the value column: its margins are the switch's,
+   so the two share one centre whatever the column's spare width (the switch keeps whole units and
+   its odd unit on the right), and an overflowing word spills equally both sides. Its right
+   bearing comes off its right margin, so its ink, not its box, centres there. */
+:where(.ui-form-rows[data-ui-form-state="center"] .ui-form-row:has(.ui-switch) .ui-form-row-state) {
+  margin-right: calc(
+    (100% - var(--ui-switch-width) * var(--ui-form-length)) / 2 - var(--ui-form-state-bearing, 0) *
+      var(--ui-form-length)
+  );
+  margin-right: calc(
+    round(up, (100% - var(--ui-switch-width) * var(--ui-form-length)) / 2, var(--ui-form-length)) -
+      var(--ui-form-state-bearing, 0) * var(--ui-form-length)
+  );
+  margin-left: calc((100% - var(--ui-switch-width) * var(--ui-form-length)) / 2);
+  margin-left: round(
+    down,
+    (100% - var(--ui-switch-width) * var(--ui-form-length)) / 2,
+    var(--ui-form-length)
+  );
+}
+
 /* The word's ink, not its box, ends on the switch's right edge. */
 :where(.ui-form-rows[data-ui-form-state="end"] .ui-form-row-state) {
   margin-right: calc(var(--ui-form-state-bearing, 0) * var(--ui-form-length) * -1);
@@ -328,6 +349,18 @@
 
 :where(.ui-form-rows[data-ui-form-projected] .ui-switch) {
   margin-right: calc(var(--ui-form-switch-end, 0) * var(--ui-form-length));
+}
+
+/* A centred state word takes the switch's placed margins, less its right bearing on the right. */
+:where(
+  .ui-form-rows[data-ui-form-projected][data-ui-form-state="center"]
+    .ui-form-row:has(.ui-switch)
+    .ui-form-row-state
+) {
+  margin-right: calc(
+    (var(--ui-form-switch-end, 0) - var(--ui-form-state-bearing, 0)) * var(--ui-form-length)
+  );
+  margin-left: calc(var(--ui-form-switch-start, 0) * var(--ui-form-length));
 }
 
 /* An end-placed state word's ink ends on the switch as drawn, which art-locked sizes can move off

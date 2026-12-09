@@ -255,6 +255,7 @@ describe("a placed form row list", () => {
         "--ui-switch-width",
         "--ui-switch-height",
         "--ui-form-switch-end",
+        "--ui-form-switch-start",
         "--ui-form-value-gap",
         "--ui-form-state-bearing",
       ]),
@@ -269,6 +270,7 @@ describe("a placed form row list", () => {
       x(344) - x(312),
       y(135) - y(119),
       0,
+      x(312) - x(304),
       y(139) - y(135),
       x(344) - x(343),
     ]);
@@ -547,9 +549,18 @@ describe("a placed list with art pixels, gaps, a one-action row and a press dip"
         "--ui-switch-width",
         "--ui-switch-height",
         "--ui-form-switch-end",
+        "--ui-form-switch-start",
         "--ui-form-row-press-dip",
       ]),
-    ).toEqual([16 * art, 16 * art, 32 * art, 16 * art, x(344) - (x(312) + 32 * art), art]);
+    ).toEqual([
+      16 * art,
+      16 * art,
+      32 * art,
+      16 * art,
+      x(344) - (x(312) + 32 * art),
+      x(312) - x(304),
+      art,
+    ]);
     expect(placed.rows[0]!.switch).toEqual({
       height: 16 * art,
       width: 32 * art,
