@@ -94,6 +94,7 @@ describe("measureFormRowPaint", () => {
     // Baseline (16 + 0.6 x 10) / 2 = 11: 3 px clear above the ink and 3 below.
     expect(measureFormRowPaint({ fontFace: FACE, measure: context, unit: 2 }, row)).toEqual({
       ink: { controlStateInsetPx: 3, labelNoteInsetPx: 6 },
+      labelInkTopPx: 13,
       // Label ink from 13 px, state ink to 50 + 16 - 3 = 63 px: units 6.5 down and 31.5 up.
       painted: { bottom: 32, top: 6 },
       valueHeight: 25,
@@ -107,6 +108,7 @@ describe("measureFormRowPaint", () => {
     const { context } = measure();
     expect(measureFormRowPaint({ fontFace: FACE, measure: context, unit: 2 }, row)).toEqual({
       ink: { controlStateInsetPx: 3, labelNoteInsetPx: 6 },
+      labelInkTopPx: 13,
       painted: { bottom: 32, top: 6 },
       valueHeight: 25,
     });
@@ -122,6 +124,21 @@ describe("measureFormRowPaint", () => {
     // Label ink 13 to 23 px and the switch 20 to 52 px.
     expect(paint.painted).toEqual({ bottom: 26, top: 6 });
     expect(paint.valueHeight).toBe(25);
+  });
+
+  it("gives the label's ink top from the padded content, where iconTopPx places the icon", () => {
+    const row = switchRow();
+    row.element.style.borderTop = "2px solid";
+    row.element.style.paddingTop = "6px";
+    const { context } = measure();
+    const paint = measureFormRowPaint({ fontFace: FACE, measure: context, unit: 2 }, row);
+    // Label ink 13 px below the row's top, 2 + 6 below which its content starts.
+    expect(paint.labelInkTopPx).toBe(5);
+    expect(paint.ink).not.toHaveProperty("iconTopPx");
+    row.label.hidden = true;
+    expect(
+      measureFormRowPaint({ fontFace: FACE, measure: context, unit: 2 }, row),
+    ).not.toHaveProperty("labelInkTopPx");
   });
 
   it("refuses a unit that is not positive", () => {

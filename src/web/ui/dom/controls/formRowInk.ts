@@ -27,6 +27,10 @@ export interface FormRowPaint {
   // The value stack's height in units, with a switch or a shown state word.
   readonly valueHeight?: number;
   readonly ink: FormRowInkSpacing;
+  // With a shown label: its first line's ink top in CSS px from the top of the row's padded
+  // content, the place setInkSpacing's iconTopPx takes, so an icon can top-align with the label's
+  // ink, such as { iconTopPx: labelInkTopPx - iconInsetPx }.
+  readonly labelInkTopPx?: number;
 }
 
 interface TextInk {
@@ -78,7 +82,7 @@ function textInk(
   return { above, below, bottom: top + lines * lineHeight - below, top: top + above };
 }
 
-// The row's ink insets, painted bounds and value stack height. Throws RangeError on a unit that is
+// The row's ink insets, painted bounds, value stack height and label ink top. Throws RangeError on a unit that is
 // not positive or a shown text part without a font size.
 export function measureFormRowPaint(context: FormRowInkContext, row: FormRowView): FormRowPaint {
   const { unit } = context;
@@ -121,8 +125,13 @@ export function measureFormRowPaint(context: FormRowInkContext, row: FormRowView
       : { labelNoteInsetPx: label.below + note.above }),
   };
   const valueShown = row.switch !== undefined || state !== undefined;
+  const rowStyle = row.element.ownerDocument.defaultView!.getComputedStyle(row.element);
+  const contentTop =
+    (Number.parseFloat(rowStyle.borderTopWidth) || 0) +
+    (Number.parseFloat(rowStyle.paddingTop) || 0);
   return {
     ink,
+    ...(label === undefined ? {} : { labelInkTopPx: label.top - contentTop }),
     painted: { bottom: Math.max(painted.bottom, painted.top), top: painted.top },
     ...(valueShown ? { valueHeight: frameBox(axes, row.value).height / unit } : {}),
   };
