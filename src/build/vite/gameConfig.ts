@@ -28,7 +28,17 @@ import { gitBuildMetadata } from "./gitHead.ts";
 // The Vite environment that builds the game's Worker.
 export const WORKER_ENVIRONMENT = "worker";
 
+// A chunk of the client build beside the kit's Phaser chunk: every module whose id test accepts
+// goes into the chunk named name.
+export interface ChunkGroup {
+  readonly name: string;
+  readonly test: (id: string) => boolean;
+}
+
 export interface GameViteOptions<Modules> {
+  // The game's own chunk groups, after the kit's Phaser group, so a module both accept stays in
+  // the Phaser chunk. None when unset.
+  readonly chunkGroups?: readonly ChunkGroup[];
   // The size in kB past which the build warns about a chunk: just above the largest, so growth
   // still warns.
   readonly chunkSizeWarningLimit: number;
@@ -74,9 +84,10 @@ export async function outsideEnvironment(
 
 // The Vite and Vitest config for a game laid out as above. Phaser and phaserBuildPlugin's entry
 // go in their own chunk, so a game code change keeps the Phaser chunk's hashed name and a new
-// service worker's precache gets it from the browser's HTTP cache. __APP_VERSION__ and
-// __COMMIT__ (declared by build/vite/buildInfo) are fixed per commit, so two builds of one
-// commit match. The commit is CI_COMMIT_VARIABLE in process.env, else the repository's HEAD.
+// service worker's precache gets it from the browser's HTTP cache. chunkGroups adds the game's
+// own chunks the same way. __APP_VERSION__ and __COMMIT__ (declared by build/vite/buildInfo) are
+// fixed per commit, so two builds of one commit match. The commit is CI_COMMIT_VARIABLE in
+// process.env, else the repository's HEAD.
 export async function gameViteConfig<Modules>(
   options: GameViteOptions<Modules>,
 ): Promise<ViteUserConfig> {
@@ -103,6 +114,7 @@ export async function gameViteConfig<Modules>(
             test: (id: string) =>
               id === PHASER_ENTRY_ID || /[\\/]node_modules[\\/]phaser[\\/]/.test(id),
           },
+          ...(options.chunkGroups ?? []).map(({ name, test }) => ({ name, test })),
         ],
       },
     },

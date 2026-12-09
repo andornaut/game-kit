@@ -143,6 +143,12 @@ overrides by spreading the result:
 It leaves `build.copyPublicDir` at Vite's default, so a game without a public files plugin
 still ships `public/`. `publicFilesPlugin` turns the copy off itself.
 
+Rolldown's `codeSplitting.groups` in the client environment hold the Phaser group first. The
+`chunkGroups` option, `{ name, test }[]` with `test(id)` true for each module the chunk takes
+(`ChunkGroup` from `build/gameConfig`), appends the game's own groups after it, so a game never
+patches the returned config to add one. Rolldown gives a module that several equal-priority
+groups accept to the earliest, so Phaser's modules stay in the Phaser chunk.
+
 ## Cloudflare build
 
 Every game builds its site and any Worker with `@cloudflare/vite-plugin` through

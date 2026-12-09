@@ -66,6 +66,7 @@ beforeAll(async () => {
   ]);
   vi.stubEnv(CI_COMMIT_VARIABLE, CI_SHA);
   config = await gameViteConfig<Modules>({
+    chunkGroups: [{ name: "geometry", test: (id) => id.endsWith(".json") }],
     chunkSizeWarningLimit: 1100,
     configModules: "src/tools/configModules.ts",
     pages: { main: "pages/index.html", play: "pages/play/index.html" },
@@ -161,15 +162,26 @@ describe("gameViteConfig", () => {
     expect(read(config)).toEqual(expected);
   });
 
+  const chunkOf = (built: ViteUserConfig, id: string): string | undefined => {
+    const output = built.environments?.client?.build?.rolldownOptions?.output;
+    const { groups } = (
+      output as { codeSplitting: { groups: { name: string; test: (id: string) => boolean }[] } }
+    ).codeSplitting;
+    return groups.find((group) => group.test(id))?.name;
+  };
+
   it.each([
-    ["the build's Phaser entry", PHASER_ENTRY_ID, true],
-    ["Phaser's package", "/repo/node_modules/phaser/src/core/Game.js", true],
-    ["the game's code", "/repo/src/main.ts", false],
-  ])("puts %s in the Phaser chunk: %s", (_case, id, inChunk) => {
-    const output = config.environments?.client?.build?.rolldownOptions?.output;
-    const groups = (output as { codeSplitting: { groups: { test: (id: string) => boolean }[] } })
-      .codeSplitting.groups;
-    expect(groups.some((group) => group.test(id))).toBe(inChunk);
+    ["the build's Phaser entry", PHASER_ENTRY_ID, "phaser"],
+    ["Phaser's package", "/repo/node_modules/phaser/src/core/Game.js", "phaser"],
+    [
+      "Phaser's JSON, which the game's group also accepts",
+      "/repo/node_modules/phaser/a.json",
+      "phaser",
+    ],
+    ["the game's chunk group's module", "/repo/public/art/geometry.json", "geometry"],
+    ["the game's code", "/repo/src/main.ts", undefined],
+  ])("puts %s in its chunk", (_case, id, chunk) => {
+    expect(chunkOf(config, id)).toBe(chunk);
   });
 });
 
