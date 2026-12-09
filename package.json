@@ -100,6 +100,7 @@
     "./runtime/input/outsideTap": "./src/input/outsideTap.ts",
     "./runtime/input/phaser/catchOutsideTaps": "./src/input/phaser/catchOutsideTaps.ts",
     "./runtime/input/phaser/guardSceneInput": "./src/input/phaser/guardSceneInput.ts",
+    "./runtime/input/shortcutKeys": "./src/input/shortcutKeys.ts",
     "./runtime/input/targetPress": "./src/input/targetPress.ts",
     "./runtime/lines": "./src/lines.ts",
     "./runtime/load/loaderConfig": "./src/load/loaderConfig.ts",

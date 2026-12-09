@@ -26,6 +26,16 @@ Secondary pointer activation resolves the current action on guarded release. Dra
 surface changes and loss of availability prevent activation. Context-menu suppression is scoped
 to the gesture. With the router omitted, existing modal and recovery bindings retain their defaults.
 
+## Shortcut key admission
+
+`runtime/input/shortcutKeys` decides whether a key is free for a game shortcut. It reads events and targets by duck typing, so it runs in any environment and admits a missing, window, document or plain-object target. The foreground router uses it for its own admission.
+
+`admitsShortcutEvent(options, event)` reads only the event. Composition (`isComposing`), Alt, Ctrl and Meta always reject. `defaultPrevented` and `keyCode229` (`"admit" | "reject"`) default to `"reject"`. `repeat` defaults to `"admit"`. `shift` is `"admit"` (the default), `"reject"` or `"tab"`, which admits Shift only with the Tab key. A pointer event has no key, so `"tab"` rejects Shift on it.
+
+`admitsShortcutTarget(options, event)` reads `event.target` and `event.code` or `event.key`. Each `ShortcutTargetRule` is a `selector` matched by the target's `closest()`, or by its `matches()` alone with `self: true`, and optional `keys(event)` that limits the rule to the keys the control owns. Any matching rule rejects. `rules` defaults to every key in `TEXT_ENTRY_SELECTOR` (`input, select, textarea, [contenteditable]:not([contenteditable="false"])`). `contentEditable: "reject"` (the default) also rejects a target whose `isContentEditable` is true, which covers a `designMode` document. `admitsShortcutKey(options, event)` applies both halves.
+
+Rules express each control policy. For example, `{ keys: ({ code }) => code === "ArrowLeft" || code === "ArrowRight", selector: 'input[type="range" i], [role="slider"]', self: true }` leaves horizontal adjustment to a slider and admits vertical keys, `{ keys: ({ code }) => code === "Enter" || code === "Space", selector: "button" }` leaves confirmation to a native button, and `{ selector: "button, a[href], [role=button]" }` leaves every key to an activator. A rule for `dialog[open]` leaves keys to an open native dialog.
+
 ## Dialog-subtree isolation
 
 `runtime/web/ui/dom/modalLayer` accepts `ModalOptions.isolation: "dialog"` to keep only the top dialog subtree interactive. Omission or `"layer"` retains the existing containing-layer behaviour. Strict mode rejects nonempty `live` exceptions. Optional `backdrop` names the exact element allowed to receive pointer actions outside the dialog. Its other descendants are not allowed. The caller retains the original outside-dismissal callback and mandatory-choice policy.

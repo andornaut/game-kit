@@ -1,4 +1,12 @@
-import { capturePressGuard, type PressGuard } from "../../../input/index.ts";
+import {
+  admitsShortcutEvent,
+  admitsShortcutTarget,
+  capturePressGuard,
+  type PressGuard,
+  type ShortcutEventOptions,
+  type ShortcutTargetOptions,
+  TEXT_ENTRY_SELECTOR,
+} from "../../../input/index.ts";
 import { foregroundKeyAction, stepFocus } from "../../../ui/focusKeys.ts";
 import type { HoldAction } from "../../input/dom/index.ts";
 import { focusTarget, recordInputModality, trackInputModality } from "./focusModality.ts";
@@ -66,6 +74,29 @@ const KEY_EVENTS = ["keydown", "keypress", "keyup"] as const;
 const SECONDARY_SLOP_PX = 8;
 const always = () => true;
 
+// Event admission. Shift passes only with Tab unless a classified alias admits it.
+const UNSHIFTED: ShortcutEventOptions = { shift: "tab" };
+// Modifiers and composition only, for a key or press the router already owns.
+const MODIFIERS: ShortcutEventOptions = {
+  defaultPrevented: "admit",
+  keyCode229: "admit",
+  shift: "tab",
+};
+const NATIVE_PHASE: ShortcutEventOptions = { ...MODIFIERS, repeat: "reject" };
+// Controls that keep their own keys: editors for all but Tab, sliders for arrows, and summaries
+// and links for their native confirmation.
+const NATIVE_TARGETS: ShortcutTargetOptions = {
+  contentEditable: "admit",
+  rules: [
+    { keys: ({ key }) => key !== "Tab", selector: `${TEXT_ENTRY_SELECTOR}, [role="textbox"]` },
+    { keys: ({ key }) => key?.startsWith("Arrow") === true, selector: '[role="slider"]' },
+    {
+      keys: ({ key }) => key === "Enter" || key === " " || key === "Spacebar",
+      selector: "summary, a[href]",
+    },
+  ],
+};
+
 interface OwnedKey {
   readonly surface?: ForegroundSurface;
   readonly check: () => boolean;
@@ -100,15 +131,6 @@ function sameAction(captured: ForegroundAction, current: ForegroundAction | unde
   const identity = (action: ForegroundAction) =>
     action.identity === undefined ? action.activate : action.identity;
   return Object.is(identity(captured), identity(current));
-}
-
-function modified(event: KeyboardEvent | MouseEvent, allowShift = false): boolean {
-  return (
-    event.altKey ||
-    event.ctrlKey ||
-    event.metaKey ||
-    (event.shiftKey && !allowShift && (!("key" in event) || event.key !== "Tab"))
-  );
 }
 
 function consume(event: Event): void {
@@ -212,17 +234,7 @@ export function bindForegroundInput(
     if (dialog !== null && !dialog.contains(surface?.root ?? null)) {
       return true;
     }
-    if (event.key === "Tab") {
-      return false;
-    }
-    return (
-      target.closest(
-        'input, select, textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"]',
-      ) !== null ||
-      (event.key.startsWith("Arrow") && target.closest('[role="slider"]') !== null) ||
-      ((event.key === "Enter" || event.key === " " || event.key === "Spacebar") &&
-        target.closest("summary, a[href]") !== null)
-    );
+    return !admitsShortcutTarget(NATIVE_TARGETS, { key: event.key, target });
   };
   const step = (surface: ForegroundSurface, direction: "next" | "previous", tab: boolean) => {
     const active = document.activeElement;
@@ -299,9 +311,7 @@ export function bindForegroundInput(
   };
   const nativePhase = (held: OwnedKey, event: KeyboardEvent) =>
     held.native === true &&
-    !event.repeat &&
-    !event.isComposing &&
-    !modified(event) &&
+    admitsShortcutEvent(NATIVE_PHASE, event) &&
     held.action?.element === event.composedPath()[0] &&
     currentKeyAction(held) !== undefined;
 
@@ -376,12 +386,11 @@ export function bindForegroundInput(
     const reserved =
       nativeConfirm || tab || event.key === "Escape" || event.key.startsWith("Arrow");
     const classify = options.classifySemanticKey;
-    const eligible = !event.defaultPrevented && !event.isComposing && event.keyCode !== 229;
     const semanticAlias =
       !reserved &&
       (event.repeat && held !== undefined
         ? held.semanticAlias === true
-        : eligible && !modified(event, true) && classify?.(event) === "press");
+        : admitsShortcutEvent({}, event) && classify?.(event) === "press");
     const logical = foregroundKeyAction(event.key, event.shiftKey);
     const input = semanticAlias
       ? "press"
@@ -394,8 +403,7 @@ export function bindForegroundInput(
       if (
         surface !== undefined &&
         held.semanticAlias !== true &&
-        !event.isComposing &&
-        !modified(event) &&
+        admitsShortcutEvent(MODIFIERS, event) &&
         (input === "next" || input === "previous") &&
         top() === surface &&
         ready(surface) &&
@@ -409,12 +417,7 @@ export function bindForegroundInput(
     if (held !== undefined) {
       clearFeedback(held);
     }
-    if (
-      input === undefined ||
-      !eligible ||
-      event.defaultPrevented ||
-      modified(event, semanticAlias)
-    ) {
+    if (input === undefined || !admitsShortcutEvent(semanticAlias ? {} : UNSHIFTED, event)) {
       return;
     }
     const surface = top();
@@ -557,7 +560,7 @@ export function bindForegroundInput(
     if (secondaryButton || (secondary !== undefined && samePointer(secondary.down, event))) {
       secondary = undefined;
     }
-    if (!secondaryButton || !event.isPrimary || event.defaultPrevented || modified(event)) {
+    if (!secondaryButton || !event.isPrimary || !admitsShortcutEvent(UNSHIFTED, event)) {
       return;
     }
     const surface = top();
@@ -566,8 +569,7 @@ export function bindForegroundInput(
       surface === undefined ||
       !ready(surface) ||
       !inside(surface, target) ||
-      (target instanceof view.Element &&
-        target.closest('input, select, textarea, [contenteditable]:not([contenteditable="false"])'))
+      (target instanceof view.Element && target.closest(TEXT_ENTRY_SELECTOR))
     ) {
       return;
     }
@@ -621,7 +623,7 @@ export function bindForegroundInput(
     // Pen may implicitly capture the pointer. Use the physical hit for a trusted release.
     const hit = event.isTrusted ? document.elementFromPoint(event.clientX, event.clientY) : target;
     const admitted =
-      event.defaultPrevented || modified(event) || travelled(press.down, event) > SECONDARY_SLOP_PX
+      !admitsShortcutEvent(UNSHIFTED, event) || travelled(press.down, event) > SECONDARY_SLOP_PX
         ? undefined
         : currentSecondary(press, hit ?? undefined);
     secondary = undefined;
@@ -645,7 +647,7 @@ export function bindForegroundInput(
       : target !== undefined && eventNode(event) === target);
   const onSecondaryMouse = (event: MouseEvent) => {
     const press = secondary;
-    if (event.button !== 2 || modified(event)) {
+    if (event.button !== 2 || !admitsShortcutEvent(MODIFIERS, event)) {
       if (press !== undefined && event.type === "mousedown" && (event.buttons & 2) !== 0) {
         press.cancelled = true;
       }

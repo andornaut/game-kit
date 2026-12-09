@@ -15,4 +15,11 @@ export {
   type PressGuard,
   pressGuardPassed,
 } from "./pressGuard.ts";
+export {
+  admitsShortcutEvent,
+  admitsShortcutTarget,
+  type ShortcutEventOptions,
+  type ShortcutTargetOptions,
+  TEXT_ENTRY_SELECTOR,
+} from "./shortcutKeys.ts";
 export { guardPassed } from "./tapGuard.ts";
