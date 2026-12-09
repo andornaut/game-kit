@@ -35,6 +35,14 @@ The callback receives the original event during dispatch. Registration and
 subscription. Keep any initial reset, blur listener, or event-specific action
 in the caller.
 
+Use `watchPageTeardown(window, onTeardown)` from the same module for work that
+ends with the document. It listens from the call and calls `onTeardown()` once,
+on the first `pagehide` whose `persisted` is not true, then removes its
+listener. A persisted `pagehide` (the page enters the back-forward cache) is
+ignored. The returned stop function is idempotent and safe to call inside
+`onTeardown`. Restore platform Back after a back-forward cache return through
+`createPageBackNavigation` (below); other restore work stays with the caller.
+
 ## Build output
 
 `build/precachePlugin` builds the worker entry through Vite's isolated worker pipeline as one self-contained classic script, which embeds no manifest. Shared page modules cannot split it into ESM chunks, and the build rejects worker imports or additional emitted files. Games keep classic registration through `createLaunch`.

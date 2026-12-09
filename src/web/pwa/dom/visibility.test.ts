@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type VisibilitySource,
   watchPageHideSignals,
+  watchPageTeardown,
   watchVisibility,
   watchVisibilitySignals,
 } from "./visibility.ts";
@@ -168,5 +169,52 @@ describe("watchVisibilitySignals", () => {
     visibilityTarget.dispatchEvent(new Event("visibilitychange"));
     expect(onSignal).toHaveBeenCalledTimes(3);
     stopOther();
+  });
+});
+
+function pageTransition(type: "pagehide" | "pageshow", persisted: boolean): Event {
+  return Object.assign(new Event(type), { persisted });
+}
+
+describe("watchPageTeardown", () => {
+  it("fires once on the first non-persisted pagehide and then stops listening", () => {
+    const page = new EventTarget();
+    const onTeardown = vi.fn();
+    watchPageTeardown(page, onTeardown);
+    page.dispatchEvent(pageTransition("pagehide", true));
+    page.dispatchEvent(pageTransition("pageshow", true));
+    page.dispatchEvent(pageTransition("pageshow", false));
+    expect(onTeardown).not.toHaveBeenCalled();
+    page.dispatchEvent(pageTransition("pagehide", false));
+    page.dispatchEvent(pageTransition("pagehide", false));
+    expect(onTeardown).toHaveBeenCalledOnce();
+  });
+
+  it("treats a pagehide without persisted as a teardown", () => {
+    const page = new EventTarget();
+    const onTeardown = vi.fn();
+    watchPageTeardown(page, onTeardown);
+    page.dispatchEvent(new Event("pagehide"));
+    expect(onTeardown).toHaveBeenCalledOnce();
+  });
+
+  it("stops idempotently, before the event and from inside the callback", () => {
+    const page = new EventTarget();
+    const removed = vi.spyOn(page, "removeEventListener");
+    const stopped = vi.fn();
+    watchPageTeardown(page, stopped)();
+    page.dispatchEvent(pageTransition("pagehide", false));
+    expect(stopped).not.toHaveBeenCalled();
+
+    let stop: () => void = () => undefined;
+    const inside = vi.fn(() => {
+      stop();
+      stop();
+    });
+    stop = watchPageTeardown(page, inside);
+    page.dispatchEvent(pageTransition("pagehide", false));
+    stop();
+    expect(inside).toHaveBeenCalledOnce();
+    expect(removed).toHaveBeenCalledTimes(2);
   });
 });

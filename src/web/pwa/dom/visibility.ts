@@ -67,3 +67,31 @@ export function watchVisibilitySignals(
     pageHideTarget?.removeEventListener("pagehide", listener);
   };
 }
+
+// Whether a pagehide or pageshow event puts the page into, or brings it back from, the
+// back-forward cache. A plain Event, as a test dispatches, counts as not persisted.
+function persistedPage(event: Event): boolean {
+  return (event as Partial<PageTransitionEvent>).persisted === true;
+}
+
+// Calls onTeardown once, on the first pagehide that does not keep the page in the back-forward
+// cache (persisted false), and then stops listening. A persisted pagehide is ignored: the page may
+// return through pageshow. Listens from the call. The returned function stops listening, once or
+// many times, from inside onTeardown too. eventTarget is the page's window.
+export function watchPageTeardown(eventTarget: EventTarget, onTeardown: () => void): () => void {
+  let stopped = false;
+  const stop = () => {
+    if (!stopped) {
+      stopped = true;
+      eventTarget.removeEventListener("pagehide", onPageHide);
+    }
+  };
+  function onPageHide(event: Event): void {
+    if (!persistedPage(event)) {
+      stop();
+      onTeardown();
+    }
+  }
+  eventTarget.addEventListener("pagehide", onPageHide);
+  return stop;
+}
