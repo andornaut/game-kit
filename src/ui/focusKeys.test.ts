@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { focusKeyAction, stepFocus } from "./focusKeys.ts";
+import { focusKeyAction, foregroundDirection, stepFocus, stepGridFocus } from "./focusKeys.ts";
 
 describe("focusKeyAction", () => {
   it.each([
@@ -38,5 +38,53 @@ describe("stepFocus", () => {
 
   it("finds nothing among no targets", () => {
     expect(stepFocus<string>([], undefined, "next")).toBeUndefined();
+  });
+});
+
+describe("foregroundDirection", () => {
+  it.each([
+    ["ArrowUp", "up"],
+    ["KeyW", "up"],
+    ["KeyK", "up"],
+    ["ArrowLeft", "left"],
+    ["KeyA", "left"],
+    ["KeyH", "left"],
+    ["ArrowDown", "down"],
+    ["KeyS", "down"],
+    ["KeyJ", "down"],
+    ["ArrowRight", "right"],
+    ["KeyD", "right"],
+    ["KeyL", "right"],
+    ["KeyQ", undefined],
+    ["w", undefined],
+    ["toString", undefined],
+  ])("moves %s %s", (code, direction) => {
+    expect(foregroundDirection(code)).toBe(direction);
+  });
+});
+
+describe("stepGridFocus", () => {
+  // Two dog rows, a row of three, then one item.
+  const rows = [2, 3, 1];
+
+  it("focuses the first item on the first step", () => {
+    expect(stepGridFocus(rows, "down", null)).toEqual({ column: 0, row: 0 });
+  });
+
+  it.each([
+    [{ column: 0, row: 0 }, "left", { column: 0, row: 0 }],
+    [{ column: 0, row: 0 }, "right", { column: 1, row: 0 }],
+    [{ column: 1, row: 0 }, "right", { column: 1, row: 0 }],
+    [{ column: 1, row: 0 }, "down", { column: 2, row: 1 }],
+    [{ column: 1, row: 1 }, "up", { column: 1, row: 0 }],
+    [{ column: 2, row: 1 }, "down", { column: 0, row: 2 }],
+    [{ column: 0, row: 2 }, "down", { column: 0, row: 2 }],
+    [{ column: 0, row: 0 }, "up", { column: 0, row: 0 }],
+  ] as const)("steps from %j %s to %j", (focus, direction, to) => {
+    expect(stepGridFocus(rows, direction, focus)).toEqual(to);
+  });
+
+  it.each([[[]], [[2, 0]], [[1.5]]])("refuses rows %j", (bad) => {
+    expect(() => stepGridFocus(bad, "up", null)).toThrow(RangeError);
   });
 });

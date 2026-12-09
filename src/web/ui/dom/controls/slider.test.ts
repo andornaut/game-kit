@@ -109,8 +109,8 @@ function pointer(
   return event;
 }
 
-function key(target: HTMLElement, name: string) {
-  const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: name });
+function key(target: HTMLElement, name: string, code = name) {
+  const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, code, key: name });
   target.dispatchEvent(event);
   return event;
 }
@@ -174,6 +174,31 @@ describe("createSlider", () => {
     expect(element.getAttribute("aria-valuenow")).toBe("20");
     expect(key(element, "ArrowUp").defaultPrevented).toBe(false);
     expect(change).toHaveBeenCalledTimes(4);
+  });
+
+  it("steps with A and H as ArrowLeft and D and L as ArrowRight, by physical key", () => {
+    const { change, slider } = fixture();
+    const { element } = slider;
+    expect(key(element, "d", "KeyD").defaultPrevented).toBe(true);
+    expect(change).toHaveBeenLastCalledWith(11);
+    key(element, "L", "KeyL");
+    expect(change).toHaveBeenLastCalledWith(12);
+    key(element, "a", "KeyA");
+    key(element, "h", "KeyH");
+    expect(change).toHaveBeenLastCalledWith(10);
+    // AZERTY: the key at A's position types q and still steps left.
+    key(element, "q", "KeyA");
+    expect(change).toHaveBeenLastCalledWith(9);
+    for (const [name, code] of [
+      ["w", "KeyW"],
+      ["s", "KeyS"],
+      ["j", "KeyJ"],
+      ["k", "KeyK"],
+      ["a", "KeyQ"],
+    ] as const) {
+      expect(key(element, name, code).defaultPrevented).toBe(false);
+    }
+    expect(change).toHaveBeenCalledTimes(5);
   });
 
   it("drags the thumb's centre along the track from a mouse press anywhere on the row", () => {

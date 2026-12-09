@@ -9,6 +9,7 @@ import {
   sliderStepAt,
   sliderStepForKey,
 } from "../../../../ui/layout/slider.ts";
+import { foregroundDirection } from "../../../../ui/focusKeys.ts";
 import { type FrameTurn, pageToGame } from "../../../../view/index.ts";
 import { focusTarget } from "../focusModality.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
@@ -120,6 +121,13 @@ interface Press {
   readonly turn: FrameTurn;
   // A touch is pending until it travels slop or lifts; vertical is left to scroll.
   mode: "pending" | "sliding" | "vertical" | "refused";
+}
+
+// The slider's key: A and H (Left), and D and L (Right) at their physical positions step as the
+// arrows do. Up and down keys stay with focus navigation.
+function sliderKey(event: KeyboardEvent): string {
+  const direction = foregroundDirection(event.code);
+  return direction === "left" ? "ArrowLeft" : direction === "right" ? "ArrowRight" : event.key;
 }
 
 export function createSlider(document: Document, options: SliderOptions): SliderView {
@@ -349,7 +357,7 @@ export function createSlider(document: Document, options: SliderOptions): Slider
       return;
     }
     const before = state().step;
-    const next = sliderStepForKey(steps, before, event.key);
+    const next = sliderStepForKey(steps, before, sliderKey(event));
     if (next === undefined) {
       return;
     }

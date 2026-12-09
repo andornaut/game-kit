@@ -7,7 +7,7 @@ import {
   type ShortcutTargetOptions,
   TEXT_ENTRY_SELECTOR,
 } from "../../../input/index.ts";
-import { foregroundKeyAction, stepFocus } from "../../../ui/focusKeys.ts";
+import { foregroundDirection, foregroundKeyAction, stepFocus } from "../../../ui/focusKeys.ts";
 import type { HoldAction } from "../../input/dom/index.ts";
 import { focusTarget, recordInputModality, trackInputModality } from "./focusModality.ts";
 
@@ -83,13 +83,20 @@ const MODIFIERS: ShortcutEventOptions = {
   shift: "tab",
 };
 const NATIVE_PHASE: ShortcutEventOptions = { ...MODIFIERS, repeat: "reject" };
-// Controls that keep their own keys: editors for all but Tab, sliders for arrows, and summaries
+// A slider steps with the horizontal keys, the arrows and A, H, D and L by their physical position.
+// Up and down keys move focus off it.
+const sliderOwns = ({ code, key }: { readonly code?: string; readonly key?: string }) => {
+  const direction = foregroundDirection(code ?? "") ?? foregroundDirection(key ?? "");
+  return direction === "left" || direction === "right";
+};
+
+// Controls that keep their own keys: editors for all but Tab, sliders for horizontal keys, and summaries
 // and links for their native confirmation.
 const NATIVE_TARGETS: ShortcutTargetOptions = {
   contentEditable: "admit",
   rules: [
     { keys: ({ key }) => key !== "Tab", selector: `${TEXT_ENTRY_SELECTOR}, [role="textbox"]` },
-    { keys: ({ key }) => key?.startsWith("Arrow") === true, selector: '[role="slider"]' },
+    { keys: sliderOwns, selector: '[role="slider"]' },
     {
       keys: ({ key }) => key === "Enter" || key === " " || key === "Spacebar",
       selector: "summary, a[href]",

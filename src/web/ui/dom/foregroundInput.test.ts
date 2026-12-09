@@ -258,6 +258,16 @@ describe("foreground input", () => {
     expect(document.activeElement).toBe(slider);
     expect(key("ArrowRight")).toBe(true);
     expect(document.activeElement).toBe(slider);
+    // The slider owns its horizontal letters; up and down keys move focus off it.
+    expect(key("d", { code: "KeyD" })).toBe(false);
+    expect(key("h", { code: "KeyH" })).toBe(false);
+    expect(document.activeElement).toBe(slider);
+    expect(key("ArrowUp", { code: "ArrowUp" })).toBe(true);
+    expect(document.activeElement).toBe(editor);
+    slider.focus();
+    expect(key("j", { code: "KeyJ" })).toBe(true);
+    expect(document.activeElement).not.toBe(slider);
+    slider.focus();
     expect(key("w", { isComposing: true })).toBe(false);
     expect(key("w", { ctrlKey: true })).toBe(false);
     expect(key("Tab", { shiftKey: true })).toBe(true);

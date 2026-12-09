@@ -1,3 +1,5 @@
+import { clampIndex } from "../arrays.ts";
+
 // What the player's keys do on a screen or card with keyboard focus: Tab and the arrows move the
 // focus through its controls, Shift+Tab, Up and Left back through them; Enter and Space press the
 // focused one; Escape and P close a card.
@@ -62,4 +64,79 @@ export function stepFocus<Target>(
   const at = focus === undefined ? -1 : targets.indexOf(focus);
   const from = at < 0 ? (by > 0 ? -1 : 0) : at;
   return targets[(from + by + targets.length) % targets.length];
+}
+
+// A direction on screen, for keys and grid focus.
+export type FocusDirection = "down" | "left" | "right" | "up";
+
+const CODE_DIRECTIONS: Readonly<Record<string, FocusDirection>> = {
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  ArrowUp: "up",
+  KeyA: "left",
+  KeyD: "right",
+  KeyH: "left",
+  KeyJ: "down",
+  KeyK: "up",
+  KeyL: "right",
+  KeyS: "down",
+  KeyW: "up",
+};
+
+// The direction a key at a physical position (KeyboardEvent code) moves foreground focus: W, K
+// and Up up, A, H and Left left, S, J and Down down, D, L and Right right, where a QWERTY
+// keyboard has them on any layout, with Shift and Caps Lock changing nothing. Undefined for any
+// other code.
+export function foregroundDirection(code: string): FocusDirection | undefined {
+  return Object.hasOwn(CODE_DIRECTIONS, code) ? CODE_DIRECTIONS[code] : undefined;
+}
+
+// A place in a grid of rows: its row, and its column in that row.
+export interface GridFocus {
+  readonly column: number;
+  readonly row: number;
+}
+
+// The same share of the way along a row of another length, rounded.
+function matchingColumn(column: number, fromLength: number, toLength: number): number {
+  return fromLength <= 1 || toLength <= 1
+    ? 0
+    : Math.round((column / (fromLength - 1)) * (toLength - 1));
+}
+
+// The focus after one step in direction through rows of rowLengths items each (at least 1),
+// stopping at the edges. Left and right move along the row. Up and down move to the next row at
+// the same share of the way along it, so a column in a short row lines up with the middle of a
+// long one. With nothing focused, the first step focuses the first item. Throws RangeError on no
+// rows or a row without items.
+export function stepGridFocus(
+  rowLengths: readonly number[],
+  direction: FocusDirection,
+  focus: GridFocus | null,
+): GridFocus {
+  if (rowLengths.length === 0 || !rowLengths.every((length) => Number.isInteger(length) && length >= 1)) {
+    throw new RangeError(`Grid rows ${rowLengths.join(", ")} must each hold a whole number of items`);
+  }
+  if (focus === null) {
+    return { column: 0, row: 0 };
+  }
+  const length = (row: number) => rowLengths[row] ?? 1;
+  switch (direction) {
+    case "left":
+    case "right": {
+      const column = focus.column + (direction === "left" ? -1 : 1);
+      return { ...focus, column: clampIndex(length(focus.row), column) };
+    }
+    case "down":
+    case "up": {
+      const row = clampIndex(rowLengths.length, focus.row + (direction === "up" ? -1 : 1));
+      return row === focus.row
+        ? focus
+        : { column: matchingColumn(focus.column, length(focus.row), length(row)), row };
+    }
+    default:
+      direction satisfies never;
+      throw new RangeError(`Unknown direction ${String(direction)}`);
+  }
 }
