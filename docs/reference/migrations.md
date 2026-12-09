@@ -20,7 +20,7 @@ existing game:
 - `rootRelativeUrls` also reads single-quoted and spaced attributes and CSS `url()`, so
   `precachePlugin` checks those links in the game page too.
 - `gameViteConfig` sets `test.maxWorkers: 4` and inlines `@andornaut/game-kit` in Vitest.
-- `build/eslintBoundaries.mjs` needs the new optional peer `eslint-plugin-import-x` `^4.19.0`.
+- `build/eslintBoundaries.mjs` needs the new optional peer `eslint-plugin-import-x` `^4.18.1`, which the games already pin.
 - `gitHead(dir)` returns a trimmed hash.
 - `ModalFrameSession.scope` is `ModalInputScope | undefined` rather than optional.
 - The crash screen takes its clipboard from `document.defaultView`; `CrashPage` no longer has
