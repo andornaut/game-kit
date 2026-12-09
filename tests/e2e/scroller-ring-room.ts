@@ -4,7 +4,9 @@
 // box and holding rows taller than it, flush with its content's edges. Its first row sits at the
 // view, its box grows outward by the ring's depth, and each row that Tab, Shift+Tab or a script's
 // focus after a key (focusTarget) brings into view shows its whole outside ring inside the
-// scroller's clip.
+// scroller's clip. The scroller takes tabindex -1, so Tab from the control before it lands on its
+// first row, never on the scroller itself, and a text-only scroller after it takes tabindex 0 and
+// its own tab stop. A pointer's press on the scroller's room focuses it and draws no ring.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -36,11 +38,14 @@ const markup = `<!doctype html>
       color: #ffffff; }
     .fixture-row:last-child { margin-bottom: 0; }
     #before { position: absolute; left: 320px; top: 40px; }
+    #words { position: absolute; left: 320px; top: 100px; width: 140px; height: 100px;
+      overflow: auto; color: #ffffff; }
   </style>
   <main id="root">
     <button id="before" type="button">Before</button>
     <div id="view"></div>
     <div id="rows"></div>
+    <div id="words"></div>
   </main>`;
 
 interface Shown {
@@ -110,6 +115,9 @@ try {
           }),
         );
         const scrolls = bindScroller({ ringRoom: true }, rows).fit();
+        const words = document.getElementById("words")!;
+        words.textContent = "A column of words taller than its box. ".repeat(12);
+        const wordsScroll = bindScroller({}, words).fit();
         const buttons = [...rows.querySelectorAll<HTMLElement>("button")];
         (window as unknown as Fixture).fixture = {
           focus: (index) => focusTarget(buttons[index]!),
@@ -144,6 +152,8 @@ try {
           box: { height: edge.height, left: edge.left, top: edge.top, width: edge.width },
           first: { left: first.left, top: first.top, width: first.width },
           scrolls,
+          tabIndex: { rows: rows.getAttribute("tabindex"), words: words.getAttribute("tabindex") },
+          wordsScroll,
         };
       }, ROWS);
       assert.deepEqual(
@@ -157,6 +167,8 @@ try {
           },
           first: { left: VIEW.left, top: VIEW.top, width: VIEW.width },
           scrolls: true,
+          tabIndex: { rows: "-1", words: "0" },
+          wordsScroll: true,
         },
         `${name}: the content box stays at the view and the box grows by the ring`,
       );
@@ -181,18 +193,10 @@ try {
           });
         }
       };
+      const activeId = () => page.evaluate(() => document.activeElement?.id ?? "");
       // eslint-disable-next-line no-await-in-loop
       await page.focus("#before");
-      // Firefox gives every scroll container a tab stop of its own, before its rows.
-      // eslint-disable-next-line no-await-in-loop
-      await page.keyboard.press("Tab");
-      // eslint-disable-next-line no-await-in-loop
-      const scrollerStop = await page.evaluate(() => document.activeElement?.id === "rows");
-      if (!scrollerStop) {
-        // eslint-disable-next-line no-await-in-loop
-        await page.keyboard.press("Shift+Tab");
-      }
-      // Tab runs the rows in order.
+      // Tab from Before runs the rows in order, the first Tab landing on Row 1, not the scroller.
       for (let row = 1; row <= ROWS; row += 1) {
         // eslint-disable-next-line no-await-in-loop
         await page.keyboard.press("Tab");
@@ -200,8 +204,13 @@ try {
         // eslint-disable-next-line no-await-in-loop
         await record("Tab", `Row ${row}`, row === ROWS ? "tab-last" : shot);
       }
-      // Shift+Tab runs them back up.
-      for (let row = ROWS - 1; row >= 1; row -= 1) {
+      // Past the last row, the text-only scroller takes its own stop.
+      // eslint-disable-next-line no-await-in-loop
+      await page.keyboard.press("Tab");
+      // eslint-disable-next-line no-await-in-loop
+      assert.equal(await activeId(), "words", `${name}: Tab reaches the text-only scroller`);
+      // Shift+Tab runs the rows back up.
+      for (let row = ROWS; row >= 1; row -= 1) {
         // eslint-disable-next-line no-await-in-loop
         await page.keyboard.press("Shift+Tab");
         // eslint-disable-next-line no-await-in-loop
@@ -224,10 +233,34 @@ try {
       // eslint-disable-next-line no-await-in-loop
       const visible = await page.evaluate(() => document.activeElement!.matches(":focus-visible"));
       assert(visible, `${name}: the script's focus after a key shows the ring`);
+      // Shift+Tab from Row 1 leaves the rows for Before, past no stop of the scroller's.
+      // eslint-disable-next-line no-await-in-loop
+      await page.keyboard.press("Shift+Tab");
+      // eslint-disable-next-line no-await-in-loop
+      assert.equal(await activeId(), "before", `${name}: Shift+Tab skips the scroller`);
+      // A pointer's press on the ring room beside a row focuses the scroller and draws no ring.
+      // eslint-disable-next-line no-await-in-loop
+      await page.mouse.click(VIEW.left - DEPTH / 2, VIEW.top + VIEW.height / 2);
+      // eslint-disable-next-line no-await-in-loop
+      const pressed = await page.evaluate(() => {
+        const rows = document.getElementById("rows")!;
+        const style = getComputedStyle(rows);
+        return {
+          active: document.activeElement?.id ?? "",
+          boxShadow: style.boxShadow,
+          outlineStyle: style.outlineStyle,
+          visible: rows.matches(":focus-visible"),
+        };
+      });
+      assert.deepEqual(
+        pressed,
+        { active: "rows", boxShadow: "none", outlineStyle: "none", visible: false },
+        `${name}: a pointer's focus on the scroller draws no ring`,
+      );
       results[name] = {
         browser: browser.version(),
         placed,
-        scrollerStop,
+        pressed,
         steps: steps.length,
         tight: steps
           .map(({ how, shown }) => ({

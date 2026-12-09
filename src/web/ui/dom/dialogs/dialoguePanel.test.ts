@@ -204,7 +204,7 @@ describe("createDialoguePanel", () => {
     expect(view.frame.leadSlot.tabIndex).toBe(0);
     // The choices take the focus themselves, which scrolls them into view.
     expect(view.frame.body.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
-    expect(view.frame.body.hasAttribute("tabindex")).toBe(false);
+    expect(view.frame.body.getAttribute("tabindex")).toBe("-1");
     overflow(view.frame.leadSlot, { content: 80 });
     view.layout(CONTEXT, { close, lead: 200 });
     expect(view.frame.leadSlot.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
@@ -447,7 +447,7 @@ describe("createHostedDialoguePanel", () => {
     view.layout({ lead: 200, width: 600 });
     expect(view.lead.getAttribute("tabindex")).toBe("-1");
     expect(view.choices.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
-    expect(view.choices.hasAttribute("tabindex")).toBe(false);
+    expect(view.choices.getAttribute("tabindex")).toBe("-1");
     overflow(view.lead, { content: 80 });
     view.layout({ lead: 200, width: 600 });
     expect(view.lead.getAttribute("tabindex")).toBe("-1");

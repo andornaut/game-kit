@@ -66,14 +66,14 @@ describe("markScroller", () => {
     expect(fit).toHaveBeenCalledTimes(3);
   });
 
-  it("gives no tab stop to a scroller holding a control, unless it is hidden or disabled", () => {
+  it("keeps a scroller holding a shown, enabled control out of the Tab order", () => {
     const element = scroller();
     const button = document.createElement("button");
     element.append(button);
     overflow(element, { content: 300 });
     markScroller({}, element);
     expect(element.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
-    expect(element.hasAttribute("tabindex")).toBe(false);
+    expect(element.getAttribute("tabindex")).toBe("-1");
     button.disabled = true;
     markScroller({}, element);
     expect(element.tabIndex).toBe(0);
@@ -82,6 +82,9 @@ describe("markScroller", () => {
     markScroller({}, element);
     expect(element.tabIndex).toBe(0);
     button.hidden = false;
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("-1");
+    overflow(element, { content: 80 });
     markScroller({}, element);
     expect(element.hasAttribute("tabindex")).toBe(false);
   });
@@ -114,17 +117,36 @@ describe("markScroller", () => {
     expect(element.getAttribute("tabindex")).toBe("-1");
     clearScroller(element);
     expect(element.getAttribute("tabindex")).toBe("-1");
+    // A game's tab stop on a scroller holding a control stays too.
+    element.tabIndex = 0;
+    element.append(document.createElement("button"));
+    overflow(element, { content: 300 });
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("0");
+    clearScroller(element);
+    expect(element.getAttribute("tabindex")).toBe("0");
   });
 });
 
 describe("clearScroller", () => {
-  it("removes the mark and the tab stop it gave", () => {
+  it("removes the mark and the tabindex it gave", () => {
     const element = scroller();
     overflow(element, { content: 300 });
     markScroller({}, element);
     clearScroller(element);
     expect(element.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
     expect(element.hasAttribute("tabindex")).toBe(false);
+    element.append(document.createElement("button"));
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("-1");
+    clearScroller(element);
+    expect(element.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(element.hasAttribute("tabindex")).toBe(false);
+    // Cleared, a tabindex the game sets later is the game's.
+    element.tabIndex = -1;
+    markScroller({}, element);
+    clearScroller(element);
+    expect(element.getAttribute("tabindex")).toBe("-1");
   });
 });
 

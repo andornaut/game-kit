@@ -6,13 +6,15 @@ import { watchRefits } from "./actionGroup.ts";
 // content is taller than it with SCROLLS_ATTRIBUTE, measured without the reserve first. A marked
 // scroller reserves --ui-scroll-reserve base px at its end (ui.css), and one without a focusable
 // control of its own takes tabindex 0, so a keyboard can reach and scroll it; it loses both once
-// it fits. A scroller holding a control stays out of the Tab order, since focusing the control
-// scrolls it into view. A tabindex the game sets is left alone. While a marked scroller holds the
-// focus, Up and Down scroll it rather than step the focus (ui/focusKeys scrollsFocused). A key's
-// focus draws the focus ring's bands inside its edge, under its content (ui.css). bindScroller
-// marks again on each refit. With ringRoom, the scroller keeps the focus ring's depth as room
-// inside each edge (ui.css), so a ring drawn outside a row at the list's edge stays inside its
-// clip and its own ring fills the room around its content instead of lying under it.
+// it fits. A scroller holding a control takes tabindex -1 instead, which keeps it out of the Tab
+// order in every engine (Firefox gives a scroll container a tab stop of its own otherwise), since
+// focusing the control scrolls it into view. A tabindex the game sets is left alone. While a
+// marked scroller holds the focus, Up and Down scroll it rather than step the focus
+// (ui/focusKeys scrollsFocused). A key's focus draws the focus ring's bands inside its edge, under
+// its content (ui.css). bindScroller marks again on each refit. With ringRoom, the scroller keeps
+// the focus ring's depth as room inside each edge (ui.css), so a ring drawn outside a row at the
+// list's edge stays inside its clip and its own ring fills the room around its content instead of
+// lying under it.
 
 // On a scroller that keeps the focus ring's depth as room inside each edge (ScrollerOptions
 // ringRoom).
@@ -32,7 +34,7 @@ const FOCUSABLE = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
-// The scrollers given a tab stop here, and only those it takes away again.
+// The scrollers given a tabindex here, and only those it takes away again.
 const tabStops = new WeakSet<HTMLElement>();
 
 export interface ScrollerOptions {
@@ -72,8 +74,8 @@ function holdsFocusable(scroller: HTMLElement): boolean {
 // Marks scroller with SCROLLS_ATTRIBUTE while its content is taller than it, measured without the
 // reserve first, then with it; options.fit places the content again after each change of the
 // reserve. options.ringRoom sets or removes the ring room mark first, so the measure includes it.
-// A scrolling scroller without a focusable control and without a tabindex of the game's takes
-// tabindex 0, which it loses once it fits. Returns whether it scrolls.
+// A scrolling scroller without a tabindex of the game's takes tabindex 0, or -1 while it holds a
+// focusable control, and loses it once it fits. Returns whether it scrolls.
 export function markScroller(options: ScrollerOptions, scroller: HTMLElement): boolean {
   const { fit, ringRoom } = options;
   if (ringRoom !== undefined) {
@@ -90,8 +92,8 @@ export function markScroller(options: ScrollerOptions, scroller: HTMLElement): b
   }
   const owned = tabStops.has(scroller);
   if (owned || !scroller.hasAttribute("tabindex")) {
-    if (scrolls && !holdsFocusable(scroller)) {
-      scroller.tabIndex = 0;
+    if (scrolls) {
+      scroller.tabIndex = holdsFocusable(scroller) ? -1 : 0;
       tabStops.add(scroller);
     } else if (owned) {
       scroller.removeAttribute("tabindex");
@@ -102,7 +104,7 @@ export function markScroller(options: ScrollerOptions, scroller: HTMLElement): b
 }
 
 // Removes markScroller's marks from scroller, for one that no longer scrolls natively: the
-// attribute and a tab stop markScroller gave it. The ring room mark stays.
+// attribute and a tabindex markScroller gave it. The ring room mark stays.
 export function clearScroller(scroller: HTMLElement): void {
   scroller.removeAttribute(SCROLLS_ATTRIBUTE);
   if (tabStops.delete(scroller)) {

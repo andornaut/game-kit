@@ -162,9 +162,9 @@ try {
     assert.equal(long.faces[1]!.right - long.faces[1]!.left, 284);
     assert(long.faces[0]!.bottom - long.faces[0]!.top > few.faces[0]!.bottom - few.faces[0]!.top);
     // Six choices overflow the column: it scrolls and the stack refits 12 narrower at most, the
-    // column staying out of the Tab order since its choices take the focus.
+    // column staying out of the Tab order (tabindex -1) since its choices take the focus.
     assert.equal(many.marked, true);
-    assert.equal(many.tabIndex, null);
+    assert.equal(many.tabIndex, "-1");
     const manyWidest = Math.ceil(Math.max(...many.natural));
     assert.equal(many.faces[0]!.right - many.faces[0]!.left, Math.min(manyWidest, 284 - 12));
     assert.deepEqual(many.focus, ["One", "Two", "Three", "Four", "Five", "Leave"]);

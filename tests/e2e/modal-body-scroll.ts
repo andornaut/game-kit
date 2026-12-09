@@ -191,7 +191,7 @@ try {
       frame.card.focus();
       return laidOut;
     });
-    assert.deepEqual(rows, { marked: true, paddingRight: "12px", tabIndex: null });
+    assert.deepEqual(rows, { marked: true, paddingRight: "12px", tabIndex: "-1" });
     const clipped: string[] = [];
     // Each Tab follows the last, so the steps run in order.
     for (let row = 1; row <= 10; row += 1) {
