@@ -101,6 +101,15 @@ describe("createDialoguePanel", () => {
     expect(next.style.getPropertyValue("--ui-action-x")).toBe(String(408 - 80));
   });
 
+  it("puts the portrait on the speaker's side, page by page", () => {
+    const { view } = panel();
+    expect(view.lead.dataset.uiDialogueSide).toBe("start");
+    view.setSide("end");
+    expect(view.lead.dataset.uiDialogueSide).toBe("end");
+    view.setSide("start");
+    expect(view.lead.dataset.uiDialogueSide).toBe("start");
+  });
+
   it("drops a hidden Skip from the header", () => {
     const { close, skip, view } = panel();
     skip.hidden = true;
@@ -198,11 +207,73 @@ describe("createHostedDialoguePanel", () => {
     );
   });
 
+  it("sets the portrait's side on the lead column", () => {
+    const { view } = hosted();
+    expect(view.lead.dataset.uiDialogueSide).toBe("start");
+    view.setSide("end");
+    expect(view.lead.dataset.uiDialogueSide).toBe("end");
+  });
+
+  // Chibi's compact top panel: 480 across with no choices column, its paging row 688 across the
+  // view's bottom in the game's own container.
+  function paged() {
+    const button = (name: string) => {
+      const element = document.createElement("button");
+      element.textContent = name;
+      return element;
+    };
+    const [previous, next] = ["Previous", "Next"].map(button);
+    const host = document.createElement("div");
+    const pagingHost = document.createElement("div");
+    document.body.append(host, pagingHost);
+    const view = createHostedDialoguePanel({ next: next!, pagingHost, previous: previous! }, host);
+    sized(previous!, { height: 48, width: 100 });
+    sized(next!, { height: 48, width: 80 });
+    return { host, next: next!, pagingHost, previous: previous!, view };
+  }
+
+  it("puts the paging row in a paging host across its own width", () => {
+    const { host, next, pagingHost, previous, view } = paged();
+    expect([...view.element.children]).toEqual([view.lead, view.choices]);
+    expect(view.element.dataset.uiDialoguePaging).toBe("hosted");
+    expect(pagingHost.lastElementChild).toBe(view.paging.element);
+    expect([...document.querySelectorAll("button")]).toEqual([previous, next]);
+    const paging = view.layout({ gap: 0, lead: 480, paging: 688, width: 480 });
+    expect(paging.group.width).toBe(688);
+    expect(paging.actions[0]).toMatchObject({ face: { width: 100, x: 0 }, key: previous });
+    expect(paging.actions[1]).toMatchObject({ face: { width: 80, x: 608 }, key: next });
+    previous.hidden = true;
+    expect(view.layout({ gap: 0, lead: 480, paging: 688, width: 480 }).actions[1]).toMatchObject({
+      face: { x: 608 },
+      key: next,
+    });
+    view.dispose();
+    expect(host.childElementCount).toBe(0);
+    expect(pagingHost.childElementCount).toBe(0);
+  });
+
+  it("takes a paging width exactly when it has a paging host", () => {
+    expect(() => paged().view.layout({ lead: 200, width: 600 })).toThrow(RangeError);
+    expect(() => paged().view.layout({ gap: 0, lead: 480, paging: 0, width: 480 })).toThrow(
+      RangeError,
+    );
+    expect(() => paged().view.layout({ gap: 8, lead: 480, paging: 688, width: 480 })).toThrow(
+      RangeError,
+    );
+    expect(() => hosted().view.layout({ lead: 200, paging: 688, width: 600 })).toThrow(RangeError);
+  });
+
   it("lays the lead column beside the choices over the paging row at --ui-unit", () => {
     const css = readFileSync(join(import.meta.dirname, "modalFrame.css"), "utf8");
     const rule = /:where\(\.ui-dialogue-panel\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toContain("--ui-modal-length: calc(var(--ui-unit, 1) * 1px);");
     expect(rule).toContain("calc(var(--ui-dialogue-lead) * var(--ui-modal-length))");
     expect(rule).toContain("gap: calc(var(--ui-dialogue-panel-gap) * var(--ui-modal-length));");
+    expect(css).toMatch(
+      /:where\(\.ui-dialogue-panel\[data-ui-dialogue-paging="hosted"\]\) \{\s*grid-template-rows: minmax\(0, 1fr\);/,
+    );
+    expect(css).toMatch(
+      /:where\(\.ui-dialogue-lead\[data-ui-dialogue-side="end"\] > \.ui-dialogue-portrait\) \{\s*align-self: flex-end;/,
+    );
   });
 });

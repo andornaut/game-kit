@@ -23,8 +23,10 @@ import {
 // control last in focus order, so focus runs Skip, the lead column, the choices, Previous, Next,
 // then the close control. Hosted (createHostedDialoguePanel), the same parts fill a container in
 // a card or frame the game already has, which keeps its own header, footer and close; focus runs
-// the lead column, the choices, Previous, then Next. The game's buttons (createButton) decide
-// their own visibility: a hidden Previous, Next or Skip takes no place.
+// the lead column, the choices, Previous, then Next; a paging host the game gives takes Previous
+// and Next out of the panel to the game's place for them. The game's buttons (createButton) decide
+// their own visibility: a hidden Previous, Next or Skip takes no place. setSide puts the portrait
+// on the speaker's side of the lead column, page by page.
 
 export const DIALOGUE_PORTRAIT_CLASS = "ui-dialogue-portrait";
 export const DIALOGUE_SPEAKER_CLASS = "ui-dialogue-speaker";
@@ -33,6 +35,9 @@ export const DIALOGUE_LEAD_CLASS = "ui-dialogue-lead";
 export const DIALOGUE_CHOICES_CLASS = "ui-dialogue-choices";
 export const DIALOGUE_PANEL_CLASS = "ui-dialogue-panel";
 export const DIALOGUE_PAGING_CLASS = "ui-dialogue-paging";
+
+// The lead column's side the portrait takes: the start edge or the end edge.
+export type DialogueSide = "end" | "start";
 
 export interface DialoguePanelOptions extends ModalFrameOptions {
   // The game's Previous (secondary) and Next (primary) buttons, and an optional Skip.
@@ -65,6 +70,9 @@ export interface DialogueParts {
   readonly words: HTMLElement;
   // The page's choices, stacked.
   readonly choices: HTMLElement;
+  // Puts the portrait at side of the lead column (data-ui-dialogue-side), "start" until set, such
+  // as the speaker's side for each page. The game's stylesheet places the speaker and words by it.
+  setSide(side: DialogueSide): void;
 }
 
 export interface DialoguePanelView extends DialogueParts {
@@ -97,7 +105,11 @@ function createParts(document: Document): DialogueParts {
   const words = part("p", `${DIALOGUE_WORDS_CLASS} ${textRoleClass("body")}`);
   words.setAttribute("aria-live", "polite");
   lead.append(portrait, speaker, words);
-  return { choices: part("div", DIALOGUE_CHOICES_CLASS), lead, portrait, speaker, words };
+  const setSide = (side: DialogueSide) => {
+    lead.dataset.uiDialogueSide = side;
+  };
+  setSide("start");
+  return { choices: part("div", DIALOGUE_CHOICES_CLASS), lead, portrait, setSide, speaker, words };
 }
 
 // Previous at the row's start edge (secondary) and Next at its end (primary), each measured by
@@ -149,6 +161,9 @@ export interface HostedDialoguePanelOptions {
   // The game's Previous (secondary) and Next (primary) buttons. The host places any Skip.
   readonly previous: HTMLElement;
   readonly next: HTMLElement;
+  // A container the game places for the paging row, such as a row across the view's bottom
+  // outside the panel. Unset, the paging row is the panel's, under the choices.
+  readonly pagingHost?: HTMLElement;
 }
 
 // The hosted panel's room, in whole units at the host's --ui-unit.
@@ -160,30 +175,39 @@ export interface HostedDialogueContext {
   // Between the lead column and the choices and paging, and between the choices and the paging.
   // Default MODAL_FRAME.gap, as in the framed panel.
   readonly gap?: number;
+  // The paging row's width in its paging host, which it needs; without a paging host the row
+  // takes the room beside the lead column.
+  readonly paging?: number;
 }
 
 export interface HostedDialoguePanelView extends DialogueParts {
-  // The panel, the host's last child: the lead column beside the choices over the paging row.
+  // The panel, the host's last child: the lead column beside the choices over the paging row, or
+  // beside the choices alone with a paging host.
   readonly element: HTMLElement;
-  // The paging row's action group, holding Previous and Next.
+  // The paging row's action group, holding Previous and Next: the panel's last child, or the
+  // paging host's.
   readonly paging: ActionGroupView;
-  // Measures the shown Previous and Next and places them in the room beside the lead column. Lay
-  // out again after the width, the buttons' visibility or the fonts change. Throws RangeError on
-  // lengths that are not whole units or leave the choices no room.
+  // Measures the shown Previous and Next and places them in the room beside the lead column, or
+  // across the paging width in a paging host. Lay out again after the widths, the buttons'
+  // visibility or the fonts change. Throws RangeError on lengths that are not whole units, leave
+  // the paging row no room, or a paging width without a paging host or the reverse. With a paging
+  // host the lead column may take the whole width, leaving no choices column.
   layout(context: HostedDialogueContext): ActionArrangement<HTMLElement>;
-  // Removes the panel from the host and releases the paging group. The buttons stay the game's.
+  // Removes the panel and the paging row from their hosts and releases the paging group. The
+  // buttons stay the game's.
   dispose(): void;
 }
 
 // The dialogue panel's parts in host, a container in a card or frame the game already has, such as
 // a modal frame's body content. The panel fills the host's width; with a definite height, the lead
-// column and the choices each scroll their content when taller. Load modalFrame.css and
-// actionGroup.css.
+// column and the choices each scroll their content when taller. With options.pagingHost the paging
+// row fills that host instead, such as a compact top panel whose Previous and Next sit on a row
+// across the view's bottom. Load modalFrame.css and actionGroup.css.
 export function createHostedDialoguePanel(
   options: HostedDialoguePanelOptions,
   host: HTMLElement,
 ): HostedDialoguePanelView {
-  const { next, previous } = options;
+  const { next, pagingHost, previous } = options;
   distinct([next, previous]);
   const document = host.ownerDocument;
   const parts = createParts(document);
@@ -191,19 +215,37 @@ export function createHostedDialoguePanel(
   element.className = DIALOGUE_PANEL_CLASS;
   const paging = createActionGroup(document, { className: DIALOGUE_PAGING_CLASS });
   paging.element.append(previous, next);
-  element.append(parts.lead, parts.choices, paging.element);
+  element.append(parts.lead, parts.choices);
+  if (pagingHost === undefined) {
+    element.append(paging.element);
+  } else {
+    element.dataset.uiDialoguePaging = "hosted";
+    pagingHost.append(paging.element);
+  }
   host.append(element);
   return {
     ...parts,
     dispose() {
       paging.dispose();
+      paging.element.remove();
       element.remove();
     },
     element,
     layout(context) {
-      const { gap = MODAL_FRAME.gap, lead, width } = context;
+      const { gap = MODAL_FRAME.gap, lead, paging: pagingWidth, width } = context;
       const room = width - lead - gap;
-      if (![gap, lead, width].every(Number.isInteger) || gap < 0 || lead < 1 || room < 1) {
+      const hosted = pagingHost !== undefined;
+      if (hosted !== (pagingWidth !== undefined)) {
+        throw new RangeError("A hosted dialogue panel takes a paging width with a paging host");
+      }
+      const row = pagingWidth ?? room;
+      if (
+        ![gap, lead, row, width].every(Number.isInteger) ||
+        gap < 0 ||
+        lead < 1 ||
+        room < 0 ||
+        row < 1
+      ) {
         throw new RangeError(
           "A hosted dialogue panel needs whole lengths with room beside its lead",
         );
@@ -213,7 +255,7 @@ export function createHostedDialoguePanel(
         { "--ui-dialogue-lead": lead, "--ui-dialogue-panel-gap": gap },
         element,
       );
-      return paging.arrange({ variant: "footer", width: room }, actions);
+      return paging.arrange({ variant: "footer", width: row }, actions);
     },
     paging,
   };
