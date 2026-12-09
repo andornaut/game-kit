@@ -69,6 +69,20 @@ holds only what differs:
 (`conflictingRules`, over `pathPatternsOverlap`), so a game rule left beside the preset cannot
 send a joined `Cache-Control`. Rule comments in `_headers` come from the preset.
 
+## Game config defaults
+
+`build/gameConfig`'s `gameViteConfig` returns a game's whole Vite and Vitest config. Beyond the
+layout (`pages/` as root, `public/`, `src/`, `dist/`), Phaser's own chunk and the build
+constants, it sets these Vitest defaults, which a game overrides by spreading the result:
+
+- `include: ["src/**/*.test.ts"]`: the game's own tests, not those of installed packages.
+- `maxWorkers: 4`: at most four test files at once, the CPU limit of the check containers.
+- `server.deps.inline: ["@andornaut/game-kit"]`: the kit's `phaser/` adapters import `phaser`
+  at runtime, so a test's `vi.mock("phaser")` reaches them only when the kit is inlined.
+
+It leaves `build.copyPublicDir` at Vite's default, so a game without a public files plugin
+still ships `public/`. `publicFilesPlugin` turns the copy off itself.
+
 ## Hashed icons
 
 `hashedIconsPlugin({ icons, webManifest })` writes each listed icon again under its

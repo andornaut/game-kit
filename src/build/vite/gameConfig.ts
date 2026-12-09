@@ -105,7 +105,12 @@ export async function gameViteConfig<Modules>(
     test: {
       environment: "node",
       include: ["src/**/*.test.ts"],
+      // At most four test files run at once, the CPU limit of the games' check containers.
+      maxWorkers: 4,
       root: repoPath("."),
+      // The kit's phaser/ adapters import phaser at runtime. Inlining the kit lets a test's
+      // vi.mock("phaser") reach them; an external kit module would load the real Phaser.
+      server: { deps: { inline: ["@andornaut/game-kit"] } },
       testTimeout: options.testTimeout,
     },
   };

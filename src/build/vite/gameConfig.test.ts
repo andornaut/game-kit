@@ -141,6 +141,12 @@ describe("gameViteConfig", () => {
     ["warns past the chunk limit", (built) => built.build?.chunkSizeWarningLimit, 1100],
     ["runs only game-owned tests", (built) => built.test?.include, ["src/**/*.test.ts"]],
     ["gives each test its time", (built) => built.test?.testTimeout, 30_000],
+    ["runs at most four test files at once", (built) => built.test?.maxWorkers, 4],
+    [
+      "inlines the kit so a Phaser mock reaches its adapters",
+      (built) => built.test?.server?.deps?.inline,
+      ["@andornaut/game-kit"],
+    ],
   ])("%s", (_case, read, expected) => {
     expect(read(config)).toEqual(expected);
   });

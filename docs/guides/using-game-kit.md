@@ -16,7 +16,7 @@ import { memoryStorage, type SaveStorage } from "@andornaut/game-kit/runtime/sav
 
 Choose a version from [GitHub releases](https://github.com/andornaut/game-kit/releases). Install the compiled archive by its versioned URL, `https://github.com/andornaut/game-kit/releases/download/v<version>/game-kit-<version>.tgz`, and commit the lockfile with its URL and integrity. For archive contents and source provenance, see [Release artifacts and consumer proof](development.md#release-artifacts-and-consumer-proof).
 
-Pure imports need no runtime peers. Phaser, TypeScript, Vite and Vitest are optional peers. The `phaser/` adapters use the game's `phaser` and `build/phaserUses` uses `typescript`. Vite plugins and `build/gameConfig` use `vite`. The `build/gameConfig` declaration also references `vitest/config`. Every `phaser/` adapter may import Phaser at runtime, so a game test that mocks it with `vi.mock("phaser")` must inline the kit with `test.server.deps.inline: ["@andornaut/game-kit"]`.
+Pure imports need no runtime peers. Phaser, TypeScript, Vite and Vitest are optional peers. The `phaser/` adapters use the game's `phaser` and `build/phaserUses` uses `typescript`. Vite plugins and `build/gameConfig` use `vite`. The `build/gameConfig` declaration also references `vitest/config`. Every `phaser/` adapter may import Phaser at runtime, so a game test that mocks it with `vi.mock("phaser")` needs the kit inlined. `gameViteConfig` sets `test.server.deps.inline: ["@andornaut/game-kit"]`; a game with its own Vitest config sets it itself.
 
 ## Graphics status
 
