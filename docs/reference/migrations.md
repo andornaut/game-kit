@@ -4,8 +4,9 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Hosted dialogue panel region and speaker heading in 0.128.0
+## Hosted dialogue panel, root-free holds and shared Size in 0.128.0
 
+- Root-free `bindAction`, `bindActionView` and `bindHoldAction` (`runtime/web/ui/dom/actionRoot`) hold with no live action root above them, at `DEFAULT_HOLD_MS` (500) and `DEFAULT_SLOP_PX` (10), or at the binding's own context-first `{ holdMs, slopPx }`; a live root above still applies its own rules, and a press holds once. `installCrashScreen` and `mountLoadingFailure` default `bindHoldAction` to the root-free one, so Reload, Copy and Retry hold with no game root. Delete game recovery hold binders and omit the option, or pass `(action) => bindHoldAction({ holdMs, slopPx }, action)` for a different rule. `mountGraphicsStatus` still takes an explicit `bindHoldAction` or `createCopyAction`.
 - `runtime/rect` exports `Size` (`Readonly<Pick<Rect, "height" | "width">>`), the type the play-view and render-scale functions take; delete local size types.
 - `createHostedDialoguePanel` takes `region`: the panel, or the named region, carries `data-ui-dialogue-region` (`DIALOGUE_REGION_ATTRIBUTE`) and shows the modal card's inset ring after a key. Delete game rules that remove the outline on that region.
 - Both dialogue panels take `speaker: { level }` (a whole number from 1 to 6, else `RangeError`) to make the speaker name a heading; the default stays a paragraph. Delete game `role="heading"` and `aria-level` writes on the speaker.
