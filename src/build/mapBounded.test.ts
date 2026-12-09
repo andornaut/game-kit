@@ -1,6 +1,6 @@
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { mapBounded } from "./mapBounded.ts";
+import { limitConcurrency, mapBounded } from "./mapBounded.ts";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -73,4 +73,46 @@ it.each([0, -1, 1.5, NaN, Infinity])("rejects invalid limit %s before mapping", 
   await expect(mapBounded(limit, mapper, [1])).rejects.toThrow(RangeError);
   await expect(mapBounded(limit, mapper, [])).rejects.toThrow(RangeError);
   expect(mapper).not.toHaveBeenCalled();
+});
+
+describe("limitConcurrency", () => {
+  it("shares one limit across callers and starts waiting calls in call order", async () => {
+    const pending = new Map<string, ReturnType<typeof deferred<string>>>();
+    const read = vi.fn((name: string) => {
+      const call = deferred<string>();
+      pending.set(name, call);
+      return call.promise;
+    });
+    const limited = limitConcurrency(2, read);
+    const first = limited("a");
+    const second = limited("b");
+    // Another caller fanning out over the same limited function.
+    const others = ["c", "d"].map(async (name) => limited(name));
+    expect(read.mock.calls).toEqual([["a"], ["b"]]);
+
+    pending.get("b")!.resolve("B");
+    await expect(second).resolves.toBe("B");
+    expect(read.mock.calls).toEqual([["a"], ["b"], ["c"]]);
+
+    pending.get("a")!.reject(new Error("a failed"));
+    await expect(first).rejects.toThrow("a failed");
+    expect(read.mock.calls).toEqual([["a"], ["b"], ["c"], ["d"]]);
+
+    pending.get("c")!.resolve("C");
+    pending.get("d")!.resolve("D");
+    await expect(Promise.all(others)).resolves.toEqual(["C", "D"]);
+
+    // Every slot is free again.
+    const later = ["e", "f"].map(async (name) => limited(name));
+    expect(read.mock.calls.slice(4)).toEqual([["e"], ["f"]]);
+    pending.get("e")!.resolve("E");
+    pending.get("f")!.resolve("F");
+    await expect(Promise.all(later)).resolves.toEqual(["E", "F"]);
+  });
+
+  it("refuses a limit that is not a positive integer", () => {
+    for (const limit of [0, 1.5, Number.NaN]) {
+      expect(() => limitConcurrency(limit, async () => 0)).toThrow(RangeError);
+    }
+  });
 });

@@ -16,6 +16,14 @@ result and stops that worker. Other workers can still take new items, so the
 rejection does not mean all mapper work has finished. Callers supply their own
 limit, including any file-read cap.
 
+`limitConcurrency(limit, fn)` from the same module returns `fn` with at most
+`limit` calls in flight across every caller of the returned function, for work
+that callers fan out independently, such as one file reader shared by several
+build steps. A call made at the limit waits, in call order, for an earlier call
+to settle. Each call settles with its own `fn` result, and a rejection frees its
+slot for the next waiting call. A limit that is not a positive integer throws a
+`RangeError`.
+
 ## Dependency closure
 
 `build/precacheList`'s `bundleDependencies(bundle, entryFileNames)` returns every bundle file
