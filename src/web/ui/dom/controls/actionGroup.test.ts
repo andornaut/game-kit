@@ -650,6 +650,32 @@ describe("bindActionGroupFit", () => {
     body.remove();
   });
 
+  it("fits again when the fonts finish loading and when an action is shown or hidden", async () => {
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    try {
+      const { actions, body, group, later, setWidth } = fitFixture();
+      const fit = bindActionGroupFit({}, group, actions);
+      fit.fit();
+      setWidth(200);
+      fonts.dispatchEvent(new Event("loadingdone"));
+      expect(value(group.element, "--ui-action-group-width")).toBe("180");
+      expect(value(later.element, "--ui-action-width")).toBe("");
+      later.element.hidden = false;
+      await Promise.resolve();
+      expect(value(later.element, "--ui-action-width")).toBe("70");
+      fit.dispose();
+      setWidth(300);
+      fonts.dispatchEvent(new Event("loadingdone"));
+      later.element.hidden = true;
+      await Promise.resolve();
+      expect(value(group.element, "--ui-action-group-width")).toBe("180");
+      body.remove();
+    } finally {
+      Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
   it("wraps a face wider than the room at the height it measures at the room's width", () => {
     const { actions, back, body, group } = fitFixture();
     back.button.style.width = "100px";

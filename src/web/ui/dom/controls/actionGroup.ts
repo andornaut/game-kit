@@ -488,7 +488,7 @@ export interface ActionGroupFit {
   // Measures and arranges the actions now. Undefined, changing nothing, while the group is not
   // shown or a shown face measures empty (not laid out yet).
   fit(): ActionArrangement<HTMLElement> | ActionGridArrangement<HTMLElement> | undefined;
-  // Stops fitting on window events. The group and its placement stay.
+  // Stops fitting on window, font and hidden changes. The group and its placement stay.
   dispose(): void;
 }
 
@@ -507,8 +507,10 @@ function parentRoom(padding: "content" | "padding", unit: number, parent: HTMLEl
 
 // Fits group to its room: measures the shown faces, takes the room from the parent (or the
 // caller), lets the caller adjust the arrangement, and arranges or arranges as a grid; then again
-// on each window resize and options.events. actions() lists the actions in the caller's order at
-// each fit. The caller fits it when it shows or a label changes.
+// on each window resize and options.events, each time the document's fonts finish loading
+// (document.fonts loadingdone), and when an action in the group is shown or hidden (its hidden
+// attribute). actions() lists the actions in the caller's order at each fit. The caller fits it
+// when it shows or a label changes.
 export function bindActionGroupFit(
   options: ActionGroupFitOptions,
   group: ActionGroupView,
@@ -625,14 +627,40 @@ export function bindActionGroupFit(
   for (const type of events) {
     view?.addEventListener(type, fit);
   }
+  const stopRefits = watchRefits(fit, element);
   return {
     dispose() {
       disposed = true;
       for (const type of events) {
         view?.removeEventListener(type, fit);
       }
+      stopRefits();
     },
     fit,
+  };
+}
+
+// Calls fit each time the document's fonts finish loading and after an element in subtree is
+// shown or hidden, once per batch of changes, until the returned removal. Changes fit makes itself
+// are dropped.
+export function watchRefits(fit: () => unknown, subtree: HTMLElement): () => void {
+  const { fonts } = subtree.ownerDocument as Partial<Pick<Document, "fonts">>;
+  const refit = () => {
+    fit();
+  };
+  fonts?.addEventListener("loadingdone", refit);
+  const Observer = subtree.ownerDocument.defaultView?.MutationObserver;
+  const observer =
+    Observer === undefined
+      ? undefined
+      : new Observer(() => {
+          fit();
+          observer!.takeRecords();
+        });
+  observer?.observe(subtree, { attributeFilter: ["hidden"], attributes: true, subtree: true });
+  return () => {
+    fonts?.removeEventListener("loadingdone", refit);
+    observer?.disconnect();
   };
 }
 

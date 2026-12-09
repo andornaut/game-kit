@@ -64,6 +64,38 @@ describe("mountModalCard", () => {
     expect(frame.card.style.getPropertyValue("--ui-modal-card-width")).toBe("368");
   });
 
+  it("fits again when the fonts finish loading and when an element in the card is shown or hidden", async () => {
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    try {
+      const frame = card();
+      let width = 960;
+      const fits = vi.fn(() => ({ height: 540, width, x: 0, y: 0 }));
+      const mounted = mountModalCard(
+        { content: fits, families: FAMILIES, family: "medium" },
+        frame,
+      );
+      mounted.fit();
+      width = 400;
+      fonts.dispatchEvent(new Event("loadingdone"));
+      expect(frame.card.style.getPropertyValue("--ui-modal-card-width")).toBe("368");
+      const row = document.createElement("p");
+      frame.content.append(row);
+      await Promise.resolve();
+      const before = fits.mock.calls.length;
+      row.hidden = true;
+      await Promise.resolve();
+      expect(fits.mock.calls.length).toBe(before + 1);
+      mounted.dispose();
+      row.hidden = false;
+      fonts.dispatchEvent(new Event("loadingdone"));
+      await Promise.resolve();
+      expect(fits.mock.calls.length).toBe(before + 1);
+    } finally {
+      Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
   it("keeps the last layout when the room is too small and reports the miss", () => {
     const frame = card();
     const misses: RangeError[] = [];

@@ -1,11 +1,12 @@
 import type { Rect } from "../../../../rect.ts";
 import { MODAL_FRAME, type ModalWidthFamilies } from "../../../../ui/layout/modalFrame.ts";
+import { watchRefits } from "../controls/actionGroup.ts";
 import type { DomModalFrameContext, ModalFrameParts, ModalFrameView } from "./modalFrame.ts";
 
 // A self-fitting card on a modal frame: the frame laid out at the content rect the game reports
 // at each fit, at its width family, again on each refit event (such as the window's resize, the
-// game's view scale change and the document's font loads), keeping the last layout when the room
-// is too small.
+// game's view scale change), each time the document's fonts finish loading and when an element in
+// the card is shown or hidden, keeping the last layout when the room is too small.
 
 export interface ModalCardContext {
   // The game's content rect in the frame's units at this fit, or undefined while the card cannot
@@ -34,7 +35,7 @@ export interface ModalCardView {
   // The body height in units the card could take at the last fit: the content rect less the
   // margins, the header and the footer. Undefined before any fits.
   bodyRoom(): number | undefined;
-  // Removes the refit listeners. The frame stays the game's.
+  // Removes the refit listeners and observers. The frame stays the game's.
   dispose(): void;
 }
 
@@ -83,6 +84,7 @@ export function mountModalCard(context: ModalCardContext, frame: ModalFrameView)
   for (const { target, type } of context.refit ?? []) {
     target.addEventListener(type, onRefit);
   }
+  const stopRefits = watchRefits(fit, frame.card);
   return {
     bodyRoom() {
       if (last === undefined) {
@@ -100,6 +102,7 @@ export function mountModalCard(context: ModalCardContext, frame: ModalFrameView)
       for (const { target, type } of context.refit ?? []) {
         target.removeEventListener(type, onRefit);
       }
+      stopRefits();
     },
     fit,
     setFamily(next) {
