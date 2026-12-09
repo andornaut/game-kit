@@ -257,9 +257,21 @@ describe("compactCount", () => {
 
   it.each<[string, CompactCountOptions]>([
     ["no units", { ...PILL, units: [] }],
-    ["falling units", { ...PILL, units: [{ size: 1000, suffix: "k" }, { size: 10, suffix: "d" }] }],
+    [
+      "falling units",
+      {
+        ...PILL,
+        units: [
+          { size: 1000, suffix: "k" },
+          { size: 10, suffix: "d" },
+        ],
+      },
+    ],
     ["a fractional unit", { ...PILL, units: [{ size: 0.5, suffix: "h" }] }],
-    ["a negative decimalsBelow", { ...PILL, units: [{ decimalsBelow: -1, size: 1000, suffix: "k" }] }],
+    [
+      "a negative decimalsBelow",
+      { ...PILL, units: [{ decimalsBelow: -1, size: 1000, suffix: "k" }] },
+    ],
     ["a most of 0", { ...PILL, units: [{ most: 0, size: 1000, suffix: "k" }] }],
   ])("refuses %s", (_, options) => {
     expect(() => compactCount(options, 5)).toThrow(RangeError);

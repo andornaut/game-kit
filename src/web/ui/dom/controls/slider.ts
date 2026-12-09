@@ -1,4 +1,5 @@
 import type { Rect } from "../../../../rect.ts";
+import { foregroundDirection } from "../../../../ui/focusKeys.ts";
 import {
   checkSliderStep,
   checkSliderSteps,
@@ -9,7 +10,6 @@ import {
   sliderStepAt,
   sliderStepForKey,
 } from "../../../../ui/layout/slider.ts";
-import { foregroundDirection } from "../../../../ui/focusKeys.ts";
 import { type FrameTurn, pageToGame } from "../../../../view/index.ts";
 import { focusTarget } from "../focusModality.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";

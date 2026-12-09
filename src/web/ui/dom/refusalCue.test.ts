@@ -107,29 +107,30 @@ describe("refuse", () => {
 });
 
 describe("refusalPose", () => {
-  it.each<RefusalCue>([
-    CUE,
-    { ...CUE, shakeMs: 40 },
-    { ...CUE, shakeMs: 40, shakeShape: "yoyo" },
-  ])("has the DOM cue's phase every ms of %j", (cue) => {
-    const element = document.createElement("button");
-    refuse(cue, false, element);
-    const side = { back: 1, left: -1, out: 1, right: 1 } as const;
-    for (let ms = 0; ms <= cue.steps * cue.stepMs; ms++) {
-      const pose = refusalPose(cue, false, ms);
-      const shake = element.getAttribute("data-ui-refusal-shake");
-      expect(pose === null).toBe(shake === null);
-      if (pose !== null && shake !== null) {
-        expect(pose.tinted).toBe(element.hasAttribute("data-ui-refusal-red"));
-        const stroke = shake as keyof typeof side;
-        if (cue.shakeShape === "yoyo") {
-          // Out moves toward the shake and back toward rest, which CSS animates.
-          expect(stroke).toBe(Math.floor(ms / (cue.shakeMs ?? cue.stepMs)) % 2 === 0 ? "out" : "back");
-        } else {
-          expect(Math.sign(pose.shake)).toBe(side[stroke]);
+  it.each<RefusalCue>([CUE, { ...CUE, shakeMs: 40 }, { ...CUE, shakeMs: 40, shakeShape: "yoyo" }])(
+    "has the DOM cue's phase every ms of %j",
+    (cue) => {
+      const element = document.createElement("button");
+      refuse(cue, false, element);
+      const side = { back: 1, left: -1, out: 1, right: 1 } as const;
+      for (let ms = 0; ms <= cue.steps * cue.stepMs; ms++) {
+        const pose = refusalPose(cue, false, ms);
+        const shake = element.getAttribute("data-ui-refusal-shake");
+        expect(pose === null).toBe(shake === null);
+        if (pose !== null && shake !== null) {
+          expect(pose.tinted).toBe(element.hasAttribute("data-ui-refusal-red"));
+          const stroke = shake as keyof typeof side;
+          if (cue.shakeShape === "yoyo") {
+            // Out moves toward the shake and back toward rest, which CSS animates.
+            expect(stroke).toBe(
+              Math.floor(ms / (cue.shakeMs ?? cue.stepMs)) % 2 === 0 ? "out" : "back",
+            );
+          } else {
+            expect(Math.sign(pose.shake)).toBe(side[stroke]);
+          }
         }
+        vi.advanceTimersByTime(1);
       }
-      vi.advanceTimersByTime(1);
-    }
-  });
+    },
+  );
 });

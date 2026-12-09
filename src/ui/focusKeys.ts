@@ -115,8 +115,13 @@ export function stepGridFocus(
   direction: FocusDirection,
   focus: GridFocus | null,
 ): GridFocus {
-  if (rowLengths.length === 0 || !rowLengths.every((length) => Number.isInteger(length) && length >= 1)) {
-    throw new RangeError(`Grid rows ${rowLengths.join(", ")} must each hold a whole number of items`);
+  if (
+    rowLengths.length === 0 ||
+    !rowLengths.every((length) => Number.isInteger(length) && length >= 1)
+  ) {
+    throw new RangeError(
+      `Grid rows ${rowLengths.join(", ")} must each hold a whole number of items`,
+    );
   }
   if (focus === null) {
     return { column: 0, row: 0 };
