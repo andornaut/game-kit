@@ -9,8 +9,9 @@
 // config, so the config modules can import kit plugins such as phaserBuildPlugin.
 //
 // The game's repository is laid out as: pages/ (Vite's root; each HTML page's path under it is its
-// URL, and pages load modules as /src/...), public/ (copied as is), src/, and package.json (its
-// version is __APP_VERSION__). The build writes dist/. Vitest runs the game's own src/ tests.
+// URL, and pages load modules as /src/...), public/ (copied as is, unless publicFilesPlugin ships
+// only the files the output names), src/, and package.json (its version is __APP_VERSION__). The
+// build writes dist/. Vitest runs the game's own src/ tests.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 

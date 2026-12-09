@@ -15,12 +15,35 @@ export interface BundleFile {
   viteMetadata?: { importedAssets: ReadonlySet<string>; importedCss: ReadonlySet<string> };
 }
 
-const ROOT_RELATIVE_ATTRIBUTE = /\s(?:href|src)="(\/[^"/][^"]*)"/g;
+// A root-relative URL as a src or href attribute's double- or single-quoted value, or as a CSS
+// url()'s quoted or unquoted value.
+const ROOT_RELATIVE_URL = new RegExp(
+  [
+    String.raw`\s(?:href|src)\s*=\s*(?:"(\/[^"/][^"]*)"|'(\/[^'/][^']*)')`,
+    String.raw`\burl\(\s*(?:"(\/[^"/][^"]*)"|'(\/[^'/][^']*)'|(\/[^\s"'()/][^\s"'()]*))\s*\)`,
+  ].join("|"),
+  "gi",
+);
 
-// Root-relative src and href values in a built HTML page, in document order without repeats.
-// Protocol-relative URLs (//host/...) are another origin and are left out.
-export function rootRelativeUrls(html: string): string[] {
-  const urls = Array.from(html.matchAll(ROOT_RELATIVE_ATTRIBUTE), (match) => match[1] ?? "");
+// Root-relative URLs in a built page or stylesheet: src and href attribute values in double or
+// single quotes, and CSS url() values, in text order without repeats. Protocol-relative URLs
+// (//host/...) are another origin and are left out.
+export function rootRelativeUrls(text: string): string[] {
+  const urls = Array.from(
+    text.matchAll(ROOT_RELATIVE_URL),
+    (match) => match.slice(1).find((url) => url !== undefined) ?? "",
+  );
+  return [...new Set(urls)];
+}
+
+// A root-relative URL opening a quoted string or a CSS url(), up to its query or fragment.
+const QUOTED_ROOT_RELATIVE_URL = /["'`(](\/[\w-][^"'`()\s?#]*)/g;
+
+// Root-relative URLs opening any quoted string or url() in a text, such as a script's string
+// literals, in text order without repeats. Broader than rootRelativeUrls, so it also finds a
+// value that names no file, such as a route.
+export function quotedRootRelativeUrls(text: string): string[] {
+  const urls = Array.from(text.matchAll(QUOTED_ROOT_RELATIVE_URL), (match) => match[1] ?? "");
   return [...new Set(urls)];
 }
 

@@ -81,6 +81,7 @@
     "./build/phaserUses": "./src/build/vite/phaserBuild/phaserUses.ts",
     "./build/precacheList": "./src/build/precacheList.ts",
     "./build/precachePlugin": "./src/build/vite/precache/precachePlugin.ts",
+    "./build/publicFilesPlugin": "./src/build/vite/publicFilesPlugin.ts",
     "./build/securityHeaders": "./src/build/securityHeaders.ts",
     "./build/securityHeadersPlugin": "./src/build/vite/securityHeadersPlugin.ts",
     "./build/webManifestPlugin": "./src/build/vite/webManifestPlugin.ts",

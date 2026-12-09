@@ -1,5 +1,6 @@
 import type { Plugin, ResolvedConfig } from "vite";
 
+import { mapLimit, READ_LIMIT } from "../../../mapLimit.ts";
 import {
   BUILD_POINTER_URL,
   buildArchivePartUrl,
@@ -46,6 +47,15 @@ export interface HashedFiles {
   readonly urls: readonly string[];
 }
 
+// The public directory as precachePlugin's publicFiles reads it, by root-relative URL.
+export interface PublicDirectory {
+  // Every file under a directory, such as "/art", as root-relative URLs in sorted order. A
+  // missing directory has none.
+  files(directory: string): Promise<string[]>;
+  // A file's bytes. Rejects for a missing or unreadable file.
+  read(url: string): Promise<Uint8Array>;
+}
+
 export type VerifiedJsonFamilySelection =
   | readonly string[]
   | {
@@ -84,6 +94,14 @@ export interface PrecachePluginOptions {
   // "play/index.html".
   pageHtmlFile: string;
   readonly policy: CachePolicy;
+  // Files of the public directory the page loads at runtime rather than links, such as a
+  // game's art, by root-relative URL. Called once the build's modules are loaded (buildEnd), so
+  // it can name files another plugin chose in buildStart. Each file is read with at most
+  // READ_LIMIT reads at once, written into the build output at its own URL and precached as a
+  // hashed file beside hashedFiles' URLs. directory.files lists a whole directory.
+  readonly publicFiles?: (
+    directory: PublicDirectory,
+  ) => readonly string[] | Promise<readonly string[]>;
   // The worker entry's source module, as an absolute path. It calls web/pwa/dom/serviceWorker's
   // runServiceWorker with the policy.
   serviceWorkerSource: string;
@@ -201,8 +219,9 @@ function packFiles(
 // Builds the service worker as one self-contained classic script, and writes the build's
 // manifest and pointer into the build output. The manifest, at buildManifestUrl(version), lists
 // every file the complete build needs offline with its full SHA-256 and byte size: the page, the
-// build output it loads, the public files it links, the web app manifest's icons and the hashed
-// files hashedFiles names, every sound alternative included; the page installs the alternatives
+// build output it loads, the public files it links, the web app manifest's icons, the public
+// files publicFiles names, which it also writes into the output, and the hashed files
+// hashedFiles names, every sound alternative included; the page installs the alternatives
 // of one format. The pointer, at BUILD_POINTER_URL, names the current version, its buildId and
 // its manifest URL. The version changes with any listed file's content and with the buildId,
 // sounds or boot files.
@@ -219,6 +238,7 @@ export function precachePlugin({
   packs,
   pageHtmlFile,
   policy,
+  publicFiles,
   serviceWorkerFileName = "sw.js",
   serviceWorkerSource,
   updateGroup,
@@ -246,6 +266,8 @@ export function precachePlugin({
   }
   let root: string;
   let config: ResolvedConfig;
+  // The URLs publicFiles named in this build.
+  let publicUrls: readonly string[] = [];
   const checkIdentity = () => {
     if (!isBuildId(buildId) || gitBuildMetadata(root, process.env).buildId !== buildId) {
       throw new Error("precache: buildId requires a matching clean source and full buildId");
@@ -253,6 +275,71 @@ export function precachePlugin({
   };
   return {
     apply: "build",
+    async buildEnd(error) {
+      publicUrls = [];
+      if (error !== undefined || publicFiles === undefined) {
+        return;
+      }
+      const { publicDir } = this.environment.config;
+      const outside = (url: string) =>
+        !url.startsWith("/") || url.startsWith("//") || url.split("/").includes("..");
+      const read = async (url: string): Promise<Uint8Array> => {
+        if (outside(url)) {
+          throw new Error(`${url} is not a root-relative URL in the public directory`);
+        }
+        try {
+          return await this.fs.readFile(`${publicDir}${url}`);
+        } catch (readError) {
+          const { code } = readError as NodeJS.ErrnoException;
+          throw new Error(
+            code === "ENOENT"
+              ? `${url} is not in ${publicDir}`
+              : `cannot read ${url} in ${publicDir}: ${(readError as Error).message}`,
+            { cause: readError },
+          );
+        }
+      };
+      // Every file under a directory, depth first, listing one directory at a time.
+      const files = async (directory: string): Promise<string[]> => {
+        const dir = directory.replace(/\/+$/, "");
+        if (outside(`${dir}/`)) {
+          throw new Error(`${directory} is not a root-relative directory in the public directory`);
+        }
+        const entries = await this.fs
+          .readdir(`${publicDir}${dir}`, { withFileTypes: true })
+          .catch((listError: unknown) => {
+            if ((listError as NodeJS.ErrnoException).code === "ENOENT") {
+              return [];
+            }
+            throw listError;
+          });
+        const found: string[] = [];
+        for (const entry of entries) {
+          const url = `${dir}/${entry.name}`;
+          if (entry.isDirectory()) {
+            // eslint-disable-next-line no-await-in-loop
+            found.push(...(await files(url)));
+          } else if (entry.isFile()) {
+            found.push(url);
+          }
+        }
+        return found.sort();
+      };
+      try {
+        const urls = [...new Set(await publicFiles({ files, read }))];
+        const sources = await mapLimit(
+          READ_LIMIT,
+          async (url) => [url, await read(url)] as const,
+          urls,
+        );
+        for (const [url, source] of sources) {
+          this.emitFile({ fileName: url.slice(1), source, type: "asset" });
+        }
+        publicUrls = urls;
+      } catch (publicError) {
+        this.error(`precache: publicFiles: ${(publicError as Error).message}`);
+      }
+    },
     async buildStart() {
       const worker = await classicWorker(config, serviceWorkerFileName, serviceWorkerSource);
       for (const file of worker.watchFiles) {
@@ -330,6 +417,7 @@ export function precachePlugin({
         } catch (error) {
           this.error(`precache: ${(error as Error).message}`);
         }
+        hashed = { ...hashed, urls: [...publicUrls, ...hashed.urls] };
         const soundUrls = Object.values(hashed.sounds).flat();
         const missing = [...hashed.urls, ...soundUrls].filter((url) => !(url.slice(1) in bundle));
         if (missing.length > 0) {

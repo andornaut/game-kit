@@ -28,6 +28,29 @@ built HTML pages and the URLs those pages or stylesheets link. `precachePlugin`'
 `groupedFirstInstall` uses the static closure of every entry and page to find the files a
 first install must serve directly.
 
+## Public files
+
+A game's art and other runtime files live in `public/`, which Vite copies whole by default.
+Two build paths ship only what the game uses:
+
+- `precachePlugin`'s `publicFiles(directory)` names the public files the page loads at runtime
+  rather than links. It runs in `buildEnd`, after other plugins' `buildStart`, so it can use what
+  they chose, and gets `directory.read(url)` and `directory.files(dir)`, which lists every file
+  under a directory for a game that ships all of it. The plugin reads the named files with
+  bounded concurrency, writes each into the output at its own URL and precaches it beside
+  `hashedFiles`' URLs. Emitting in `buildEnd` puts the files in the bundle before any
+  `generateBundle` hook, since Rolldown's bundle object does not show a file emitted earlier in
+  the same `generateBundle` call. A URL that is not root-relative or holds a `..` segment fails
+  the build.
+- `publicFilesPlugin({ always, scan })` writes the public files the output names, then those
+  the shipped public texts name in turn, and the `always` files that nothing names, such as
+  `/favicon.ico`. `scan.files` selects the texts it reads and `scan.urls` reads their URLs.
+  The default reads pages, stylesheets and scripts with `quotedRootRelativeUrls`, every
+  root-relative URL opening a quoted string or `url()`. A narrower scan uses `rootRelativeUrls`,
+  which reads `src` and `href` values in double or single quotes and CSS `url()` values. A named
+  URL the public directory does not hold, such as a route, is skipped; a missing `always` file
+  fails the build. It turns off `build.copyPublicDir` and fails if another plugin turns it on.
+
 ## Transport headers
 
 `TRANSPORT_FILE_RULES` in `build/securityHeaders` are plain `{ comment, headers, path }` file

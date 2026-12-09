@@ -5,6 +5,7 @@ import {
   bundleDependencies,
   type BundleFile,
   precacheFingerprint,
+  quotedRootRelativeUrls,
   rootRelativeUrls,
   staticBundleDependencies,
   webManifestIconUrls,
@@ -26,8 +27,37 @@ describe("rootRelativeUrls", () => {
     ["no protocol-relative URLs", '<script src="//cdn.test/a.js"></script>', []],
     ["no other attributes", '<div data-src="/a.png"></div>', []],
     ["the site root", '<a href="/">', []],
+    [
+      "single-quoted and spaced attributes",
+      "<img src='/a.png'><link HREF = \"/b.css\">",
+      ["/a.png", "/b.css"],
+    ],
+    [
+      "CSS url() values, quoted or not",
+      "a { background: url(/a.png) } b { src: url( \"/b.woff2\" ) } c { x: url('/c.svg') }",
+      ["/a.png", "/b.woff2", "/c.svg"],
+    ],
+    [
+      "no relative, data or protocol-relative url()",
+      "a { x: url(a.png); y: url(data:image/png;base64,AA); z: url(//cdn.test/a.png) }",
+      [],
+    ],
   ])("finds %s", (_, html, urls) => {
     expect(rootRelativeUrls(html)).toEqual(urls);
+  });
+});
+
+describe("quotedRootRelativeUrls", () => {
+  it.each<[string, string, string[]]>([
+    [
+      "quoted strings and url() in order, each once",
+      'load("/art/a.png"); x = \'/b.json\'; y = `/c.txt`; url(/d.css) "/art/a.png"',
+      ["/art/a.png", "/b.json", "/c.txt", "/d.css"],
+    ],
+    ["URLs up to a query or fragment", '"/a.png?v=1" "/b.html#top"', ["/a.png", "/b.html"]],
+    ["no root, relative or protocol-relative strings", '"/" "a.png" "//cdn.test/a.js"', []],
+  ])("finds %s", (_, text, urls) => {
+    expect(quotedRootRelativeUrls(text)).toEqual(urls);
   });
 });
 

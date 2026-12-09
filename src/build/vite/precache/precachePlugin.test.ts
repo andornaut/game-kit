@@ -110,6 +110,11 @@ interface Build {
   readonly omitDecodedGroupCopies?: PrecachePluginOptions["omitDecodedGroupCopies"];
   // A public file to delete from the site before building.
   readonly missing?: string;
+  // Files to add to the public directory before building, by path under it.
+  readonly publicDirectory?: Readonly<Record<string, string>>;
+  readonly publicFiles?: PrecachePluginOptions["publicFiles"];
+  // Leave the public directory out of the output, as a game that ships named files does.
+  readonly copyPublicDir?: false;
   // A public file to replace with a directory, which the build cannot read.
   readonly unreadable?: string;
   readonly updateGroup?: PrecachePluginOptions["updateGroup"];
@@ -144,6 +149,7 @@ function fileMap(manifest: BuildManifest) {
 async function precache({
   boot,
   buildId,
+  copyPublicDir,
   emitted = {},
   groupedFirstInstall,
   hashedFiles,
@@ -151,6 +157,8 @@ async function precache({
   missing,
   omitDecodedGroupCopies,
   packs,
+  publicDirectory = {},
+  publicFiles,
   root = site("icon"),
   unreadable,
   updateGroup,
@@ -161,12 +169,16 @@ async function precache({
   if (missing !== undefined) {
     rmSync(join(root, "public", missing));
   }
+  for (const [path, text] of Object.entries(publicDirectory)) {
+    mkdirSync(dirname(join(root, "public", path)), { recursive: true });
+    writeFileSync(join(root, "public", path), text);
+  }
   if (unreadable !== undefined) {
     rmSync(join(root, "public", unreadable));
     mkdirSync(join(root, "public", unreadable));
   }
   const result = await build({
-    build: { minify: false, write },
+    build: { minify: false, write, ...(copyPublicDir === undefined ? {} : { copyPublicDir }) },
     configFile: false,
     define: {
       __BUILD_ID__: JSON.stringify(gitBuildMetadata(root, process.env).buildId) ?? "undefined",
@@ -183,6 +195,7 @@ async function precache({
         pageHtmlFile: "index.html",
         ...(packs === undefined ? {} : { packs }),
         policy: POLICY,
+        ...(publicFiles === undefined ? {} : { publicFiles }),
         serviceWorkerSource: join(root, "sw.js"),
         ...(updateGroup === undefined ? {} : { updateGroup }),
         ...(verifiedJsonBodies === undefined ? {} : { verifiedJsonBodies }),
@@ -297,6 +310,70 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     expect(
       installedManifest("ogg", packed.manifest).packs?.flatMap(({ members }) => members),
     ).not.toContain("/art/one.m4a");
+  });
+
+  describe("publicFiles", () => {
+    const publicDirectory = {
+      "art/core.json": '{"next":"/art/levels/1.json"}',
+      "art/levels/1.json": '{"level":1}',
+      "art/levels/notes.txt": "notes",
+      "art/sky.png": "sky",
+    };
+    const decoder = new TextDecoder();
+
+    it("writes the files it names, a directory's among them, and precaches them", async () => {
+      const seen: string[][] = [];
+      const { manifest, output } = await precache({
+        copyPublicDir: false,
+        publicDirectory,
+        publicFiles: async ({ files, read }) => {
+          seen.push(await files("/art/levels/"), await files("/absent"));
+          const core = JSON.parse(decoder.decode(await read("/art/core.json"))) as {
+            next: string;
+          };
+          return ["/art/core.json", core.next, "/art/core.json", "/art/sky.png"];
+        },
+      });
+      expect(seen).toEqual([["/art/levels/1.json", "/art/levels/notes.txt"], []]);
+      for (const [path, text] of Object.entries(publicDirectory)) {
+        const shipped = path !== "art/levels/notes.txt";
+        expect(output.get(path)?.toString(), path).toBe(shipped ? text : undefined);
+        expect(fileMap(manifest).get(`/${path}`)?.sha256, path).toBe(
+          shipped ? sha256(text) : undefined,
+        );
+      }
+    });
+
+    it("lists every file of a directory for grouped archive-only installs", async () => {
+      const { manifest, output } = await precache({
+        copyPublicDir: false,
+        groupedFirstInstall: { archiveOnly: (url) => url.startsWith("/art/") },
+        publicDirectory,
+        publicFiles: ({ files }) => files("/art"),
+        updateGroup: (url) => (url.startsWith("/art/") ? "art" : "shell"),
+      });
+      const art = manifest.files.flatMap(({ url }) => (url.startsWith("/art/") ? [url] : []));
+      expect(art.sort()).toEqual(Object.keys(publicDirectory).map((path) => `/${path}`));
+      expect([...output.keys()].filter((name) => name.startsWith("art/"))).toEqual([]);
+    });
+
+    it.each<[string, string, RegExp]>([
+      ["a missing file", "/art/absent.png", /precache: publicFiles: \/art\/absent.png is not in /],
+      [
+        "a URL outside the public directory",
+        "/art/../secret.txt",
+        /precache: publicFiles: \/art\/..\/secret.txt is not a root-relative URL/,
+      ],
+      [
+        "a relative URL",
+        "art/sky.png",
+        /precache: publicFiles: art\/sky.png is not a root-relative URL/,
+      ],
+    ])("fails the build for %s", async (_, url, message) => {
+      await expect(
+        precache({ copyPublicDir: false, publicDirectory, publicFiles: () => [url] }),
+      ).rejects.toThrow(message);
+    });
   });
 
   it("emits bounded parts of one verified archive covering every legacy manifest file", async () => {

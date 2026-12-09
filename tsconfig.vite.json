@@ -18,6 +18,7 @@
     "src/build/vite/precache/classicWorker.ts",
     "src/build/vite/precache/groupArchive.ts",
     "src/build/vite/precache/precachePlugin.ts",
+    "src/build/vite/publicFilesPlugin.ts",
     "src/build/vite/securityHeadersPlugin.ts",
     "src/build/vite/webManifestPlugin.ts"
   ]
