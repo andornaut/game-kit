@@ -4,13 +4,13 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
 import {
   createDialoguePanel,
   createHostedDialoguePanel,
   DIALOGUE_CHOICE_STACK_CLASS,
   DIALOGUE_PAGING_CLASS,
   DIALOGUE_PANEL_CLASS,
-  DIALOGUE_SCROLLS_ATTRIBUTE,
 } from "./dialoguePanel.ts";
 
 // Gives element a layout box of size while it is shown. A hidden element has none, as in a
@@ -39,9 +39,7 @@ function overflow(column: HTMLElement, height: { content: number; reserved?: num
   Object.defineProperty(column, "scrollHeight", {
     configurable: true,
     get: () =>
-      column.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)
-        ? (height.reserved ?? height.content)
-        : height.content,
+      column.hasAttribute(SCROLLS_ATTRIBUTE) ? (height.reserved ?? height.content) : height.content,
   });
 }
 
@@ -57,7 +55,7 @@ function room(column: HTMLElement, width: number, reserve = 0): void {
       ? ({
           getPropertyValue: () => "",
           paddingLeft: "0px",
-          paddingRight: column.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE) ? `${reserve}px` : "0px",
+          paddingRight: column.hasAttribute(SCROLLS_ATTRIBUTE) ? `${reserve}px` : "0px",
         } as unknown as CSSStyleDeclaration)
       : previous(target, pseudo),
   );
@@ -166,14 +164,14 @@ describe("createDialoguePanel", () => {
     overflow(view.frame.leadSlot, { content: 300 });
     overflow(view.frame.body, { content: 240 });
     view.layout(CONTEXT, { close, lead: 200 });
-    expect(view.frame.leadSlot.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(view.frame.leadSlot.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
     expect(view.frame.leadSlot.tabIndex).toBe(0);
     // The choices take the focus themselves, which scrolls them into view.
-    expect(view.frame.body.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(view.frame.body.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
     expect(view.frame.body.hasAttribute("tabindex")).toBe(false);
     overflow(view.frame.leadSlot, { content: 80 });
     view.layout(CONTEXT, { close, lead: 200 });
-    expect(view.frame.leadSlot.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(view.frame.leadSlot.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
     expect(view.frame.leadSlot.hasAttribute("tabindex")).toBe(false);
   });
 
@@ -298,14 +296,14 @@ describe("createHostedDialoguePanel", () => {
     overflow(view.lead, { content: 120, reserved: 140 });
     overflow(view.choices, { content: 80, reserved: 140 });
     view.layout({ lead: 200, width: 600 });
-    expect(view.lead.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(view.lead.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
     expect(view.lead.tabIndex).toBe(0);
-    expect(view.choices.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(view.choices.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
     expect(view.choices.hasAttribute("tabindex")).toBe(false);
     // A page whose words fit drops the reserve and the tab stop.
     overflow(view.lead, { content: 90, reserved: 110 });
     view.layout({ lead: 200, width: 600 });
-    expect(view.lead.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(view.lead.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
     expect(view.lead.hasAttribute("tabindex")).toBe(false);
   });
 
@@ -318,7 +316,7 @@ describe("createHostedDialoguePanel", () => {
     overflow(view.choices, { content: 300 });
     view.layout({ lead: 200, width: 600 });
     expect(view.lead.getAttribute("tabindex")).toBe("-1");
-    expect(view.choices.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(view.choices.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
     expect(view.choices.hasAttribute("tabindex")).toBe(false);
     overflow(view.lead, { content: 80 });
     view.layout({ lead: 200, width: 600 });
@@ -366,7 +364,7 @@ describe("createHostedDialoguePanel", () => {
     expect(face(trade!).width).toBe(150);
     overflow(view.choices, { content: 300 });
     view.layout({ lead: 200, width: 600 });
-    expect(view.choices.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(view.choices.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
     expect(face(ask!).width).toBe(138);
     expect(face(trade!).width).toBe(138);
   });
@@ -464,10 +462,6 @@ describe("createHostedDialoguePanel", () => {
     );
     expect(css).toMatch(
       /:where\(\.ui-dialogue-lead\[data-ui-dialogue-side="end"\] > \.ui-dialogue-portrait\) \{\s*align-self: flex-end;/,
-    );
-    const reserve = /:where\(\[data-ui-dialogue-scrolls\]\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(reserve).toContain(
-      "padding-inline-end: calc(var(--ui-dialogue-scroll-reserve, 0) * var(--ui-unit, 1) * 1px);",
     );
   });
 });

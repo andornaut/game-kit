@@ -1,6 +1,6 @@
 // Run node tests/e2e/dialogue-scroll-column.ts in the stock Playwright container. Renders a hosted
 // dialogue panel 600x160 in a card at --ui-unit 1, its lead column 300 wide, with words taller
-// than the column and a 12 scroll reserve (--ui-dialogue-scroll-reserve): the lead column takes
+// than the column and a 12 scroll reserve (--ui-scroll-reserve): the lead column takes
 // the reserve as its end padding and a tab stop, Tab reaches it before the choices, a key scrolls
 // it and draws the focus ring inside its edge, a pointer's focus draws none, and a page whose
 // words fit drops the reserve and the tab stop. Choices that fit stay unmarked.
@@ -17,7 +17,7 @@ const markup = `<!doctype html>
   <style>
     body { margin: 0; font: 400 16px/20px "Liberation Sans", sans-serif; }
     #card { position: absolute; left: 20px; top: 20px; width: 600px; height: 160px;
-      pointer-events: auto; --ui-unit: 1; --ui-dialogue-scroll-reserve: 12; }
+      pointer-events: auto; --ui-unit: 1; --ui-scroll-reserve: 12; }
     #card .ui-dialogue-panel { height: 100%; }
     button { box-sizing: border-box; padding: 13px 16px; border: 0;
       font: 700 18px/22px "Liberation Sans", sans-serif; }
@@ -68,7 +68,7 @@ try {
         (_, line) => `Line ${line + 1} of the harbour master's long account.`,
       ).join(" ");
       const column = (element: HTMLElement): Column => ({
-        marked: element.hasAttribute("data-ui-dialogue-scrolls"),
+        marked: element.hasAttribute("data-ui-scrolls"),
         paddingRight: getComputedStyle(element).paddingRight,
         tabIndex: element.getAttribute("tabindex"),
       });

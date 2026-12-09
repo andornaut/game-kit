@@ -234,6 +234,26 @@
   overflow-wrap: anywhere;
 }
 
+/* The details text while it is taller than its box (web/ui/dom/scroller): a tab stop, which shows
+   no ring after a pointer's focus and, when a key focuses it, the focus ring's whole depth inside
+   its edge in the first band's colour, as an outline that forced colours keep. */
+.crash-stack:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.crash-stack:focus-visible {
+  --crash-stack-focus-depth: calc(
+    var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
+      var(--ui-focus-ring-3-width, 0)
+  );
+  outline: calc(var(--crash-stack-focus-depth) * var(--ui-unit, 1) * 1px) solid
+    var(
+      --ui-focus-ring-1-colour,
+      var(--ui-colour-focus-ring, var(--ui-colour-text-primary, var(--crash-text)))
+    );
+  outline-offset: calc(var(--crash-stack-focus-depth) * var(--ui-unit, 1) * -1px);
+}
+
 .crash-status {
   min-height: 1.5em;
   margin: 8px 0 0;

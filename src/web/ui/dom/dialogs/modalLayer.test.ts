@@ -558,6 +558,27 @@ describe("createModalLayer", () => {
     expect(document.activeElement).toBe(parts.first);
   });
 
+  it.each([{}, { isolation: "dialog" as const }])(
+    "leaves Up and Down to a focused scroller and steps on with Tab (%o)",
+    (options) => {
+      const scroller = document.createElement("div");
+      scroller.setAttribute("data-ui-scrolls", "");
+      scroller.tabIndex = 0;
+      parts.first.before(scroller);
+      const close = layer.open({ ...options, focus: scroller }, parts.dialog);
+      expect(key("ArrowDown").defaultPrevented).toBe(false);
+      expect(key("ArrowUp").defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(scroller);
+      key("Tab");
+      expect(document.activeElement).toBe(parts.first);
+      scroller.removeAttribute("data-ui-scrolls");
+      scroller.focus();
+      expect(key("ArrowDown").defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(parts.first);
+      close();
+    },
+  );
+
   it("skips controls with pending artwork until their layer is ready", () => {
     const pending = document.createElement("div");
     pending.setAttribute("data-ui-pending", "");

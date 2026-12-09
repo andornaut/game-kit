@@ -24,6 +24,22 @@ class FakeElement extends EventTarget {
     }
   }
 
+  // No layout: the details text never scrolls.
+  readonly clientHeight = 0;
+  readonly scrollHeight = 0;
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+
+  querySelectorAll(): FakeElement[] {
+    return [];
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
   }

@@ -1,0 +1,135 @@
+import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
+import { watchRefits } from "./actionGroup.ts";
+
+// Keyboard reach for a scroller: an element that scrolls its content when it is taller, such as a
+// modal frame's body, a lead column or a details panel. markScroller marks a scroller whose
+// content is taller than it with SCROLLS_ATTRIBUTE, measured without the reserve first. A marked
+// scroller reserves --ui-scroll-reserve base px at its end (ui.css), and one without a focusable
+// control of its own takes tabindex 0, so a keyboard can reach and scroll it; it loses both once
+// it fits. A scroller holding a control stays out of the Tab order, since focusing the control
+// scrolls it into view. A tabindex the game sets is left alone. While a marked scroller holds the
+// focus, Up and Down scroll it rather than step the focus (ui/focusKeys scrollsFocused). A key's
+// focus draws the focus ring inside its edge (ui.css). bindScroller marks again on each refit.
+
+// What takes the focus itself, so a scroller holding one needs no tab stop of its own.
+const FOCUSABLE = [
+  "a[href]",
+  "area[href]",
+  "button",
+  "iframe",
+  "input:not([type='hidden'])",
+  "select",
+  "summary",
+  "textarea",
+  "[contenteditable]:not([contenteditable='false'])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(", ");
+
+// The scrollers given a tab stop here, and only those it takes away again.
+const tabStops = new WeakSet<HTMLElement>();
+
+export interface ScrollerOptions {
+  // Places the scroller's content again after its reserve changes, such as a stack fitted to the
+  // scroller's room.
+  readonly fit?: () => unknown;
+}
+
+export interface ScrollerBindingOptions extends ScrollerOptions {
+  // The events that mark the scroller again besides the window's resize, such as
+  // { target: details, type: "toggle" }.
+  readonly refit?: readonly { readonly target: EventTarget; readonly type: string }[];
+}
+
+export interface ScrollerBinding {
+  // Marks the scroller now and returns whether it scrolls.
+  fit(): boolean;
+  // Removes the listeners and observers. The marks stay as last measured.
+  dispose(): void;
+}
+
+// Whether scroller holds a control that takes the focus: shown and not disabled.
+function holdsFocusable(scroller: HTMLElement): boolean {
+  for (const control of scroller.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    const disabled = (control as Partial<HTMLButtonElement>).disabled === true;
+    if (!disabled && control.closest("[hidden], [inert]") === null) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Marks scroller with SCROLLS_ATTRIBUTE while its content is taller than it, measured without the
+// reserve first, then with it; options.fit places the content again after each change of the
+// reserve. A scrolling scroller without a focusable control and without a tabindex of the game's
+// takes tabindex 0, which it loses once it fits. Returns whether it scrolls.
+export function markScroller(options: ScrollerOptions, scroller: HTMLElement): boolean {
+  const { fit } = options;
+  if (scroller.hasAttribute(SCROLLS_ATTRIBUTE)) {
+    scroller.removeAttribute(SCROLLS_ATTRIBUTE);
+    fit?.();
+  }
+  const scrolls = scroller.scrollHeight > scroller.clientHeight + 1;
+  if (scrolls) {
+    scroller.setAttribute(SCROLLS_ATTRIBUTE, "");
+    fit?.();
+  }
+  const owned = tabStops.has(scroller);
+  if (owned || !scroller.hasAttribute("tabindex")) {
+    if (scrolls && !holdsFocusable(scroller)) {
+      scroller.tabIndex = 0;
+      tabStops.add(scroller);
+    } else if (owned) {
+      scroller.removeAttribute("tabindex");
+      tabStops.delete(scroller);
+    }
+  }
+  return scrolls;
+}
+
+// Removes markScroller's marks from scroller, for one that no longer scrolls natively: the
+// attribute and a tab stop markScroller gave it.
+export function clearScroller(scroller: HTMLElement): void {
+  scroller.removeAttribute(SCROLLS_ATTRIBUTE);
+  if (tabStops.delete(scroller)) {
+    scroller.removeAttribute("tabindex");
+  }
+}
+
+// Marks scroller now (markScroller) and again on the window's resize, on each refit event, each
+// time the document's fonts finish loading and after an element in it is shown or hidden
+// (watchRefits), until dispose. Mark it again through fit after its content changes otherwise.
+export function bindScroller(
+  options: ScrollerBindingOptions,
+  scroller: HTMLElement,
+): ScrollerBinding {
+  const { refit = [], ...markOptions } = options;
+  const fit = () => markScroller(markOptions, scroller);
+  const onRefit = () => {
+    fit();
+  };
+  const events = [
+    ...(scroller.ownerDocument.defaultView === null
+      ? []
+      : [{ target: scroller.ownerDocument.defaultView, type: "resize" }]),
+    ...refit,
+  ];
+  for (const { target, type } of events) {
+    target.addEventListener(type, onRefit);
+  }
+  const stopRefits = watchRefits(fit, scroller);
+  let disposed = false;
+  fit();
+  return {
+    dispose() {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      for (const { target, type } of events) {
+        target.removeEventListener(type, onRefit);
+      }
+      stopRefits();
+    },
+    fit,
+  };
+}

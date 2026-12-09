@@ -154,7 +154,7 @@ const DIRECT_MODULES = {
     "sheetFrames",
     "viewUnits",
   ],
-  "web/ui/dom/controls": ["actionGroup", "actionRoot", "button"],
+  "web/ui/dom/controls": ["actionGroup", "actionRoot", "button", "scroller"],
   "web/ui/dom/dialogs": ["modalCard", "modalFrame", "modalLayer"],
   "web/ui/dom/layout": [],
   "web/pwa/dom": ["backReloadTail", "visibility"],

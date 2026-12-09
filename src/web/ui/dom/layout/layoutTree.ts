@@ -10,6 +10,7 @@ import {
   type LayoutSlots,
   validateLayoutTree,
 } from "../../../../ui/layout/layoutTree.ts";
+import { bindScroller, clearScroller, type ScrollerBinding } from "../controls/scroller.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 
 export interface LayoutPart<Props, Slot extends string> {
@@ -84,6 +85,8 @@ function columnTracks(count: number, sizing: LayoutColumnSizing): string {
 
 // Composes caller factories and their actual DOM slots. No alternate mock renderer, action
 // registry, modal lifecycle or game styling is supplied here. The host's existing content stays.
+// Each node with bounds "scroll" is a scroller (bindScroller), marked after each update and on
+// each refit while it scrolls.
 export function mountLayout<S extends LayoutSchema>(
   options: LayoutOptions<S>,
   tree: LayoutNode<S>,
@@ -96,6 +99,15 @@ export function mountLayout<S extends LayoutSchema>(
   let disposed = false;
   let active: HTMLElement | undefined;
   let removedFocus: LayoutPath | undefined;
+  const scrollers = new Map<HTMLElement, ScrollerBinding>();
+  const releaseScroller = (element: HTMLElement) => {
+    const binding = scrollers.get(element);
+    if (binding !== undefined) {
+      binding.dispose();
+      scrollers.delete(element);
+      clearScroller(element);
+    }
+  };
 
   const remove = (path: LayoutPath, instance: Instance<S>): void => {
     if (active !== undefined && instance.element.contains(active)) {
@@ -111,6 +123,7 @@ export function mountLayout<S extends LayoutSchema>(
         );
       }
     }
+    releaseScroller(instance.element);
     instance.part?.dispose();
     instance.element.remove();
   };
@@ -231,6 +244,11 @@ export function mountLayout<S extends LayoutSchema>(
     } else if (instance.node.bounds !== undefined) {
       instance.element.removeAttribute("data-ui-layout-bounds");
     }
+    if (node.bounds !== "scroll") {
+      releaseScroller(instance.element);
+    } else if (!scrollers.has(instance.element)) {
+      scrollers.set(instance.element, bindScroller({}, instance.element));
+    }
     instance.node = node;
     return instance;
   };
@@ -250,6 +268,9 @@ export function mountLayout<S extends LayoutSchema>(
     root = reconcile([next.key], root, next);
     if (root.element.parentNode !== host) {
       host.append(root.element);
+    }
+    for (const binding of scrollers.values()) {
+      binding.fit();
     }
     if (active !== undefined && host.contains(active)) {
       if (host.ownerDocument.activeElement !== active) {

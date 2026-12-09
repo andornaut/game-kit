@@ -1,11 +1,17 @@
-import { type FocusKeyAction, focusKeyAction, stepFocus } from "../../../../ui/focusKeys.ts";
+import {
+  type FocusKeyAction,
+  focusKeyAction,
+  scrollsFocused,
+  stepFocus,
+} from "../../../../ui/focusKeys.ts";
 import { focusDefault, focusTarget, trackInputModality } from "../focusModality.ts";
 import type { ForegroundInput, ForegroundSurface } from "../foregroundInput.ts";
 
 // One modal layer shared by every card a game opens over its UI root. The top modal alone takes
 // the keyboard: Tab and the arrows step the focus through its controls, then its live elements',
-// wrapping and trapped in them; Enter and Space click the focused control once per press; Escape
-// and P close a closeable card (ui/focusKeys). It marks the card aria-modal, makes the rest of the
+// wrapping and trapped in them, apart from Up and Down on a focused scroller, which scroll it;
+// Enter and Space click the focused control once per press; Escape and P close a closeable card
+// (ui/focusKeys). It marks the card aria-modal, makes the rest of the
 // root inert apart from the card's layer and live elements by default. Dialog isolation keeps
 // only its subtree, its live elements and the exact caller backdrop interactive. It focuses the default action on
 // open and restores the focus on close. It moves the focus through focusTarget (focusModality),
@@ -65,6 +71,12 @@ const FOCUSABLE = [
   "textarea:not([disabled])",
   "[tabindex]",
 ].join(", ");
+
+// The key's target where it holds the focus itself, which scrollsFocused checks for a scroller.
+const focusedScroller = (event: Event): Element | null =>
+  event.target instanceof Element && event.target === event.target.ownerDocument.activeElement
+    ? event.target
+    : null;
 
 const reachable = (element: HTMLElement) =>
   element.tabIndex >= 0 && element.closest("[hidden], [inert], [data-ui-pending]") === null;
@@ -440,6 +452,10 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
       onNeutralKey(event);
       return;
     }
+    // Up and Down scroll a focused scroller, as the browser does.
+    if (scrollsFocused(event.key, focusedScroller(event))) {
+      return;
+    }
     const action = focusKeyAction(event.key, event.shiftKey, false);
     if (modal !== undefined && action !== undefined && act(modal, action, event.repeat)) {
       event.preventDefault();
@@ -505,7 +521,7 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
       return;
     }
     const action = focusKeyAction(event.key, event.shiftKey, false);
-    if (action === undefined) {
+    if (action === undefined || scrollsFocused(event.key, focusedScroller(event))) {
       return;
     }
     event.preventDefault();

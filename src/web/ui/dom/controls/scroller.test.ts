@@ -1,0 +1,154 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
+import { bindScroller, clearScroller, markScroller } from "./scroller.ts";
+
+// Gives scroller a viewport 100 tall and a content height, which the reserve makes reserved
+// taller, as narrower text wraps to more lines.
+function overflow(scroller: HTMLElement, height: { content: number; reserved?: number }): void {
+  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 100 });
+  Object.defineProperty(scroller, "scrollHeight", {
+    configurable: true,
+    get: () =>
+      scroller.hasAttribute(SCROLLS_ATTRIBUTE)
+        ? (height.reserved ?? height.content)
+        : height.content,
+  });
+}
+
+function scroller(): HTMLElement {
+  const element = document.createElement("div");
+  element.append(document.createElement("p"));
+  document.body.append(element);
+  return element;
+}
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
+
+describe("markScroller", () => {
+  it("marks a scroller taller than it and gives it a tab stop until it fits", () => {
+    const element = scroller();
+    overflow(element, { content: 300 });
+    expect(markScroller({}, element)).toBe(true);
+    expect(element.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(element.tabIndex).toBe(0);
+    overflow(element, { content: 80 });
+    expect(markScroller({}, element)).toBe(false);
+    expect(element.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(element.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("measures without the reserve first and refits after each change of it", () => {
+    const element = scroller();
+    // 90 fits without the reserve, so the reserve never applies.
+    overflow(element, { content: 90, reserved: 140 });
+    const fit = vi.fn();
+    expect(markScroller({ fit }, element)).toBe(false);
+    expect(fit).not.toHaveBeenCalled();
+    overflow(element, { content: 120, reserved: 140 });
+    expect(markScroller({ fit }, element)).toBe(true);
+    expect(fit).toHaveBeenCalledTimes(1);
+    // Marked again: the reserve comes off, the content fits again, then goes back on.
+    markScroller({ fit }, element);
+    expect(fit).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives no tab stop to a scroller holding a control, unless it is hidden or disabled", () => {
+    const element = scroller();
+    const button = document.createElement("button");
+    element.append(button);
+    overflow(element, { content: 300 });
+    markScroller({}, element);
+    expect(element.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(element.hasAttribute("tabindex")).toBe(false);
+    button.disabled = true;
+    markScroller({}, element);
+    expect(element.tabIndex).toBe(0);
+    button.disabled = false;
+    button.hidden = true;
+    markScroller({}, element);
+    expect(element.tabIndex).toBe(0);
+    button.hidden = false;
+    markScroller({}, element);
+    expect(element.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("leaves the game's own tabindex alone", () => {
+    const element = scroller();
+    element.tabIndex = -1;
+    overflow(element, { content: 300 });
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("-1");
+    overflow(element, { content: 80 });
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("-1");
+    clearScroller(element);
+    expect(element.getAttribute("tabindex")).toBe("-1");
+  });
+});
+
+describe("clearScroller", () => {
+  it("removes the mark and the tab stop it gave", () => {
+    const element = scroller();
+    overflow(element, { content: 300 });
+    markScroller({}, element);
+    clearScroller(element);
+    expect(element.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(element.hasAttribute("tabindex")).toBe(false);
+  });
+});
+
+describe("bindScroller", () => {
+  it("marks now and again on resize, a refit event and a shown change, until dispose", async () => {
+    const element = scroller();
+    const details = document.createElement("details");
+    overflow(element, { content: 80 });
+    const binding = bindScroller({ refit: [{ target: details, type: "toggle" }] }, element);
+    expect(element.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
+    overflow(element, { content: 300 });
+    window.dispatchEvent(new Event("resize"));
+    expect(element.tabIndex).toBe(0);
+    overflow(element, { content: 80 });
+    details.dispatchEvent(new Event("toggle"));
+    expect(element.hasAttribute("tabindex")).toBe(false);
+    overflow(element, { content: 300 });
+    (element.firstElementChild as HTMLElement).hidden = true;
+    await vi.waitFor(() => expect(element.tabIndex).toBe(0));
+    expect(binding.fit()).toBe(true);
+    binding.dispose();
+    binding.dispose();
+    overflow(element, { content: 80 });
+    window.dispatchEvent(new Event("resize"));
+    details.dispatchEvent(new Event("toggle"));
+    expect(element.tabIndex).toBe(0);
+  });
+});
+
+describe("ui.css", () => {
+  const css = readFileSync(join(import.meta.dirname, "..", "ui.css"), "utf8");
+
+  it("reserves the scroll track on a marked scroller", () => {
+    const rule = /:where\(\[data-ui-scrolls\]\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toContain(
+      "padding-inline-end: calc(var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px);",
+    );
+  });
+
+  it("draws a key's focus ring inside the scroller's edge and a pointer's none", () => {
+    expect(css).toMatch(
+      /:where\(\[data-ui-scrolls\]:focus:not\(:focus-visible\)\) \{\s*outline: none;/,
+    );
+    const ring = /:where\(\[data-ui-scrolls\]:focus-visible\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(ring).toContain("var(--ui-focus-ring-1-colour, Highlight)");
+    expect(ring).toContain(
+      "outline-offset: calc(var(--ui-scroll-focus-depth) * var(--ui-unit, 1) * -1px);",
+    );
+  });
+});

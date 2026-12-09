@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { focusKeyAction, foregroundDirection, stepFocus, stepGridFocus } from "./focusKeys.ts";
+import {
+  focusKeyAction,
+  foregroundDirection,
+  SCROLLS_ATTRIBUTE,
+  scrollsFocused,
+  stepFocus,
+  stepGridFocus,
+} from "./focusKeys.ts";
 
 describe("focusKeyAction", () => {
   it.each([
@@ -20,6 +27,21 @@ describe("focusKeyAction", () => {
     { action: undefined, key: "a", repeat: false, shift: false },
   ])("$key, shift $shift, repeat $repeat: $action", ({ action, key, repeat, shift }) => {
     expect(focusKeyAction(key, shift, repeat)).toBe(action);
+  });
+});
+
+describe("scrollsFocused", () => {
+  const marked = { hasAttribute: (name: string) => name === SCROLLS_ATTRIBUTE };
+  const plain = { hasAttribute: () => false };
+  it.each([
+    { key: "ArrowDown", scrolls: true, target: marked },
+    { key: "ArrowUp", scrolls: true, target: marked },
+    { key: "ArrowLeft", scrolls: false, target: marked },
+    { key: "Tab", scrolls: false, target: marked },
+    { key: "ArrowDown", scrolls: false, target: plain },
+    { key: "ArrowDown", scrolls: false, target: null },
+  ])("$key on $target: $scrolls", ({ key, scrolls, target }) => {
+    expect(scrollsFocused(key, target)).toBe(scrolls);
   });
 });
 

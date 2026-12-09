@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
 import type {
   LayoutColumnSizing,
   LayoutMeasurement,
@@ -107,6 +108,34 @@ afterEach(() => {
 });
 
 describe("caller component composition", () => {
+  it("puts a scroll node taller than it with no control in the Tab order", () => {
+    const { components, host } = fixture();
+    const words: LayoutNode<Schema> = {
+      component: "text",
+      key: "words",
+      kind: "component",
+      props: { label: "Hi" },
+    };
+    const tree = { children: [words], gap: 8, key: "group", kind: "stack", padding: 4 } as const;
+    const mounted = mountLayout({ components, host }, { ...tree, bounds: "scroll" });
+    const stack = host.firstElementChild as HTMLElement;
+    let content = 300;
+    Object.defineProperty(stack, "clientHeight", { configurable: true, value: 100 });
+    Object.defineProperty(stack, "scrollHeight", { configurable: true, get: () => content });
+    mounted.update({ ...tree, bounds: "scroll" });
+    expect(stack.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(stack.tabIndex).toBe(0);
+    content = 80;
+    window.dispatchEvent(new Event("resize"));
+    expect(stack.hasAttribute("tabindex")).toBe(false);
+    content = 300;
+    mounted.update(tree);
+    expect(stack.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
+    window.dispatchEvent(new Event("resize"));
+    expect(stack.hasAttribute("tabindex")).toBe(false);
+    mounted.dispose();
+  });
+
   it("updates bounds on existing nodes and rejects invalid bounds before changing them", () => {
     const { buttons, components, host } = fixture();
     const leaf = button("choice");

@@ -29,6 +29,21 @@ export function focusKeyAction(
   return repeat && action !== "next" && action !== "previous" ? undefined : action;
 }
 
+// On a scroller while its content is taller than it (web/ui/dom/scroller markScroller).
+export const SCROLLS_ATTRIBUTE = "data-ui-scrolls";
+
+// Whether key, pressed on target, scrolls target rather than moving the focus: Up or Down on a
+// scroller that holds the focus itself and is marked SCROLLS_ATTRIBUTE. A focus step leaves such
+// a key to the browser.
+export function scrollsFocused(
+  key: string,
+  target: { hasAttribute(name: string): boolean } | null,
+): boolean {
+  return (
+    (key === "ArrowDown" || key === "ArrowUp") && target?.hasAttribute(SCROLLS_ATTRIBUTE) === true
+  );
+}
+
 // Foreground aliases share the original focus steps. P stays with legacy callers.
 export function foregroundKeyAction(key: string, shift: boolean): FocusKeyAction | undefined {
   switch (key.toLowerCase()) {

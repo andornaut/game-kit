@@ -256,6 +256,7 @@
     "./runtime/web/ui/dom/pager.css": "./src/web/ui/dom/controls/pager.css",
     "./runtime/web/ui/dom/reducedMotion": "./src/web/ui/dom/reducedMotion.ts",
     "./runtime/web/ui/dom/refusalCue": "./src/web/ui/dom/refusalCue.ts",
+    "./runtime/web/ui/dom/scroller": "./src/web/ui/dom/controls/scroller.ts",
     "./runtime/web/ui/dom/sheetFrames": "./src/web/ui/dom/sheetFrames.ts",
     "./runtime/web/ui/dom/slider": "./src/web/ui/dom/controls/slider.ts",
     "./runtime/web/ui/dom/slider.css": "./src/web/ui/dom/controls/slider.css",

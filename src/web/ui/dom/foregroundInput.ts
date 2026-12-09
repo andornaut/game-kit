@@ -8,7 +8,12 @@ import {
   type ShortcutTargetOptions,
   TEXT_ENTRY_RULES,
 } from "../../../input/index.ts";
-import { foregroundDirection, foregroundKeyAction, stepFocus } from "../../../ui/focusKeys.ts";
+import {
+  foregroundDirection,
+  foregroundKeyAction,
+  scrollsFocused,
+  stepFocus,
+} from "../../../ui/focusKeys.ts";
 import type { HoldAction } from "../../input/dom/index.ts";
 import { focusTarget, recordInputModality, trackInputModality } from "./focusModality.ts";
 
@@ -486,7 +491,13 @@ export function bindForegroundInput(
       return;
     }
     const surface = top();
-    if (native(surface, event) || surface?.preserveKey?.(event) === true) {
+    const target = event.composedPath()[0];
+    // Up and Down scroll a focused scroller, as the browser does.
+    if (
+      native(surface, event) ||
+      surface?.preserveKey?.(event) === true ||
+      scrollsFocused(event.key, target instanceof view.Element ? target : null)
+    ) {
       return;
     }
     if (input === "close") {
@@ -520,7 +531,6 @@ export function bindForegroundInput(
     }
     if (input === "press") {
       const active = document.activeElement;
-      const target = event.composedPath()[0];
       const admitted =
         inside(surface, active) && inside(surface, target) ? keyAction(surface, active) : undefined;
       if (

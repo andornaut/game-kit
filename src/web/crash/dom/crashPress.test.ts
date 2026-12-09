@@ -93,3 +93,21 @@ describe("crash screen touch press feedback", () => {
     expect(reload.hasAttribute("data-ui-pressed")).toBe(false);
   });
 });
+
+describe("crash screen details text", () => {
+  it("takes a tab stop once opened taller than its box, and none while it fits", () => {
+    const { screen } = crash();
+    const details = screen.querySelector<HTMLDetailsElement>(".crash-details")!;
+    const stack = screen.querySelector<HTMLElement>(".crash-stack")!;
+    // Closed, the text has no box.
+    expect(stack.hasAttribute("tabindex")).toBe(false);
+    Object.defineProperty(stack, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(stack, "scrollHeight", { configurable: true, value: 600 });
+    details.open = true;
+    details.dispatchEvent(new Event("toggle"));
+    expect(stack.tabIndex).toBe(0);
+    Object.defineProperty(stack, "scrollHeight", { configurable: true, value: 150 });
+    window.dispatchEvent(new Event("resize"));
+    expect(stack.hasAttribute("tabindex")).toBe(false);
+  });
+});

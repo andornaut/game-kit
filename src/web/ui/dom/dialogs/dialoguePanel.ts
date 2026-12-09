@@ -10,6 +10,7 @@ import {
   type DomActionGroupContext,
   type FitAction,
 } from "../controls/actionGroup.ts";
+import { markScroller } from "../controls/scroller.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { readUnit } from "../viewUnits.ts";
 import {
@@ -32,11 +33,10 @@ import {
 // and Next out of the panel to the game's place for them. The game's buttons (createButton) decide
 // their own visibility: a hidden Previous, Next or Skip takes no place. setSide puts the portrait
 // on the speaker's side of the lead column, page by page. setChoices puts the page's choices in a
-// content-sized stack each layout measures and arranges in the choices' room. Each layout marks a scroll column whose
-// content is taller than it (the lead column and the choices, or the framed panel's lead column
-// and body) with DIALOGUE_SCROLLS_ATTRIBUTE: it reserves --ui-dialogue-scroll-reserve at its end
-// for the scroll track, and a column without a focusable control of its own, such as the words,
-// takes a place in the Tab order so a keyboard can scroll it.
+// content-sized stack each layout measures and arranges in the choices' room. Each layout marks the
+// scroll columns (markScroller: the lead column and the choices, or the framed panel's lead column
+// and body), so a column whose content is taller reserves --ui-scroll-reserve at its end and one
+// without a focusable control of its own, such as the words, takes a place in the Tab order.
 
 export const DIALOGUE_PORTRAIT_CLASS = "ui-dialogue-portrait";
 export const DIALOGUE_SPEAKER_CLASS = "ui-dialogue-speaker";
@@ -46,42 +46,6 @@ export const DIALOGUE_CHOICES_CLASS = "ui-dialogue-choices";
 export const DIALOGUE_PANEL_CLASS = "ui-dialogue-panel";
 export const DIALOGUE_PAGING_CLASS = "ui-dialogue-paging";
 export const DIALOGUE_CHOICE_STACK_CLASS = "ui-dialogue-choice-stack";
-// On a scroll column while its content is taller than it.
-export const DIALOGUE_SCROLLS_ATTRIBUTE = "data-ui-dialogue-scrolls";
-
-// The controls that take the focus themselves, so a scroll column holding one needs no tab stop.
-const FOCUSABLE =
-  "a[href], button, input, select, textarea, [contenteditable], [tabindex]:not([tabindex='-1'])";
-
-// The scroll columns the panel put in the Tab order, and only those it takes out again.
-const tabStops = new WeakSet<HTMLElement>();
-
-// Marks column with DIALOGUE_SCROLLS_ATTRIBUTE while its content is taller than it, measured
-// without the reserve first, then with it; fit places the column's content again after each
-// change of the reserve. A scrolling column without a focusable control and without a tabindex of
-// the game's takes tabindex 0, which it loses once it no longer scrolls.
-function markScrolling(column: HTMLElement, fit: () => void = () => undefined): void {
-  if (column.hasAttribute(DIALOGUE_SCROLLS_ATTRIBUTE)) {
-    column.removeAttribute(DIALOGUE_SCROLLS_ATTRIBUTE);
-    fit();
-  }
-  const scrolls = column.scrollHeight > column.clientHeight + 1;
-  if (scrolls) {
-    column.setAttribute(DIALOGUE_SCROLLS_ATTRIBUTE, "");
-    fit();
-  }
-  const owned = tabStops.has(column);
-  if (owned || !column.hasAttribute("tabindex")) {
-    if (scrolls && column.querySelector(FOCUSABLE) === null) {
-      column.tabIndex = 0;
-      tabStops.add(column);
-    } else if (owned) {
-      column.removeAttribute("tabindex");
-      tabStops.delete(column);
-    }
-  }
-}
-
 // The lead column's side the portrait takes: the start edge or the end edge.
 export type DialogueSide = "end" | "start";
 
@@ -284,8 +248,8 @@ export function createDialoguePanel(
       if (stack.fit()) {
         laidOut = place();
       }
-      markScrolling(frame.leadSlot);
-      markScrolling(frame.body, stack.fit);
+      // The frame marked its lead column and body; the body's reserve also refits the choices.
+      markScroller({ fit: stack.fit }, frame.body);
       return laidOut;
     },
     setChoices: stack.setChoices,
@@ -396,9 +360,9 @@ export function createHostedDialoguePanel(
         element,
       );
       const arrangement = paging.arrange({ variant: "footer", width: row }, actions);
-      markScrolling(parts.lead);
+      markScroller({}, parts.lead);
       stack.fit();
-      markScrolling(parts.choices, stack.fit);
+      markScroller({ fit: stack.fit }, parts.choices);
       return arrangement;
     },
     paging,

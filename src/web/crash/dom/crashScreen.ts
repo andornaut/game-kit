@@ -9,6 +9,7 @@
 // touch press marks its button data-ui-pressed until the touch lifts, cancels or moves off it,
 // since a touch shows no :active before it lifts.
 import type { HoldActionBinding } from "../../input/dom/index.ts";
+import { bindScroller } from "../../ui/dom/controls/scroller.ts";
 import { copyText } from "../../ui/dom/copyText.ts";
 import { focusDefault, trackInputModality } from "../../ui/dom/focusModality.ts";
 import type { ForegroundInput } from "../../ui/dom/foregroundInput.ts";
@@ -153,24 +154,19 @@ function detailsSection(
   // In a shared action row Copy goes there and the details keep only the status.
   if (copyRow !== undefined) {
     copyRow.append(copyButton);
-    return el(
-      document,
-      "details",
-      "crash-details",
-      el(document, "summary", "", "Error details"),
-      pre,
-      status,
-    );
   }
-  return el(
+  const details = el(
     document,
     "details",
     "crash-details",
     el(document, "summary", "", "Error details"),
     pre,
-    el(document, "div", "crash-actions", copyButton),
+    ...(copyRow === undefined ? [el(document, "div", "crash-actions", copyButton)] : []),
     status,
   );
+  // The text takes a tab stop while it is taller than its box, so a keyboard can scroll it.
+  bindScroller({ refit: [{ target: details, type: "toggle" }] }, pre);
+  return details;
 }
 
 function showCrashScreen(page: CrashPage, options: CrashScreenOptions, report: CrashReport): void {

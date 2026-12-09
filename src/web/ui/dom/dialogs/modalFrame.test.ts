@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createModalInputGate } from "../../../../input/modalInput.ts";
+import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
 import { colourProperty } from "../../../../ui/uiTheme.ts";
 import { createPressContext } from "../controls/actionGroup.ts";
 import { createActionRoot } from "../controls/actionRoot.ts";
@@ -542,6 +543,35 @@ describe("createModalFrame", () => {
     );
     expect(() => parts.frame.open({ live: [parts.opener] })).toThrow(RangeError);
     layer.dispose();
+  });
+
+  it("puts a body taller than its room with no control in the Tab order while it scrolls", () => {
+    const parts = page();
+    const { body } = parts.frame;
+    Object.defineProperty(body, "clientHeight", { configurable: true, value: 300 });
+    Object.defineProperty(body, "scrollHeight", { configurable: true, value: 900 });
+    height(parts.frame.title, 28);
+    height(parts.frame.content, 900);
+    const footer = {
+      actions: [
+        { element: parts.stay, role: "secondary", size: { height: 48, width: 80 } },
+        { element: parts.leave, role: "primary", size: { height: 48, width: 90 } },
+      ],
+    } as const;
+    const { frame } = parts.frame.layout(CONTEXT, { close: parts.close, footer });
+    expect(frame.scrolls).toBe(true);
+    expect(body.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
+    expect(body.tabIndex).toBe(0);
+    // A body the game scrolls is the game's to put in the Tab order.
+    parts.frame.layout(CONTEXT, { close: parts.close, footer, scroll: "game" });
+    expect(body.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(body.hasAttribute("tabindex")).toBe(false);
+    // A body whose content fits its room is no tab stop.
+    Object.defineProperty(body, "scrollHeight", { configurable: true, value: 100 });
+    height(parts.frame.content, 100);
+    parts.frame.layout(CONTEXT, { close: parts.close, footer });
+    expect(body.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
+    expect(body.hasAttribute("tabindex")).toBe(false);
   });
 
   it("closes its session and releases its marks on dispose", () => {

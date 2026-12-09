@@ -79,6 +79,16 @@ describe("crash.css", () => {
     expect(stack).not.toMatch(/background: var\(--crash-ink\)/);
   });
 
+  // A key's focus on the scrolling details text rings it inside its edge; a pointer's draws none.
+  it("rings a key's focus on the details text inside its edge", () => {
+    const ring = /\.crash-stack:focus-visible \{([^{}]*)\}/.exec(flat)?.[1] ?? "";
+    expect(ring).toContain(
+      "outline-offset: calc(var(--crash-stack-focus-depth) * var(--ui-unit, 1) * -1px);",
+    );
+    expect(ring).toContain("var(--ui-colour-text-primary, var(--crash-text))");
+    expect(flat).toMatch(/\.crash-stack:focus:not\(:focus-visible\) \{ outline: none; \}/);
+  });
+
   // Keyboard focus rings the buttons and the summary row outside their edge, in the screen's text
   // colour where no theme sets one, and forced colours as a Highlight outline. The focus fill is
   // opt-in and never shows over a press, and a press never rings.

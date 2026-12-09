@@ -940,6 +940,23 @@ it("keeps physical aliases out of editing, composition, shortcuts and blocked ad
   expect(row.activate).not.toHaveBeenCalled();
 });
 
+it("leaves Up and Down to a focused scroller", () => {
+  const { input, root } = fixture();
+  const scroller = document.createElement("div");
+  scroller.setAttribute("data-ui-scrolls", "");
+  scroller.tabIndex = 0;
+  root.append(scroller);
+  const after = control(root);
+  input.register({ resolve: () => after, root });
+  scroller.focus();
+  expect(key("ArrowDown")).toBe(false);
+  expect(key("ArrowUp")).toBe(false);
+  expect(document.activeElement).toBe(scroller);
+  scroller.removeAttribute("data-ui-scrolls");
+  expect(key("ArrowDown")).toBe(true);
+  expect(document.activeElement).toBe(after.element);
+});
+
 it("uses the focused ready section without falling through to the pointer resolver", () => {
   const { input, root } = fixture(physicalAliases);
   const first = document.createElement("section");

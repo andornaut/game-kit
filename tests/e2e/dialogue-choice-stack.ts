@@ -18,7 +18,7 @@ const markup = `<!doctype html>
   <style>
     body { margin: 0; font: 400 16px/20px "Liberation Sans", sans-serif; }
     #card { position: absolute; left: 20px; top: 20px; width: 600px; height: 260px;
-      pointer-events: auto; --ui-unit: 1; --ui-dialogue-scroll-reserve: 12; }
+      pointer-events: auto; --ui-unit: 1; --ui-scroll-reserve: 12; }
     #card .ui-dialogue-panel { height: 100%; }
     button { box-sizing: border-box; padding: 13px 16px; border: 0;
       font: 700 18px/22px "Liberation Sans", sans-serif; }
@@ -114,7 +114,7 @@ try {
             const y = (face.top + face.bottom) / 2;
             return y > box(view.choices).bottom || document.elementFromPoint(x, y) === choice;
           }),
-          marked: view.choices.hasAttribute("data-ui-dialogue-scrolls"),
+          marked: view.choices.hasAttribute("data-ui-scrolls"),
           natural,
           next: box(next!),
           previous: box(previous!),

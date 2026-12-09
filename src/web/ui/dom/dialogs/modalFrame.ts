@@ -19,6 +19,7 @@ import {
   type DomActionGroupContext,
 } from "../controls/actionGroup.ts";
 import { type ActionRoot, actionRootOf } from "../controls/actionRoot.ts";
+import { clearScroller, markScroller } from "../controls/scroller.ts";
 import { guardClicks, listenOutsideTaps, type PressGuard } from "../domPress.ts";
 import { focusDefault, focusTarget } from "../focusModality.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
@@ -1073,6 +1074,18 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
           },
           close,
         );
+      }
+      // The lead column, and a body the browser scrolls whose content is taller than its room,
+      // are marked while they scroll.
+      if (lead === undefined) {
+        clearScroller(leadSlot);
+      } else {
+        markScroller({}, leadSlot);
+      }
+      if (parts.scroll !== "game" && frame.scrolls) {
+        markScroller({}, body);
+      } else {
+        clearScroller(body);
       }
       // Place the unprojected footer after the slot, so its press context reads the new position.
       const footerArrangement =

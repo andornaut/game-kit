@@ -85,6 +85,31 @@
   white-space: nowrap;
 }
 
+/* A scroller while its content is taller than it (scroller markScroller), such as a modal
+   frame's body or lead column, or a dialogue panel's lead column or choices. It reserves
+   --ui-scroll-reserve base px at its end for the scroll track (0 by default), as its end padding,
+   so the content never runs under an overlay track. A scroller in the Tab order shows no ring
+   after a pointer or a script's focus, and when a key focuses it, the focus ring's whole depth
+   inside its edge in the first band's colour, as an outline that forced colours keep, as a modal
+   card holding the focus does. */
+:where([data-ui-scrolls]) {
+  padding-inline-end: calc(var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px);
+}
+
+:where([data-ui-scrolls]:focus:not(:focus-visible)) {
+  outline: none;
+}
+
+:where([data-ui-scrolls]:focus-visible) {
+  --ui-scroll-focus-depth: calc(
+    var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
+      var(--ui-focus-ring-3-width, 0)
+  );
+  outline: calc(var(--ui-scroll-focus-depth) * var(--ui-unit, 1) * 1px) solid
+    var(--ui-focus-ring-1-colour, Highlight);
+  outline-offset: calc(var(--ui-scroll-focus-depth) * var(--ui-unit, 1) * -1px);
+}
+
 /* The refusal cue (refusalCue). It overrides the colour of the control and of each label in it
    that the game marks data-ui-refusal-label while it plays, as an inline style would. */
 [data-ui-refusal-red],
