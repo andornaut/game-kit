@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { clamp01 } from "./numbers.ts";
 import {
   clampInto,
   containsPoint,
@@ -12,6 +13,7 @@ import {
   rectAboveIn,
   rectContains,
   rectsOverlap,
+  segmentDistance,
   spanInsideWithin,
   spansOverlapWithin,
   spansTouchWithin,
@@ -225,5 +227,90 @@ describe("epsilon predicates", () => {
     expect(spansTouchWithin(0, a, touching)).toBe(true);
     expect(spansTouchWithin(1e-6, a, { length: 5, start: 10 + 1e-6 })).toBe(true);
     expect(spansTouchWithin(1e-6, a, { length: 5, start: 10 + 2e-6 })).toBe(false);
+  });
+});
+
+// Verbatim game copies, the oracles.
+type Vec = { readonly x: number; readonly y: number };
+// Ada src/model/spawn/planner/index.ts pointSegment.
+function adaPointSegment(point: Vec, a: Vec, b: Vec): number {
+  const along = { x: b.x - a.x, y: b.y - a.y };
+  const length = along.x * along.x + along.y * along.y;
+  const t =
+    length > 0 ? clamp01(((point.x - a.x) * along.x + (point.y - a.y) * along.y) / length) : 0;
+  return Math.hypot(point.x - a.x - t * along.x, point.y - a.y - t * along.y);
+}
+// Ada src/model/world/contacts.ts segmentDistance.
+function adaContactsSegmentDistance(point: Vec, start: Vec, end: Vec): number {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const square = dx * dx + dy * dy;
+  const t = square ? clamp01(((point.x - start.x) * dx + (point.y - start.y) * dy) / square) : 0;
+  const closest = { x: start.x + dx * t, y: start.y + dy * t };
+  return Math.hypot(point.x - closest.x, point.y - closest.y);
+}
+// Ada art/tools/nose.ts segmentDistance, unguarded.
+type Point2 = readonly [number, number];
+const adaNoseSegmentDistance = ([px, py]: Point2, [ax, ay]: Point2, [bx, by]: Point2) => {
+  const [ex, ey] = [bx - ax, by - ay];
+  const t = Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey)));
+  return Math.hypot(px - ax - t * ex, py - ay - t * ey);
+};
+
+describe("segmentDistance", () => {
+  const values = [-7.25, -1, 0, 0.1, 0.3, 1 / 3, 2, 5.5, 1e6 + 0.1];
+  const points = values.flatMap((x) => values.map((y) => ({ x, y })));
+  const segments = [
+    [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+    ],
+    [
+      { x: 0.1, y: 0.2 },
+      { x: -3.3, y: 7.7 },
+    ],
+    [
+      { x: 1 / 3, y: 2 / 3 },
+      { x: 1e6, y: -0.3 },
+    ],
+    [
+      { x: 2, y: 2 },
+      { x: 2, y: 2 },
+    ],
+  ] as const;
+
+  it("matches Ada's planner copy bit for bit, zero-length segments included", () => {
+    for (const [a, b] of segments) {
+      for (const point of points) {
+        expect(segmentDistance(a, b, point)).toBe(adaPointSegment(point, a, b));
+      }
+    }
+  });
+
+  it("matches the unguarded art tool copies on segments of nonzero length", () => {
+    for (const [a, b] of segments.slice(0, 3)) {
+      for (const point of points) {
+        expect(segmentDistance(a, b, point)).toBe(
+          adaNoseSegmentDistance([point.x, point.y], [a.x, a.y], [b.x, b.y]),
+        );
+      }
+    }
+  });
+
+  it("measures to the segment's end and to the point of a zero-length segment", () => {
+    expect(segmentDistance({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 13, y: 4 })).toBe(5);
+    expect(segmentDistance({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 4, y: -2 })).toBe(2);
+    expect(segmentDistance({ x: 2, y: 2 }, { x: 2, y: 2 }, { x: 5, y: 6 })).toBe(5);
+  });
+
+  it("differs from Ada's contacts copy only by rounding, since it subtracts t x d last", () => {
+    for (const [a, b] of segments) {
+      for (const point of points) {
+        const contacts = adaContactsSegmentDistance(point, a, b);
+        expect(Math.abs(segmentDistance(a, b, point) - contacts)).toBeLessThanOrEqual(
+          1e-9 * Math.max(1, contacts),
+        );
+      }
+    }
   });
 });

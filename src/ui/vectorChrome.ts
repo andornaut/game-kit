@@ -39,6 +39,8 @@ export interface ChromePolygonLayer {
 
 export type ChromePixelLayer = ChromeLayer | ChromePolygonLayer;
 
+// rect.segmentDistance without its guard: a zero-length segment gives NaN, which chromePixel
+// keeps for pixel parity.
 function segmentDistance(point: Point, from: Point, to: Point): number {
   const dx = to.x - from.x;
   const dy = to.y - from.y;

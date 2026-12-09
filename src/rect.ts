@@ -1,4 +1,4 @@
-import { clampFromMinimum } from "./numbers.ts";
+import { clamp01, clampFromMinimum } from "./numbers.ts";
 
 // A position in the caller's coordinate units.
 export interface Point {
@@ -143,4 +143,15 @@ export function clampInto(rect: Rect, point: Point): Point {
   const within = (value: number, start: number, size: number) =>
     Math.min(Math.max(value, start), start + size - 1);
   return { x: within(point.x, rect.x, rect.width), y: within(point.y, rect.y, rect.height) };
+}
+
+// The distance from point to the segment from from to to: to the segment's nearest point, at
+// t = clamp01(((point - from) . (to - from)) / |to - from|^2) along it, or t = 0 for a
+// zero-length segment, as Math.hypot(point.x - from.x - t * dx, point.y - from.y - t * dy).
+export function segmentDistance(from: Point, to: Point, point: Point): number {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = dx * dx + dy * dy;
+  const t = length > 0 ? clamp01(((point.x - from.x) * dx + (point.y - from.y) * dy) / length) : 0;
+  return Math.hypot(point.x - from.x - t * dx, point.y - from.y - t * dy);
 }
