@@ -11,8 +11,9 @@
 // The game's repository is laid out as: pages/ (Vite's root; each HTML page's path under it is its
 // URL, and pages load modules as /src/...), public/ (copied as is, unless publicFilesPlugin ships
 // only the files the output names), src/, and package.json (its version is __APP_VERSION__). The
-// build writes dist/, or with the cloudflare option the Cloudflare Build Output at
-// .cloudflare/output/v1/ (build/cloudflareBuild). Vitest runs the game's own src/ tests.
+// build writes the site and any Worker that cloudflare.config.ts at the repository root defines,
+// through @cloudflare/vite-plugin, as the Cloudflare Build Output at .cloudflare/output/v1/
+// (cloudflareBuild.ts). Vitest runs the game's own src/ tests.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -21,23 +22,16 @@ import type { ViteUserConfig } from "vitest/config";
 
 import type { BuildMetadata } from "../buildVersion.ts";
 import { PHASER_ENTRY_ID } from "../phaserBuild.ts";
+import { cloudflarePlugins } from "./cloudflareBuild.ts";
 import { gitBuildMetadata } from "./gitHead.ts";
 
-// A Cloudflare Workers build, from build/cloudflareBuild's cloudflareBuild().
-export interface GameCloudflareBuild {
-  // The plugins that build the site and any Worker into the Build Output, given repoPath.
-  readonly plugins: (repoPath: (path: string) => string) => Plugin[];
-  // The Vite environment that builds the Worker.
-  readonly workerEnvironment: string;
-}
+// The Vite environment that builds the game's Worker.
+export const WORKER_ENVIRONMENT = "worker";
 
 export interface GameViteOptions<Modules> {
   // The size in kB past which the build warns about a chunk: just above the largest, so growth
   // still warns.
   readonly chunkSizeWarningLimit: number;
-  // cloudflareBuild(), to build the site and any Worker into the Cloudflare Build Output at
-  // .cloudflare/output/v1/ in place of dist/. Absent for a game that builds dist/.
-  readonly cloudflare?: GameCloudflareBuild;
   // The module (relative to repoRoot) that exports what plugins needs from the game's code.
   readonly configModules: string;
   // Each page's entry name and HTML file, relative to repoRoot, in build input order.
@@ -113,36 +107,24 @@ export async function gameViteConfig<Modules>(
       },
     },
   };
-  const plugins = options.plugins(module, repoPath, metadata);
-  const { cloudflare } = options;
   return {
-    ...(cloudflare === undefined
-      ? {
-          build: {
-            chunkSizeWarningLimit: options.chunkSizeWarningLimit,
-            // Outside root, so Vite would leave the previous build's files in place without it.
-            emptyOutDir: true,
-            outDir: repoPath("dist"),
-            rolldownOptions,
-          },
-          plugins,
-        }
-      : {
-          // The Cloudflare plugin sets each environment's output directory. The pages and the
-          // game's plugins belong to the client environment: a Worker environment inherits the
-          // top-level build options, and its build has no pages.
-          build: { chunkSizeWarningLimit: options.chunkSizeWarningLimit },
-          environments: { client: { build: { rolldownOptions } } },
-          plugins: [
-            ...(await outsideEnvironment(cloudflare.workerEnvironment, plugins)),
-            ...cloudflare.plugins(repoPath),
-          ],
-        }),
+    // The Cloudflare plugin sets each environment's output directory.
+    build: { chunkSizeWarningLimit: options.chunkSizeWarningLimit },
     define: {
       __APP_VERSION__: JSON.stringify(packageVersion),
       __BUILD_ID__: metadata.buildId === undefined ? "undefined" : JSON.stringify(metadata.buildId),
       __COMMIT__: JSON.stringify(metadata.commit),
     },
+    // The pages and the game's plugins belong to the client environment: the Worker environment
+    // inherits the top-level build options, and its build has no pages.
+    environments: { client: { build: { rolldownOptions } } },
+    plugins: [
+      ...(await outsideEnvironment(
+        WORKER_ENVIRONMENT,
+        options.plugins(module, repoPath, metadata),
+      )),
+      ...cloudflarePlugins(repoPath, WORKER_ENVIRONMENT),
+    ],
     preview: { allowedHosts: hosts },
     publicDir: repoPath("public"),
     // The pages load their modules as /src/..., which names the repository's src/ rather than

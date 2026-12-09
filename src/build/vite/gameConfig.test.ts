@@ -3,13 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { PluginOption } from "vite";
+import type { Plugin } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ViteUserConfig } from "vitest/config";
 
 import { type BuildMetadata, CI_COMMIT_VARIABLE } from "../buildVersion.ts";
 import { PHASER_ENTRY_ID } from "../phaserBuild.ts";
-import { gameViteConfig } from "./gameConfig.ts";
+import { gameViteConfig, outsideEnvironment, WORKER_ENVIRONMENT } from "./gameConfig.ts";
 import { gitHead } from "./gitHead.ts";
 
 // A game's repository, laid out as gameViteConfig expects, whose config module imports an
@@ -27,7 +27,7 @@ interface Modules {
 
 let config: ViteUserConfig;
 const seen: { modules?: Modules; repoPath?: string } = {};
-const plugin: PluginOption = { name: "game-plugin" };
+const plugin: Plugin = { name: "game-plugin" };
 
 beforeAll(async () => {
   const kit = join(repo, "node_modules/@andornaut/game-kit");
@@ -117,18 +117,27 @@ describe("gameViteConfig", () => {
   it("loads the game's plugins from its config module, through the installed package", () => {
     // The module runner gives a module namespace, so its export is compared, not the object.
     expect([seen.modules?.marker, seen.repoPath]).toEqual(["kit", join(repo, "x")]);
-    expect(config.plugins).toEqual([plugin]);
+  });
+
+  it("follows the game's plugins with the Cloudflare build's", () => {
+    const names = (config.plugins as Plugin[]).map(({ name }) => name);
+    expect(names[0]).toBe(plugin.name);
+    expect(names).toContain("vite-plugin-cloudflare");
   });
 
   it.each<[string, (built: ViteUserConfig) => unknown, unknown]>([
     ["roots Vite at pages/", (built) => built.root, join(repo, "pages")],
-    ["builds to dist/", (built) => built.build?.outDir, join(repo, "dist")],
     ["copies public/", (built) => built.publicDir, join(repo, "public")],
-    ["builds without Cloudflare environments", (built) => built.environments, undefined],
     [
-      "builds each page in order",
-      (built) => built.build?.rolldownOptions?.input,
-      { main: join(repo, "pages/index.html"), play: join(repo, "pages/play/index.html") },
+      "builds each page in order, in the client environment only",
+      (built) => [
+        built.build?.rolldownOptions,
+        built.environments?.client?.build?.rolldownOptions?.input,
+      ],
+      [
+        undefined,
+        { main: join(repo, "pages/index.html"), play: join(repo, "pages/play/index.html") },
+      ],
     ],
     [
       "aliases only the game source",
@@ -157,9 +166,25 @@ describe("gameViteConfig", () => {
     ["Phaser's package", "/repo/node_modules/phaser/src/core/Game.js", true],
     ["the game's code", "/repo/src/main.ts", false],
   ])("puts %s in the Phaser chunk: %s", (_case, id, inChunk) => {
-    const output = config.build?.rolldownOptions?.output;
+    const output = config.environments?.client?.build?.rolldownOptions?.output;
     const groups = (output as { codeSplitting: { groups: { test: (id: string) => boolean }[] } })
       .codeSplitting.groups;
     expect(groups.some((group) => group.test(id))).toBe(inChunk);
+  });
+});
+
+describe("outsideEnvironment", () => {
+  it("keeps plugins out of the Worker environment, else defers to their own", async () => {
+    const own: Plugin = { applyToEnvironment: ({ name }) => name !== "other", name: "own" };
+    const plugins = await outsideEnvironment(WORKER_ENVIRONMENT, [
+      { name: "a" },
+      [Promise.resolve({ name: "b" }), false, null, [own]],
+    ]);
+    expect(plugins.map(({ name }) => name)).toEqual(["a", "b", "own"]);
+    const applies = (name: string) =>
+      plugins.map((plugin) => plugin.applyToEnvironment?.({ name } as never));
+    expect(applies("client")).toEqual([true, true, true]);
+    expect(applies(WORKER_ENVIRONMENT)).toEqual([false, false, false]);
+    expect(applies("other")).toEqual([true, true, false]);
   });
 });

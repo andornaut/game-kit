@@ -7,21 +7,30 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 import { type ConfigEnv, createBuilder, type InlineConfig, type Plugin } from "vite";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ViteUserConfig } from "vitest/config";
 
-import { BUILD_OUTPUT, cloudflareBuild, WORKER_ENVIRONMENT } from "./cloudflareBuild.ts";
-import { gameViteConfig, outsideEnvironment } from "./gameConfig.ts";
+import { BUILD_OUTPUT, CLOUDFLARE_CONFIG, cloudflarePlugins } from "./cloudflareBuild.ts";
+import { gameViteConfig, WORKER_ENVIRONMENT } from "./gameConfig.ts";
 
 // A fake account ID of the required shape; the build only copies it into config.json.
 const ACCOUNT_ID = "0123456789abcdef0123456789abcdef";
 const WORKER_NAME = "fixture-game";
+const KIT = resolve(import.meta.dirname, "../../..");
+const GAME_OPTIONS = {
+  chunkSizeWarningLimit: 1100,
+  configModules: "src/tools/configModules.ts",
+  pages: { main: "pages/index.html", play: "pages/play/index.html" },
+  previewHost: undefined,
+  testTimeout: 5_000,
+};
 const repos: string[] = [];
 afterAll(() => {
   for (const repo of repos) {
@@ -38,7 +47,7 @@ function fixtureRepo(worker: boolean): string {
     `<!doctype html><html><head><title>${title}</title></head>` +
     '<body><script type="module" src="/src/main.ts"></script></body></html>\n';
   const files: Record<string, string> = {
-    ".gitignore": ".cloudflare/\ndist/\n",
+    ".gitignore": ".cloudflare/\nnode_modules/\n",
     "cloudflare.config.ts": `export default ${JSON.stringify({
       accountId: ACCOUNT_ID,
       worker: {
@@ -53,6 +62,9 @@ function fixtureRepo(worker: boolean): string {
     "pages/index.html": page("Home"),
     "pages/play/index.html": page("Play"),
     "public/robots.txt": "User-agent: *\n",
+    "src/game.test.ts":
+      'import { expect, it } from "vitest";\n' +
+      'it("reads the build constants", () => expect(__APP_VERSION__).toBe("1.0.0"));\n',
     "src/main.ts": 'document.title += " ready";\n',
     "src/tools/configModules.ts": "export const MARKER = 1;\n",
     // The long local name is gone once the Worker is minified.
@@ -63,6 +75,11 @@ function fixtureRepo(worker: boolean): string {
       '    return unminifiedRequestUrl.pathname === "/ping" ? new Response("pong") : env.ASSETS.fetch(request);\n' +
       "  },\n" +
       "};\n",
+    // The game's own config, which Vitest loads.
+    "vite.config.ts":
+      `import { gameViteConfig } from ${JSON.stringify(join(import.meta.dirname, "gameConfig.ts"))};\n` +
+      `export default gameViteConfig({ ...${JSON.stringify(GAME_OPTIONS)}, ` +
+      "plugins: () => [], repoRoot: import.meta.dirname });\n",
   };
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
@@ -105,16 +122,7 @@ function sitePlugin(): Plugin {
 }
 
 function gameConfig(repo: string): Promise<ViteUserConfig> {
-  return gameViteConfig({
-    chunkSizeWarningLimit: 1100,
-    cloudflare: cloudflareBuild(),
-    configModules: "src/tools/configModules.ts",
-    pages: { main: "pages/index.html", play: "pages/play/index.html" },
-    plugins: () => [[sitePlugin()]],
-    previewHost: undefined,
-    repoRoot: repo,
-    testTimeout: 5_000,
-  });
+  return gameViteConfig({ ...GAME_OPTIONS, plugins: () => [[sitePlugin()]], repoRoot: repo });
 }
 
 async function buildGame(repo: string): Promise<void> {
@@ -222,6 +230,15 @@ describe("the Cloudflare build", () => {
     expect(existsSync(join(repo, "pages/.cloudflare"))).toBe(false);
   }, 60_000);
 
+  it("fails without the repository's config file, naming it", async () => {
+    const repo = fixtureRepo(false);
+    rmSync(join(repo, CLOUDFLARE_CONFIG));
+    await expect(buildGame(repo)).rejects.toThrow(
+      `The Cloudflare config ${join(repo, CLOUDFLARE_CONFIG)} does not exist.`,
+    );
+    expect(existsSync(join(repo, BUILD_OUTPUT))).toBe(false);
+  }, 60_000);
+
   it("fails a config file without a Worker", async () => {
     const repo = fixtureRepo(false);
     writeFileSync(
@@ -234,28 +251,20 @@ describe("the Cloudflare build", () => {
   }, 60_000);
 });
 
-describe("gameViteConfig's cloudflare option", () => {
+describe("the Cloudflare plugins", () => {
   const SERVE: ConfigEnv = { command: "serve", mode: "development" };
+  const TEST: ConfigEnv = { command: "serve", mode: "test" };
   const BUILD: ConfigEnv = { command: "build", mode: "production" };
   const PREVIEW: ConfigEnv = { command: "serve", isPreview: true, mode: "production" };
+  const plugins = cloudflarePlugins((path) => join("/repo", path), WORKER_ENVIRONMENT);
 
-  it("builds the pages in the client environment only", async () => {
-    const config = await gameConfig(fixtureRepo(false));
-    expect(config.build?.rolldownOptions).toBeUndefined();
-    expect(config.build?.outDir).toBeUndefined();
-    expect(config.environments?.client?.build?.rolldownOptions?.input).toEqual({
-      main: expect.stringMatching(/pages\/index\.html$/),
-      play: expect.stringMatching(/pages\/play\/index\.html$/),
-    });
-  });
-
-  it("applies the Cloudflare plugins to vite build and vite preview, not the dev server or Vitest", async () => {
-    const plugins = cloudflareBuild().plugins((path) => join("/repo", path));
+  it("apply to vite build and vite preview, not the dev server or Vitest", () => {
     const names = (env: ConfigEnv) =>
       plugins
         .filter((plugin) => typeof plugin.apply === "function" && plugin.apply({}, env))
         .map(({ name }) => name);
     expect(names(SERVE)).toEqual([]);
+    expect(names(TEST)).toEqual([]);
     expect(names(BUILD)).toEqual(
       expect.arrayContaining([
         "game-kit-cloudflare-config",
@@ -267,24 +276,42 @@ describe("gameViteConfig's cloudflare option", () => {
     expect(names(PREVIEW)).not.toContain("game-kit-cloudflare-output");
   });
 
-  it("previews the Build Output under the repository", async () => {
-    const [setup] = cloudflareBuild().plugins((path) => join("/repo", path));
-    const hook = setup?.config;
+  it("preview the Build Output under the repository", async () => {
+    const hook = plugins[0]?.config;
     const handler = typeof hook === "object" ? hook.handler : hook;
     expect(await handler?.call({} as never, {}, PREVIEW)).toEqual({ root: join("/repo", ".") });
   });
 
-  it("keeps the game's plugins out of the Worker environment", async () => {
-    const own: Plugin = { applyToEnvironment: ({ name }) => name !== "other", name: "own" };
-    const plugins = await outsideEnvironment(WORKER_ENVIRONMENT, [
-      { name: "a" },
-      [Promise.resolve({ name: "b" }), false, null, [own]],
-    ]);
-    expect(plugins.map(({ name }) => name)).toEqual(["a", "b", "own"]);
-    const applies = (name: string) =>
-      plugins.map((plugin) => plugin.applyToEnvironment?.({ name } as never));
-    expect(applies("client")).toEqual([true, true, true]);
-    expect(applies(WORKER_ENVIRONMENT)).toEqual([false, false, false]);
-    expect(applies("other")).toEqual([true, true, false]);
-  });
+  it.each([
+    ["a Worker", true, true],
+    ["no Worker", false, true],
+    ["no cloudflare.config.ts", false, false],
+  ])(
+    "leave Vitest running a game with %s",
+    (_case, worker, configured) => {
+      const repo = fixtureRepo(worker);
+      if (!configured) {
+        rmSync(join(repo, CLOUDFLARE_CONFIG));
+      }
+      symlinkSync(join(KIT, "node_modules"), join(repo, "node_modules"));
+      const output = execFileSync(
+        process.execPath,
+        [join(KIT, "node_modules/vitest/vitest.mjs"), "run", "--configLoader", "native"],
+        {
+          cwd: repo,
+          encoding: "utf8",
+          env: {
+            HOME: process.env.HOME,
+            NO_COLOR: "1",
+            PATH: process.env.PATH,
+            TMPDIR: process.env.TMPDIR,
+          },
+        },
+      );
+      expect(output).toMatch(/Tests\s+1 passed/);
+      expect(existsSync(join(repo, ".cloudflare"))).toBe(false);
+      expect(existsSync(join(repo, "pages/.cloudflare"))).toBe(false);
+    },
+    60_000,
+  );
 });

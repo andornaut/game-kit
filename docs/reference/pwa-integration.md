@@ -91,7 +91,7 @@ listeners. `onResumeError` receives only the first rejected or thrown resume.
 
 ## Build output
 
-A game builds `dist/`, or with `gameViteConfig`'s `cloudflare: cloudflareBuild()` option the Cloudflare Build Output at `.cloudflare/output/v1/`, whose `workers/default/assets/` holds the same site files and whose `workers/default/bundle/` holds any Worker. Delivery Kit deploys that directory by default. See [Cloudflare build](../design/build.md#cloudflare-build).
+`gameViteConfig` builds every game as the Cloudflare Build Output at `.cloudflare/output/v1/`, whose `workers/default/assets/` holds the site files and whose `workers/default/bundle/` holds any Worker. Delivery Kit deploys that directory by default. See [Cloudflare build](../design/build.md#cloudflare-build).
 
 `build/precachePlugin` builds the worker entry through Vite's isolated worker pipeline as one self-contained classic script, which embeds no manifest. Shared page modules cannot split it into ESM chunks, and the build rejects worker imports or additional emitted files. Games keep classic registration through `createLaunch`.
 
@@ -312,7 +312,7 @@ assets. A known path with a missing or invalid archive rejects. The host owns
 HTTP method and cache policy.
 
 A Cloudflare Worker host reads the archive bodies through its `ASSETS` binding.
-With `cloudflareBuild()`, `cloudflare.config.ts` names the Worker's source as
+The game's `cloudflare.config.ts` names the Worker's source as
 `entrypoint` and binds `env: { ASSETS: bindings.assets() }`, and the build
 bundles it into the Build Output beside the site. The game keeps no Vite plugin
 of its own that builds the Worker.

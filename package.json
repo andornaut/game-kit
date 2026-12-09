@@ -54,12 +54,6 @@
     "vitest": "^5.1.2"
   },
   "peerDependenciesMeta": {
-    "@cloudflare/config": {
-      "optional": true
-    },
-    "@cloudflare/vite-plugin": {
-      "optional": true
-    },
     "eslint-plugin-import-x": {
       "optional": true
     },
@@ -82,7 +76,6 @@
     },
     "./build/buildManifest": "./src/build/buildManifest.ts",
     "./build/buildVersion": "./src/build/buildVersion.ts",
-    "./build/cloudflareBuild": "./src/build/vite/cloudflareBuild.ts",
     "./build/contentHash": "./src/build/vite/contentHash.ts",
     "./build/eslintBoundaries.mjs": "./src/build/eslintBoundaries.mjs",
     "./build/gameConfig": "./src/build/vite/gameConfig.ts",
