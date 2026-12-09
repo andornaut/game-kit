@@ -36,6 +36,7 @@ import {
   validateBuildPointer,
 } from "../../buildManifest.ts";
 import { CI_COMMIT_VARIABLE } from "../../buildVersion.ts";
+import { deferredBundleFiles, staticBundleDependencies } from "../../precacheList.ts";
 import { gitBuildMetadata, gitHead } from "../gitHead.ts";
 import { assertClassicWorker } from "./classicWorker.ts";
 import {
@@ -230,7 +231,7 @@ async function precache({
 }
 
 describe("bundleRoots", () => {
-  it("roots every entry, page and file a page or stylesheet links, without query or fragment", () => {
+  it("roots every entry, page and file a page links, without query or fragment", () => {
     const bundle: Record<string, BundleOutputFile> = {
       "assets/backdrop.png": { source: new Uint8Array([1]), type: "asset" },
       "assets/game.js": { type: "chunk" },
@@ -252,8 +253,8 @@ describe("bundleRoots", () => {
       },
     };
     const before = structuredClone(bundle);
-    expect(bundleRoots(bundle)).toEqual([
-      "assets/backdrop.png",
+    const roots = bundleRoots(bundle);
+    expect(roots).toEqual([
       "assets/home.js",
       "assets/linked.js",
       "assets/play.js",
@@ -261,7 +262,49 @@ describe("bundleRoots", () => {
       "index.html",
       "play/index.html",
     ]);
+    // A page-linked stylesheet's url() files stay direct.
+    expect(staticBundleDependencies(bundle, roots)).toContain("assets/backdrop.png");
+    expect(deferredBundleFiles(bundle, roots)).toEqual(["assets/game.js"]);
     expect(bundle).toEqual(before);
+  });
+
+  it("defers a stylesheet only a dynamic import reaches with its url() files", () => {
+    const bundle: Record<string, BundleOutputFile> = {
+      "art/shared.png": { source: "s", type: "asset" },
+      "art/x.png": { source: "x", type: "asset" },
+      "assets/boot.css": { source: "a{background:url(/art/shared.png)}", type: "asset" },
+      "assets/game.css": {
+        source: "a{background:url('/art/x.png')}b{background:url(/art/shared.png)}",
+        type: "asset",
+      },
+      "assets/game.js": {
+        type: "chunk",
+        viteMetadata: { importedAssets: new Set(), importedCss: new Set(["assets/game.css"]) },
+      },
+      "assets/play.js": {
+        dynamicImports: ["assets/game.js"],
+        isEntry: true,
+        type: "chunk",
+        viteMetadata: { importedAssets: new Set(), importedCss: new Set(["assets/boot.css"]) },
+      },
+      "play/index.html": {
+        source: '<script type="module" src="/assets/play.js"></script>',
+        type: "asset",
+      },
+    };
+    const roots = bundleRoots(bundle);
+    expect(roots).toEqual(["assets/play.js", "play/index.html"]);
+    expect(staticBundleDependencies(bundle, roots)).toEqual([
+      "art/shared.png",
+      "assets/boot.css",
+      "assets/play.js",
+      "play/index.html",
+    ]);
+    expect(deferredBundleFiles(bundle, roots)).toEqual([
+      "art/x.png",
+      "assets/game.css",
+      "assets/game.js",
+    ]);
   });
 });
 
@@ -777,6 +820,42 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     );
     expect(direct).toHaveLength(1);
     expect(codeOnly.output.has(direct[0]!.url.slice(1))).toBe(true);
+  });
+
+  it("archives a lazily imported stylesheet with its url() art", async () => {
+    const root = site("icon");
+    writeFileSync(join(root, "main.js"), 'globalThis.loadGame = () => import("./lazy.js");');
+    writeFileSync(join(root, "lazy.js"), 'import "./lazy.css"; export const game = true;');
+    writeFileSync(join(root, "lazy.css"), "body { background: url(/art/lazy.png); }");
+    const build = await precache({
+      emitted: { "art/lazy.png": "lazy art" },
+      groupedFirstInstall: {
+        archiveOnly: (url) => url.startsWith("/art/"),
+        deferDynamicImports: true,
+      },
+      hashedFiles: () => ({ sounds: {}, urls: ["/art/lazy.png"] }),
+      root,
+      updateGroup: (url) => (url.startsWith("/art/") ? "art" : "boot"),
+    });
+    const css = build.manifest.files.filter(({ url }) => url.endsWith(".css"));
+    expect(css).toHaveLength(1);
+    expect(build.output.has(css[0]!.url.slice(1))).toBe(false);
+    expect(build.output.has("art/lazy.png")).toBe(false);
+  });
+
+  it("keeps art an entry's imported stylesheet links hosted", async () => {
+    const root = site("icon");
+    writeFileSync(join(root, "main.js"), 'import "./main.css";');
+    writeFileSync(join(root, "main.css"), "body { background: url(/art/backdrop.png); }");
+    await expect(
+      precache({
+        emitted: { "art/backdrop.png": "backdrop" },
+        groupedFirstInstall: { archiveOnly: (url) => url === "/art/backdrop.png" },
+        hashedFiles: () => ({ sounds: {}, urls: ["/art/backdrop.png"] }),
+        root,
+        updateGroup: () => "group",
+      }),
+    ).rejects.toThrow("groupedFirstInstall must serve bootstrap URL /art/backdrop.png directly");
   });
 
   it("keeps art a built stylesheet links hosted", async () => {

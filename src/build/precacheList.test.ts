@@ -111,6 +111,49 @@ describe("bundleDependencies", () => {
   });
 });
 
+describe("stylesheet url() links", () => {
+  const bundle: Record<string, BundleFile> = {
+    "art/a.png": { source: "a", type: "asset" },
+    "art/b.png": { source: "b", type: "asset" },
+    "art/ü.png": { source: "u", type: "asset" },
+    "assets/lazy.css": {
+      source: new TextEncoder().encode(
+        "a{background:url('/art/b.png?v=1')}b{background:url(/art/ü.png)}",
+      ),
+      type: "asset",
+    },
+    "assets/lazy.js": {
+      type: "chunk",
+      viteMetadata: { importedAssets: new Set(), importedCss: new Set(["assets/lazy.css"]) },
+    },
+    "assets/main.css": {
+      source: 'a{background:url("/art/a.png#x")}b{background:url(/missing.png)}',
+      type: "asset",
+    },
+    "assets/main.js": {
+      dynamicImports: ["assets/lazy.js"],
+      type: "chunk",
+      viteMetadata: { importedAssets: new Set(), importedCss: new Set(["assets/main.css"]) },
+    },
+    "assets/note.txt": { source: "url(/art/b.png)", type: "asset" },
+  };
+
+  it("follows a reached stylesheet's UTF-8 url() files, statically only when it is static", () => {
+    expect(staticBundleDependencies(bundle, ["assets/main.js"])).toEqual([
+      "art/a.png",
+      "assets/main.css",
+      "assets/main.js",
+    ]);
+    expect(deferredBundleFiles(bundle, ["assets/main.js"])).toEqual([
+      "art/b.png",
+      "art/ü.png",
+      "assets/lazy.css",
+      "assets/lazy.js",
+    ]);
+    expect(bundleDependencies(bundle, ["assets/note.txt"])).toEqual(["assets/note.txt"]);
+  });
+});
+
 describe("deferredBundleFiles", () => {
   const bundle: Record<string, BundleFile> = {
     "assets/game.js": { imports: ["assets/shared.js", "assets/world.js"], type: "chunk" },

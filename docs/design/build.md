@@ -36,31 +36,36 @@ the `BuildMetadata` that `gameViteConfig` captures from the same state.
 ## Dependency closure
 
 `build/precacheList`'s `bundleDependencies(bundle, entryFileNames)` returns every bundle file
-the entries load through static imports, dynamic imports, imported CSS and imported assets,
-entries included, sorted. `staticBundleDependencies(bundle, entryFileNames)` returns the same
-closure without following dynamic imports, so a file reached only through a lazy import is
-left out. Both accept a Rollup or Vite output bundle as it is, read it without changing it and
-skip names the bundle does not hold. The caller chooses the roots, for example entry chunks,
-built HTML pages and the URLs those pages or stylesheets link.
+the entries load through static imports, dynamic imports, imported CSS, imported assets and the
+root-relative `url()` values of each stylesheet (`.css` asset) it reaches, without query or
+fragment, entries included, sorted. `staticBundleDependencies(bundle, entryFileNames)` returns
+the same closure without following dynamic imports, so a file reached only through a lazy import
+is left out, and so are the `url()` files of a stylesheet only a lazy import reaches. Both accept
+a Rollup or Vite output bundle as it is, read it without changing it and skip names the bundle
+does not hold. The caller chooses the roots, for example entry chunks, built HTML pages and the
+URLs those pages link.
 
 `build/precachePlugin`'s `bundleRoots(bundle)` returns those roots: every entry chunk, every
-HTML page, and each bundle file a built page or stylesheet (`.html` or `.css`) names by a
-root-relative `src`, `href` or `url()` value, without its query or fragment, sorted. It decodes
-asset bytes, so it lives with the Vite plugin rather than in the pure `precacheList`.
-`deferredBundleFiles(bundle, roots)` from `build/precacheList` returns the files the roots reach
-only through a dynamic import: `bundleDependencies` less `staticBundleDependencies`. With
-`bundleRoots`' roots these are the deferred bundle files, which a site loads only once a script
-imports them lazily, such as a game a page imports after its install. A file the roots never
-reach, such as an asset another plugin emits without a link, is not deferred.
+HTML page, and each bundle file a built page names by a root-relative `src`, `href` or `url()`
+value, without its query or fragment, sorted. A stylesheet is no root of its own: its `url()`
+files are direct when a page links it or a statically reached chunk imports it (Vite's
+`viteMetadata.importedCss`). `deferredBundleFiles(bundle, roots)` from `build/precacheList`
+returns the files the roots reach only through a dynamic import: `bundleDependencies` less
+`staticBundleDependencies`. With `bundleRoots`' roots these are the deferred bundle files, which
+a site loads only once a script imports them lazily, such as a game a page imports after its
+install. A stylesheet a lazy chunk imports is deferred together with its `url()` files, unless a
+static path also reaches them. A file the roots never reach, such as an asset another plugin
+emits without a link, is not deferred.
 
 `precachePlugin`'s `groupedFirstInstall` uses the static closure of `bundleRoots`, the game
-page's links, the manifest icons and the service worker to find the files a first install must
-serve directly, and fails the build for an archive-only file among them. Its
+page's links, the manifest icons and the service worker, `url()` files of the stylesheets in it
+included, to find the files a first install must serve directly, and fails the build for an
+archive-only file among them. Its
 `deferDynamicImports: true` makes every listed deferred bundle file from the same roots
 archive-only, beside the game's own `archiveOnly(url)` predicate. Art a game loads at runtime
 rather than imports is never deferred, since no import reaches it: the game selects such files
 with `archiveOnly`, and calls `bundleRoots` and `staticBundleDependencies` itself when it must
-leave out the art a page or stylesheet links. Every dynamic import counts as deferred, so a
+leave out the art a page or statically reached stylesheet links. Every dynamic import counts as deferred, so a
 game whose page needs a lazily imported module before the install does not set
 `deferDynamicImports`.
 

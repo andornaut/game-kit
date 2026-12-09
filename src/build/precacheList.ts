@@ -7,10 +7,12 @@ import {
 } from "../web/pwa/index.ts";
 
 // The build output, reduced to what the precache walk reads. Vite records the CSS and assets a
-// chunk imports under viteMetadata.
+// chunk imports under viteMetadata. A stylesheet asset's (.css) source names further files by
+// root-relative url() values.
 export interface BundleFile {
   dynamicImports?: readonly string[];
   imports?: readonly string[];
+  source?: string | Uint8Array;
   type: "asset" | "chunk";
   viteMetadata?: { importedAssets: ReadonlySet<string>; importedCss: ReadonlySet<string> };
 }
@@ -47,6 +49,33 @@ export function quotedRootRelativeUrls(text: string): string[] {
   return [...new Set(urls)];
 }
 
+// Bytes decoded as UTF-8 without TextDecoder, which pure modules lack. Invalid UTF-8 decodes one
+// character per byte, which keeps every ASCII URL intact.
+function utf8Text(bytes: Uint8Array): string {
+  let encoded = "";
+  let latin1 = "";
+  for (const byte of bytes) {
+    encoded += `%${byte.toString(16).padStart(2, "0")}`;
+    latin1 += String.fromCharCode(byte);
+  }
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return latin1;
+  }
+}
+
+// The files a stylesheet asset names by a root-relative URL (rootRelativeUrls), without query or
+// fragment. Any other file links none.
+function stylesheetLinks(fileName: string, file: BundleFile): string[] {
+  if (file.type !== "asset" || !fileName.endsWith(".css") || file.source === undefined) {
+    return [];
+  }
+  const { source } = file;
+  const text = typeof source === "string" ? source : utf8Text(source);
+  return rootRelativeUrls(text).map((url) => url.slice(1).split(/[?#]/, 1)[0] ?? "");
+}
+
 function dependencyClosure(
   dynamic: boolean,
   bundle: Readonly<Record<string, BundleFile>>,
@@ -66,13 +95,16 @@ function dependencyClosure(
       ...(dynamic ? (file.dynamicImports ?? []) : []),
       ...(file.viteMetadata?.importedCss ?? []),
       ...(file.viteMetadata?.importedAssets ?? []),
+      ...stylesheetLinks(fileName, file),
     );
   }
   return [...found].sort();
 }
 
 // Every bundle file the given entry files load, directly or through imports, including the
-// entries themselves. File names are relative to the output directory, as in the bundle.
+// entries themselves: static and dynamic imports, imported CSS, imported assets and the files a
+// stylesheet's url() values name. File names are relative to the output directory, as in the
+// bundle.
 export function bundleDependencies(
   bundle: Readonly<Record<string, BundleFile>>,
   entryFileNames: readonly string[],
@@ -81,8 +113,9 @@ export function bundleDependencies(
 }
 
 // bundleDependencies without dynamic imports: the entries and what they load through static
-// imports, imported CSS and imported assets. A file reached only through a dynamic import is left
-// out. Reads the bundle without changing it.
+// imports, imported CSS, imported assets and stylesheet url() values. A file reached only through
+// a dynamic import is left out, and so are the url() files of a stylesheet reached only that way.
+// Reads the bundle without changing it.
 export function staticBundleDependencies(
   bundle: Readonly<Record<string, BundleFile>>,
   entryFileNames: readonly string[],
@@ -91,8 +124,10 @@ export function staticBundleDependencies(
 }
 
 // The bundle files the roots reach only through a dynamic import: bundleDependencies less
-// staticBundleDependencies, sorted. With build/precachePlugin's bundleRoots, these are the files a
-// site loads only once a script imports them lazily, such as a game loaded after its install.
+// staticBundleDependencies, sorted. A stylesheet a lazy chunk imports is deferred with the files
+// its url() values name, unless a static path also reaches them. With build/precachePlugin's
+// bundleRoots, these are the files a site loads only once a script imports them lazily, such as a
+// game loaded after its install.
 export function deferredBundleFiles(
   bundle: Readonly<Record<string, BundleFile>>,
   rootFileNames: readonly string[],

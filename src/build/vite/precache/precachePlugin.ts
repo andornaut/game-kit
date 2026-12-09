@@ -122,13 +122,15 @@ export interface PrecachePluginOptions {
 // its source. A Rollup or Vite output bundle's files fit as they are.
 export interface BundleOutputFile extends BundleFile {
   isEntry?: boolean;
-  source?: string | Uint8Array;
 }
 
-// The bundle files a built site loads before any dynamic import runs: every entry chunk, every
-// HTML page, and each bundle file a page or stylesheet (.html or .css) in the bundle names by a
-// root-relative URL (rootRelativeUrls, without its query or fragment), sorted. A URL the bundle
-// does not hold, such as a route or a public file copied later, is left out.
+// The roots of the bundle files a built site loads before any dynamic import runs: every entry
+// chunk, every HTML page, and each bundle file a page names by a root-relative URL
+// (rootRelativeUrls, without its query or fragment), sorted. A URL the bundle does not hold, such
+// as a route or a public file copied later, is left out. staticBundleDependencies from these roots
+// adds what the entries import and the url() files of each stylesheet a page links or a
+// statically reached chunk imports; a stylesheet only a dynamic import reaches is deferred with
+// its url() files (deferredBundleFiles).
 export function bundleRoots(bundle: Readonly<Record<string, BundleOutputFile>>): string[] {
   const decoder = new TextDecoder();
   const roots = new Set<string>();
@@ -139,12 +141,10 @@ export function bundleRoots(bundle: Readonly<Record<string, BundleOutputFile>>):
       }
       continue;
     }
-    if (!/\.(?:css|html)$/.test(fileName)) {
+    if (!fileName.endsWith(".html")) {
       continue;
     }
-    if (fileName.endsWith(".html")) {
-      roots.add(fileName);
-    }
+    roots.add(fileName);
     const { source = "" } = file;
     const text = typeof source === "string" ? source : decoder.decode(source);
     for (const url of rootRelativeUrls(text)) {
@@ -552,7 +552,8 @@ export function precachePlugin({
               cacheKeyFor,
             ),
           );
-          // The direct closure of every entry, page and stylesheet link, excluding lazy imports.
+          // The static closure of every entry and page link, with the url() files of the
+          // stylesheets it holds. Lazy imports, and stylesheets only they reach, are excluded.
           const files = bundle as Readonly<Record<string, BundleOutputFile>>;
           const roots = [...bundleRoots(files), ...[...directUrls].map((url) => url.slice(1))];
           for (const fileName of staticBundleDependencies(files, roots)) {

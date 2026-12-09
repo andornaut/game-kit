@@ -58,8 +58,11 @@ workflow pin in one commit; do not bump Game Kit alone.
 - `groupedFirstInstall.archiveOnly` is optional; `deferDynamicImports: true` archives every listed
   file the site reaches only through a dynamic import. `deferredBundleFiles(bundle, roots)`
   (`build/precacheList`) and `bundleRoots(bundle)` (`build/precachePlugin`) expose the same sets.
-  A game deletes its own deferred-chunk scan. The grouped bootstrap check also follows `url()`
-  links in built stylesheets, so a stylesheet-linked file chosen as archive-only fails the build.
+  A game deletes its own deferred-chunk scan. A stylesheet only a lazy chunk imports is deferred
+  with its `url()` files. The grouped bootstrap check follows `url()` links in stylesheets a page
+  links or a statically reached chunk imports, so such a file chosen as archive-only fails the
+  build. `bundleDependencies` and `staticBundleDependencies` follow stylesheet `url()` links, so
+  the precache list also holds bundle files the game page's stylesheets name.
 - `gameViteConfig` takes `chunkGroups: { name, test }[]` (`ChunkGroup`), added after the Phaser
   group in the client environment. A game that patched Rolldown's `codeSplitting.groups` deletes
   that plugin.
