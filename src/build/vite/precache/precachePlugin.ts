@@ -28,6 +28,7 @@ import {
   type BundleFile,
   precacheFingerprint,
   rootRelativeUrls,
+  staticBundleDependencies,
   webManifestIconUrls,
 } from "../../precacheList.ts";
 import { contentHash } from "../contentHash.ts";
@@ -410,34 +411,25 @@ export function precachePlugin({
             ),
           );
           // Find the direct closure of all emitted entry pages, excluding lazy imports.
-          const staticBundle: Record<string, BundleFile> = Object.create(null);
           const entryFiles: string[] = [];
           for (const [fileName, file] of Object.entries(bundle)) {
             if (file.type === "chunk") {
-              staticBundle[fileName] = {
-                imports: file.imports,
-                type: file.type,
-                ...(file.viteMetadata === undefined ? {} : { viteMetadata: file.viteMetadata }),
-              };
               if (file.isEntry) {
                 entryFiles.push(fileName);
               }
-            } else {
-              staticBundle[fileName] = { type: file.type };
-              if (fileName.endsWith(".html")) {
-                directUrls.add(cacheKeyFor(`/${fileName}`));
-                const html =
-                  typeof file.source === "string" ? file.source : decoder.decode(file.source);
-                for (const url of rootRelativeUrls(html)) {
-                  directUrls.add(cacheKeyFor(url));
-                }
+            } else if (fileName.endsWith(".html")) {
+              directUrls.add(cacheKeyFor(`/${fileName}`));
+              const html =
+                typeof file.source === "string" ? file.source : decoder.decode(file.source);
+              for (const url of rootRelativeUrls(html)) {
+                directUrls.add(cacheKeyFor(url));
               }
             }
           }
-          const staticFiles = bundleDependencies(staticBundle, [
-            ...entryFiles,
-            ...[...directUrls].map((url) => url.slice(1)),
-          ]);
+          const staticFiles = staticBundleDependencies(
+            bundle as Readonly<Record<string, BundleFile>>,
+            [...entryFiles, ...[...directUrls].map((url) => url.slice(1))],
+          );
           for (const fileName of staticFiles) {
             directUrls.add(cacheKeyFor(`/${fileName}`));
           }

@@ -6,6 +6,7 @@ import {
   type BundleFile,
   precacheFingerprint,
   rootRelativeUrls,
+  staticBundleDependencies,
   webManifestIconUrls,
 } from "./precacheList.ts";
 
@@ -55,9 +56,27 @@ describe("bundleDependencies", () => {
       ["assets/art.png", "assets/lazy.js", "assets/main.css", "assets/main.js", "assets/shared.js"],
     ],
     ["includes a lone entry", ["assets/other.js"], ["assets/other.js"]],
-    ["skips names outside the bundle", ["missing.js"], []],
+    ["skips names outside the bundle", ["missing.js", "constructor"], []],
   ])("%s", (_, entries, files) => {
     expect(bundleDependencies(bundle, entries)).toEqual(files);
+  });
+
+  it("leaves out files only dynamic imports reach, without changing the bundle", () => {
+    const before = structuredClone(bundle);
+    expect(staticBundleDependencies(bundle, ["assets/main.js"])).toEqual([
+      "assets/art.png",
+      "assets/main.css",
+      "assets/main.js",
+      "assets/shared.js",
+    ]);
+    expect(staticBundleDependencies(bundle, ["assets/lazy.js"])).toEqual([
+      "assets/art.png",
+      "assets/lazy.js",
+      "assets/main.css",
+      "assets/main.js",
+      "assets/shared.js",
+    ]);
+    expect(bundle).toEqual(before);
   });
 });
 

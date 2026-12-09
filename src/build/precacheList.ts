@@ -24,9 +24,8 @@ export function rootRelativeUrls(html: string): string[] {
   return [...new Set(urls)];
 }
 
-// Every bundle file the given entry files load, directly or through imports, including the
-// entries themselves. File names are relative to the output directory, as in the bundle.
-export function bundleDependencies(
+function dependencyClosure(
+  dynamic: boolean,
   bundle: Readonly<Record<string, BundleFile>>,
   entryFileNames: readonly string[],
 ): string[] {
@@ -34,19 +33,38 @@ export function bundleDependencies(
   const pending = [...entryFileNames];
   while (pending.length > 0) {
     const fileName = pending.pop() ?? "";
-    const file = bundle[fileName];
+    const file = Object.hasOwn(bundle, fileName) ? bundle[fileName] : undefined;
     if (file === undefined || found.has(fileName)) {
       continue;
     }
     found.add(fileName);
     pending.push(
       ...(file.imports ?? []),
-      ...(file.dynamicImports ?? []),
+      ...(dynamic ? (file.dynamicImports ?? []) : []),
       ...(file.viteMetadata?.importedCss ?? []),
       ...(file.viteMetadata?.importedAssets ?? []),
     );
   }
   return [...found].sort();
+}
+
+// Every bundle file the given entry files load, directly or through imports, including the
+// entries themselves. File names are relative to the output directory, as in the bundle.
+export function bundleDependencies(
+  bundle: Readonly<Record<string, BundleFile>>,
+  entryFileNames: readonly string[],
+): string[] {
+  return dependencyClosure(true, bundle, entryFileNames);
+}
+
+// bundleDependencies without dynamic imports: the entries and what they load through static
+// imports, imported CSS and imported assets. A file reached only through a dynamic import is left
+// out. Reads the bundle without changing it.
+export function staticBundleDependencies(
+  bundle: Readonly<Record<string, BundleFile>>,
+  entryFileNames: readonly string[],
+): string[] {
+  return dependencyClosure(false, bundle, entryFileNames);
 }
 
 // The icons a web app manifest names.
