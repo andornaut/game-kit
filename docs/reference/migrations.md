@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Scroller tab stops in every engine and the required graphics Copy hold in 0.130.0
+
+Adopt 0.129.0 first or in the same commit. Breaking for `mountGraphicsStatus` types only.
+
+- Scrollers: a scrolling marked scroller that holds a shown, enabled focusable control takes a Kit-owned `tabindex="-1"`, removed once it fits, so it stays out of the Tab order in Firefox too. Clicking it outside its controls focuses it without a ring, and Up and Down then scroll it. Update tests that expect no tabindex on such a scroller to expect `"-1"`. A game tabindex is unchanged.
+- `mountGraphicsStatus` takes exactly one of `bindHoldAction` (the root's `actions.bindHoldAction`, or the root-free `bindHoldAction` from `runtime/web/ui/dom/actionRoot`) or `createCopyAction`; neither or both is a type error (and a `TypeError` at mount from plain JavaScript), and the click-only default Copy is gone. Ada, Archie and Chibi already pass one.
+
 ## HUD disc press-area cuts, touch screens, scroller rings, held keys, font refits and the update offer follower in 0.129.0
 
 Adopt 0.128.0 first or in the same commit. Additive except the scroller focus ring, which changes how it draws.
