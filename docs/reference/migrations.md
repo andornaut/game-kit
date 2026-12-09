@@ -71,7 +71,10 @@ existing game:
   `TRANSPORT_FILE_RULES` or `GAME_FILE_RULES`.
 - `rootRelativeUrls` also reads single-quoted and spaced attributes and CSS `url()`, so
   `precachePlugin` checks those links in the game page too.
-- `gameViteConfig` sets `test.maxWorkers: 4` and inlines `@andornaut/game-kit` in Vitest.
+- `gameViteConfig` sets `test.maxWorkers: 4` and inlines `@andornaut/game-kit` in Vitest. A partial
+  `vi.mock` of a Kit module now also replaces the Kit's own import of it: spread
+  `await importOriginal()` into partial mocks of Kit modules. A no-op mock of a Kit focus helper
+  such as `focusTarget` also disables the Kit's own focus moves, such as modal Tab handling.
 - `build/eslintBoundaries.mjs` needs the new optional peer `eslint-plugin-import-x` `^4.18.1`, which the games already pin.
 - `gitHead(dir)` returns a trimmed hash.
 - `ModalFrameSession.scope` is `ModalInputScope | undefined` rather than optional.
