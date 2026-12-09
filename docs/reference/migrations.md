@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Scroller tab stops that follow their controls in 0.132.0
+
+Adopt 0.131.0 first or in the same commit.
+
+- Scrollers: a marked scroller takes `tabindex="-1"` only while it holds a control in the Tab order (not disabled, no negative `tabindex`, and no `hidden` or `inert` element between it and the scroller); a `hidden` or `inert` ancestor of the scroller no longer decides it. A scroller holding only controls at a negative `tabindex` (refused buttons, roving rows) now takes `tabindex="0"`. `bindScroller` sets the stop again when an element inside it changes `contenteditable`, `disabled`, `hidden`, `href`, `inert`, `tabindex` or `type`, so a scroller marked while its page was inert no longer keeps a stale `0`. No game change is needed; to keep a script-reached list's scroller out of the Tab order, set its `tabindex` yourself.
+
 ## Scroller ring layer and ring room padding in 0.131.0
 
 Adopt 0.130.0 first or in the same commit. Breaking for scroller styling.
