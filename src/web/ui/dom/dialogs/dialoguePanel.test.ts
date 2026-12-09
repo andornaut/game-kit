@@ -482,6 +482,46 @@ describe("createHostedDialoguePanel", () => {
     ]);
   });
 
+  it("measures the choice stack's natural size, as the layout arranges it in room enough", () => {
+    const { view } = hosted();
+    expect(view.measureChoices()).toBeUndefined();
+    const [ask, trade, leave] = choiceButtons([120, 160, 90]);
+    view.setChoices([
+      { element: ask!, role: "secondary" },
+      { element: trade!, role: "secondary" },
+      { element: leave!, role: "primary" },
+    ]);
+    // No layout box for the choices.
+    vi.spyOn(view.choices, "getClientRects").mockReturnValue([] as unknown as DOMRectList);
+    expect(view.measureChoices()).toBeUndefined();
+    // Natural even in a room narrower than the widest face: three 48 faces, 8 apart.
+    room(view.choices, 100);
+    expect(view.measureChoices()).toEqual({ height: 160, width: 160 });
+    room(view.choices, 392);
+    view.layout({ lead: 200, width: 600 });
+    const stack = view.choices.firstElementChild as HTMLElement;
+    expect(stack.style.getPropertyValue("--ui-action-group-width")).toBe("160");
+    expect(face(leave!).y + face(leave!).height).toBe(160);
+    // A hidden choice takes no place; none shown measures empty.
+    trade!.hidden = true;
+    expect(view.measureChoices()).toEqual({ height: 104, width: 120 });
+    ask!.hidden = true;
+    leave!.hidden = true;
+    expect(view.measureChoices()).toEqual({ height: 0, width: 0 });
+    view.dispose();
+  });
+
+  it("measures the framed panel's choice stack the same way", () => {
+    const { view } = panel();
+    const [ask, leave] = choiceButtons([140, 90]);
+    view.setChoices([
+      { element: ask!, role: "secondary" },
+      { element: leave!, role: "primary" },
+    ]);
+    room(view.choices, 300);
+    expect(view.measureChoices()).toEqual({ height: 104, width: 140 });
+  });
+
   it("wraps a choice wider than the room, and refits in the room the scroll reserve leaves", () => {
     const { view } = hosted();
     const [ask, trade] = choiceButtons([120, 160]);

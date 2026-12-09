@@ -1,4 +1,5 @@
-import type { ActionArrangement } from "../../../../ui/actions/actionGroup.ts";
+import { type ActionArrangement, arrangeActions } from "../../../../ui/actions/actionGroup.ts";
+import type { ButtonSize } from "../../../../ui/actions/buttonLayout.ts";
 import { MODAL_FRAME, modalFrameRooms } from "../../../../ui/layout/modalFrame.ts";
 import { textRoleClass } from "../../../../ui/uiTheme.ts";
 import {
@@ -9,6 +10,7 @@ import {
   createActionGroup,
   type DomActionGroupContext,
   type FitAction,
+  measureFitActions,
   wrapFaces,
 } from "../controls/actionGroup.ts";
 import { markScroller } from "../controls/scroller.ts";
@@ -36,10 +38,10 @@ import {
 // than the paging row takes the row's width and wraps its label (wrapFaces), so the row stacks
 // with each face across it. setSide puts the portrait on the speaker's side of the lead column,
 // page by page. setChoices puts the page's choices in a content-sized stack each layout measures
-// and arranges in the choices' room. Each layout marks the scroll columns (markScroller: the lead
-// column and the choices, or the framed panel's lead column and body), so a column whose content
-// is taller reserves --ui-scroll-reserve at its end and one without a focusable control of its
-// own, such as the words, takes a place in the Tab order.
+// and arranges in the choices' room; measureChoices gives its natural size. Each layout marks the
+// scroll columns (markScroller: the lead column and the choices, or the framed panel's lead column
+// and body), so a column whose content is taller reserves --ui-scroll-reserve at its end and one
+// without a focusable control of its own, such as the words, takes a place in the Tab order.
 
 export const DIALOGUE_PORTRAIT_CLASS = "ui-dialogue-portrait";
 export const DIALOGUE_SPEAKER_CLASS = "ui-dialogue-speaker";
@@ -114,6 +116,13 @@ export interface DialogueParts {
   // choice shown or hidden (watchRefits), when the fonts load or the window resizes. Layout throws
   // RangeError as arrange does, such as on an edge.
   setChoices(choices: readonly FitAction[]): void;
+  // The choice stack's natural size in whole base px, measured as each layout measures it: as wide
+  // as its widest shown face at max-content and as tall as the shown faces stacked at that width
+  // with the stack's gap, so a choices column at least that wide lays the stack out at this size.
+  // Width and height 0 with no shown choice; undefined before the first setChoices, while the
+  // choices have no layout box or while a shown face measures empty. A scrolling column's reserve
+  // and any ring room come on top. Such as a choices column sized to its content.
+  measureChoices(): ButtonSize | undefined;
 }
 
 export interface DialoguePanelView extends DialogueParts {
@@ -140,7 +149,7 @@ function distinct(buttons: readonly HTMLElement[]): void {
 function createParts(
   document: Document,
   speaker: DialogueSpeakerOptions,
-): Omit<DialogueParts, "setChoices"> {
+): Omit<DialogueParts, "measureChoices" | "setChoices"> {
   const { level } = speaker;
   if (level !== undefined && !(Number.isInteger(level) && level >= 1 && level <= 6)) {
     throw new RangeError("A dialogue speaker's heading level is a whole number from 1 to 6");
@@ -188,6 +197,7 @@ function contentRoom(element: HTMLElement): number {
 interface ChoiceStack {
   // Arranges the choices in column's room; whether there is a stack and it was arranged.
   fit(): boolean;
+  measure(): ButtonSize | undefined;
   setChoices(choices: readonly FitAction[]): void;
   dispose(): void;
 }
@@ -198,12 +208,41 @@ interface ChoiceStack {
 function createChoiceStack(context: DialogueChoiceContext, column: HTMLElement): ChoiceStack {
   let current: readonly FitAction[] = [];
   let stack: { readonly fit: () => unknown; readonly group: ActionGroupView } | undefined;
+  const stackContext = () =>
+    ({ ...context, axis: "stack", stackWidth: "content", variant: "group" }) as const;
   return {
     dispose() {
       stack?.group.dispose();
       stack?.group.element.remove();
     },
     fit: () => stack !== undefined && stack.fit() !== undefined,
+    // The fit's measure, arranged at the widest face, so the stack's box is the faces' alone.
+    measure() {
+      if (stack === undefined || column.getClientRects().length === 0) {
+        return undefined;
+      }
+      const measured = measureFitActions(stack.group, current);
+      const shown = measured.filter((size): size is ButtonSize => size !== undefined);
+      if (shown.some(({ height, width }) => height === 0 || width === 0)) {
+        return undefined;
+      }
+      if (shown.length === 0) {
+        return { height: 0, width: 0 };
+      }
+      const width = Math.max(...shown.map((size) => size.width));
+      const { group } = arrangeActions(
+        { ...stackContext(), width },
+        current.map(({ edge, element, locked, role }, index) => ({
+          hidden: measured[index] === undefined,
+          key: element,
+          role,
+          size: measured[index],
+          ...(edge === undefined ? {} : { edge }),
+          ...(locked === undefined ? {} : { locked }),
+        })),
+      );
+      return { height: group.height, width };
+    },
     setChoices(choices) {
       if (stack === undefined) {
         const group = createActionGroup(column.ownerDocument, {
@@ -212,7 +251,7 @@ function createChoiceStack(context: DialogueChoiceContext, column: HTMLElement):
         column.append(group.element);
         const binding = bindActionGroupFit(
           {
-            context: () => ({ ...context, axis: "stack", stackWidth: "content", variant: "group" }),
+            context: stackContext,
             room: (shown) =>
               Math.min(contentRoom(column), Math.max(0, ...shown.map(({ width }) => width))),
             width: "row",
@@ -299,6 +338,7 @@ export function createDialoguePanel(
       markScroller({ fit: stack.fit }, frame.body);
       return laidOut;
     },
+    measureChoices: stack.measure,
     setChoices: stack.setChoices,
   };
 }
@@ -430,6 +470,7 @@ export function createHostedDialoguePanel(
       markScroller({ fit: stack.fit }, parts.choices);
       return arrangement;
     },
+    measureChoices: stack.measure,
     paging,
     setChoices: stack.setChoices,
   };

@@ -4,7 +4,9 @@
 // choices column's start edge as wide as the widest, 8 apart, the primary last in place and focus
 // order, under Previous and Next at the paging row's own edges; a choice wider than the column
 // wraps at its width; and choices taller than the column scroll it and refit in the room its
-// 12 scroll reserve leaves, the column staying out of the Tab order.
+// 12 scroll reserve leaves, the column staying out of the Tab order. measureChoices, taken before
+// each layout, gives the stack's natural size, which is its laid-out box wherever the column is
+// wide enough for it.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -39,9 +41,11 @@ interface Shown {
   readonly focus: readonly string[];
   readonly hit: readonly boolean[];
   readonly marked: boolean;
+  readonly measured: { readonly height: number; readonly width: number } | undefined;
   readonly natural: readonly number[];
   readonly next: Box;
   readonly previous: Box;
+  readonly stack: Box;
   readonly tabIndex: string | null;
 }
 
@@ -96,6 +100,7 @@ try {
             role: index === buttons.length - 1 ? "primary" : "secondary",
           })),
         );
+        const measured = view.measureChoices();
         view.layout({ gap: 16, lead: 300, width: 600 });
         view.choices.scrollTop = 0;
         const faces = buttons.map(box);
@@ -115,9 +120,11 @@ try {
             return y > box(view.choices).bottom || document.elementFromPoint(x, y) === choice;
           }),
           marked: view.choices.hasAttribute("data-ui-scrolls"),
+          measured,
           natural,
           next: box(next!),
           previous: box(previous!),
+          stack: box(view.choices.querySelector(".ui-dialogue-choice-stack")!),
           tabIndex: view.choices.getAttribute("tabindex"),
         };
       };
@@ -161,6 +168,18 @@ try {
     const manyWidest = Math.ceil(Math.max(...many.natural));
     assert.equal(many.faces[0]!.right - many.faces[0]!.left, Math.min(manyWidest, 284 - 12));
     assert.deepEqual(many.focus, ["One", "Two", "Three", "Four", "Five", "Leave"]);
+    // The measure is the natural stack: the laid-out box where the column is wide enough, the
+    // widest face unwrapped where it is not.
+    const size = ({ stack }: Shown) => ({
+      height: stack.bottom - stack.top,
+      width: stack.right - stack.left,
+    });
+    assert.deepEqual(few.measured, size(few));
+    assert.equal(few.measured!.width, widest);
+    assert(manyWidest <= 284 - 12, "six short choices fit beside the reserve");
+    assert.deepEqual(many.measured, size(many));
+    assert.equal(long.measured!.width, Math.ceil(long.natural[0]!));
+    assert(long.measured!.height < size(long).height, "the wrapped stack is taller");
     console.log("PASS dialogue choice stack: content-sized, wrapped and scrolled choices");
   } finally {
     await browser.close();

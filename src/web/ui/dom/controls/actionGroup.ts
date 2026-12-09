@@ -559,6 +559,25 @@ export function wrapFaces<F extends WrapFace>(
   );
 }
 
+// The faces' sizes in whole base px as bindActionGroupFit measures them, in actions' order: a shown
+// action's size where it gives one, else its measure's (or element's) natural border box at
+// max-content from group's measure(), and undefined for a hidden action.
+export function measureFitActions(
+  group: Pick<ActionGroupView, "measure">,
+  actions: readonly FitAction[],
+): (ButtonSize | undefined)[] {
+  const hidden = actions.map((action) => action.element.hidden !== false);
+  const unmeasured = actions.flatMap((action, index) =>
+    hidden[index] || action.size !== undefined ? [] : [index],
+  );
+  const sizes = group.measure(
+    unmeasured.map((index) => actions[index]!.measure ?? actions[index]!.element),
+  );
+  return actions.map((action, index) =>
+    hidden[index] ? undefined : (action.size ?? sizes[unmeasured.indexOf(index)]!),
+  );
+}
+
 // Fits group to its room: measures the shown faces, takes the room from the parent (or the
 // caller), lets the caller adjust the arrangement, and arranges or arranges as a grid; then again
 // on each window resize and options.events, each time the document's fonts finish loading
@@ -594,15 +613,7 @@ export function bindActionGroupFit(
     }
     const current = actions();
     const hidden = current.map((action) => action.element.hidden !== false);
-    const unmeasured = current.flatMap((action, index) =>
-      hidden[index] || action.size !== undefined ? [] : [index],
-    );
-    const sizes = group.measure(
-      unmeasured.map((index) => current[index]!.measure ?? current[index]!.element),
-    );
-    const measured = current.map((action, index) =>
-      hidden[index] ? undefined : (action.size ?? sizes[unmeasured.indexOf(index)]!),
-    );
+    const measured = measureFitActions(group, current);
     const shown = measured.filter((size): size is ButtonSize => size !== undefined);
     if (shown.some(({ height, width }) => height === 0 || width === 0)) {
       return undefined;
