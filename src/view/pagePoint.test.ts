@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { clampInto, type Point, type Rect } from "../rect.ts";
-import { type FrameTurn, pageRectToFrame, pageToGame } from "./pagePoint.ts";
+import { frameGridOrigin, type FrameTurn, pageRectToFrame, pageToGame } from "./pagePoint.ts";
 
 // A 648x360 game drawn at 720x400 (10/9 scale) with 140 px bars either side, unturned; turned,
 // the same canvas on its side, its box 400 wide and 720 tall with 140 px bars above and below, so
@@ -60,5 +60,39 @@ const DRAWN: Record<FrameTurn, Rect> = {
 describe("pageRectToFrame", () => {
   it.each<FrameTurn>([0, 90, -90])("maps a box drawn turned %i into the frame's axes", (turn) => {
     expect(pageRectToFrame(turn, PAGE_FRAME[turn], DRAWN[turn])).toEqual(ROW);
+  });
+});
+
+describe("frameGridOrigin", () => {
+  // The page edge, in client CSS px, that a frame offset v from the drawn row's corner lies on
+  // along each frame axis: turned by 90 the frame's x runs down the page and its y leftward from
+  // the row's right edge; turned by -90 its x runs up from the row's bottom edge and its y
+  // rightward.
+  const pageEdges = (turn: FrameTurn, rect: Rect, v: number) => {
+    if (turn === 90) {
+      return { x: rect.y + v, y: rect.x + rect.width - v };
+    }
+    if (turn === -90) {
+      return { x: rect.y + rect.height - v, y: rect.x + v };
+    }
+    return { x: rect.x + v, y: rect.y + v };
+  };
+
+  it.each<FrameTurn>([0, 90, -90])(
+    "puts a frame offset on the page's device grid, turned %i",
+    (turn) => {
+      // A fractional box, as a page at a device pixel ratio of 3 lays it out.
+      const rect = { height: 280.333, width: 44.667, x: 296.333, y: 100.667 };
+      const origin = frameGridOrigin(turn, rect);
+      for (const v of [0, 1 / 3, 12.5, 44]) {
+        const edges = pageEdges(turn, rect, v);
+        expect(Math.abs(origin.x + v)).toBeCloseTo(edges.x, 9);
+        expect(Math.abs(origin.y + v)).toBeCloseTo(edges.y, 9);
+      }
+    },
+  );
+
+  it("is the box's corner unturned", () => {
+    expect(frameGridOrigin(0, DRAWN[0])).toEqual({ x: 108, y: 58 });
   });
 });

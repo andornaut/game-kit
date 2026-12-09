@@ -1,7 +1,7 @@
 // What other areas import from view/; consumers import the package exports.
 export { needsRefit } from "./fitCheck.ts";
 export { MODAL_RASTER_DIM, uncoveredParts } from "./modalDim.ts";
-export { type FrameTurn, pageRectToFrame, pageToGame } from "./pagePoint.ts";
+export { frameGridOrigin, type FrameTurn, pageRectToFrame, pageToGame } from "./pagePoint.ts";
 export {
   type CameraFitScale,
   readCameraFit,

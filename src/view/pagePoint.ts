@@ -59,3 +59,18 @@ export function pageRectToFrame(turn: FrameTurn, frameBox: Rect, rect: Rect): Re
   }
   return { height: rect.height, width: rect.width, x: rect.x - frameBox.x, y: rect.y - frameBox.y };
 }
+
+// The device pixel grid along the page frame's axes at rect, a box drawn on the page in client
+// CSS px: a frame offset v CSS px from rect's top-left in the frame's axes lies on a device pixel
+// edge where (origin + v) * devicePixelRatio is whole, on each axis. An axis the turn runs against
+// the page's counts from rect's opposite page edge, negated, so the grid keeps its direction. Pass
+// it as nineSlice deviceGrid's origin to snap frame offsets from rect's corner to device pixels.
+export function frameGridOrigin(turn: FrameTurn, rect: Rect): Point {
+  if (turn === 90) {
+    return { x: rect.y, y: -(rect.x + rect.width) };
+  }
+  if (turn === -90) {
+    return { x: -(rect.y + rect.height), y: rect.x };
+  }
+  return { x: rect.x, y: rect.y };
+}

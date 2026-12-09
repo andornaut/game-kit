@@ -105,6 +105,14 @@ The result is unclamped, including points outside the canvas.
 
 `pageRectToFrame(turn, frameBox, rect)` in the same module maps a box drawn on the page into the
 page frame's own axes, from the frame's top-left. Turned, its width and height swap.
+`frameGridOrigin(turn, rect)` is the page's device pixel grid along the frame's axes at a box
+drawn on the page: a frame offset `v` CSS px from the box's corner in the frame's axes lies on a
+device pixel edge where `(origin + v) * devicePixelRatio` is whole. An axis the turn runs against
+the page's counts from the box's opposite page edge, negated. Pass it as `ui/layout/nineSlice`
+`deviceGrid`'s `origin`, or snap an offset directly, such as an icon's top at the label's ink:
+`Math.floor((origin.y + top) * r) / r - origin.y` with `r = renderScale(Infinity,
+devicePixelRatio)` and `origin = frameGridOrigin(readFrameTurn(document),
+row.getBoundingClientRect())`.
 `runtime/web/view/dom/frameAxes` applies it to the DOM. `readFrameTurn(document)` is the turn
 `<body>` is drawn at, read from its computed transform, so it holds before `watchFrameTurn` marks
 `<html>` and in a game that does not watch the turn. `readFrameAxes(document)` takes the turn and
