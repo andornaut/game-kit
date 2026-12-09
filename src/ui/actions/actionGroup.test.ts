@@ -11,6 +11,7 @@ import {
   arrangeActions,
   type PlacedAction,
   pressedAction,
+  rowWidth,
   separatePressAreas,
 } from "./actionGroup.ts";
 import type { ButtonRole } from "./buttonLayout.ts";
@@ -116,6 +117,21 @@ describe("arrangeActions", () => {
     expect(result.actions[0]).toEqual({ hidden: true, key: "hidden", role: "secondary" });
     expect(placed(result, "close").face.x).toBe(30);
     expect(placed(result, "close").outset).toEqual({ bottom: 10, left: 10, right: 10, top: 10 });
+  });
+
+  it("takes a hidden action without a size, and refuses a shown one without", () => {
+    const result = arrangeActions({ width: 100 }, [
+      { hidden: true, key: "hidden", role: "secondary" },
+      action("close", "secondary", 40),
+    ]);
+    expect(result.actions[0]).toEqual({ hidden: true, key: "hidden", role: "secondary" });
+    expect(placed(result, "close").face.x).toBe(30);
+    expect(() => arrangeActions({ width: 100 }, [{ key: "close", role: "secondary" }])).toThrow(
+      RangeError,
+    );
+    expect(() =>
+      arrangeActions({ width: 100 }, [action("hidden", "secondary", 0.5, 48, { hidden: true })]),
+    ).toThrow(RangeError);
   });
 
   it("centres faces of different heights on the row, the odd unit below", () => {
@@ -985,5 +1001,20 @@ describe("separatePressAreas", () => {
   it("leaves faces of two members that overlap as they are", () => {
     const members = [sole("a", 0), sole("b", 40)] as const;
     expect(separatePressAreas(members)).toEqual(members);
+  });
+});
+
+describe("rowWidth", () => {
+  it("adds the faces and the row gap between each pair", () => {
+    expect(rowWidth(undefined, [50, 60, 70])).toBe(180 + 2 * BUTTON_GAP);
+    expect(rowWidth("small", [50, 60])).toBe(110 + SMALL_BUTTON_GAP);
+    expect(rowWidth({ name: "tight", row: 4, stack: 2 }, [50, 60])).toBe(114);
+    expect(rowWidth("standard", [50])).toBe(50);
+    expect(rowWidth("standard", [])).toBe(0);
+  });
+
+  it("refuses an unknown gap or a fractional width", () => {
+    expect(() => rowWidth("wide" as "small", [50])).toThrow(RangeError);
+    expect(() => rowWidth(undefined, [50.5])).toThrow(RangeError);
   });
 });

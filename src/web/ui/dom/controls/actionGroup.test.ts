@@ -9,6 +9,7 @@ import {
   ACTION_GROUP_CLASS,
   ACTION_MEASURING_ATTRIBUTE,
   ACTION_MIDDLE_CLASS,
+  bindActionGroupFit,
   createActionGroup,
   createPressContext,
 } from "./actionGroup.ts";
@@ -542,5 +543,165 @@ describe("actionGroup.css", () => {
     expect(css).toContain(`[${ACTION_MEASURING_ATTRIBUTE}]`);
     expect(css.replace(/\* -?1px\)|--ui-action-length: 1px;/g, "")).not.toMatch(/\d(px|rem|em)\b/);
     expect(css).not.toMatch(/\b(color|background|outline|box-shadow|padding)\s*:/);
+  });
+});
+
+describe("bindActionGroupFit", () => {
+  // A card body 300 CSS px across with 10 px padding each side, holding a group of two faces whose
+  // native buttons measure 50 and 60 by 40 base px at a unit of 1, and a hidden third.
+  function fitFixture() {
+    const body = document.createElement("div");
+    body.style.cssText = "padding: 0 10px";
+    let clientWidth = 300;
+    Object.defineProperty(body, "clientWidth", { get: () => clientWidth });
+    const group = createActionGroup(document);
+    const face = (width: number) => {
+      const element = document.createElement("div");
+      const button = document.createElement("button");
+      button.style.cssText = `box-sizing: border-box; width: ${width}px; height: 40px`;
+      element.append(button);
+      group.element.append(element);
+      return { button, element };
+    };
+    const back = face(50);
+    const ok = face(60);
+    const later = face(70);
+    later.element.hidden = true;
+    body.append(group.element);
+    document.body.append(body);
+    const actions = () => [
+      { element: back.element, measure: back.button, role: "secondary" as const },
+      { element: later.element, measure: later.button, role: "secondary" as const },
+      { element: ok.element, measure: ok.button, role: "primary" as const },
+    ];
+    const setWidth = (width: number) => {
+      clientWidth = width;
+    };
+    return { actions, back, body, group, later, ok, setWidth };
+  }
+
+  it("measures the shown faces and fills the parent's content width, a pair centred", () => {
+    const { actions, back, body, group, later, ok } = fitFixture();
+    const measured = vi.spyOn(later.button, "getClientRects");
+    const fit = bindActionGroupFit({}, group, actions);
+    const arrangement = fit.fit()!;
+    expect(arrangement.axis).toBe("row");
+    expect(value(group.element, "--ui-action-group-width")).toBe("280");
+    expect(value(back.element, "--ui-action-width")).toBe("50");
+    expect(value(ok.element, "--ui-action-width")).toBe("60");
+    expect(value(back.element, "--ui-action-x")).toBe(String((280 - 126) / 2));
+    expect(measured).not.toHaveBeenCalled();
+    fit.dispose();
+    body.remove();
+  });
+
+  it.each([
+    ["padding", {}, 300],
+    ["a row", { width: "row" as const }, 126],
+    ["a row in a narrow room", { room: () => 100, width: "row" as const }, 100],
+    ["a forced row", { context: () => ({ axis: "row" as const }), width: "row" as const }, 126],
+    ["the caller's room", { room: (shown: readonly unknown[]) => shown.length * 100 }, 200],
+  ])("takes %s", (name, options, width) => {
+    const { actions, body, group } = fitFixture();
+    const fit = bindActionGroupFit(
+      name === "padding" ? { room: "padding" } : options,
+      group,
+      actions,
+    );
+    fit.fit();
+    expect(value(group.element, "--ui-action-group-width")).toBe(String(width));
+    fit.dispose();
+    body.remove();
+  });
+
+  it("takes the room for a row with a shown edge", () => {
+    const { actions, body, group } = fitFixture();
+    const fit = bindActionGroupFit(
+      { context: () => ({ variant: "footer" as const }), width: "row" },
+      group,
+      () =>
+        actions().map((action) =>
+          action.role === "primary" ? { ...action, edge: "end" as const } : action,
+        ),
+    );
+    fit.fit();
+    expect(value(group.element, "--ui-action-group-width")).toBe("280");
+    fit.dispose();
+    body.remove();
+  });
+
+  it("fits again on resize and the caller's events until disposed", () => {
+    const { actions, body, group, setWidth } = fitFixture();
+    const fit = bindActionGroupFit({ events: ["game-view-scale"] }, group, actions);
+    fit.fit();
+    setWidth(200);
+    window.dispatchEvent(new Event("resize"));
+    expect(value(group.element, "--ui-action-group-width")).toBe("180");
+    setWidth(160);
+    window.dispatchEvent(new Event("game-view-scale"));
+    expect(value(group.element, "--ui-action-group-width")).toBe("140");
+    fit.dispose();
+    setWidth(300);
+    window.dispatchEvent(new Event("resize"));
+    expect(value(group.element, "--ui-action-group-width")).toBe("140");
+    body.remove();
+  });
+
+  it("wraps a face wider than the room at the height it measures at the room's width", () => {
+    const { actions, back, body, group } = fitFixture();
+    back.button.style.width = "100px";
+    const widths: string[] = [];
+    vi.spyOn(back.button, "getClientRects").mockImplementation(() => {
+      widths.push(back.element.style.width);
+      return [{ height: 1, width: 1 }] as unknown as DOMRectList;
+    });
+    const fit = bindActionGroupFit({ room: () => 80, wrap: true }, group, actions);
+    fit.fit();
+    expect(widths).toEqual(["", "80px"]);
+    expect(back.element.style.width).toBe("");
+    expect(value(back.element, "--ui-action-width")).toBe("80");
+    expect(value(back.element, "--ui-action-height")).toBe("40");
+    fit.dispose();
+    body.remove();
+  });
+
+  it("lets the caller set the sizes, gap and axis from the measured faces", () => {
+    const { actions, back, body, group, ok } = fitFixture();
+    const adjust = vi.fn(() => ({
+      axis: "stack" as const,
+      sizes: [{ height: 48, width: 90 }, undefined, { height: 48, width: 90 }],
+    }));
+    const fit = bindActionGroupFit({ adjust }, group, actions);
+    expect(fit.fit()!.axis).toBe("stack");
+    expect(adjust).toHaveBeenCalledWith(
+      [{ height: 40, width: 50 }, undefined, { height: 40, width: 60 }],
+      280,
+      expect.any(Function),
+    );
+    expect(value(back.element, "--ui-action-height")).toBe("48");
+    expect(value(ok.element, "--ui-action-width")).toBe("90");
+    fit.dispose();
+    body.remove();
+  });
+
+  it("arranges a grid while the caller gives one", () => {
+    const { actions, body, group } = fitFixture();
+    const fit = bindActionGroupFit({ grid: () => ({ columns: 2 }) }, group, actions);
+    expect(fit.fit()!.axis).toBe("grid");
+    fit.dispose();
+    body.remove();
+  });
+
+  it("does nothing while not shown or before a shown face lays out", () => {
+    const { actions, back, body, group } = fitFixture();
+    let shown = false;
+    const fit = bindActionGroupFit({ shown: () => shown }, group, actions);
+    expect(fit.fit()).toBeUndefined();
+    shown = true;
+    back.button.style.width = "0px";
+    expect(fit.fit()).toBeUndefined();
+    expect(value(group.element, "--ui-action-group-width")).toBe("");
+    fit.dispose();
+    body.remove();
   });
 });

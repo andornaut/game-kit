@@ -2,6 +2,7 @@ import type { Rect } from "../../../../rect.ts";
 import {
   type ActionArrangement,
   type ActionEdge,
+  type ActionGapSelection,
   type ActionGridArrangement,
   type ActionGridContext,
   type ActionGroupContext,
@@ -9,6 +10,7 @@ import {
   arrangeActions,
   type PlacedAction,
   type PressMember,
+  rowWidth,
   separatePressAreas,
 } from "../../../../ui/actions/actionGroup.ts";
 import type { ButtonRole, ButtonSize } from "../../../../ui/actions/buttonLayout.ts";
@@ -45,8 +47,9 @@ export interface DomAction {
   // A direct child of the group element. Its hidden attribute hides the action.
   readonly element: HTMLElement;
   readonly role: ButtonRole;
-  // The face's size in whole base px, from data or measure().
-  readonly size: ButtonSize;
+  // The face's size in whole base px, from data or measure(). Required while the action shows; a
+  // hidden action needs none.
+  readonly size?: ButtonSize | undefined;
   // The footer edge the action sits at; footer only (arrangeActions).
   readonly edge?: ActionEdge;
   readonly locked?: boolean;
@@ -424,6 +427,210 @@ export function createActionGroup(
   };
   groupStates.set(element, state);
   return view;
+}
+
+// One action a fitted group measures and places: a direct child of the group, with its role and
+// optional footer edge and lock as for arrange. The face's size is measure's natural border box,
+// in whole base px at max-content (the element itself by default, or a part of it such as its
+// native button), or size when the caller gives one. A hidden action is not measured.
+export interface FitAction {
+  readonly element: HTMLElement;
+  readonly role: ButtonRole;
+  readonly edge?: ActionEdge;
+  readonly locked?: boolean;
+  readonly measure?: HTMLElement;
+  readonly size?: ButtonSize;
+}
+
+// The caller's own arrangement of the measured faces: their axis, gap and sizes in the actions'
+// order (hidden ones included). Each left undefined keeps the context's or the measured value.
+export interface ActionFitAdjustment {
+  readonly axis?: "auto" | "row" | "stack";
+  readonly gap?: ActionGapSelection;
+  readonly sizes?: readonly (ButtonSize | undefined)[];
+}
+
+export interface ActionGroupFitOptions {
+  // The caller's arrangement from each face's size (undefined for a hidden action), the room and
+  // heightAt, which measures action index's face height in whole base px at width, its label
+  // wrapping there.
+  readonly adjust?: (
+    measured: readonly (ButtonSize | undefined)[],
+    room: number,
+    heightAt: (index: number, width: number) => number,
+  ) => ActionFitAdjustment;
+  // The arrangement context less its width, read at each fit, such as a footer with its middle slot.
+  readonly context?: () => Omit<DomActionGroupContext, "width">;
+  // Window events, besides resize, after which the group fits again, such as a view scale change.
+  readonly events?: readonly string[];
+  // A grid's context less its width, read at each fit. While it gives one the actions take
+  // arrangeGrid at the whole room.
+  readonly grid?: () => Omit<DomActionGridContext, "width"> | undefined;
+  // The room across in whole base px: the parent's content width ("content", the default), its
+  // width with padding ("padding"), or the caller's from the shown faces' sizes.
+  readonly room?: "content" | "padding" | ((shown: readonly ButtonSize[]) => number);
+  // Whether the group is on screen to measure; a group whose parent has no layout box never is.
+  readonly shown?: () => boolean;
+  // How wide the group is. "room" (the default) takes the whole room, so a sole action or pair is
+  // centred in it. "row" is as wide as its row of faces and gaps, at most the room, and the whole
+  // room with a middle slot or a shown edge; a group whose context forces axis "row" is as wide as
+  // its row whatever the room.
+  readonly width?: "room" | "row";
+  // Whether a shown face wider than the room takes the room across, at the height it measures
+  // there, its label wrapping; otherwise the group takes the face's width.
+  readonly wrap?: boolean;
+}
+
+export interface ActionGroupFit {
+  // Measures and arranges the actions now. Undefined, changing nothing, while the group is not
+  // shown or a shown face measures empty (not laid out yet).
+  fit(): ActionArrangement<HTMLElement> | ActionGridArrangement<HTMLElement> | undefined;
+  // Stops fitting on window events. The group and its placement stay.
+  dispose(): void;
+}
+
+const pixels = (value: string) => Number.parseFloat(value) || 0;
+
+// The parent's room across in whole base px at unit, with a rounding allowance so an exact length
+// keeps its last unit.
+function parentRoom(padding: "content" | "padding", unit: number, parent: HTMLElement): number {
+  const style = parent.ownerDocument.defaultView!.getComputedStyle(parent);
+  const inner =
+    padding === "padding"
+      ? parent.clientWidth
+      : parent.clientWidth - pixels(style.paddingLeft) - pixels(style.paddingRight);
+  return Math.max(0, Math.floor(inner / unit + 1e-6));
+}
+
+// Fits group to its room: measures the shown faces, takes the room from the parent (or the
+// caller), lets the caller adjust the arrangement, and arranges or arranges as a grid; then again
+// on each window resize and options.events. actions() lists the actions in the caller's order at
+// each fit. The caller fits it when it shows or a label changes.
+export function bindActionGroupFit(
+  options: ActionGroupFitOptions,
+  group: ActionGroupView,
+  actions: () => readonly FitAction[],
+): ActionGroupFit {
+  const { element } = group;
+  const document = element.ownerDocument;
+  let disposed = false;
+  // Action index's face height in whole base px at width, measured with the face held at width.
+  const heightAt = (current: readonly FitAction[], index: number, width: number): number => {
+    const action = current[index]!;
+    const unit = readUnit(element);
+    const { style } = action.element;
+    const before = [style.getPropertyValue("width"), style.getPropertyPriority("width")] as const;
+    element.setAttribute(ACTION_MEASURING_ATTRIBUTE, "");
+    style.setProperty("width", `${width * unit}px`, "important");
+    try {
+      const { height } = layoutBorderBoxSize(action.measure ?? action.element);
+      return Math.max(1, Math.ceil(height / unit - 1e-6));
+    } finally {
+      if (before[0] === "") {
+        style.removeProperty("width");
+      } else {
+        style.setProperty("width", ...before);
+      }
+      element.removeAttribute(ACTION_MEASURING_ATTRIBUTE);
+    }
+  };
+  const fit = () => {
+    const parent = element.parentElement;
+    if (
+      disposed ||
+      parent === null ||
+      parent.getClientRects().length === 0 ||
+      options.shown?.() === false
+    ) {
+      return undefined;
+    }
+    const current = actions();
+    const hidden = current.map((action) => action.element.hidden !== false);
+    const unmeasured = current.flatMap((action, index) =>
+      hidden[index] || action.size !== undefined ? [] : [index],
+    );
+    const sizes = group.measure(
+      unmeasured.map((index) => current[index]!.measure ?? current[index]!.element),
+    );
+    const measured = current.map((action, index) =>
+      hidden[index] ? undefined : (action.size ?? sizes[unmeasured.indexOf(index)]!),
+    );
+    const shown = measured.filter((size): size is ButtonSize => size !== undefined);
+    if (shown.some(({ height, width }) => height === 0 || width === 0)) {
+      return undefined;
+    }
+    const unit = readUnit(element);
+    const room =
+      typeof options.room === "function"
+        ? options.room(shown)
+        : parentRoom(options.room ?? "content", unit, parent);
+    const wrapped = measured.map((size, index) =>
+      options.wrap === true && size !== undefined && size.width > room
+        ? { height: heightAt(current, index, room), width: room }
+        : size,
+    );
+    const adjusted = options.adjust?.(wrapped, room, (index, width) =>
+      heightAt(current, index, width),
+    );
+    const faces = current.map((_, index) =>
+      hidden[index] ? undefined : (adjusted?.sizes?.[index] ?? wrapped[index]),
+    );
+    const placed = current.map((action, index) => ({
+      element: action.element,
+      role: action.role,
+      size: faces[index],
+      ...(action.edge === undefined ? {} : { edge: action.edge }),
+      ...(action.locked === undefined ? {} : { locked: action.locked }),
+    }));
+    const visible = faces.filter((size): size is ButtonSize => size !== undefined);
+    const widest = Math.max(0, ...visible.map((size) => size.width));
+    const grid = options.grid?.();
+    if (grid !== undefined) {
+      return group.arrangeGrid(
+        {
+          ...grid,
+          ...(adjusted?.gap === undefined ? {} : { gap: adjusted.gap }),
+          width: Math.max(widest, room),
+        },
+        placed,
+      );
+    }
+    const context = {
+      ...options.context?.(),
+      ...(adjusted?.axis === undefined ? {} : { axis: adjusted.axis }),
+      ...(adjusted?.gap === undefined ? {} : { gap: adjusted.gap }),
+    };
+    const row = rowWidth(
+      context.gap,
+      visible.map(({ width }) => width),
+    );
+    const middle = context.middle?.size.width ?? 0;
+    const fills =
+      options.width !== "row" ||
+      context.middle !== undefined ||
+      current.some((action, index) => action.edge !== undefined && !hidden[index]);
+    const width =
+      options.width === "row" && context.axis === "row"
+        ? row
+        : fills
+          ? Math.max(widest, middle, room)
+          : Math.max(widest, Math.min(row, room));
+    return group.arrange({ ...context, width }, placed);
+  };
+  const view = document.defaultView;
+  const events = ["resize", ...(options.events ?? [])];
+  for (const type of events) {
+    view?.addEventListener(type, fit);
+  }
+  return {
+    dispose() {
+      disposed = true;
+      for (const type of events) {
+        view?.removeEventListener(type, fit);
+      }
+    },
+    fit,
+  };
 }
 
 // Shared press clamping for neighbouring members: action groups and elements whose box is their

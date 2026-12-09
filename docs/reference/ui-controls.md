@@ -161,6 +161,41 @@ group.arrange({ width: CARD_CONTENT_WIDTH }, [
 ]);
 ```
 
+A hidden action needs no `size`, in the DOM and the pure arrangement alike, so the game neither measures it nor gives it a placeholder. A shown action without one throws `RangeError`. `rowWidth(gap, widths)` from `runtime/ui/actionGroup` is a row's width, its faces plus the row gap between each pair (`gap` undefined is standard).
+
+**Fitting to the room.** `bindActionGroupFit(options, group, actions)` measures and arranges a group in its room, the parent's width, and does it again on each window `resize` and each event named in `options.events` (such as the game's view scale event) until `dispose()`. Call `fit()` when the group shows or a label changes. `actions()` lists `FitAction`s (`{ element, role, edge?, locked?, measure?, size? }`) in the caller's order at each fit. Each shown face measures `measure` (the element by default, or a part such as its native button) at max-content, unless `size` gives it, and a hidden action is not measured. `fit()` returns the arrangement, or `undefined` with nothing changed while `shown()` is false, the parent has no layout box or a shown face measures empty.
+
+- **Room.** `room: "content"` (the default) is the parent's `clientWidth` less its padding, `"padding"` keeps the padding, and a function takes the room from the shown faces' sizes. Each is whole base px at the group's `--ui-unit`, rounded down.
+- **Width.** `width: "room"` (the default) makes the group the whole room wide, so a sole action or a pair centres in it. `"row"` makes it as wide as its row, at most the room, and the whole room with a middle slot or a shown footer edge. With `context()` forcing `axis: "row"` a `"row"` group is its row's width whatever the room. The group is never narrower than its widest face.
+- **Context.** `context()` gives the rest of the arrangement context (`variant`, `align`, `gap`, `press`, `stackWidth`, `middle`) at each fit, and `grid()`, while it gives one, arranges as `arrangeGrid` at the room.
+- **Wrapping and adjusting.** With `wrap: true` a shown face wider than the room takes the room across at the height its `measure` element has with the face held at that width, its label wrapping. `adjust(measured, room, heightAt)` returns the caller's `axis`, `gap` and `sizes` from the measured sizes (`undefined` for hidden actions), the room and `heightAt(index, width)`.
+
+```ts
+import {
+  bindActionGroupFit,
+  createActionGroup,
+} from "@andornaut/game-kit/runtime/web/ui/dom/actionGroup";
+
+// A card footer: as wide as its row, Previous and Next at the edges, refit on view scale.
+const footer = createActionGroup(document);
+footer.element.append(previousFace, closeFace, nextFace);
+const fitting = bindActionGroupFit(
+  {
+    context: () => ({ press: { margin: 0 }, variant: "footer" }),
+    events: [VIEW_SCALE_EVENT],
+    width: "row",
+    wrap: true,
+  },
+  footer,
+  () => [
+    { edge: "start", element: previousFace, measure: previous.element, role: "secondary" },
+    { element: closeFace, measure: close.element, role: "secondary" },
+    { edge: "end", element: nextFace, measure: next.element, role: "primary" },
+  ],
+);
+fitting.fit();
+```
+
 **Projection in the DOM.** `arrange` and `arrangeGrid` also take the pure context's `project`, with `origin` the group's corner in the game's units (`origin` takes `project`), for a game that places its kit on its own pixel grid. The group then takes `data-ui-action-projected` and writes its box, each face, the middle slot and each press outset in whole CSS px between projected edges (`--ui-action-length: 1px`) instead of base px at `--ui-unit`, from the group's projected corner, `arrangement.group.x` and `.y`, where the game places the element. Neighbours share projected edges, so press areas still meet without overlap. Arranged without `project`, the group is in base px again.
 
 **Grids.** `arrangeActionGrid(context, items)` lays actions out in rows of at most `columns`, such as two-column cards, with the same items, gaps, `press`, `pressOverlap`, `origin`, `project` and `placeText`. Cells share one width, either the widest face (`cellWidth: "content"`, the default) or the room split evenly (`"fill"`). A `locked` face keeps its size, centred in its cell. Visible actions fill the rows in visual order with the primary last, rows the stacked gap apart and columns the row gap apart. A short last row is a centred row of its faces, so a sole action is centred. There is no start-aligned option. A grid that does not fit `width` at full size takes fewer columns, down to one, and a column wider than `width` throws `RangeError`. Press areas clamp toward every neighbour along and between rows, so they meet without overlap. The result has `axis: "grid"` and the `columns` and `rows` placed. `pressedAction` takes it as it takes a group's. The DOM group's `arrangeGrid(context, actions)` places it as `arrange` does.

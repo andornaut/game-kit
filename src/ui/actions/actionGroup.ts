@@ -70,7 +70,8 @@ export interface ActionItem<K> {
   readonly key: K;
   readonly role: ButtonRole;
   // The face's outer ink bounds, lip included: data sizes or measured labels plus padding.
-  readonly size: ButtonSize;
+  // Required while the action shows; a hidden action needs none.
+  readonly size?: ButtonSize | undefined;
   // Hidden actions keep their identity but take no space and do not count.
   readonly hidden?: boolean;
   // Art-locked faces keep their size in a stack instead of stretching to the shared width.
@@ -78,6 +79,11 @@ export interface ActionItem<K> {
   // The footer edge the action sits at; footer only.
   readonly edge?: ActionEdge;
 }
+
+// A shown item, whose size the arrangement reads.
+type SizedItem<K> = ActionItem<K> & { readonly size: ButtonSize };
+
+const isSized = <K>(item: ActionItem<K>): item is SizedItem<K> => item.size !== undefined;
 
 export interface ActionGroupContext<K = unknown, T = never> {
   // The room across, in whole units. A row that does not fit stacks.
@@ -206,6 +212,17 @@ function resolveGap(selection: ActionGapSelection): ActionGap {
   return { name: selection.name, row: selection.row, stack: selection.stack };
 }
 
+// A row's width in whole units: its faces' widths and the gap's row gap between each pair, the
+// standard gap when gap is undefined. Throws RangeError on an unknown gap or a width that is not
+// a whole number of units.
+export function rowWidth(gap: ActionGapSelection | undefined, widths: readonly number[]): number {
+  const between = resolveGap(gap ?? "standard").row;
+  for (const width of widths) {
+    whole("width", width);
+  }
+  return widths.reduce((sum, width) => sum + width, 0) + Math.max(0, widths.length - 1) * between;
+}
+
 // Space either side of a face along one axis, before and after it.
 interface Span {
   after: number;
@@ -240,7 +257,7 @@ function validatePress(press: ActionPress): void {
 // Validates items and returns the visible ones in visual order: start actions, the other
 // secondary actions, the primary, then end actions, each in the caller's order. Only a footer's
 // actions (footer true) take an edge.
-function orderItems<K>(footer: boolean, items: readonly ActionItem<K>[]): ActionItem<K>[] {
+function orderItems<K>(footer: boolean, items: readonly ActionItem<K>[]): SizedItem<K>[] {
   const keys = new Set<K>();
   for (const item of items) {
     if (item.role !== "primary" && item.role !== "secondary" && item.role !== "navigation") {
@@ -254,14 +271,18 @@ function orderItems<K>(footer: boolean, items: readonly ActionItem<K>[]): Action
         throw new RangeError("Only a footer action takes an edge");
       }
     }
-    whole("size.width", item.size.width, 1);
-    whole("size.height", item.size.height, 1);
+    if (item.size !== undefined) {
+      whole("size.width", item.size.width, 1);
+      whole("size.height", item.size.height, 1);
+    } else if (item.hidden !== true) {
+      throw new RangeError("A shown action needs a size");
+    }
     if (keys.has(item.key)) {
       throw new RangeError("Action keys must be unique");
     }
     keys.add(item.key);
   }
-  const visible = items.filter((item) => item.hidden !== true);
+  const visible = items.filter((item) => item.hidden !== true).filter(isSized);
   if (visible.filter((item) => item.role === "primary").length > 1) {
     throw new RangeError("An action group has at most one visible primary action");
   }
@@ -276,7 +297,7 @@ function orderItems<K>(footer: boolean, items: readonly ActionItem<K>[]): Action
 // An entry along the layout axis: an action or the footer's middle slot.
 interface Entry {
   readonly face: { x: number; y: number; width: number; height: number };
-  readonly item?: ActionItem<unknown>;
+  readonly item?: SizedItem<unknown>;
   readonly outset?: { x: Span; y: Span };
 }
 
@@ -288,10 +309,10 @@ function placeRow(
     variant: ActionVariant;
     width: number;
   },
-  actions: readonly ActionItem<unknown>[],
+  actions: readonly SizedItem<unknown>[],
 ): Entry[] | undefined {
   const { align, gap, middle, variant, width } = context;
-  const sized = (size: ButtonSize, x: number, item?: ActionItem<unknown>): Entry => ({
+  const sized = (size: ButtonSize, x: number, item?: SizedItem<unknown>): Entry => ({
     face: { height: size.height, width: size.width, x, y: 0 },
     ...(item === undefined ? {} : { item }),
   });
@@ -321,7 +342,7 @@ function placeRow(
     const left = actions.filter(
       (item) => item.edge === "start" || (item.edge === undefined && item.role !== "primary"),
     ).length;
-    const run = (items: readonly ActionItem<unknown>[], start: number) => {
+    const run = (items: readonly SizedItem<unknown>[], start: number) => {
       let x = start;
       return items.map((item) => {
         const entry = sized(item.size, x, item);
@@ -361,7 +382,7 @@ function placeStack(
     stackWidth: "content" | "fill";
     width: number;
   },
-  actions: readonly ActionItem<unknown>[],
+  actions: readonly SizedItem<unknown>[],
 ): Entry[] {
   const { gap, middle, stackWidth, width } = context;
   const widest = Math.max(0, ...actions.map((item) => item.size.width));
@@ -371,7 +392,7 @@ function placeStack(
   }
   const left = Math.floor((width - column) / 2);
   let y = 0;
-  const entry = (size: ButtonSize, x: number, faceWidth: number, item?: ActionItem<unknown>) => {
+  const entry = (size: ButtonSize, x: number, faceWidth: number, item?: SizedItem<unknown>) => {
     const placed: Entry = {
       face: { height: size.height, width: faceWidth, x, y },
       ...(item === undefined ? {} : { item }),
@@ -769,7 +790,7 @@ function outsetSides(spans: { x: Span; y: Span }): { -readonly [S in keyof Actio
 // Each visible face's place for columns, or undefined when they do not fit width.
 function placeGrid(
   context: { cellWidth: ActionCellWidth; columns: number; gap: ActionGap; width: number },
-  actions: readonly ActionItem<unknown>[],
+  actions: readonly SizedItem<unknown>[],
 ): { faces: Rect[]; height: number; rows: number } | undefined {
   const { cellWidth, columns, gap, width } = context;
   const rowFill = cellWidth === "row-fill";
