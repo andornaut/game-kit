@@ -49,6 +49,21 @@ const partsCss = `
     --ui-hud-disc-ring-inset: 3; --ui-hud-disc-rim-colour: #ff00ff;
     --ui-hud-disc-focus-rim-colour: #00ffff; --ui-hud-disc-pressed-rim-colour: #ff8000; }
 `;
+// A close button in a theme root with distinct focus, pressed and disabled slots.
+const closeMarkup = `<!doctype html>
+  <link rel="stylesheet" href="/src/web/ui/dom/uiTheme.css?direct">
+  <link rel="stylesheet" href="/src/web/ui/dom/controls/controls.css?direct">
+  <link rel="stylesheet" href="/src/web/ui/dom/controls/closeButton.css?direct">
+  <link rel="stylesheet" href="/close.css">
+  <main id="close-root" data-ui-theme></main>`;
+const closeCss = `
+  #close-root { --ui-colour-text-primary: rgb(1, 2, 3);
+    --ui-colour-button-focus-face: rgb(10, 20, 30); --ui-colour-button-focus-text: rgb(40, 50, 60);
+    --ui-colour-button-pressed-face: rgb(70, 80, 90);
+    --ui-colour-button-pressed-text: rgb(100, 110, 120);
+    --ui-colour-button-disabled-text: rgb(9, 9, 9); padding: 8px; }
+  #close { width: 32px; height: 32px; }
+`;
 const csp = "default-src 'self'; style-src 'self'; style-src-attr 'none'";
 const hostCss = `
   body { margin: 0; }
@@ -1172,6 +1187,119 @@ try {
     const shakes = [await shake("#pagers > .ui-pager"), await shake("#scaled-pager > .ui-pager")];
     console.log(JSON.stringify({ shakes }));
     assert.deepEqual(shakes, ["left -3px", "left -6px"]);
+
+    // A close button changes only its face fill and glyph colour when focused or pressed. Its
+    // glyph stays opaque, and no state adds an outline, border or shadow, normal or in forced
+    // colours.
+    await page.route(`${origin}close`, (route) =>
+      route.fulfill({
+        body: closeMarkup,
+        contentType: "text/html",
+        headers: { "Content-Security-Policy": csp },
+      }),
+    );
+    await page.route(`${origin}close.css`, (route) =>
+      route.fulfill({ body: closeCss, contentType: "text/css" }),
+    );
+    const openClose = async () => {
+      await page.goto(`${origin}close`);
+      await page.evaluate(async () => {
+        const closePath = "/src/web/ui/dom/controls/closeButton.ts";
+        const { createCloseButton } = (await import(
+          closePath
+        )) as typeof import("../../src/web/ui/dom/controls/closeButton.ts");
+        const view = createCloseButton(document, {
+          getAction: () => ({ activate: () => {} }),
+          name: "Close",
+          rule: { holdMs: 500, slopPx: 5 },
+        });
+        view.element.id = "close";
+        document.querySelector("#close-root")!.append(view.element);
+        Object.assign(window, { fixtureClose: view });
+      });
+    };
+    const closeState = () =>
+      page.evaluate(() => {
+        const button = document.querySelector<HTMLButtonElement>("#close")!;
+        const face = button.querySelector(":scope > .ui-close-face")!;
+        const glyph = face.querySelector(':scope > [aria-hidden="true"]')!;
+        const rings = [button, face].map((element) => {
+          const { borderTopWidth, boxShadow, outlineStyle } = getComputedStyle(element);
+          return `${outlineStyle} ${boxShadow} ${borderTopWidth}`;
+        });
+        const { backgroundColor, color } = getComputedStyle(face);
+        return {
+          fill: backgroundColor,
+          ink: color,
+          opacity: getComputedStyle(glyph).opacity,
+          rings,
+        };
+      });
+    const closeView = (change: string) =>
+      page.evaluate((change) => {
+        const { fixtureClose } = window as unknown as {
+          fixtureClose: { element: HTMLButtonElement; setPressed(pressed: boolean): void };
+        };
+        const { element } = fixtureClose;
+        if (change === "press" || change === "release") {
+          fixtureClose.setPressed(change === "press");
+        } else if (change === "blur") {
+          element.blur();
+        } else {
+          element.disabled = change === "disable";
+        }
+      }, change);
+    const ringless = ["none none 0px", "none none 0px"];
+    const closeStates = async (colours: {
+      disabled: string;
+      focusFill: string;
+      focusInk: string;
+      idleInk: string;
+      pressedFill: string;
+      pressedInk: string;
+    }) => {
+      await openClose();
+      const clearFill = "rgba(0, 0, 0, 0)";
+      const idle = { fill: clearFill, ink: colours.idleInk, opacity: "1", rings: ringless };
+      assert.deepEqual(await closeState(), idle);
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "close");
+      assert.equal(await page.locator("#close").evaluate((e) => e.matches(":focus-visible")), true);
+      const focused = { ...idle, fill: colours.focusFill, ink: colours.focusInk };
+      assert.deepEqual(await closeState(), focused);
+      const pressed = { ...idle, fill: colours.pressedFill, ink: colours.pressedInk };
+      await closeView("press");
+      assert.deepEqual(await closeState(), pressed);
+      await closeView("blur");
+      assert.deepEqual(await closeState(), pressed);
+      await closeView("release");
+      assert.deepEqual(await closeState(), idle);
+      await closeView("disable");
+      assert.deepEqual(await closeState(), { ...idle, ink: colours.disabled });
+    };
+    await closeStates({
+      disabled: "rgb(9, 9, 9)",
+      focusFill: "rgb(10, 20, 30)",
+      focusInk: "rgb(40, 50, 60)",
+      idleInk: "rgb(1, 2, 3)",
+      pressedFill: "rgb(70, 80, 90)",
+      pressedInk: "rgb(100, 110, 120)",
+    });
+    await page.emulateMedia({ forcedColors: "active" });
+    const [forcedHighlight, forcedHighlightText] = [
+      await systemColour(page, "Highlight"),
+      await systemColour(page, "HighlightText"),
+    ];
+    assert.notEqual(forcedHighlight, forcedHighlightText);
+    await closeStates({
+      disabled: await systemColour(page, "GrayText"),
+      focusFill: forcedHighlight,
+      focusInk: forcedHighlightText,
+      idleInk: await systemColour(page, "ButtonText"),
+      pressedFill: forcedHighlight,
+      pressedInk: forcedHighlightText,
+    });
+    await page.emulateMedia({ forcedColors: "none" });
   } finally {
     await browser.close();
   }

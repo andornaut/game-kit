@@ -2,8 +2,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createButton } from "./button.ts";
 import {
   CLOSE_BUTTON_CLASS,
   CLOSE_FACE_CLASS,
@@ -96,11 +97,47 @@ describe("closeButton.css", () => {
     const pressed = /\.ui-close-button\[data-ui-pressed\] > \.ui-close-face\) \{([^}]*)\}/.exec(
       css,
     );
-    expect(pressed?.[1]).toContain("background-color: var(--ui-colour-button-pressed-face");
+    expect(pressed?.[1]?.replace(/\s+/g, " ")).toContain(
+      "background-color: var(--ui-colour-button-pressed-face, var(--ui-button-focus-fill, Highlight));",
+    );
     const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
     expect(forced).toContain("Highlight");
     expect(forced).toContain("HighlightText");
     expect(forced).toContain("GrayText");
     expect(forced).toContain("ButtonText");
+  });
+});
+
+// The focus dim that controls.css gives icon artwork, with the theme, the shared control rules
+// and the close button's rules applied in the kit's import order. happy-dom matches no state
+// selector inside :where(), so the close button's computed face, glyph and ring states, normal
+// and in forced colours, are checked in Chromium (tests/e2e/keyboard-focus-style.ts).
+describe("close button focus dim", () => {
+  afterEach(() => {
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+  });
+
+  it("leaves the close glyph opaque on focus where another icon button dims", () => {
+    for (const name of ["../uiTheme.css", "controls.css", "closeButton.css"]) {
+      const style = document.createElement("style");
+      style.textContent = readFileSync(join(import.meta.dirname, name), "utf8");
+      document.head.append(style);
+    }
+    const slot = (view: { face: HTMLElement }) =>
+      view.face.querySelector<HTMLElement>(':scope > [aria-hidden="true"]')!;
+    const icon = createButton(document, {
+      appearance: { face: { className: "" } },
+      content: { icon: document.createElement("span"), kind: "icon", name: "Pause" },
+      getAction: () => null,
+      rule,
+    });
+    const close = createCloseButton(document, { getAction: () => null, name: "Close", rule });
+    document.body.append(icon.element, close.element);
+    icon.element.focus();
+    expect(getComputedStyle(slot(icon)).opacity).toBe("0.65");
+    close.element.focus();
+    expect(close.element.matches(":focus-visible")).toBe(true);
+    expect(["", "1"]).toContain(getComputedStyle(slot(close)).opacity);
   });
 });

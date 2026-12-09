@@ -32,23 +32,28 @@ button:is(.ui-control-button, .ui-standard-button):focus-visible {
   outline: none;
 }
 
-/* Paint the artwork face even when a separate native hit area surrounds it. */
+/* Paint the artwork face even when a separate native hit area surrounds it. A close button
+   (closeButton.css) paints its own focus, press and forced-colours states, so a press shows over
+   the focus fill. */
 button:is(.ui-control-button, .ui-button-face):focus-visible,
-button.ui-standard-button:focus-visible > .ui-button-face {
+button.ui-standard-button:not(.ui-close-button):focus-visible > .ui-button-face {
   background-color: var(--ui-button-focus-fill, Highlight);
   color: var(--ui-button-focus-text, HighlightText);
 }
 
-/* An opaque icon can cover the focus fill. Let the cue show through its artwork. */
-button.ui-standard-button:focus-visible > [aria-hidden="true"],
-button.ui-standard-button:focus-visible > .ui-button-face > [aria-hidden="true"] {
+/* An opaque icon can cover the focus fill. Let the cue show through its artwork. A close
+   button's glyph is ink that takes the focus text colour, so it stays opaque. */
+button.ui-standard-button:not(.ui-close-button):focus-visible > [aria-hidden="true"],
+button.ui-standard-button:not(.ui-close-button):focus-visible
+  > .ui-button-face
+  > [aria-hidden="true"] {
   opacity: 0.65;
 }
 
 @media (forced-colors: active) {
   /* Keep Chromium's text backplate out of the paired system colours on the focused face. */
   button:is(.ui-control-button, .ui-button-face):focus-visible,
-  button.ui-standard-button:focus-visible > .ui-button-face {
+  button.ui-standard-button:not(.ui-close-button):focus-visible > .ui-button-face {
     forced-color-adjust: none;
     background-color: Highlight;
     border-color: ButtonBorder;
