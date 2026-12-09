@@ -111,3 +111,7 @@ page frame's own axes, from the frame's top-left. Turned, its width and height s
 `getBoundingClientRect` in the frame's axes. Only lengths and offsets between boxes read with the
 same axes are meaningful. Kit layout measurements that read drawn boxes (`measureFormRowPaint`
 and `createPressContext`'s `apply`) use it, so a turned frame measures as an unturned one.
+`readFrameInsets(document)` in the same module is the safe-area insets on the frame's own edges
+in CSS px, from the turned-frame stylesheets' `--inset-*`, and `followFrameInsets(document,
+listener)` follows them (see
+[Safe-area edges](ui-controls.md#safe-area-edges)).

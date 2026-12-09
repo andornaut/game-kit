@@ -68,6 +68,11 @@ it("stretches a fixed top host across its parent and follows its resizes", () =>
   expect(view.element.parentElement).toBe(parent);
   expect(view.element.className).toBe("loading");
   expect(view.element.style.position).toBe("fixed");
+  expect(view.element.style.left).toBe("0px");
+  // Below the top safe-area inset, the frame's where the turned-frame stylesheet sets it.
+  expect(view.element.style.top).toBe(
+    "var(--ui-edge-offset-top, var(--inset-top, env(safe-area-inset-top, 0px)))",
+  );
   expect(view.element.style.width).toBe("200px");
   expect(view.element.style.height).toBe("3px");
   expect(view.element.style.transform).toBe(css("transform", "scaleX(2)"));

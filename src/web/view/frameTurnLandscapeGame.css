@@ -5,7 +5,34 @@
    edges, which the turn moves: a game uses them in place of env(safe-area-inset-*). html's box,
    the visible page, measures the frame as a size container, since viewport units can count the
    system bars in an installed app and would make the frame overrun the screen. The html prefix
-   outranks a page's own body rules whichever stylesheet loads last. */
+   outranks a page's own body rules whichever stylesheet loads last. The frame, and the canvas in
+   it, covers the whole screen, insets included: only HUD and edge controls keep clear of them
+   (ui.css --ui-edge-offset-*). */
+
+/* Registered as lengths, so each computes to CSS px (dom/frameAxes readFrameInsets). */
+@property --inset-bottom {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --inset-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --inset-right {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --inset-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 
 :root {
   --inset-bottom: env(safe-area-inset-bottom, 0px);
@@ -54,7 +81,6 @@ html {
     left: 0;
     width: 100cqh;
     height: 100cqw;
-    padding-top: var(--inset-top);
     transform: translateX(100cqw) rotate(90deg);
     transform-origin: top left;
   }

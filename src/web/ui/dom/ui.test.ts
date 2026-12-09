@@ -30,6 +30,25 @@ describe("ui.css", () => {
     expect(css.split(`${name}:`)).toHaveLength(2);
   });
 
+  // tests/e2e/safe-edges.ts checks the values under emulated insets.
+  it("sets the edge offsets on the root from each frame inset, the sides the larger side's", () => {
+    const root = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const inset = (edge: string) => `var(--inset-${edge}, env(safe-area-inset-${edge}, 0px))`;
+    const offset = (edge: string) =>
+      new RegExp(`--ui-edge-offset-${edge}:\\s*([^;]+);`).exec(root)?.[1]?.replace(/\s+/g, " ");
+    expect({
+      bottom: offset("bottom"),
+      left: offset("left"),
+      right: offset("right"),
+      top: offset("top"),
+    }).toEqual({
+      bottom: inset("bottom"),
+      left: `max( ${inset("left")}, ${inset("right")} )`,
+      right: "var(--ui-edge-offset-left)",
+      top: inset("top"),
+    });
+  });
+
   it.each(["copy", "row", "status"] as const)("styles the graphics status %s class", (part) => {
     expect(css).toContain(`.${GRAPHICS_STATUS_CLASSES[part]}`);
   });

@@ -3,6 +3,21 @@
    but the button gaps as a custom property. Lengths are base pixels times --ui-unit, which
    viewUnits keeps current on the layer. */
 
+/* The safe-area edge offsets HUD and edge controls keep from the screen's edges, in CSS px; the
+   canvas stays full-screen. The left and right edges both clear the larger of the left and right
+   insets, so the layout does not shift when the phone turns over; the top and bottom clear their
+   own. Each inset is the frame's own edge's (the turned-frame stylesheets' --inset-*), else the
+   screen's. view/playView edgeOffsets is the same rule for layout computed in script. */
+:root {
+  --ui-edge-offset-bottom: var(--inset-bottom, env(safe-area-inset-bottom, 0px));
+  --ui-edge-offset-left: max(
+    var(--inset-left, env(safe-area-inset-left, 0px)),
+    var(--inset-right, env(safe-area-inset-right, 0px))
+  );
+  --ui-edge-offset-right: var(--ui-edge-offset-left);
+  --ui-edge-offset-top: var(--inset-top, env(safe-area-inset-top, 0px));
+}
+
 /* The layer over the whole canvas, which full-area backdrops fill. It takes no presses itself: a
    game turns pointer-events back on for its controls and backdrops. --ui-button-gap,
    --ui-small-button-gap and --ui-stack-button-gap are the gaps between neighbouring button faces:

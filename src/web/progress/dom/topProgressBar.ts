@@ -1,5 +1,6 @@
 // The single top loading bar: createDomProgressBar in a host along the top of the page or the
-// play area, stretched to its parent's width, named for assistive technology, following a
+// play area, below the top safe-area inset (ui.css --ui-edge-offset-top), stretched to its
+// parent's width, named for assistive technology, following a
 // progress source and optionally repainted in dimmed colours, such as under a modal window.
 import type { ProgressSource } from "../../../progressState.ts";
 import {
@@ -7,6 +8,9 @@ import {
   type DomProgressBarOptions,
   type ProgressBarColours,
 } from "./progressBar.ts";
+
+// The top edge offset, else the frame's top inset, else the screen's, for a page without ui.css.
+const TOP_EDGE = "var(--ui-edge-offset-top, var(--inset-top, env(safe-area-inset-top, 0px)))";
 
 export interface TopProgressBarDim {
   // The colours under the dim, from the bar's current colours.
@@ -24,6 +28,7 @@ export interface TopProgressBarContext extends DomProgressBarOptions {
   readonly label?: string;
   // fixed (the default): the host sits at the top left of the viewport, for a parent that spans
   // it, such as the document element. absolute: at the top left of the parent, which positions it.
+  // Either way it sits the top edge offset down, for a parent at the screen's top edge.
   readonly position?: "absolute" | "fixed";
   // How the frame follows the parent's size, which a ResizeObserver tracks. width: the frame's
   // width stretches to the parent's and its height stays in CSS px. both: the height also scales,
@@ -69,7 +74,7 @@ export function mountTopProgressBar(
     left: "0px",
     pointerEvents: "none",
     position,
-    top: "0px",
+    top: TOP_EDGE,
     transformOrigin: "0 0",
     width: `${width}px`,
   });

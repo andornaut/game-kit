@@ -2,7 +2,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FrameTurn } from "../../../view/pagePoint.ts";
-import { frameBox, readFrameAxes, readFrameTurn } from "./frameAxes.ts";
+import { FRAME_TURN_ATTRIBUTE } from "../index.ts";
+import {
+  followFrameInsets,
+  frameBox,
+  readFrameAxes,
+  readFrameInsets,
+  readFrameTurn,
+} from "./frameAxes.ts";
 
 // The computed transforms Chromium gives <body> under frameTurnLandscapeGame.css on a 390x844
 // portrait page, and unturned.
@@ -66,5 +73,56 @@ describe("frameBox", () => {
       x: 100,
       y: 50,
     });
+  });
+});
+
+describe("readFrameInsets", () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute("style");
+  });
+
+  const insets = (values: Record<string, string>) => {
+    for (const [edge, value] of Object.entries(values)) {
+      document.documentElement.style.setProperty(`--inset-${edge}`, value);
+    }
+  };
+
+  it("reads the frame's own edges' insets in CSS px", () => {
+    insets({ bottom: "0px", left: "62px", right: "34.5px", top: "0px" });
+    expect(readFrameInsets(document)).toEqual({ bottom: 0, left: 62, right: 34.5, top: 0 });
+  });
+
+  it("follows the insets through resizes and frame turns until stopped", async () => {
+    insets({ bottom: "21px", left: "62px", right: "62px", top: "0px" });
+    const listener = vi.fn();
+    const stop = followFrameInsets(document, listener);
+    expect(listener).toHaveBeenLastCalledWith({ bottom: 21, left: 62, right: 62, top: 0 });
+    window.dispatchEvent(new Event("resize"));
+    expect(listener).toHaveBeenCalledTimes(1);
+    insets({ bottom: "0px", left: "62px", right: "34px" });
+    window.dispatchEvent(new Event("resize"));
+    expect(listener).toHaveBeenLastCalledWith({ bottom: 0, left: 62, right: 34, top: 0 });
+    insets({ left: "21px", right: "0px", top: "62px" });
+    document.documentElement.setAttribute(FRAME_TURN_ATTRIBUTE, "-90");
+    await vi.waitFor(() =>
+      expect(listener).toHaveBeenLastCalledWith({ bottom: 0, left: 21, right: 0, top: 62 }),
+    );
+    expect(listener).toHaveBeenCalledTimes(3);
+    // A failing read keeps the last insets.
+    document.documentElement.style.removeProperty("--inset-top");
+    window.dispatchEvent(new Event("resize"));
+    stop();
+    stop();
+    insets({ top: "5px" });
+    window.dispatchEvent(new Event("resize"));
+    expect(listener).toHaveBeenCalledTimes(3);
+    document.documentElement.removeAttribute(FRAME_TURN_ATTRIBUTE);
+  });
+
+  it("throws where an inset is not a CSS px length", () => {
+    insets({ bottom: "0px", left: "62px", right: "0px" });
+    expect(() => readFrameInsets(document)).toThrow(/--inset-top is not a CSS px length/);
+    insets({ top: "env(safe-area-inset-top, 0px)" });
+    expect(() => readFrameInsets(document)).toThrow(/--inset-top/);
   });
 });
