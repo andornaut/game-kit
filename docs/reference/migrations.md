@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Shared convergence helpers in 0.123.0
+
+Additions only. When adopting `TRANSPORT_FILE_RULES` from `build/securityHeaders`, remove the
+game's own rules for `/.game-kit/build.json`, manifests, packs, groups and archives, so each
+path keeps one `Cache-Control`.
+
 ## First-install failure state in 0.122.0
 
 Added `createLaunchFailureState()` to `runtime/web/pwa/dom/launch`. Pass its
