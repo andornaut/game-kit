@@ -154,6 +154,9 @@ export interface CssImageOptions {
   readonly view?: Pick<Window, "getComputedStyle">;
   // The image properties read, in this order on each element. Default ["backgroundImage"].
   readonly properties?: readonly ("backgroundImage" | "borderImageSource")[];
+  // Also read each element's own inline custom properties (--*), after properties, in
+  // declaration order: art a skin sets on a root before any element draws it. Default false.
+  readonly customProperties?: boolean;
   // List each <img>'s currentSrc, or src when that is empty, with the element, first, in document
   // order and without deduplication. Default false.
   readonly images?: boolean;
@@ -199,8 +202,15 @@ export function cssImageUrls(options: CssImageOptions, root: Element): CssImage[
       }
     }
     const inline = (element as Partial<ElementCSSInlineStyle>).style;
-    for (const property of properties) {
-      const value = computed?.[property] ?? inline?.[property] ?? "";
+    const values = properties.map((property) => computed?.[property] ?? inline?.[property] ?? "");
+    if (options.customProperties === true && inline !== undefined) {
+      for (const name of Array.from(inline)) {
+        if (name.startsWith("--")) {
+          values.push(inline.getPropertyValue(name));
+        }
+      }
+    }
+    for (const value of values) {
       for (const match of value.matchAll(CSS_URL)) {
         const url = match[1]!;
         urls.add(options.baseURI === undefined ? url : new URL(url, options.baseURI).href);

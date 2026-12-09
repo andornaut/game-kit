@@ -316,6 +316,24 @@ describe("cssImageUrls", () => {
     expect(cssImageUrls({}, art).map(({ url }) => url)).toEqual(["one.png", "two.png"]);
   });
 
+  it("reads inline custom properties set before any element draws them with customProperties", () => {
+    const detached = document.implementation.createHTMLDocument("");
+    const layer = detached.createElement("div");
+    layer.style.setProperty("--ui-button-image", 'url("blob:button")');
+    layer.style.setProperty("--ui-button-slice", "3 3 3 3");
+    layer.style.setProperty("--colour-ink", "#102030");
+    layer.style.backgroundImage = 'url("back.png")';
+    const card = detached.createElement("div");
+    card.style.setProperty("--ui-card-image", 'url("blob:card")');
+    layer.append(card);
+    expect(cssImageUrls({}, layer).map(({ url }) => url)).toEqual(["back.png"]);
+    expect(cssImageUrls({ customProperties: true }, layer).map(({ url }) => url)).toEqual([
+      "back.png",
+      "blob:button",
+      "blob:card",
+    ]);
+  });
+
   // Ada's options: images first, both properties, absolute URLs, hidden and excluded art skipped.
   it("lists images first and skips hidden and excluded elements with Ada's options", () => {
     const options = {
