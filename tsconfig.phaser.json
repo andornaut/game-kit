@@ -17,6 +17,7 @@
     "src/text/phaser/registerPixelFont.ts",
     "src/view/phaser/cameraFit.ts",
     "src/view/phaser/modalBackdrop.ts",
+    "src/view/phaser/modalShade.ts",
     "src/view/phaser/snapshotRemap.ts",
     "src/view/phaser/textureFilter.ts",
     "src/view/phaser/tilemapCull.ts",
