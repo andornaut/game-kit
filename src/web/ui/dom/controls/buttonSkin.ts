@@ -1,6 +1,9 @@
 import { type AsepriteSheet, type AsepriteTag, sheetTags } from "../../../../art/index.ts";
 import type { Rect } from "../../../../rect.ts";
-import { cutFrame } from "../sheetFrames.ts";
+import { remapRgb } from "../../../../rgba.ts";
+import type { LayoutValues } from "../layoutProperties.ts";
+import { cutFrame, type SliceInsets } from "../sheetFrames.ts";
+import { slice } from "../viewUnits.ts";
 
 // Button faces from art-kit sprite sheets, as CSS images. A button sheet holds each state's frames
 // side by side and a CSS image takes a whole image, so each tag's first frame is cut into its own
@@ -189,4 +192,111 @@ export function createButtonSkin(document: Document, source: ButtonSkinSource): 
     },
     frames,
   };
+}
+
+// A frame of an image source the game has already loaded, cut with no second download.
+export interface SkinFrame {
+  // Names the frame's custom properties, --<name>-*.
+  readonly name: string;
+  // The frame's rect in source, in source pixels.
+  readonly rect: Rect;
+  // Nine-slice insets in whole frame pixels. Absent for a whole frame, drawn whole and stretched
+  // to its box.
+  readonly slice?: SliceInsets;
+  readonly source: CanvasImageSource;
+}
+
+export interface FrameSkinOptions {
+  // A colour (0xrrggbb) under the modal dim. With it, each frame is also cut with every visible
+  // pixel's colour remapped, keeping alpha, for the dimmed skin.
+  readonly dim?: (colour: number) => number;
+}
+
+export interface FrameSkin {
+  // The properties for a root, for writeLayoutProperties. Each frame sets --<name>-image. A
+  // nine-slice frame adds --<name>-slice (as setNineSlice sets it), --<name>-border (its edges
+  // as slice()'s whole CSS px, top right bottom left) and --<name>-top, -right, -bottom and -left
+  // (unitless frame pixels).
+  readonly lit: LayoutValues;
+  // Each frame's --<name>-image cut under dim, for what a modal dims. Empty without dim.
+  readonly dimmed: LayoutValues;
+  // Every blob: URL cut, lit then dimmed, in frame order, for imageReady to decode ahead.
+  readonly urls: readonly string[];
+}
+
+// rect of source on a canvas its size, each visible pixel's colour remapped and alpha kept.
+function remappedCanvas(
+  document: Document,
+  remap: (colour: number) => number,
+  { rect, source }: SkinFrame,
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = rect.width;
+  canvas.height = rect.height;
+  const context = canvas.getContext("2d");
+  if (context === null) {
+    throw new Error("No 2D canvas to remap a sheet frame with");
+  }
+  context.drawImage(source, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
+  const image = context.getImageData(0, 0, rect.width, rect.height);
+  remapRgb({ preserveTransparentRgb: true, remap }, image.data);
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
+const urlValue = (url: string) => `url("${url}")`;
+
+// Cuts each frame into its own blob: image, and with dim a dimmed copy, and resolves to the
+// skin's properties. The game writes lit on its UI root and dimmed on what a modal dims. The
+// URLs last until the caller revokes them. Rejects, before cutting, on an inset that is not a
+// whole number, and on a failed cut, having revoked every URL already cut.
+export async function cutFrameSkin(
+  document: Document,
+  options: FrameSkinOptions,
+  frames: readonly SkinFrame[],
+): Promise<FrameSkin> {
+  const edges = frames.map(({ slice: insets }) =>
+    insets === undefined
+      ? undefined
+      : {
+          border: [insets.top, insets.right, insets.bottom, insets.left].map(slice).join(" "),
+          insets,
+        },
+  );
+  const { dim } = options;
+  const cuts = await Promise.allSettled([
+    ...frames.map((frame) => cutFrame(document, frame.source, frame.rect)),
+    ...(dim === undefined
+      ? []
+      : frames.map(async (frame) => {
+          const canvas = remappedCanvas(document, dim, frame);
+          return cutFrame(document, canvas, { ...frame.rect, x: 0, y: 0 });
+        })),
+  ]);
+  const urls = cuts.flatMap((cut) => (cut.status === "fulfilled" ? [cut.value] : []));
+  if (urls.length < cuts.length) {
+    urls.forEach((url) => URL.revokeObjectURL(url));
+    throw new Error("Unable to cut every skin frame");
+  }
+  const lit: Record<string, number | string> = {};
+  const dimmed: Record<string, string> = {};
+  frames.forEach(({ name }, index) => {
+    lit[`--${name}-image`] = urlValue(urls[index]!);
+    if (dim !== undefined) {
+      dimmed[`--${name}-image`] = urlValue(urls[frames.length + index]!);
+    }
+    const edge = edges[index];
+    if (edge !== undefined) {
+      const { bottom, left, right, top } = edge.insets;
+      Object.assign(lit, {
+        [`--${name}-border`]: edge.border,
+        [`--${name}-bottom`]: bottom,
+        [`--${name}-left`]: left,
+        [`--${name}-right`]: right,
+        [`--${name}-slice`]: `${top} ${right} ${bottom} ${left}`,
+        [`--${name}-top`]: top,
+      });
+    }
+  });
+  return { dimmed, lit, urls };
 }

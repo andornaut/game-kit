@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buttonSkinProperty, createButtonSkin } from "./buttonSkin.ts";
+import { buttonSkinProperty, createButtonSkin, cutFrameSkin } from "./buttonSkin.ts";
 
 const BASE = `${location.origin}/art/ui/`;
 const MANIFEST = `${BASE}manifest.json`;
@@ -183,5 +183,88 @@ describe("createButtonSkin", () => {
     await createButtonSkin(document, SOURCE).frames;
     await createButtonSkin(document, SOURCE).frames;
     expect(fetched).toEqual([MANIFEST, MANIFEST]);
+  });
+});
+
+describe("cutFrameSkin", () => {
+  const source = {} as CanvasImageSource;
+  const button = {
+    name: "ui-button",
+    rect: { height: 2, width: 1, x: 4, y: 6 },
+    slice: { bottom: 2, left: 1, right: 1, top: 3 },
+    source,
+  };
+  const box = { name: "ui-box", rect: { height: 8, width: 8, x: 0, y: 0 }, source };
+
+  // A 2D context whose frame holds an opaque 0x102030 pixel over a transparent 0x405060 one.
+  function remapContext() {
+    const put: number[][] = [];
+    const context = {
+      drawImage: (_source: unknown, ...args: number[]) => drawn.push(args.slice(0, 4)),
+      getImageData: () => ({ data: new Uint8ClampedArray([16, 32, 48, 255, 64, 80, 96, 0]) }),
+      putImageData: (image: ImageData) => put.push([...image.data]),
+    };
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
+      context as unknown as CanvasRenderingContext2D,
+    );
+    return put;
+  }
+
+  it("cuts lit and dimmed frames and gives nine-slice and whole frame properties", async () => {
+    const put = remapContext();
+    const skin = await cutFrameSkin(document, { dim: (colour) => colour >> 1 }, [button, box]);
+    expect(skin).toEqual({
+      dimmed: { "--ui-box-image": 'url("blob:3")', "--ui-button-image": 'url("blob:2")' },
+      lit: {
+        "--ui-box-image": 'url("blob:1")',
+        "--ui-button-border":
+          "var(--ui-slice-3) var(--ui-slice-1) var(--ui-slice-2) var(--ui-slice-1)",
+        "--ui-button-bottom": 2,
+        "--ui-button-image": 'url("blob:0")',
+        "--ui-button-left": 1,
+        "--ui-button-right": 1,
+        "--ui-button-slice": "3 1 2 1",
+        "--ui-button-top": 3,
+      },
+      urls: ["blob:0", "blob:1", "blob:2", "blob:3"],
+    });
+    // The dimmed cuts remap the visible pixel only, then cut the whole remapped canvas.
+    expect(put).toEqual([
+      [8, 16, 24, 255, 64, 80, 96, 0],
+      [8, 16, 24, 255, 64, 80, 96, 0],
+    ]);
+    expect(drawn).toEqual([
+      [4, 6, 1, 2],
+      [0, 0, 8, 8],
+      [4, 6, 1, 2],
+      [0, 0, 1, 2],
+      [0, 0, 8, 8],
+      [0, 0, 8, 8],
+    ]);
+  });
+
+  it("cuts lit frames only without dim", async () => {
+    const skin = await cutFrameSkin(document, {}, [box]);
+    expect(skin).toEqual({
+      dimmed: {},
+      lit: { "--ui-box-image": 'url("blob:0")' },
+      urls: ["blob:0"],
+    });
+  });
+
+  it("rejects on an inset that is not whole before cutting", async () => {
+    const half = { ...button, slice: { ...button.slice, top: 1.5 } };
+    await expect(cutFrameSkin(document, {}, [half])).rejects.toThrow(RangeError);
+    expect(created).toBe(0);
+  });
+
+  it("rejects on a failed cut, revoking every URL already cut", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    let encoded = 0;
+    vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((callback) => {
+      callback(encoded++ === 1 ? null : new Blob(["png"], { type: "image/png" }));
+    });
+    await expect(cutFrameSkin(document, {}, [button, box, box])).rejects.toThrow("skin frame");
+    expect(revoke.mock.calls).toEqual([["blob:0"], ["blob:1"]]);
   });
 });
