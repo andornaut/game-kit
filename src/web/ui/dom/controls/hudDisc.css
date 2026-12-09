@@ -46,6 +46,14 @@
   display: none;
 }
 
+/* A held disc (bindHudDiscHeld, data-ui-hud-disc-held) takes no browser pan or zoom on its
+   button or press area, so a touch holding it moves anywhere until it lifts, and the browser never
+   cancels it. */
+:where(button.ui-hud-disc[data-ui-hud-disc-held]),
+:where(button.ui-hud-disc[data-ui-hud-disc-held])::before {
+  touch-action: none;
+}
+
 /* The press area of a disc the game places itself: the button's ::before, reaching
    --ui-hud-disc-hit-top, -right, -bottom and -left (base px, default 0) past the face on each
    side, so a press there is on the button, as a press on the face is. It paints nothing and takes

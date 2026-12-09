@@ -1,8 +1,9 @@
 // Run node tests/e2e/hud-disc-hit-area.ts in the stock Playwright container. Two HUD discs the
 // game places itself on an action root, under a HUD layer that takes no presses: a held Jump
 // (bindHudDiscHeld) whose hit area reaches the screen's bottom-right corner and a discrete Use.
-// Trusted CDP touches inside each hit area and outside its face hold Jump, and tap and hold Use
-// through the root's hold rule and slop; a touch past the hit area takes neither. Setting the hit
+// Trusted CDP touches inside each hit area and outside its face hold Jump, through a large move
+// off it with no pointercancel and its pointer capture kept, and tap and hold Use through the
+// root's hold rule and slop; a touch past the hit area takes neither. Setting the hit
 // areas leaves every box, the scroll size and the keyboard focus ring, by screenshot, unchanged,
 // and a disc in an action group keeps the group's press area.
 import assert from "node:assert/strict";
@@ -169,7 +170,23 @@ try {
           { element: grouped.element, role: "secondary", size: { height: FACE, width: FACE } },
         ]);
         bindHudDiscHeld({ onHeld: (value) => held.push(value) }, jump);
+        // Each touch move's target and whether Jump still captures it, and every cancel.
+        const pointers = { cancels: 0, moves: [] as { captured: boolean; target: string }[] };
+        document.addEventListener(
+          "pointermove",
+          (event) => {
+            if (event.pointerType === "touch") {
+              pointers.moves.push({
+                captured: jump.element.hasPointerCapture(event.pointerId),
+                target: event.target instanceof Element ? event.target.id : "",
+              });
+            }
+          },
+          true,
+        );
+        document.addEventListener("pointercancel", () => (pointers.cancels += 1), true);
         Object.assign(window, {
+          fixturePointers: () => ({ cancels: pointers.cancels, moves: [...pointers.moves] }),
           fixtureDiscs: { grouped, jump, use },
           fixtureState: () => ({ ...counts, held: [...held] }),
         });
@@ -242,15 +259,41 @@ try {
       null,
     );
 
-    // A touch in Jump's corner holds it past the hold time, through a small move, and lets go
-    // when it lifts; the hold never activates Jump's action.
+    // A touch in Jump's corner holds it past the hold time, through a small move and then a
+    // jump of about 120 px off the disc and on across the screen, which the browser never
+    // cancels for a pan, and lets go when it lifts; the hold never activates Jump's action.
     await touch(session, "touchStart", [corner]);
     await page.waitForTimeout(HOLD_MS + 200);
     const pressed = () =>
       page.evaluate(() => document.getElementById("jump")!.hasAttribute("data-ui-pressed"));
     assert.equal(await pressed(), true);
-    await touch(session, "touchMove", [{ x: corner.x - 3, y: corner.y - 3 }]);
+    const path = [
+      { x: corner.x - 3, y: corner.y - 3 },
+      pastJump,
+      { x: 300, y: 200 },
+      { x: 40, y: 40 },
+    ];
+    await touch(session, "touchMove", [path[0]!]);
+    await touch(session, "touchMove", [path[1]!]);
+    await touch(session, "touchMove", [path[2]!]);
+    await touch(session, "touchMove", [path[3]!]);
+    await page.waitForTimeout(HOLD_MS);
     assert.deepEqual((await state(page)).held, [true]);
+    assert.equal(await pressed(), true);
+    const pointers = await page.evaluate(() =>
+      (
+        Reflect.get(window, "fixturePointers") as () => {
+          cancels: number;
+          moves: { captured: boolean; target: string }[];
+        }
+      )(),
+    );
+    assert.equal(pointers.cancels, 0, "pointercancel");
+    assert.ok(pointers.moves.length >= path.length, "moves");
+    assert.deepEqual(
+      new Set(pointers.moves.map((move) => JSON.stringify(move))),
+      new Set([JSON.stringify({ captured: true, target: "jump" })]),
+    );
     await touch(session, "touchEnd", []);
     await page.waitForTimeout(50);
     assert.equal(await pressed(), false);

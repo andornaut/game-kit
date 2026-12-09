@@ -27,6 +27,8 @@ export const HUD_DISC_ICON_CLASS = "ui-hud-disc-icon";
 export const HUD_DISC_ART_CLASS = "ui-hud-disc-art";
 export const HUD_DISC_SIZE_ATTRIBUTE = "data-ui-hud-disc-size";
 export const HUD_DISC_PRESSED_STRIP_ATTRIBUTE = "data-ui-hud-disc-pressed-strip";
+// Marks a disc bindHudDiscHeld holds: hudDisc.css takes the browser's pans and zooms off it.
+export const HUD_DISC_HELD_ATTRIBUTE = "data-ui-hud-disc-held";
 
 export interface HudDiscOptions extends Omit<ButtonOptions, "appearance" | "content"> {
   // The accessible name: player text.
@@ -342,7 +344,10 @@ export interface HudDiscHeld {
 // A continuous HUD disc, such as a touch Jump or Use the player holds: held from the first pointer
 // down on it to the last one up or cancelled, for touches, a pen or a primary mouse button. Any
 // number of touches may hold it at once, beside touches on other controls, and each touch holds
-// it until it lifts, wherever it moves. The disc paints pressed while held. The native click a
+// it until it lifts, wherever it moves: the binding marks the disc HUD_DISC_HELD_ATTRIBUTE, for
+// which hudDisc.css sets touch-action: none on its button and press area, so the browser never
+// cancels the touch to pan or zoom, and the touch keeps its implicit pointer capture on the
+// button. The disc paints pressed while held. The native click a
 // held press ends in is consumed, so a hold never also activates the disc's action; keyboard and
 // accessibility clicks keep it. A disabled or unavailable disc takes no hold. This is separate
 // from the discrete hold rule of bindHoldActions, which the disc's action keeps.
@@ -416,6 +421,7 @@ export function bindHudDiscHeld(options: HudDiscHeldOptions, disc: HudDiscView):
       release();
     }
   };
+  element.setAttribute(HUD_DISC_HELD_ATTRIBUTE, "");
   element.addEventListener("pointerdown", onDown);
   document.addEventListener("click", onClick, true);
   document.addEventListener("pointerup", onUp, true);
@@ -429,6 +435,7 @@ export function bindHudDiscHeld(options: HudDiscHeldOptions, disc: HudDiscView):
       }
       release();
       disposed = true;
+      element.removeAttribute(HUD_DISC_HELD_ATTRIBUTE);
       element.removeEventListener("pointerdown", onDown);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("pointerup", onUp, true);

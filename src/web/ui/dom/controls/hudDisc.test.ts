@@ -14,6 +14,7 @@ import {
   HUD_DISC_ART_CLASS,
   HUD_DISC_CLASS,
   HUD_DISC_FACE_CLASS,
+  HUD_DISC_HELD_ATTRIBUTE,
   HUD_DISC_ICON_CLASS,
   HUD_DISC_PRESSED_STRIP_ATTRIBUTE,
   setHudDiscFaces,
@@ -370,6 +371,20 @@ describe("hudDisc.css", () => {
     expect(css.match(/--ui-hud-disc-rim-inset\b/g)).toHaveLength(1);
   });
 
+  // A held disc's button and press area take no browser pan or zoom, after the disc's
+  // manipulation default, so the browser never cancels a touch that holds it.
+  it("takes pans and zooms off a held disc's button and press area", () => {
+    const held = rules(css).filter(({ selector }) => selector.includes("[data-ui-hud-disc-held]"));
+    expect(held.map(({ selector }) => selector)).toEqual([
+      ":where(button.ui-hud-disc[data-ui-hud-disc-held]), " +
+        ":where(button.ui-hud-disc[data-ui-hud-disc-held])::before",
+    ]);
+    expect(held[0]!.body.replace(/\s+/g, " ").trim()).toBe("touch-action: none;");
+    expect(css.indexOf("[data-ui-hud-disc-held]")).toBeGreaterThan(
+      css.indexOf("touch-action: manipulation;"),
+    );
+  });
+
   // Only a disc outside an action group takes the hit area, on its button's ::before: an empty,
   // unpainted box each side's extension past the face, in base px at --ui-unit, 0 by default.
   it("extends a disc's press area past its face by the hit area, outside an action group", () => {
@@ -606,6 +621,14 @@ describe("bindHudDiscHeld", () => {
     expect(onHeld.mock.calls).toEqual([[true], [false]]);
     expect(jump.element.hasAttribute("data-ui-pressed")).toBe(false);
     held.dispose();
+  });
+
+  it("marks the disc held for hudDisc.css's touch-action until disposed", () => {
+    const jump = disc();
+    const held = bindHudDiscHeld({ onHeld: vi.fn() }, jump);
+    expect(jump.element.hasAttribute(HUD_DISC_HELD_ATTRIBUTE)).toBe(true);
+    held.dispose();
+    expect(jump.element.hasAttribute(HUD_DISC_HELD_ATTRIBUTE)).toBe(false);
   });
 
   it("consumes the release click but not a keyboard click", () => {
