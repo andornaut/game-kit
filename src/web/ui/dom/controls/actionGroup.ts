@@ -55,8 +55,9 @@ export interface DomAction {
   readonly locked?: boolean;
 }
 
-// What the arrangements take: a DomAction whose size may be left out while it is hidden. A shown
-// action without a size throws.
+// What the arrangements take: a DomAction whose size may be left out while it is hidden, or be
+// zero there, as measure() gives an element without a layout box. A shown action without a size
+// throws.
 export type ArrangeAction = Omit<DomAction, "size"> & { readonly size?: ButtonSize | undefined };
 
 // The pure context less text placement. The footer's middle slot is a direct child the game
@@ -90,7 +91,8 @@ export interface ActionGroupView {
     actions: readonly ArrangeAction[],
   ): ActionGridArrangement<HTMLElement>;
   // Each element's natural border-box size in whole base px, rounded up, measured at max-content
-  // in layout space with the group's placement suspended. Measure after fonts load and labels change.
+  // in layout space with the group's placement suspended; zero for an element without a layout
+  // box, such as a hidden one. Measure after fonts load and labels change.
   measure(elements: readonly HTMLElement[]): ButtonSize[];
   // Removes the group's marks from the actions it placed. The elements stay where they are.
   dispose(): void;

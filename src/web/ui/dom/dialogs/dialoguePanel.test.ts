@@ -11,8 +11,12 @@ import {
   DIALOGUE_PANEL_CLASS,
 } from "./dialoguePanel.ts";
 
+// Gives element a layout box of size while it is shown. A hidden element has none, as in a
+// browser, so it measures empty.
 function sized(element: HTMLElement, size: { height: number; width: number }): void {
-  vi.spyOn(element, "getClientRects").mockReturnValue([size] as unknown as DOMRectList);
+  vi.spyOn(element, "getClientRects").mockImplementation(
+    () => (element.hidden ? [] : [size]) as unknown as DOMRectList,
+  );
   const read = window.getComputedStyle.bind(window);
   const previous = vi.mocked(window.getComputedStyle).getMockImplementation?.() ?? read;
   vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) =>
@@ -83,6 +87,20 @@ describe("createDialoguePanel", () => {
     expect(frame.footer!.x).toBe(frame.card.x + 16 + 240 + 8);
   });
 
+  it("lays out a first page, its hidden Previous unmeasured, with Next alone at the end edge", () => {
+    const { close, next, previous, view } = panel();
+    previous.hidden = true;
+    const { frame } = view.layout(CONTEXT, { close, lead: 200 });
+    expect(frame.card.width).toBe(688);
+    expect(frame.footer?.width).toBe(408);
+    expect(next.style.getPropertyValue("--ui-action-x")).toBe(String(408 - 80));
+    expect(previous.style.getPropertyValue("--ui-action-width")).toBe("");
+    previous.hidden = false;
+    view.layout(CONTEXT, { close, lead: 200 });
+    expect(previous.style.getPropertyValue("--ui-action-width")).toBe("100");
+    expect(next.style.getPropertyValue("--ui-action-x")).toBe(String(408 - 80));
+  });
+
   it("drops a hidden Skip from the header", () => {
     const { close, skip, view } = panel();
     skip.hidden = true;
@@ -148,6 +166,14 @@ describe("createHostedDialoguePanel", () => {
       hidden: true,
     });
     expect(view.element.style.getPropertyValue("--ui-dialogue-panel-gap")).toBe("16");
+  });
+
+  it("lays out a first page, its hidden Previous unmeasured, with Next alone at the end", () => {
+    const { next, previous, view } = hosted();
+    previous.hidden = true;
+    const paging = view.layout({ lead: 200, width: 600 });
+    expect(paging.actions[0]).toEqual({ hidden: true, key: previous, role: "secondary" });
+    expect(paging.actions[1]).toMatchObject({ face: { width: 80, x: 312 }, key: next });
   });
 
   it("refuses lengths that leave the choices no room", () => {

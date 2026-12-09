@@ -69,8 +69,8 @@ export interface DialogueParts {
 
 export interface DialoguePanelView extends DialogueParts {
   readonly frame: ModalFrameView;
-  // Measures Previous and Next and lays the frame out. Lay out again after the page, the
-  // buttons' visibility, the fonts or the content rect change.
+  // Measures the shown Previous and Next and lays the frame out. Lay out again after the page,
+  // the buttons' visibility, the fonts or the content rect change.
   layout(
     context: DialoguePanelContext,
     parts?: DialoguePanelParts,
@@ -100,16 +100,18 @@ function createParts(document: Document): DialogueParts {
   return { choices: part("div", DIALOGUE_CHOICES_CLASS), lead, portrait, speaker, words };
 }
 
-// Previous at the row's start edge (secondary) and Next at its end (primary), measured by group.
+// Previous at the row's start edge (secondary) and Next at its end (primary), each measured by
+// group while shown. A hidden one is not measured and takes no size, so it takes no place.
 function pagingActions(
   group: Pick<ActionGroupView, "measure">,
   previous: HTMLElement,
   next: HTMLElement,
 ): readonly ArrangeAction[] {
-  const [previousSize, nextSize] = group.measure([previous, next]);
+  const sized = (element: HTMLElement) =>
+    element.hidden ? {} : { size: group.measure([element])[0]! };
   return [
-    { edge: "start", element: previous, role: "secondary", size: previousSize! },
-    { edge: "end", element: next, role: "primary", size: nextSize! },
+    { edge: "start", element: previous, role: "secondary", ...sized(previous) },
+    { edge: "end", element: next, role: "primary", ...sized(next) },
   ];
 }
 
@@ -165,9 +167,9 @@ export interface HostedDialoguePanelView extends DialogueParts {
   readonly element: HTMLElement;
   // The paging row's action group, holding Previous and Next.
   readonly paging: ActionGroupView;
-  // Measures Previous and Next and places them in the room beside the lead column. Lay out again
-  // after the width, the buttons' visibility or the fonts change. Throws RangeError on lengths
-  // that are not whole units or leave the choices no room.
+  // Measures the shown Previous and Next and places them in the room beside the lead column. Lay
+  // out again after the width, the buttons' visibility or the fonts change. Throws RangeError on
+  // lengths that are not whole units or leave the choices no room.
   layout(context: HostedDialogueContext): ActionArrangement<HTMLElement>;
   // Removes the panel from the host and releases the paging group. The buttons stay the game's.
   dispose(): void;

@@ -314,6 +314,29 @@ describe("createModalFrame", () => {
     expect(value(stay, "--ui-action-width")).toBe("80");
   });
 
+  it("lays out a footer whose hidden action measures empty, as in a browser", () => {
+    const { close, frame, leave, stay } = page();
+    height(frame.title, 28);
+    height(frame.content, 100);
+    layoutBox(stay, { height: 48, width: 80 });
+    leave.hidden = true;
+    const sizes = frame.footer.measure([stay, leave]);
+    expect(sizes).toEqual([
+      { height: 48, width: 80 },
+      { height: 0, width: 0 },
+    ]);
+    const actions = [
+      { element: stay, role: "secondary", size: sizes[0]! },
+      { edge: "end", element: leave, role: "primary", size: sizes[1]! },
+    ] as const;
+    const { footer } = frame.layout(CONTEXT, { close, footer: { actions } });
+    expect(footer!.actions.map(({ hidden }) => hidden)).toEqual([false, true]);
+    expect(value(stay, "--ui-action-width")).toBe("80");
+    // A shown action that measures empty still refuses.
+    leave.hidden = false;
+    expect(() => frame.layout(CONTEXT, { close, footer: { actions } })).toThrow(RangeError);
+  });
+
   it("passes the footer's align through, so edges pins two actions at the room's edges", () => {
     const { close, frame, leave, stay } = page();
     height(frame.title, 28);

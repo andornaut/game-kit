@@ -135,6 +135,19 @@ describe("arrangeActions", () => {
     ).toThrow(RangeError);
   });
 
+  it("takes a hidden action measured empty as one without a size, and refuses a shown one", () => {
+    const items = [action("close", "secondary", 40, 48, { edge: "end" })];
+    const empty = action("back", "secondary", 0, 0, { edge: "start", hidden: true });
+    const result = arrangeActions({ variant: "footer", width: 100 }, [empty, ...items]);
+    expect(result.actions[0]).toEqual({ hidden: true, key: "back", role: "secondary" });
+    expect(result.actions.slice(1)).toEqual(
+      arrangeActions({ variant: "footer", width: 100 }, items).actions,
+    );
+    expect(() =>
+      arrangeActions({ variant: "footer", width: 100 }, [{ ...empty, hidden: false }, ...items]),
+    ).toThrow(RangeError);
+  });
+
   it("centres faces of different heights on the row, the odd unit below", () => {
     const result = arrangeActions({ width: 200 }, [
       action("a", "secondary", 40, 48),

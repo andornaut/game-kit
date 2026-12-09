@@ -79,8 +79,8 @@ export interface ActionItem<K> {
   readonly edge?: ActionEdge;
 }
 
-// What the arrangements take: an ActionItem whose size may be left out while it is hidden. A
-// shown item without a size throws.
+// What the arrangements take: an ActionItem whose size may be left out while it is hidden, or
+// be zero there, as a hidden element measures. A shown item without a size throws.
 export type ArrangeItem<K> = Omit<ActionItem<K>, "size"> & {
   readonly size?: ButtonSize | undefined;
 };
@@ -274,8 +274,10 @@ function orderItems<K>(footer: boolean, items: readonly ArrangeItem<K>[]): Actio
       }
     }
     if (item.size !== undefined) {
-      whole("size.width", item.size.width, 1);
-      whole("size.height", item.size.height, 1);
+      // A hidden element measures empty (no layout box), so a hidden item's size may be zero.
+      const least = item.hidden === true ? 0 : 1;
+      whole("size.width", item.size.width, least);
+      whole("size.height", item.size.height, least);
     } else if (item.hidden !== true) {
       throw new RangeError("A shown action needs a size");
     }
