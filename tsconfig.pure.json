@@ -36,6 +36,7 @@
     "src/input/shortcutKeys.ts",
     "src/input/tapGuard.ts",
     "src/input/targetPress.ts",
+    "src/json.ts",
     "src/lines.ts",
     "src/load/fileShare.ts",
     "src/load/index.ts",

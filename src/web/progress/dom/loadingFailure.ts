@@ -1,3 +1,4 @@
+import { isNonnegative, isRecord } from "../../../json.ts";
 import { LOADING_FAILURE_TEXT, type LoadingAttemptState } from "../../../load/index.ts";
 import { colourProperty, type TextRole, type UiColourRole } from "../../../ui/uiTheme.ts";
 import type { HoldActionBinding } from "../../input/dom/index.ts";
@@ -192,10 +193,10 @@ function checkedLayout(layout: LoadingFailureLayout | undefined): LoadingFailure
 }
 
 function presentationRecord(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null) {
+  if (!isRecord(value)) {
     throw new RangeError("Loading failure presentation requires complete groups");
   }
-  return value as Record<string, unknown>;
+  return value;
 }
 
 function presentationNumbers<K extends string>(
@@ -207,7 +208,7 @@ function presentationNumbers<K extends string>(
   return Object.fromEntries(
     fields.map((field) => {
       const number = record[field];
-      if (typeof number !== "number" || !Number.isFinite(number) || number < 0) {
+      if (!isNonnegative(number)) {
         throw new RangeError(`presentation.${name}.${field} must be finite and nonnegative`);
       }
       return [field, number];

@@ -2,6 +2,8 @@
 // numeric headers are protected before requiring a safe integer for this format. The game owns
 // the format; this module reads its version, runs migrations and hands it to the game to validate.
 
+import { isFiniteNumber, isRecord } from "../json.ts";
+
 // A value, or why there is none.
 export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string };
 
@@ -34,10 +36,6 @@ export type LoadResult<Doc> =
   | { raw: string; reason: string; save: Doc; status: "corrupt" }
   | { reason: string; save: Doc; status: "newer" }
   | { save: Doc; status: "loaded" | "new" };
-
-function isStoredObject(value: unknown): value is StoredObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 // The stored version, if it is an integer.
 function storedVersion(save: StoredObject): number | undefined {
@@ -82,11 +80,11 @@ export function loadSave<Doc>(format: SaveFormat<Doc>, raw: string | null): Load
     } catch {
       return corrupt("the save is not valid JSON");
     }
-    if (!isStoredObject(parsed)) {
+    if (!isRecord(parsed)) {
       return corrupt("the save is not an object");
     }
     const header = parsed.version;
-    if (typeof header === "number" && Number.isFinite(header) && header > format.version) {
+    if (isFiniteNumber(header) && header > format.version) {
       return {
         reason: `the save is from version ${header}, newer than this game`,
         save: format.fresh(),

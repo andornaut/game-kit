@@ -1,4 +1,5 @@
 import { type AsepriteSheet, type AsepriteTag, sheetTags } from "../../../../art/index.ts";
+import { hasFiniteFields, isFiniteNumber, isRecord } from "../../../../json.ts";
 import type { Rect } from "../../../../rect.ts";
 import { remapRgb } from "../../../../rgba.ts";
 import type { LayoutValues } from "../layoutProperties.ts";
@@ -53,9 +54,6 @@ interface Sprite {
   readonly png: string;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
 const isSprite = (value: unknown): value is Sprite =>
   isRecord(value) &&
   typeof value.json === "string" &&
@@ -65,19 +63,15 @@ const isSprite = (value: unknown): value is Sprite =>
 const isTag = (value: unknown): value is AsepriteTag =>
   isRecord(value) &&
   typeof value.direction === "string" &&
-  typeof value.from === "number" &&
+  isFiniteNumber(value.from) &&
   typeof value.name === "string" &&
-  typeof value.to === "number";
+  isFiniteNumber(value.to);
 
 const isFrameRect = (value: unknown): value is FrameRect =>
-  isRecord(value) &&
-  typeof value.h === "number" &&
-  typeof value.w === "number" &&
-  typeof value.x === "number" &&
-  typeof value.y === "number";
+  hasFiniteFields(["h", "w", "x", "y"], value);
 
 const isFrame = (value: unknown): boolean =>
-  isRecord(value) && typeof value.duration === "number" && isFrameRect(value.frame);
+  isRecord(value) && isFiniteNumber(value.duration) && isFrameRect(value.frame);
 
 const isTags = (value: unknown): boolean =>
   value === undefined || (Array.isArray(value) && value.every(isTag));

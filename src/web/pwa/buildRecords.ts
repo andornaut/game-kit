@@ -3,6 +3,7 @@
 // sound alternatives a device installs. Each parser checks the fields this kit reads and ignores
 // any other, so a pointer, manifest or record that a later kit version wrote stays readable.
 // buildManifest's validators are the strict build-time checks.
+import { asRecord } from "../../json.ts";
 import {
   BUILD_ARCHIVE_PART_BYTES,
   type BuildArchiveReference,
@@ -51,10 +52,7 @@ export function versionRecordText(version: string): string {
 
 // The version a parsed record body names, or undefined for a malformed one.
 export function parseVersionRecord(value: unknown): string | undefined {
-  const version =
-    typeof value === "object" && value !== null
-      ? (value as { version?: unknown }).version
-      : undefined;
+  const version = asRecord(value)?.version;
   return isBuildVersion(version) ? version : undefined;
 }
 

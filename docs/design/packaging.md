@@ -42,7 +42,7 @@ bundling and feature analysis. Shared build configuration and metadata stay in `
 
 | Band             | Layer | Areas, relative to `src/`                                                                                                                                                            |
 | ---------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Foundation       | 1     | `arrays`, `assertNever`, `colour`, `fnv1a64`, `lines`, `mapLimit`, `maps`, `numbers`, `opaqueBounds`, `records`, `rect`, `rgba`, `units`                                             |
+| Foundation       | 1     | `arrays`, `assertNever`, `colour`, `fnv1a64`, `json`, `lines`, `mapLimit`, `maps`, `numbers`, `opaqueBounds`, `records`, `rect`, `rgba`, `units`                                     |
 |                  | 2     | `random`                                                                                                                                                                             |
 | Model            | 1     | `ai/`, `clock/`, `terrain/`                                                                                                                                                          |
 | Saving           | 1     | `save/`                                                                                                                                                                              |

@@ -2,6 +2,7 @@
 // and the page installer and router read (buildContract). Validation returns a frozen copy built
 // only from the checked fields, and throws TypeError for a wrong shape or type and RangeError for
 // a wrong value.
+import { isRecord } from "../json.ts";
 import {
   BUILD_ARCHIVE_PART_BYTES,
   type BuildArchiveReference,
@@ -36,10 +37,10 @@ const FILE_KEYS = ["byteSize", "sha256", "url"];
 const FAMILY_KEYS = ["byteSize", "sha256", "urls"];
 
 function record(value: unknown, what: string): Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new TypeError(`${what} must be an object`);
   }
-  return value as Record<string, unknown>;
+  return value;
 }
 
 function exactKeys(
