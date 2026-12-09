@@ -125,6 +125,49 @@ describe("createActionRoot", () => {
     );
   });
 
+  it("leaves a click inside a nested bound control to that control alone", () => {
+    const root = actionRoot();
+    const panel = document.createElement("div");
+    const words = document.createElement("p");
+    const previousAction = vi.fn();
+    const previous = root.button({
+      content: { kind: "text", label: "Previous" },
+      getAction: () => ({ activate: previousAction }),
+    });
+    const chip = document.createElement("span");
+    chip.setAttribute("role", "button");
+    const nestedHost = document.createElement("div");
+    const nestedChip = document.createElement("span");
+    nestedHost.append(nestedChip);
+    panel.append(words, previous.element, chip, nestedHost);
+    host.append(panel);
+    const advance = vi.fn();
+    const select = vi.fn();
+    const pick = vi.fn();
+    const admitClick = vi.fn(() => true);
+    root.bind({ activate: advance, admitClick, available: () => true }, panel);
+    root.bind({ activate: select, available: () => true }, chip);
+    actionRoot(nestedHost).bind({ activate: pick, available: () => true }, nestedChip);
+    // Keyboard, scripted and pointer clicks on each nested control reach only that control.
+    click(previous.element, 0);
+    previous.element.click();
+    tap(previous.element);
+    expect(previousAction).toHaveBeenCalledTimes(3);
+    click(chip, 0);
+    expect(select).toHaveBeenCalledOnce();
+    click(nestedChip, 0);
+    expect(pick).toHaveBeenCalledOnce();
+    expect(advance).not.toHaveBeenCalled();
+    expect(admitClick).not.toHaveBeenCalled();
+    // A click on the panel's own content is the panel's, behind its admitClick.
+    click(words, 0);
+    expect(advance).toHaveBeenCalledOnce();
+    admitClick.mockReturnValue(false);
+    click(words, 0);
+    expect(admitClick).toHaveBeenCalledTimes(2);
+    expect(advance).toHaveBeenCalledOnce();
+  });
+
   it("refuses clicks, holds and foreground actions while current is false", () => {
     const root = actionRoot();
     const activate = vi.fn();

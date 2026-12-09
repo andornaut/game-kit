@@ -90,6 +90,9 @@ workflow pin in one commit; do not bump Game Kit alone.
   refuses clicks the root does not admit, as a root-built control does. The root's click guard and
   hold dispatcher replace a game's own on surfaces the root covers; a second hold dispatcher fires
   holds twice.
+- `createActionRoot`: a `bind` listener on an ancestor no longer answers a click whose target is
+  inside a bound control nested in its element; only the nearest bound control acts. A game
+  deletes an `admitClick` that refused those clicks; `admitClick` still refuses other clicks.
 - `FPS_COUNTER_TEXT` is in `runtime/ui/fpsCounter` for non-DOM layers; `runtime/web/ui/dom/fpsReadout`
   still re-exports it.
 - `mountGraphicsStatus` takes `bindHoldAction`: pass the root's `actions.bindHoldAction` so the

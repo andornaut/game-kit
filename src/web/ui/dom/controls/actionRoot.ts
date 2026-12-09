@@ -79,7 +79,8 @@ export interface RootAction {
   readonly pointer?: "root" | "caller";
   // "self": presses on descendants are not this action's.
   readonly hitTarget?: "descendants" | "self";
-  // Runs before a root-answered click activates; false refuses the click.
+  // Runs before a root-answered click activates; false refuses the click. A click from inside a
+  // nested bound control never reaches it: that control answers its own clicks.
   readonly admitClick?: (event: MouseEvent) => boolean;
   // Pointer-release roots: maps a physical point in this element to a bound descendant, null
   // to refuse, or undefined to keep the physical target.
@@ -404,6 +405,21 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     return resolveHold(physical);
   };
 
+  // Whether a bound element, in any root, lies between target and element: the nearest bound
+  // control answers a click, so an ancestor binding leaves a nested control's click to it.
+  const nested = (target: EventTarget | null, element: HTMLElement): boolean => {
+    for (
+      let node = target instanceof view.Element ? target : null;
+      node !== null && node !== element;
+      node = node.parentElement
+    ) {
+      if (node instanceof view.HTMLElement && entries.has(node)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const bind = (action: RootAction, element: HTMLElement) => {
     const listens = action.click !== "element";
     const entry: Entry = {
@@ -416,6 +432,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     const onClick = (event: MouseEvent) => {
       if (
         (action.hitTarget === "self" && event.target !== element) ||
+        nested(event.target, element) ||
         (event.detail !== 0 && (pointerRelease !== undefined || entry.pointer === "caller")) ||
         !live(entry) ||
         !action.available() ||
