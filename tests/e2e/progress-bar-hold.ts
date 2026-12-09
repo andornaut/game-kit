@@ -3,7 +3,9 @@
 // still-pending module startup. The run finishes on a main thread that stays busy for 150 ms, so
 // the stylesheet's hold and fade start late. The bar holds full through its fade, never shows
 // the startup's travelling segment and is then hidden. A failed first install holds the run's
-// last value under Loading failed, with no segment travelling.
+// last value under Loading failed, with no segment travelling. A boot read share keeps the run
+// below full from the end of boot's reads, 740 ms before the first screen, over a still-pending
+// lower layer, then completes, holds full and fades at the first screen.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -20,6 +22,7 @@ interface Sample {
   readonly state: string;
   readonly time: number;
   readonly travelling: number;
+  readonly value: number | null;
   readonly visibility: string;
 }
 
@@ -87,6 +90,9 @@ try {
           state: bar.dataset.state ?? "",
           time: Math.round(performance.now() - start),
           travelling: bar.getAnimations({ subtree: true }).filter(travel).length,
+          value: bar.hasAttribute("aria-valuenow")
+            ? Number(bar.getAttribute("aria-valuenow"))
+            : null,
           visibility: style.visibility,
         };
       };
@@ -136,11 +142,36 @@ try {
       const failedAt = performance.now();
       const failed = await frames(failing.view.bar, failedAt, 600);
       failing.dispose();
-      return { booted, failed };
+
+      // A boot read share: boot's reads end while the lower layer, of unknown total, still loads;
+      // it finishes and the first screen shows 740 ms later.
+      const shared = mount();
+      const shareSink = launchProgressSink(shared.launch, { bootReadShare: 0.9 });
+      shareSink.bind((done, total) =>
+        shareSink.report({ phase: done >= total ? "ready" : "booting", value: done / total }),
+      );
+      shareSink.report({ phase: "booting", value: 0 });
+      const bootReads = shareSink.boot.begin();
+      bootReads.progress(0.6);
+      await new Promise((resolve) => {
+        requestAnimationFrame(resolve);
+      });
+      const readsEnd = performance.now();
+      bootReads.progress(1);
+      bootReads.finish();
+      const gap = await frames(shared.view.bar, readsEnd, 740);
+      shared.startupLoad.finish();
+      shareSink.boot.ready();
+      const firstScreen = await frames(shared.view.bar, performance.now(), 900);
+      shared.dispose();
+      return { booted, failed, firstScreen, gap };
     });
 
-    const { booted, failed } = run as { booted: Sample[]; failed: Sample[] };
-    console.log(JSON.stringify({ booted, browser: browser.version(), failed }));
+    const { booted, failed, firstScreen, gap } = run as Record<
+      "booted" | "failed" | "firstScreen" | "gap",
+      Sample[]
+    >;
+    console.log(JSON.stringify({ booted, browser: browser.version(), failed, firstScreen, gap }));
     const completeAt = booted.findIndex(({ state }) => state === "complete");
     assert(completeAt === 0, "the bar is complete from the first frame after the reads");
     const after = booted.slice(completeAt);
@@ -167,6 +198,28 @@ try {
       assert.equal(frame.opacity, 1);
     }
     console.log("PASS a failed first install holds the bar's last value");
+
+    for (const frame of gap) {
+      assert.equal(frame.state, "determinate", `held below full: ${JSON.stringify(frame)}`);
+      assert.equal(frame.travelling, 0, `no travelling segment: ${JSON.stringify(frame)}`);
+      assert.equal(frame.opacity, 1);
+      assert(frame.value !== null && frame.value > 0.5 && frame.value < 1, JSON.stringify(frame));
+    }
+    assert.equal(firstScreen[0]!.state, "complete", "the run completes at the first screen");
+    const screenShown = firstScreen.filter(
+      ({ hidden, visibility }) => !hidden && visibility !== "hidden",
+    );
+    for (const frame of screenShown) {
+      assert.equal(frame.state, "complete", `full until hidden: ${JSON.stringify(frame)}`);
+      assert.equal(frame.travelling, 0, `no travelling segment: ${JSON.stringify(frame)}`);
+    }
+    assert(
+      screenShown.some(({ opacity }) => opacity > 0 && opacity < 1),
+      "the bar fades at the first screen",
+    );
+    assert.equal(firstScreen.at(-1)!.state, "idle");
+    assert.equal(firstScreen.at(-1)!.hidden, true);
+    console.log("PASS a boot read share holds the bar below full until the first screen");
   } finally {
     await browser.close();
   }

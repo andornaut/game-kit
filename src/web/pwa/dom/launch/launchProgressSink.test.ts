@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createProgressState, type ProgressSnapshot } from "../../../../progressState.ts";
+import {
+  createLayeredProgress,
+  createProgressState,
+  type ProgressSnapshot,
+} from "../../../../progressState.ts";
 import type { LaunchFailure } from "../../index.ts";
 import { launchProgressSink, type LaunchProgressSinkOptions } from "./launchProgressSink.ts";
 
@@ -125,5 +129,123 @@ describe("launchProgressSink", () => {
     expect(seen.at(-1)).toEqual(active(0.2));
     expect(bootProgress).toHaveBeenCalledTimes(2);
     expect(begin).toHaveBeenCalledTimes(4);
+  });
+
+  it("rejects a boot read share outside 0 to 1", () => {
+    const progress = createProgressState();
+    for (const bootReadShare of [-0.1, 1.1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => launchProgressSink(progress, { bootReadShare })).toThrow(RangeError);
+    }
+    expect(() => launchProgressSink(progress, { bootReadShare: 0 })).not.toThrow();
+  });
+
+  it("holds the run at the boot read share after the reads until boot.ready()", () => {
+    const { begin, seen, sink } = setup({ bootReadShare: 0.9 });
+    // A launch whose boot part is the run's upper half.
+    const bootProgress = vi.fn((done: number, total: number) => {
+      sink.report({ phase: done >= total ? "ready" : "booting", value: 0.5 + done / total / 2 });
+    });
+    sink.bind(bootProgress);
+    sink.report({ phase: "installing", value: 0.5 });
+    const reads = sink.boot.begin();
+    reads.progress(0.5);
+    expect(bootProgress).toHaveBeenLastCalledWith(0.45, 1);
+    reads.progress(1);
+    reads.finish();
+    expect(bootProgress).toHaveBeenLastCalledWith(0.9, 1);
+    expect(seen.at(-1)).toEqual(active(0.95));
+
+    // A later boot load before the first screen carries the run on from its value.
+    const retry = sink.boot.begin();
+    expect(seen.at(-1)).toEqual(active(0.95));
+    retry.finish();
+    expect(seen.at(-1)).toEqual(active(0.95));
+
+    sink.boot.ready();
+    expect(bootProgress).toHaveBeenLastCalledWith(1, 1);
+    expect(seen.slice(-2)).toEqual([active(1), IDLE]);
+    sink.boot.ready();
+    expect(bootProgress).toHaveBeenCalledTimes(3);
+
+    // After boot.ready() each boot load shows its own share.
+    sink.boot.begin().progress(0.2);
+    expect(seen.at(-1)).toEqual(active(0.2));
+    expect(begin).toHaveBeenCalledTimes(4);
+  });
+
+  it("holds an unbound boot load at its share until boot.ready() finishes it", () => {
+    const { seen, sink } = setup({ bootReadShare: 0.8 });
+    const reads = sink.boot.begin();
+    reads.progress(0.5);
+    expect(seen.at(-1)).toEqual(active(0.4));
+    reads.progress(1);
+    reads.finish();
+    expect(seen.at(-1)).toEqual(active(0.8));
+    // A later boot load starts at the run's value and never moves it back.
+    const retry = sink.boot.begin();
+    expect(seen.at(-1)).toEqual(active(0.8));
+    retry.progress(0.25);
+    expect(seen.at(-1)).toEqual(active(0.8));
+    sink.boot.ready();
+    expect(seen.slice(-2)).toEqual([active(1), IDLE]);
+  });
+
+  it("finishes the run at boot.ready() when the bound launch reports nothing", () => {
+    const { seen, sink } = setup({ bootReadShare: 0.9 });
+    const bootProgress = vi.fn();
+    sink.bind(bootProgress);
+    const reads = sink.boot.begin();
+    reads.progress(1);
+    reads.finish();
+    expect(seen.at(-1)).toEqual(active(undefined));
+    sink.boot.ready();
+    expect(bootProgress).toHaveBeenLastCalledWith(1, 1);
+    expect(seen.slice(-2)).toEqual([active(1), IDLE]);
+  });
+
+  describe("over a layered bar", () => {
+    const HOLD = { fadeMs: 150, fullMs: 250 };
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // Boot's reads end 740 ms before the first screen while native UI, of unknown total, still
+    // loads on the layer beneath the launch's run.
+    function boot(options: LaunchProgressSinkOptions) {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const launch = createProgressState();
+      const native = createProgressState();
+      const bar = createLayeredProgress(globalThis, HOLD, {
+        background: native,
+        foreground: launch,
+      });
+      const seen: ProgressSnapshot[] = [];
+      bar.subscribe((snapshot) => seen.push(snapshot));
+      const sink = launchProgressSink(launch, options);
+      sink.bind((done, total) => {
+        sink.report({ phase: done >= total ? "ready" : "booting", value: done / total });
+      });
+      sink.report({ phase: "booting", value: 0 });
+      const nativeLoad = native.begin();
+      const reads = sink.boot.begin();
+      const readsEnd = seen.length;
+      reads.progress(1);
+      reads.finish();
+      vi.advanceTimersByTime(740);
+      nativeLoad.finish();
+      sink.boot.ready();
+      vi.advanceTimersByTime(HOLD.fullMs + HOLD.fadeMs);
+      bar.dispose();
+      return seen.slice(readsEnd);
+    }
+
+    it("holds below full through the gap, then completes and fades at the first screen", () => {
+      expect(boot({ bootReadShare: 0.9 })).toEqual([active(0.9), active(1), IDLE]);
+    });
+
+    it("without a boot read share completes at the reads and then shows the pending layer", () => {
+      expect(boot({})).toEqual([active(1), IDLE, active(undefined), IDLE]);
+    });
   });
 });

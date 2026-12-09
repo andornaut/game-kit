@@ -218,7 +218,9 @@ Opt in with `LaunchOptions.onUpdateProgress` from `runtime/web/pwa/dom/launch`. 
 
 Keep one presenter per document. Use these events instead of separate legacy staging or Apply
 activity when opted in. Keep `onProgress` for first install and ordinary boot, for example through
-`launchProgressSink` ([first-install progress](integration-contracts.md#offline-play-and-saves)). Session storage
+`launchProgressSink` ([first-install progress](integration-contracts.md#offline-play-and-saves)).
+Where work remains between the end of boot's reads and the first screen, pass `bootReadShare` and
+call `boot.ready()` at the first screen, so the bar holds below full until it shows. Session storage
 carries the version across a successful Apply. If the record cannot be used, boot reports
 normally. Automatic and save-required activation use their existing reporting.
 
