@@ -36,7 +36,7 @@ Version 0.47.0 introduced canonical imports using `@andornaut/game-kit/runtime/.
 | ---------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | `runtime/` | Game and website runtime, including pure mechanisms, browser and Phaser adapters, CSS and shared data contracts | Must not import build tooling or test helpers |
 | `build/`   | Build configuration, asset processing, generated metadata and plugins                                           | May import runtime and build modules          |
-| `test/`    | The three shared testing APIs                                                                                   | Only test code may import these APIs          |
+| `test/`    | The shared testing APIs                                                                                         | Only test code may import these APIs          |
 
 For the retired aliases, use `runtime/<legacy-path>` except for the build and test mappings below and `web/build/buildLabel`, whose canonical path is `runtime/web/buildLabel`. The source layout and environmental constraints remain separate from these consumer namespaces.
 
@@ -57,7 +57,7 @@ For the retired aliases, use `runtime/<legacy-path>` except for the build and te
 | `build/hashedIconsPlugin`     | `web/pwa/vite/hashedIconsPlugin`         |
 | `build/precachePlugin`        | `web/pwa/vite/precachePlugin`            |
 
-The test paths replace only the `testing/` prefix. The paths `test/storageFixture`, `test/dom/failingLocalStorage` and `test/phaser/sceneStub` map to their existing implementations.
+The test paths replace only the `testing/` prefix. The paths `test/storageFixture`, `test/dom/failingLocalStorage`, `test/phaser/sceneStub` and `test/phaser/loaderStub` map to their implementations.
 
 Import the `RgbaImage` type from `@andornaut/art-kit/build/rgbaImage`. See the [0.110.0 migration](../reference/migrations.md#pager-press-feedback-and-rgba-helpers-in-01100) for raster helpers. Build manifest construction and validation use `build/buildManifest`. Import `isBuildId` from `build/buildVersion` and installed-build contracts from `runtime/web/pwa/buildContract`.
 

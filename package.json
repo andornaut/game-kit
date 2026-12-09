@@ -247,6 +247,7 @@
     "./runtime/web/view/graphicsStatus": "./src/web/ui/dom/graphicsStatus.ts",
     "./runtime/web/view/phaser/followFrameTurn": "./src/web/view/phaser/followFrameTurn.ts",
     "./test/dom/failingLocalStorage": "./src/testing/dom/failingLocalStorage.ts",
+    "./test/phaser/loaderStub": "./src/testing/phaser/loaderStub.ts",
     "./test/phaser/sceneStub": "./src/testing/phaser/sceneStub.ts",
     "./test/storageFixture": "./src/testing/storageFixture.ts",
     "./package.json": "./package.json"

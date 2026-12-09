@@ -10,6 +10,8 @@
     "src/input/phaser/catchOutsideTaps.ts",
     "src/input/phaser/guardSceneInput.ts",
     "src/load/phaser/watchLoader.ts",
+    "src/testing/phaser/emitter.ts",
+    "src/testing/phaser/loaderStub.ts",
     "src/testing/phaser/sceneStub.ts",
     "src/text/phaser/phaserBitmapFont.ts",
     "src/text/phaser/registerPixelFont.ts",

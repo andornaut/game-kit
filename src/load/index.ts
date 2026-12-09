@@ -1,6 +1,6 @@
 // What other areas import from load/; consumers import the package exports.
 export { createFileShare } from "./fileShare.ts";
-export { RETRY_ROUNDS_MS } from "./loaderConfig.ts";
+export { LOADER_CONFIG, RETRY_ROUNDS_MS } from "./loaderConfig.ts";
 export {
   createLoadingAttempts,
   LOADING_FAILURE_TEXT,

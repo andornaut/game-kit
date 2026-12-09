@@ -345,6 +345,21 @@ describe("sceneStub", () => {
     const scene = stub();
     expect(scene.game.loop).toEqual({ delta: 0, now: 0, time: 0 });
     expect(scene.load.list).toEqual(new Set());
+    // The loader state watchLoader reads, idle.
+    expect(scene.load).toMatchObject({
+      baseURL: "",
+      maxRetries: 2,
+      path: "",
+      prefix: "",
+      totalComplete: 0,
+      totalFailed: 0,
+      totalToLoad: 0,
+      xhr: { timeout: 30_000 },
+    });
+    expect(scene.load.isLoading()).toBe(false);
+    scene.load.start();
+    expect(scene.load.start).toHaveBeenCalledOnce();
+    expect(scene.load.isLoading()).toBe(false);
     expect(scene.scale).toMatchObject({
       gameSize: { height: 768, width: 1024 },
       height: 768,

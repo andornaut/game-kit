@@ -203,6 +203,7 @@ for (const [canonical, legacy] of [
   ['build/precacheList', 'web/pwa/precacheList'],
   ['test/storageFixture', 'testing/storageFixture'],
   ['test/dom/failingLocalStorage', 'testing/dom/failingLocalStorage'],
+  ['test/phaser/loaderStub', 'testing/phaser/loaderStub'],
   ['test/phaser/sceneStub', 'testing/phaser/sceneStub'],
 ]) {
   await import('@andornaut/game-kit/' + canonical);

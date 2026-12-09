@@ -7,26 +7,18 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Timer } from "../../clock/timer.ts";
 import { createProgressState, type ProgressSnapshot } from "../../progressState.ts";
+import { loaderStub, PHASER_EVENTS, type StubFile } from "../../testing/phaser/loaderStub.ts";
+import { sceneStub } from "../../testing/phaser/sceneStub.ts";
 import { LOADER_CONFIG, RETRY_ROUNDS_MS } from "../loaderConfig.ts";
 import { type LoadFailure, watchLoader } from "./watchLoader.ts";
 
-vi.mock("phaser", async () => {
-  const nodeModule = await import("node:module");
-  const path = await import("node:path");
-  const load = nodeModule.createRequire(import.meta.url);
-  const root = path.dirname(load.resolve("phaser/package.json"));
-  // The real event names, so the fake loader below fires what Phaser's LoaderPlugin fires.
-  return {
-    Loader: { Events: load(path.join(root, "src/loader/events/index.js")) },
-    Scenes: { Events: load(path.join(root, "src/scene/events/index.js")) },
-  };
-});
+vi.mock("phaser", async () => (await import("../../testing/phaser/loaderStub.ts")).PHASER_EVENTS);
 
 // Phaser's own MultiFile, which links the files of a multi-file load the way Phaser's loader
 // methods do.
 const phaserRequire = createRequire(import.meta.url);
 const phaserRoot = dirname(phaserRequire.resolve("phaser/package.json"));
-type MultiFileClass = new (loader: object, type: string, key: string, files: FakeFile[]) => object;
+type MultiFileClass = new (loader: object, type: string, key: string, files: StubFile[]) => object;
 const MultiFile = phaserRequire(join(phaserRoot, "src/loader/MultiFile.js")) as MultiFileClass;
 
 type XMLFileClass = new (
@@ -34,7 +26,7 @@ type XMLFileClass = new (
   key: string,
   url: string,
   xhrSettings?: Types.Loader.XHRSettingsObject,
-) => FakeFile;
+) => StubFile;
 const XMLFile = phaserRequire(join(phaserRoot, "src/loader/filetypes/XMLFile.js")) as XMLFileClass;
 
 interface FontConfig {
@@ -43,150 +35,49 @@ interface FontConfig {
   textureURL: string;
 }
 
-interface FakeFile {
-  config: unknown;
-  key: string;
-  linkFile: FakeFile | null;
-  multiFile: object | null;
-  retryAttempts: number;
-  type: string;
-  url: string;
-  xhrSettings: Partial<Types.Loader.XHRSettingsObject>;
-}
-
-// Phaser's LoaderPlugin as the watch sees it: an emitter of Phaser's loader events with its
-// queue, totals, base URL, path, prefix and XHR settings, and a bitmap font and an Aseprite sheet
-// method that queue multi-file loads. start, settle and complete play a run.
-class FakeLoader extends EventEmitter {
-  baseURL = "";
-  readonly cacheManager = { xml: {} };
-  readonly list = new Set<FakeFile>();
-  loading = false;
-  maxRetries: number = LOADER_CONFIG.maxRetries;
-  multiKeyIndex = 0;
-  path = "";
-  prefix = "";
-  starts = 0;
-  totalComplete = 0;
-  totalFailed = 0;
-  totalToLoad = 0;
-  readonly xhr = { timeout: LOADER_CONFIG.timeout };
-
-  create(type: string, key: string, url: string, config?: unknown, timeout = 0): FakeFile {
-    return {
-      config,
-      key: this.prefix + key,
-      linkFile: null,
-      multiFile: null,
-      retryAttempts: this.maxRetries,
-      type,
-      url: this.path + url,
-      xhrSettings: { timeout },
-    };
-  }
-  queue(file: FakeFile) {
-    this.list.add(file);
-    this.emit(Loader.Events.ADD, file.key, file.type, this, file);
-    if (this.loading) {
-      this.totalToLoad += 1;
-    }
-  }
-  add(type: string, key: string, url: string, config?: unknown, timeout = 0): FakeFile {
-    const file = this.create(type, key, url, config, timeout);
-    this.queue(file);
-    return file;
-  }
+// The Kit's loader stub with what Phaser's own MultiFile and XMLFile read of a loader, and a
+// bitmap font, an Aseprite sheet and an XML method that queue them.
+function fakeLoader() {
+  const loader = loaderStub();
   // Links one file per [type, url] part in a MultiFile, then queues them.
-  multi(type: string, key: string, parts: readonly (readonly [string, string])[]) {
-    const files = parts.map(([fileType, url]) => this.create(fileType, key, url));
-    new MultiFile(this, type, key, files);
+  const multi = (type: string, key: string, parts: readonly (readonly [string, string])[]) => {
+    const files = parts.map(([fileType, url]) => loader.file(fileType, key, url));
+    new MultiFile(loader, type, key, files);
     for (const file of files) {
-      this.queue(file);
+      loader.queue(file);
     }
-  }
-  bitmapFont(key: string | FontConfig | readonly FontConfig[], textureURL = "", fontDataURL = "") {
-    const configs = typeof key === "string" ? [{ fontDataURL, key, textureURL }] : [key].flat();
-    for (const config of configs) {
-      this.multi("bitmapfont", config.key, [
-        ["image", config.textureURL],
-        ["xml", config.fontDataURL],
+  };
+  return Object.assign(loader, {
+    aseprite(key: string, textureURL: string, atlasURL: string) {
+      multi("atlasjson", key, [
+        ["image", textureURL],
+        ["json", atlasURL],
       ]);
-    }
-    return this;
-  }
-  aseprite(key: string, textureURL: string, atlasURL: string) {
-    this.multi("atlasjson", key, [
-      ["image", textureURL],
-      ["json", atlasURL],
-    ]);
-    return this;
-  }
-  image(key: string, url: string) {
-    this.add("image", key, url);
-  }
-  json(key: string, url: string, dataKey?: string) {
-    this.add("json", key, url, dataKey);
-  }
-  spritesheet(key: string, url: string, frameConfig: unknown) {
-    this.add("spritesheet", key, url, frameConfig);
-  }
-  svg(key: string, url: string, svgConfig: unknown) {
-    this.add("svg", key, url, svgConfig);
-  }
-  xml(key: string, url: string, xhrSettings?: Types.Loader.XHRSettingsObject) {
-    this.queue(new XMLFile(this, key, url, xhrSettings));
-    return this;
-  }
-  isLoading() {
-    return this.loading;
-  }
-  start() {
-    this.starts += 1;
-    if (this.loading) {
-      return;
-    }
-    this.totalComplete = 0;
-    this.totalFailed = 0;
-    this.totalToLoad = this.list.size;
-    this.emit(Loader.Events.START, this);
-    if (this.list.size === 0) {
-      this.complete();
-    } else {
-      this.loading = true;
-    }
-  }
-  // A file's last attempt ends: loaded, or failed with retriesLeft of its retries unused.
-  settle(file: FakeFile, loaded: boolean, retriesLeft = 0) {
-    this.list.delete(file);
-    if (loaded) {
-      this.totalComplete += 1;
-      this.emit(Loader.Events.FILE_LOAD, file);
-    } else {
-      this.totalFailed += 1;
-      Object.assign(file, { retryAttempts: retriesLeft });
-      this.emit(Loader.Events.FILE_LOAD_ERROR, file);
-    }
-  }
-  complete() {
-    this.loading = false;
-    this.list.clear();
-    this.emit(Loader.Events.COMPLETE, this, this.totalComplete, this.totalFailed);
-  }
-  // Settles every queued file as loaded, or the files whose key or URL failing names as failed,
-  // then completes.
-  finish(failing: readonly string[] = []) {
-    for (const file of [...this.list]) {
-      this.settle(file, !(failing.includes(file.key) || failing.includes(file.url)));
-    }
-    this.complete();
-  }
-  keys() {
-    return [...this.list].map((file) => file.key);
-  }
-  queued() {
-    return [...this.list].map(({ key, type, url }) => [type, key, url]);
-  }
+      return loader;
+    },
+    bitmapFont(
+      key: string | FontConfig | readonly FontConfig[],
+      textureURL = "",
+      fontDataURL = "",
+    ) {
+      const configs = typeof key === "string" ? [{ fontDataURL, key, textureURL }] : [key].flat();
+      for (const config of configs) {
+        multi("bitmapfont", config.key, [
+          ["image", config.textureURL],
+          ["xml", config.fontDataURL],
+        ]);
+      }
+      return loader;
+    },
+    cacheManager: { xml: {} },
+    multiKeyIndex: 0,
+    xml(key: string, url: string, xhrSettings?: Types.Loader.XHRSettingsObject) {
+      loader.queue(new XMLFile(loader, key, url, xhrSettings));
+      return loader;
+    },
+  });
 }
+type FakeLoader = ReturnType<typeof fakeLoader>;
 
 // A timer whose pending handlers run only when the test fires them.
 function fakeTimer() {
@@ -214,7 +105,7 @@ function fakeTimer() {
 }
 
 function setup(retryMode?: (failure: LoadFailure) => "automatic" | "manual") {
-  const loader = new FakeLoader();
+  const loader = fakeLoader();
   const events = new EventEmitter();
   const scene = { events, load: loader } as unknown as Pick<Scene, "events" | "load">;
   const clock = fakeTimer();
@@ -268,7 +159,7 @@ describe("watchLoader", () => {
     expect(first).toBeInstanceOf(XMLFile);
     watch.waitFor("boot");
     loader.start();
-    loader.settle(first as unknown as FakeFile, true);
+    loader.settle(first as unknown as StubFile, true);
     expect(Object.hasOwn(first, "onProcessError")).toBe(true);
     first.onProcessError();
     expect(watch.failures()).toEqual([
@@ -281,7 +172,7 @@ describe("watchLoader", () => {
     expect(clock.pending()).toEqual([RETRY_ROUNDS_MS[0]]);
     clock.fire();
     const automatic = [...loader.list][0] as unknown as Loader.File;
-    loader.settle(automatic as unknown as FakeFile, true);
+    loader.settle(automatic as unknown as StubFile, true);
     expect(Object.hasOwn(automatic, "load")).toBe(false);
     expect(Object.hasOwn(automatic, "onProcessError")).toBe(true);
     automatic.onProcessError();
@@ -289,13 +180,13 @@ describe("watchLoader", () => {
     expect(order).toEqual(["processed", "complete", "processed", "complete"]);
     const explicit = watch.retryFailures(() => true);
     const again = [...loader.list][0] as unknown as Loader.File;
-    loader.settle(again as unknown as FakeFile, true);
+    loader.settle(again as unknown as StubFile, true);
     again.onProcessError();
     await explicit;
     expect(watch.failures()[0]?.rounds).toBe(1);
     const success = watch.retryFailures(() => true);
     const ready = [...loader.list][0] as unknown as Loader.File;
-    loader.settle(ready as unknown as FakeFile, true);
+    loader.settle(ready as unknown as StubFile, true);
     ready.onProcessComplete();
     await success;
     expect(watch.failures()).toEqual([]);
@@ -674,7 +565,7 @@ describe("watchLoader", () => {
   });
 
   it("gives every queued file the loader's timeout and keeps a file's own", () => {
-    const loader = new FakeLoader();
+    const loader = fakeLoader();
     const before = loader.add("json", "early", "early.json");
     const scene = { events: new EventEmitter(), load: loader } as unknown as Scene;
     watchLoader({ console, progress: createProgressState(), timer: fakeTimer().timer }, scene);
@@ -872,7 +763,7 @@ describe("watchLoader", () => {
   });
 
   it("gives every file of a multi-file load the loader's timeout", () => {
-    const loader = new FakeLoader();
+    const loader = fakeLoader();
     loader.bitmapFont("early", "early.png", "early.xml");
     const scene = { events: new EventEmitter(), load: loader } as unknown as Scene;
     watchLoader({ console, progress: createProgressState(), timer: fakeTimer().timer }, scene);
@@ -979,20 +870,57 @@ describe("watchLoader", () => {
     ]);
   });
 
+  it("follows sceneStub's load as it is, and a loaderStub passed as its load override", () => {
+    const passive = sceneStub(vi.fn);
+    const first = watchLoader(
+      { console, progress: createProgressState(), timer: fakeTimer().timer },
+      passive as unknown as Scene,
+    );
+    passive.load.image("sky", "sky.png");
+    expect(passive.load.image).toHaveBeenCalledExactlyOnceWith("sky", "sky.png");
+    first.dispose();
+
+    const scene = sceneStub(vi.fn, { load: fakeLoader() });
+    const progress = createProgressState();
+    const seen: ProgressSnapshot[] = [];
+    progress.subscribe((snapshot) => seen.push(snapshot));
+    const watch = watchLoader(
+      { console, progress, timer: fakeTimer().timer },
+      scene as unknown as Scene,
+    );
+    watch.waitFor("boot");
+    scene.load.add("json", "a", "a.json");
+    scene.load.start();
+    scene.load.finish();
+    expect(seen.filter(({ active }) => active).map(({ value }) => value)).toEqual([
+      undefined,
+      0,
+      1,
+    ]);
+    scene.events.emit("shutdown");
+    expect(scene.load.listenerCount(PHASER_EVENTS.Loader.Events.ADD)).toBe(0);
+  });
+
   it("wraps each multi-file method while it lasts and restores it on dispose", () => {
     const atlas = vi.fn<(...args: unknown[]) => unknown>();
-    const loader = Object.assign(new FakeLoader(), { atlas });
+    // atlas is inherited, as Phaser's loader methods are, and bitmapFont is the loader's own.
+    const loader = Object.setPrototypeOf(fakeLoader(), { atlas }) as FakeLoader & {
+      atlas: typeof atlas;
+    };
+    const { bitmapFont } = loader;
     const scene = { events: new EventEmitter(), load: loader } as unknown as Scene;
     const warn = vi.fn<(message: string) => void>();
     const progress = createProgressState();
     const watch = watchLoader({ console: { warn }, progress, timer: fakeTimer().timer }, scene);
-    expect(Object.hasOwn(loader, "bitmapFont")).toBe(true);
+    expect(Object.hasOwn(loader, "atlas")).toBe(true);
+    expect(loader.bitmapFont).not.toBe(bitmapFont);
     expect(loader.atlas("sky", "sky.png", "sky.json")).toBe(loader);
     expect(atlas.mock.calls).toEqual([["sky", "sky.png", "sky.json"]]);
     expect(atlas.mock.contexts).toEqual([loader]);
     watch.dispose();
-    expect(Object.hasOwn(loader, "bitmapFont")).toBe(false);
+    expect(Object.hasOwn(loader, "atlas")).toBe(false);
     expect(loader.atlas).toBe(atlas);
+    expect(loader.bitmapFont).toBe(bitmapFont);
     // A load queued after dispose is no longer watched.
     loader.bitmapFont("pixel", "pixel.png", "pixel.xml");
     loader.start();
