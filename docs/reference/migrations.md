@@ -9,9 +9,9 @@ Check the entries for the versions you are crossing. Historical entries use the 
 Mostly additions for games to adopt in place of local copies. These changes can affect an
 existing game:
 
-- `runtime/input` no longer exports `TEXT_ENTRY_SELECTOR`. Use `TEXT_ENTRY_RULES`, where the
-  nearest element with a `contenteditable` attribute decides, so a `contenteditable="false"`
-  island inside editable content takes keys. Foreground input and shortcut admission now agree.
+- Shortcut admission and foreground input default to `TEXT_ENTRY_RULES`, where the nearest
+  element with a `contenteditable` attribute decides, so a `contenteditable="false"` island
+  inside editable content takes keys. `TEXT_ENTRY_SELECTOR` remains for a game's own rules.
 - `hashedIconsPlugin` fails the build for an icon a page links or the web manifest names that
   its list leaves out.
 - `securityHeadersPlugin` fails the build when two file rules set the same header on

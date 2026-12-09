@@ -22,5 +22,6 @@ export {
   type ShortcutTargetEvent,
   type ShortcutTargetOptions,
   TEXT_ENTRY_RULES,
+  TEXT_ENTRY_SELECTOR,
 } from "./shortcutKeys.ts";
 export { guardPassed } from "./tapGuard.ts";
