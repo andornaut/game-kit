@@ -11,10 +11,14 @@ import {
   createModalFrame,
   MODAL_BODY_CLASS,
   MODAL_CLOSE_CLASS,
+  MODAL_END_CLASS,
   MODAL_FOOTER_CLASS,
   MODAL_HEADER_CLASS,
+  MODAL_LEAD_CLASS,
   MODAL_SKIN_CLASS,
   MODAL_START_CLASS,
+  MODAL_TITLE_ICON_CLASS,
+  MODAL_TITLE_TEXT_CLASS,
   type ModalFrameView,
 } from "./modalFrame.ts";
 import { createModalLayer } from "./modalLayer.ts";
@@ -648,10 +652,14 @@ describe("modalFrame.css", () => {
 
   it("clips the start slot without a scroll container, and measures it at max-content", () => {
     expect(css).toMatch(
-      /:where\(\.ui-modal-start\) \{[^}]*position: absolute;[^}]*overflow: clip;/,
+      /:where\(\.ui-modal-start, \.ui-modal-end\) \{[^}]*position: absolute;[^}]*overflow: clip;/,
     );
     expect(css).toMatch(
-      /:where\(\.ui-modal-start\[data-ui-modal-measuring\]\) \{\s*width: max-content;\s*height: auto;\s*\}/,
+      new RegExp(
+        String.raw`:where\(\.ui-modal-start\[data-ui-modal-measuring\], ` +
+          String.raw`\.ui-modal-end\[data-ui-modal-measuring\]\) \{\s*width: max-content;` +
+          String.raw`\s*height: auto;\s*\}`,
+      ),
     );
     expect(css).not.toMatch(/forced-colors/);
   });
@@ -979,5 +987,121 @@ describe("frames without start content", () => {
     for (const [index, frame] of frames.entries()) {
       expect(frame).toStrictEqual(BASELINE[index]);
     }
+  });
+});
+
+describe("a title icon, header end content, a lead column and a bleeding body", () => {
+  const twoActions = (parts: ReturnType<typeof page>) => ({
+    actions: [
+      { element: parts.stay, role: "secondary", size: { height: 48, width: 80 } },
+      { element: parts.leave, role: "primary", size: { height: 48, width: 90 } },
+    ] as const,
+  });
+
+  it("puts a decorative icon before the title's text, which setTitle keeps", () => {
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const frame = createModalFrame(document, { id: "item", title: "Laser", titleIcon: icon });
+    const [slot, text] = [...frame.title.children] as HTMLElement[];
+    expect(slot?.className).toBe(MODAL_TITLE_ICON_CLASS);
+    expect(slot?.getAttribute("aria-hidden")).toBe("true");
+    expect([...slot!.childNodes]).toEqual([icon]);
+    expect(text?.className).toBe(MODAL_TITLE_TEXT_CLASS);
+    expect(frame.title.textContent).toBe("Laser");
+    expect(frame.title.hasAttribute("data-ui-modal-title-icon")).toBe(true);
+    frame.setTitle("Laser II");
+    expect([...frame.title.children]).toEqual([slot, text]);
+    expect(frame.title.textContent).toBe("Laser II");
+    expect(() =>
+      createModalFrame(document, { id: "bare", label: "Item", titleIcon: icon }),
+    ).toThrow(RangeError);
+  });
+
+  it("places end content the gap before the close, with the close still last", () => {
+    const parts = page();
+    const { close, frame, leave, stay } = parts;
+    const skip = document.createElement("button");
+    layoutBox(frame.endSlot, { height: 23.6, width: 59.2 });
+    height(frame.title, 28);
+    height(frame.content, 100);
+    const { frame: layout } = frame.layout(CONTEXT, {
+      close,
+      end: { content: skip },
+      footer: twoActions(parts),
+    });
+    expect([...frame.header.children]).toEqual([frame.title, frame.endSlot]);
+    expect(frame.endSlot.className).toBe(MODAL_END_CLASS);
+    expect(layout.end).toEqual({ height: 24, width: 60, x: 230 + 390, y: layout.card.y + 18 });
+    expect(
+      ["x", "y", "width", "height"].map((field) => value(frame.endSlot, `--ui-modal-end-${field}`)),
+    ).toEqual(["390", "18", "60", "24"]);
+    const order = [...frame.card.querySelectorAll("button")];
+    expect(order).toEqual([skip, stay, leave, close]);
+    frame.layout(CONTEXT, { close, footer: twoActions(parts) });
+    expect(frame.endSlot.isConnected).toBe(false);
+    expect(skip.isConnected).toBe(false);
+  });
+
+  it("holds a lead column beside the body and footer, and takes it out again", () => {
+    const parts = page();
+    const { close, frame } = parts;
+    const portrait = document.createElement("div");
+    height(frame.title, 28);
+    height(frame.content, 100);
+    const { frame: layout } = frame.layout(
+      { ...CONTEXT, lead: 200 },
+      { close, footer: twoActions(parts), lead: { content: portrait, height: 300 } },
+    );
+    expect([...frame.card.children].map((child) => child.classList[0])).toEqual([
+      MODAL_SKIN_CLASS,
+      MODAL_HEADER_CLASS,
+      MODAL_LEAD_CLASS,
+      MODAL_BODY_CLASS,
+      MODAL_FOOTER_CLASS,
+      MODAL_CLOSE_CLASS,
+    ]);
+    expect(layout.lead).toEqual({ height: 300, width: 200, x: 246, y: layout.card.y + 60 });
+    expect(value(frame.leadSlot, "--ui-modal-lead-x")).toBe("16");
+    expect(value(frame.card, "--ui-modal-inset-left")).toBe("8");
+    expect(value(frame.card, "--ui-modal-body-width")).toBe("284");
+    expect(() => frame.layout(CONTEXT, { close, lead: { content: portrait } })).toThrow(RangeError);
+    layOut(frame, parts);
+    expect(frame.leadSlot.isConnected).toBe(false);
+    expect(value(frame.card, "--ui-modal-inset-left")).toBe("");
+  });
+
+  it("marks a bleeding full-screen body and drops its insets", () => {
+    const { close, frame } = page();
+    height(frame.title, 28);
+    height(frame.content, 100);
+    const { frame: layout } = frame.layout(
+      {
+        bleed: true,
+        close: CONTEXT.close,
+        content: { height: 400, width: 800, x: 0, y: 0 },
+        variant: "fullScreen",
+      },
+      { close },
+    );
+    expect(layout.body).toEqual({ height: 400, width: 800, x: 0, y: 0 });
+    expect(frame.card.hasAttribute("data-ui-modal-bleed")).toBe(true);
+    expect(
+      ["left", "right", "bottom"].map((side) => value(frame.card, `--ui-modal-inset-${side}`)),
+    ).toEqual(["0", "0", "0"]);
+  });
+
+  it("sizes a title to its measured content, such as a pill, centred on the card", () => {
+    const { close, frame } = page();
+    layoutBox(frame.title, { height: 28, width: 120.4 });
+    height(frame.content, 100);
+    const { frame: layout } = frame.layout(CONTEXT, { close, title: { width: "content" } });
+    expect(layout.title).toMatchObject({ width: 121, x: 230 + 189 });
+    expect(value(frame.card, "--ui-modal-title-width")).toBe("121");
+    expect(frame.title.hasAttribute("data-ui-modal-measuring")).toBe(false);
+    expect(() =>
+      frame.layout(
+        { ...CONTEXT, project: { x: (x) => x, y: (y) => y } },
+        { body: 10, close, title: { height: 28, width: "content" } },
+      ),
+    ).toThrow(RangeError);
   });
 });

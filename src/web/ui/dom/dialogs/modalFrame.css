@@ -84,11 +84,34 @@
   overflow-wrap: break-word;
 }
 
+/* A title with a leading icon: the icon and the text centred as one group across the title box,
+   --ui-modal-title-icon-gap base px apart (8 by default), the icon at its own size and the text
+   wrapping in the rest. */
+:where(.ui-modal-title[data-ui-modal-title-icon]) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: calc(var(--ui-modal-title-icon-gap, 8) * var(--ui-modal-length));
+}
+
+:where(.ui-modal-title-icon) {
+  display: flex;
+  flex: none;
+}
+
+:where(.ui-modal-title-icon > *) {
+  display: block;
+}
+
+:where(.ui-modal-title-text) {
+  min-width: 0;
+}
+
 /* The start slot: the game's start content at its placed size, the padding in from the card's
    start edge and centred down the header. It clips its content to that box without becoming a
    scroll container, so focus never scrolls it, and takes its content's max-content size while
    the frame measures it. */
-:where(.ui-modal-start) {
+:where(.ui-modal-start, .ui-modal-end) {
   position: absolute;
   box-sizing: border-box;
   top: calc(var(--ui-modal-start-y) * var(--ui-modal-length));
@@ -100,9 +123,58 @@
   overflow: clip;
 }
 
-:where(.ui-modal-start[data-ui-modal-measuring]) {
+/* The end slot: the game's end content, such as Skip, the gap before the close target (or the
+   padding in from the card's end edge), centred down the header, clipped as the start slot is. */
+:where(.ui-modal-end) {
+  top: calc(var(--ui-modal-end-y) * var(--ui-modal-length));
+  left: calc(var(--ui-modal-end-x) * var(--ui-modal-length));
+  width: calc(var(--ui-modal-end-width) * var(--ui-modal-length));
+  height: calc(var(--ui-modal-end-height) * var(--ui-modal-length));
+}
+
+:where(.ui-modal-start[data-ui-modal-measuring], .ui-modal-end[data-ui-modal-measuring]) {
   width: max-content;
   height: auto;
+}
+
+/* A title sized to its content measures at max-content. */
+:where(.ui-modal-title[data-ui-modal-measuring]) {
+  width: max-content;
+}
+
+/* The lead column beside the body and footer, such as dialogue's portrait and words: at its
+   placed box, scrolling its content when it is taller. */
+:where(.ui-modal-lead) {
+  position: absolute;
+  box-sizing: border-box;
+  top: calc(var(--ui-modal-lead-y) * var(--ui-modal-length));
+  left: calc(var(--ui-modal-lead-x) * var(--ui-modal-length));
+  width: calc(var(--ui-modal-lead-width) * var(--ui-modal-length));
+  height: calc(var(--ui-modal-lead-height) * var(--ui-modal-length));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+/* A bleeding body fills the frame under the header, footer and close control: they stack over
+   it and take presses only on their own content. */
+:where(.ui-modal-card[data-ui-modal-bleed] > :is(.ui-modal-header, .ui-modal-footer)) {
+  z-index: 1;
+  pointer-events: none;
+}
+
+:where(
+  .ui-modal-card[data-ui-modal-bleed]
+    > .ui-modal-header
+    > :is(.ui-modal-title, .ui-modal-start, .ui-modal-end),
+  .ui-modal-card[data-ui-modal-bleed] > .ui-modal-footer button
+) {
+  pointer-events: auto;
+}
+
+:where(.ui-modal-card[data-ui-modal-bleed] > .ui-modal-close) {
+  z-index: 1;
 }
 
 /* The scroll body: the viewport scrolls its content box, which holds the side insets (each its own
@@ -184,4 +256,17 @@
 
 :where(.ui-modal-card > .ui-modal-close[hidden]) {
   display: none;
+}
+
+/* A dialogue panel's lead column (dialoguePanel): the portrait, the speaker's name and the words
+   stacked from its top, --ui-dialogue-gap base px apart (8 by default), and its choices stacked
+   the same gap apart. */
+:where(.ui-dialogue-lead, .ui-dialogue-choices) {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ui-dialogue-gap, 8) * var(--ui-modal-length));
+}
+
+:where(.ui-dialogue-speaker, .ui-dialogue-words) {
+  margin: 0;
 }

@@ -1,0 +1,85 @@
+/* Opt-in close buttons (closeButton). Every rule matches through :where(), with zero
+   specificity, so a game's skin class always wins; import it after uiTheme.css. The button's box
+   is its face, sized by its placement (a modal frame writes the face rect). Idle, the face is
+   clear and the glyph takes --ui-close-ink, else the theme's primary text. Keyboard focus fills
+   the face from the focus slots and a press from the pressed slots, with no outline or ring; a
+   disabled glyph takes the disabled text slot. The face never dips. */
+
+:where(.ui-close-button) {
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-close-ink, var(--ui-colour-text-primary, currentColor));
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(.ui-close-button[hidden]) {
+  display: none;
+}
+
+:where(.ui-close-button:focus-visible) {
+  outline: none;
+}
+
+:where(.ui-close-button > .ui-close-face) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  background-color: transparent;
+  color: inherit;
+  translate: none;
+}
+
+:where(.ui-close-button[data-ui-close-shape="round"] > .ui-close-face) {
+  border-radius: 50%;
+}
+
+:where(.ui-close-face > span, .ui-close-face > span > *) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+:where(.ui-close-button:focus-visible > .ui-close-face) {
+  background-color: var(--ui-colour-button-focus-face, var(--ui-button-focus-fill, Highlight));
+  color: var(--ui-colour-button-focus-text, var(--ui-button-focus-text, HighlightText));
+}
+
+:where(.ui-close-button[data-ui-pressed] > .ui-close-face) {
+  background-color: var(--ui-colour-button-pressed-face, var(--ui-colour-button-focus-face));
+  color: var(--ui-colour-button-pressed-text, inherit);
+}
+
+:where(.ui-close-button:is(:disabled, [aria-disabled="true"]) > .ui-close-face) {
+  background-color: transparent;
+  color: var(--ui-colour-button-disabled-text, GrayText);
+}
+
+@media (forced-colors: active) {
+  :where(.ui-close-button > .ui-close-face) {
+    forced-color-adjust: none;
+    background-color: transparent;
+    color: ButtonText;
+  }
+
+  :where(.ui-close-button:is(:focus-visible, [data-ui-pressed]) > .ui-close-face) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  :where(.ui-close-button:is(:disabled, [aria-disabled="true"]) > .ui-close-face) {
+    background-color: transparent;
+    color: GrayText;
+  }
+}

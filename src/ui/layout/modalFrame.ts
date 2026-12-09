@@ -38,8 +38,8 @@ export interface ModalClose {
   readonly press?: CornerRect;
 }
 
-// The game's start content in the header, such as its resource balances: its measured or given
-// size in whole units.
+// The game's content in a header slot, such as its resource balances at the start or a Skip
+// action at the end: its measured or given size in whole units.
 export interface ModalFrameStart {
   readonly height: number;
   readonly width: number;
@@ -76,6 +76,20 @@ export interface ModalFrameContext {
   // Start content, placed the padding in from the card's start (left) edge and centred down the
   // header. The title keeps clear of it on both sides. Omit for a header without one.
   readonly start?: ModalFrameStart;
+  // End content, such as dialogue's Skip: placed the padding in from the card's end (right) edge,
+  // or with a close control the gap before the close's press target, and centred down the header.
+  // The title keeps clear of it on both sides. Omit for a header without one.
+  readonly end?: ModalFrameStart;
+  // The width of a lead column at the start side under the header, such as dialogue's portrait
+  // and words: the side inset in from the card's left edge, from the header to the bottom inset,
+  // with the body and footer the gap after it. Omit for a frame without one.
+  readonly lead?: number;
+  // The title's least clearance from each side, such as a page's Pause or Menu button over its
+  // start corner: the button's press target from the edge plus the gap. Default 0.
+  readonly titleClearance?: number;
+  // Full screen and page only: the body is the whole frame, under the header, the footer and the
+  // close control, with no insets, for a world view such as a map.
+  readonly bleed?: boolean;
 }
 
 export interface ModalTitleSize {
@@ -86,6 +100,9 @@ export interface ModalTitleSize {
   // Moves the title box down (or up, negative) from its centred place, for the game's ink
   // placement. Default 0.
   readonly inkOffset?: number;
+  // The title box's width for a title sized to its content, such as a pill: at most the room
+  // between the clearances, centred on the card. Default: the room.
+  readonly width?: number;
 }
 
 export interface ModalFrameSizes {
@@ -98,10 +115,13 @@ export interface ModalFrameSizes {
   readonly bodyOutset?: number;
   // The footer action group's height (arrangeActions group.height); omit for no footer.
   readonly footer?: number;
+  // The lead column content's natural height, with context.lead and only then. A taller lead
+  // column makes the card taller, up to its cap.
+  readonly lead?: number;
 }
 
 // The widths the game lays out its parts in: the card, the title box, the body content and the
-// footer's room (arrangeActions context.width).
+// footer's room (arrangeActions context.width), each beside a lead column where there is one.
 export interface ModalFrameRooms {
   readonly body: number;
   readonly card: number;
@@ -127,10 +147,14 @@ export interface ModalFrameLayout {
   // The footer's room; its action group's box.
   readonly footer?: Rect;
   readonly header: Rect;
+  // With context.lead only: the lead column, which scrolls its content when it is taller.
+  readonly lead?: Rect;
   // Whether the body content is taller than its viewport.
   readonly scrolls: boolean;
   // With context.start only: the start slot, which clips its content.
   readonly start?: Rect;
+  // With context.end only: the end slot, which clips its content.
+  readonly end?: Rect;
   // Without a title, an empty box centred in the header.
   readonly title: Rect;
   readonly variant: ModalFrameVariant;
@@ -176,15 +200,45 @@ function defaultPress(face: CornerRect): CornerRect {
   };
 }
 
+export interface ModalCardFamily {
+  readonly families: ModalWidthFamilies;
+  readonly family: string;
+  // The least space between the card and the content rect's sides. Default MODAL_FRAME.margin.
+  readonly margin?: number;
+}
+
+// A card's width in a content rect width units wide, as placeModalFrame sizes it: the family's
+// width, clamped to the content width less the margin on each side. Throws RangeError on an
+// unknown family, lengths that are not whole units, or no room inside the margin.
+export function modalCardWidth(family: ModalCardFamily, width: number): number {
+  const { families, margin = MODAL_FRAME.margin } = family;
+  if (!Object.hasOwn(families, family.family)) {
+    throw new RangeError("A modal card needs its width families and one of their names");
+  }
+  const preferred = families[family.family]!;
+  whole(`families.${family.family}`, preferred, 1);
+  whole("margin", margin);
+  whole("content.width", width, 1);
+  const card = Math.min(preferred, width - 2 * margin);
+  if (card < 1) {
+    throw new RangeError("The content rect leaves no room for a modal card inside its margin");
+  }
+  return card;
+}
+
 interface Resolved {
+  readonly bleed: boolean;
   readonly bottom: number;
   readonly close?: { readonly face: CornerRect; readonly press: CornerRect };
+  readonly end?: ModalFrameStart;
   readonly gap: number;
+  readonly lead?: number;
   readonly margin: number;
   readonly padding: number;
   readonly project: ActionProjection;
   readonly side: number;
   readonly start?: ModalFrameStart;
+  readonly titleClearance: number;
   readonly variant: ModalFrameVariant;
   readonly width: number;
 }
@@ -221,14 +275,10 @@ function resolve(context: ModalFrameContext): Resolved {
   let width = content.width;
   if (variant === "card") {
     const { families, family } = context;
-    if (families === undefined || family === undefined || !Object.hasOwn(families, family)) {
+    if (families === undefined || family === undefined) {
       throw new RangeError("A modal card needs its width families and one of their names");
     }
-    whole(`families.${family}`, families[family]!, 1);
-    width = Math.min(families[family]!, content.width - 2 * margin);
-    if (width < 1) {
-      throw new RangeError("The content rect leaves no room for a modal card inside its margin");
-    }
+    width = modalCardWidth({ families, family, margin }, content.width);
   } else if (context.families !== undefined || context.family !== undefined) {
     throw new RangeError("A full-screen modal frame or page takes no width family");
   }
@@ -248,32 +298,56 @@ function resolve(context: ModalFrameContext): Resolved {
     }
     close = { face, press };
   }
-  const { start } = context;
+  const { end, start } = context;
   if (start !== undefined) {
     whole("start.width", start.width);
     whole("start.height", start.height);
   }
+  if (end !== undefined) {
+    whole("end.width", end.width);
+    whole("end.height", end.height);
+  }
+  const { bleed = false, lead, titleClearance = 0 } = context;
+  whole("titleClearance", titleClearance);
+  if (lead !== undefined) {
+    whole("lead", lead, 1);
+  }
+  if (bleed && (variant === "card" || lead !== undefined)) {
+    throw new RangeError("Only a full-screen frame or page without a lead column bleeds");
+  }
   return {
+    bleed,
     bottom,
     ...(close === undefined ? {} : { close }),
+    ...(end === undefined ? {} : { end }),
     gap,
+    ...(lead === undefined ? {} : { lead }),
     margin,
     padding,
     project,
     side,
     ...(start === undefined ? {} : { start }),
+    titleClearance,
     variant,
     width,
   };
 }
 
+// The end slot's distance in from the card's right edge: the whole close target plus the gap, or
+// the padding without a close control.
+function closeReserve(resolved: Resolved): number {
+  const { close, gap, padding } = resolved;
+  return close === undefined ? padding : Math.max(padding, close.press.x + close.press.width + gap);
+}
+
 // Each side's clearance of a centred title: the whole close target from the right edge plus the
-// gap, or the padding without a close control, and with start content at least the padding, the
-// start's width and the gap from the left edge. The wider clearance is mirrored on the other side.
+// gap, or the padding without a close control, with end content that and the end's width and the
+// gap, and with start content at least the padding, the start's width and the gap from the left
+// edge, and at least the title clearance. The wider clearance is mirrored on the other side.
 function titleReserve(resolved: Resolved): number {
-  const { close, gap, padding, start } = resolved;
-  const reserve =
-    close === undefined ? padding : Math.max(padding, close.press.x + close.press.width + gap);
+  const { end, gap, padding, start, titleClearance } = resolved;
+  const right = closeReserve(resolved);
+  const reserve = Math.max(titleClearance, end === undefined ? right : right + end.width + gap);
   return start === undefined ? reserve : Math.max(reserve, padding + start.width + gap);
 }
 
@@ -281,9 +355,9 @@ function titleReserve(resolved: Resolved): number {
 // no room between the clearances.
 export function modalFrameRooms(context: ModalFrameContext): ModalFrameRooms {
   const resolved = resolve(context);
-  const { side, width } = resolved;
+  const { gap, lead, side, width } = resolved;
   const title = width - 2 * titleReserve(resolved);
-  const inner = width - 2 * side;
+  const inner = width - 2 * side - (lead === undefined ? 0 : lead + gap);
   if (title < 1 || inner < 1) {
     throw new RangeError("The modal frame leaves no room for its title or body");
   }
@@ -310,30 +384,46 @@ export function placeModalFrame(
 ): ModalFrameLayout {
   const resolved = resolve(context);
   const rooms = modalFrameRooms(context);
-  const { bottom, close, gap, margin, padding, project, side, start, variant } = resolved;
+  const { bleed, bottom, close, end, gap, lead, margin, padding, project, side, start, variant } =
+    resolved;
   const { content } = context;
   const { bodyOutset = 0, footer, title } = sizes;
-  const { height: titleHeight = 0, inkOffset = 0, inset = padding } = title ?? {};
+  const {
+    height: titleHeight = 0,
+    inkOffset = 0,
+    inset = padding,
+    width: titleWidth = rooms.title,
+  } = title ?? {};
   whole("body", sizes.body);
   whole("bodyOutset", bodyOutset);
   whole("title.height", titleHeight);
   whole("title.inset", inset);
   whole("title.inkOffset", inkOffset, ANY);
+  whole("title.width", titleWidth, 1);
   if (footer !== undefined) {
     whole("footer", footer);
   }
+  if ((lead === undefined) !== (sizes.lead === undefined)) {
+    throw new RangeError("A lead column needs its content's height, and a height its column");
+  }
+  const leadHeight = sizes.lead ?? 0;
+  whole("lead", leadHeight);
   const headerHeight = Math.max(
     title === undefined ? padding : titleHeight + 2 * inset,
     close === undefined ? 0 : close.press.y + close.press.height + gap + bodyOutset,
     start === undefined ? 0 : start.height + 2 * padding,
+    end === undefined ? 0 : end.height + 2 * padding,
   );
   // Without a footer the bottom inset is inside the body, so its content scrolls through it.
-  const bodyInset = {
-    bottom: footer === undefined ? bottom : 0,
-    left: side,
-    right: side,
-    top: 0,
-  };
+  // Beside a lead column the body starts at the column's end and its content the gap after it.
+  const bodyInset = bleed
+    ? { bottom: 0, left: 0, right: 0, top: 0 }
+    : {
+        bottom: footer === undefined ? bottom : 0,
+        left: lead === undefined ? side : gap,
+        right: side,
+        top: 0,
+      };
   const below = footer === undefined ? 0 : gap + footer + bottom;
   const natural = bodyInset.top + sizes.body + bodyInset.bottom;
   const room =
@@ -341,7 +431,11 @@ export function placeModalFrame(
   if (room < 0) {
     throw new RangeError("The modal frame's header and footer exceed its room");
   }
-  const bodyHeight = variant === "card" ? Math.min(natural, room) : room;
+  // A taller lead column, with the bottom inset under it, lengthens the body beside it.
+  const bodyHeight =
+    variant === "card"
+      ? Math.min(Math.max(natural, lead === undefined ? 0 : leadHeight + bottom - below), room)
+      : room;
   const height = headerHeight + bodyHeight + below;
   const card: Rect =
     variant === "card"
@@ -374,15 +468,16 @@ export function placeModalFrame(
       press,
     };
   }
-  const reserve = titleReserve(resolved);
+  const titleBox = Math.min(titleWidth, rooms.title);
+  const bodyX = lead === undefined ? 0 : side + lead;
   return {
     ...(context.backdrop === undefined ? {} : { backdrop: projectRect(project, context.backdrop) }),
-    body: projectRect(project, {
-      height: bodyHeight,
-      width: card.width,
-      x: card.x,
-      y: bodyTop,
-    }),
+    body: projectRect(
+      project,
+      bleed
+        ? card
+        : { height: bodyHeight, width: card.width - bodyX, x: card.x + bodyX, y: bodyTop },
+    ),
     bodyInset,
     card: projectRect(project, card),
     ...(placedClose === undefined ? {} : { close: placedClose }),
@@ -392,12 +487,32 @@ export function placeModalFrame(
           footer: projectRect(project, {
             height: footer,
             width: rooms.footer,
-            x: card.x + side,
+            x: card.x + side + (lead === undefined ? 0 : lead + gap),
             y: card.y + card.height - bottom - footer,
           }),
         }),
+    ...(end === undefined
+      ? {}
+      : {
+          end: projectRect(project, {
+            height: end.height,
+            width: end.width,
+            x: card.x + card.width - closeReserve(resolved) - end.width,
+            y: card.y + Math.floor((headerHeight - end.height) / 2),
+          }),
+        }),
     header: projectRect(project, { height: headerHeight, width: card.width, x: card.x, y: card.y }),
-    scrolls: natural > bodyHeight,
+    ...(lead === undefined
+      ? {}
+      : {
+          lead: projectRect(project, {
+            height: card.height - headerHeight - bottom,
+            width: lead,
+            x: card.x + side,
+            y: bodyTop,
+          }),
+        }),
+    scrolls: bleed ? sizes.body > card.height : natural > bodyHeight,
     ...(start === undefined
       ? {}
       : {
@@ -410,8 +525,8 @@ export function placeModalFrame(
         }),
     title: projectRect(project, {
       height: titleHeight,
-      width: rooms.title,
-      x: card.x + reserve,
+      width: titleBox,
+      x: card.x + Math.floor((card.width - titleBox) / 2),
       y: card.y + Math.floor((headerHeight - titleHeight) / 2) + inkOffset,
     }),
     variant,

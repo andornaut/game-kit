@@ -8,6 +8,7 @@ import type { Rect } from "../../rect.ts";
 import { type ActionProjection, arrangeActions } from "../actions/actionGroup.ts";
 import {
   MODAL_FRAME,
+  modalCardWidth,
   type ModalFrameContext,
   modalFrameRooms,
   type ModalFrameSizes,
@@ -80,6 +81,33 @@ describe("modalFrameRooms", () => {
     expect(() =>
       modalFrameRooms(card({ close: WIDE_CLOSE, families: { tiny: 100 }, family: "tiny" })),
     ).toThrow(RangeError);
+  });
+});
+
+describe("modalCardWidth", () => {
+  it("is the card width placeModalFrame gives the same family and content width", () => {
+    for (const width of [960, 532, 400, 100]) {
+      for (const family of ["large", "medium", "small"]) {
+        const content = { height: 540, width, x: 0, y: 0 };
+        expect(modalCardWidth({ families: WIDE, family }, width)).toBe(
+          modalFrameRooms(card({ content, family })).card,
+        );
+      }
+    }
+    expect(modalCardWidth({ families: WIDE, family: "large" }, 400)).toBe(368);
+    expect(modalCardWidth({ families: WIDE, family: "large", margin: 0 }, 400)).toBe(400);
+    expect(modalCardWidth({ families: NARROW, family: "large", margin: 8 }, 360)).toBe(328);
+  });
+
+  it("refuses an unknown family, fractions and no room inside the margin", () => {
+    expect(() => modalCardWidth({ families: WIDE, family: "huge" }, 960)).toThrow(RangeError);
+    expect(() => modalCardWidth({ families: WIDE, family: "toString" }, 960)).toThrow(RangeError);
+    expect(() => modalCardWidth({ families: { a: 10.5 }, family: "a" }, 960)).toThrow(RangeError);
+    expect(() => modalCardWidth({ families: WIDE, family: "small", margin: -1 }, 960)).toThrow(
+      RangeError,
+    );
+    expect(() => modalCardWidth({ families: WIDE, family: "small" }, 960.5)).toThrow(RangeError);
+    expect(() => modalCardWidth({ families: WIDE, family: "small" }, 32)).toThrow(RangeError);
   });
 });
 
@@ -528,4 +556,115 @@ describe("frames without start content", () => {
       expect(placeModalFrame(resolved, sizes)).toStrictEqual(layout);
     },
   );
+});
+
+describe("a header end slot", () => {
+  it("sits the gap before the close target, centred down the header, clearing the title", () => {
+    const skip = { height: 24, width: 60 };
+    const layout = placeModalFrame(card({ close: WIDE_CLOSE, end: skip }), {
+      body: 0,
+      title: { height: 28 },
+    });
+    // The close target reaches 50 in with its gap; the end content and the gap add 68.
+    expect(layout.end).toEqual({ height: 24, width: 60, x: 230 + 390, y: layout.card.y + 18 });
+    expect(layout.title).toMatchObject({ width: 500 - 2 * 118, x: 230 + 118 });
+    expect(layout.close!.press.x).toBe(layout.end!.x + 60 + 8);
+  });
+
+  it("sits the padding in from the end edge without a close and grows the header", () => {
+    const layout = placeModalFrame(card({ end: { height: 40, width: 60 } }), {
+      body: 0,
+      title: { height: 20 },
+    });
+    expect(layout.end).toMatchObject({ x: 230 + 500 - 16 - 60, y: layout.card.y + 16 });
+    expect(layout.header.height).toBe(40 + 32);
+    expect(modalFrameRooms(card({ end: { height: 40, width: 60 } })).title).toBe(500 - 2 * 84);
+  });
+
+  it("refuses end content that leaves the title no room or is not whole units", () => {
+    expect(() =>
+      modalFrameRooms(card({ close: WIDE_CLOSE, end: { height: 2, width: 200 } })),
+    ).toThrow(RangeError);
+    expect(() => modalFrameRooms(card({ end: { height: 2, width: 2.5 } }))).toThrow(RangeError);
+  });
+});
+
+describe("a lead column", () => {
+  it("puts the body and footer the gap after the column, which lengthens the card", () => {
+    const context = card({ close: WIDE_CLOSE, lead: 200 });
+    expect(modalFrameRooms(context)).toMatchObject({ body: 260, footer: 260 });
+    const layout = placeModalFrame(context, {
+      body: 100,
+      footer: 48,
+      lead: 300,
+      title: { height: 28 },
+    });
+    expect(layout.card).toMatchObject({ height: 376, x: 230 });
+    expect(layout.lead).toEqual({ height: 300, width: 200, x: 246, y: layout.card.y + 60 });
+    expect(layout.body).toEqual({ height: 244, width: 284, x: 446, y: layout.card.y + 60 });
+    expect(layout.bodyInset).toEqual({ bottom: 0, left: 8, right: 16, top: 0 });
+    expect(layout.footer).toMatchObject({ width: 260, x: 454 });
+    // A shorter lead column leaves the body its natural height.
+    const short = placeModalFrame(context, {
+      body: 100,
+      footer: 48,
+      lead: 20,
+      title: { height: 28 },
+    });
+    expect(short.body.height).toBe(100);
+  });
+
+  it("refuses a column without its height, a height without its column, and no room", () => {
+    expect(() => placeModalFrame(card({ lead: 200 }), { body: 0 })).toThrow(RangeError);
+    expect(() => placeModalFrame(card(), { body: 0, lead: 10 })).toThrow(RangeError);
+    expect(() => modalFrameRooms(card({ lead: 460 }))).toThrow(RangeError);
+    expect(() => modalFrameRooms(card({ lead: 0 }))).toThrow(RangeError);
+  });
+});
+
+describe("a bleeding body, a content-sized title and a title clearance", () => {
+  const content = { height: 400, width: 800, x: 0, y: 0 };
+
+  it("makes the body the whole full-screen frame under its header and footer", () => {
+    const sizes = { body: 1000, footer: 48, title: { height: 28 } };
+    const plain = placeModalFrame({ close: WIDE_CLOSE, content, variant: "fullScreen" }, sizes);
+    const layout = placeModalFrame(
+      { bleed: true, close: WIDE_CLOSE, content, variant: "fullScreen" },
+      sizes,
+    );
+    expect(layout.body).toEqual(content);
+    expect(layout.bodyInset).toEqual({ bottom: 0, left: 0, right: 0, top: 0 });
+    expect(layout.scrolls).toBe(true);
+    expect([layout.header, layout.footer, layout.close]).toEqual([
+      plain.header,
+      plain.footer,
+      plain.close,
+    ]);
+    expect(() => modalFrameRooms(card({ bleed: true }))).toThrow(RangeError);
+    expect(() => modalFrameRooms({ bleed: true, content, lead: 100, variant: "page" })).toThrow(
+      RangeError,
+    );
+  });
+
+  it("centres a title box narrower than its room, such as a pill", () => {
+    const pill = placeModalFrame(card(), { body: 0, title: { height: 28, width: 100 } });
+    expect(pill.title).toMatchObject({ width: 100, x: 230 + 200 });
+    const wide = placeModalFrame(card(), { body: 0, title: { height: 28, width: 1000 } });
+    expect(wide.title).toMatchObject({ width: 468, x: 246 });
+    expect(() => placeModalFrame(card(), { body: 0, title: { height: 28, width: 0 } })).toThrow(
+      RangeError,
+    );
+  });
+
+  it("keeps the title clear of a page's corner button on both sides", () => {
+    const layout = placeModalFrame(
+      { content, titleClearance: 64, variant: "page" },
+      { body: 0, title: { height: 28 } },
+    );
+    expect(layout.title).toMatchObject({ width: 800 - 128, x: 64 });
+    expect(modalFrameRooms({ content, titleClearance: 8, variant: "page" }).title).toBe(768);
+    expect(() => modalFrameRooms({ content, titleClearance: -1, variant: "page" })).toThrow(
+      RangeError,
+    );
+  });
 });

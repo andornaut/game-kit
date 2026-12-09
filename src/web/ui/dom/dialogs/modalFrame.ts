@@ -42,7 +42,11 @@ export const MODAL_CARD_CLASS = "ui-modal-card";
 export const MODAL_SKIN_CLASS = "ui-modal-skin";
 export const MODAL_HEADER_CLASS = "ui-modal-header";
 export const MODAL_TITLE_CLASS = "ui-modal-title";
+export const MODAL_TITLE_ICON_CLASS = "ui-modal-title-icon";
+export const MODAL_TITLE_TEXT_CLASS = "ui-modal-title-text";
 export const MODAL_START_CLASS = "ui-modal-start";
+export const MODAL_END_CLASS = "ui-modal-end";
+export const MODAL_LEAD_CLASS = "ui-modal-lead";
 export const MODAL_BODY_CLASS = "ui-modal-body";
 export const MODAL_CONTENT_CLASS = "ui-modal-content";
 export const MODAL_TEXT_CLASS = "ui-modal-text";
@@ -64,12 +68,19 @@ export interface ModalFrameOptions {
   readonly cardClassName?: string;
   readonly skinClassName?: string;
   readonly titleClassName?: string;
+  // Decorative art before the title's text, such as an item's icon, in the title's first slot,
+  // hidden from assistive technology so the dialog's name stays the text. Titled frames only.
+  readonly titleIcon?: Element;
 }
 
 // The pure context. content and backdrop are in base px from the frame root's corner, or with
-// project in the game's units, which project maps to CSS px from that corner. Start content comes
-// in the parts.
-export type DomModalFrameContext = Omit<ModalFrameContext, "start">;
+// project in the game's units, which project maps to CSS px from that corner. Start and end
+// content come in the parts; a lead column's width stays in the context.
+export type DomModalFrameContext = Omit<ModalFrameContext, "end" | "start">;
+
+// Game content in a header slot: the element the frame holds as the slot's only child, and its
+// size in units, each measured (max-content) if omitted.
+export type ModalSlotContent = Partial<ModalFrameStart> & { readonly content: HTMLElement };
 
 // The footer group's context, such as its align and middle slot; the frame sets its room,
 // variant and, projected, its place.
@@ -92,8 +103,13 @@ export interface ModalFrameParts {
       }
     | { readonly height: number };
   // The title's insets and ink offset, and its height in units where the game owns its content
-  // (measured otherwise). Titled frames only.
-  readonly title?: Omit<ModalTitleSize, "height"> & { readonly height?: number };
+  // (measured otherwise). width sizes the title box to its content, such as a pill: a whole
+  // number of units, or "content" for its measured max-content width; either is at most the
+  // room. Titled frames only.
+  readonly title?: Omit<ModalTitleSize, "height" | "width"> & {
+    readonly height?: number;
+    readonly width?: number | "content";
+  };
   // The body content's natural height in units, without the body's insets; measured if omitted.
   readonly body?: number;
   // The first body content's upward press outset (ModalFrameSizes.bodyOutset).
@@ -105,7 +121,15 @@ export interface ModalFrameParts {
   // as the only child of startSlot. Its size in units, each measured (max-content) if omitted; a
   // projected frame takes both from the game. Omit for a header without one: the frame then takes
   // the slot out of the header and the content out of the slot.
-  readonly start?: Partial<ModalFrameStart> & { readonly content: HTMLElement };
+  readonly start?: ModalSlotContent;
+  // The game's end content in the header, such as dialogue's Skip or a map's tools, which the
+  // frame holds as the only child of endSlot, after the title and before the close control. It is
+  // sized and taken out as start content is.
+  readonly end?: ModalSlotContent;
+  // The lead column's content, such as dialogue's portrait and words, with context.lead and only
+  // then: the only child of leadSlot, its height in units measured at the column's width if
+  // omitted (given on a projected frame).
+  readonly lead?: { readonly content: HTMLElement; readonly height?: number };
 }
 
 export interface ModalFrameOpen {
@@ -148,6 +172,12 @@ export interface ModalFrameView {
   // The header's start slot, its first child while laid out with start content and out of the
   // frame otherwise. It clips the content to its placed box.
   readonly startSlot: HTMLElement;
+  // The header's end slot, after the title while laid out with end content and out of the frame
+  // otherwise. It clips the content to its placed box.
+  readonly endSlot: HTMLElement;
+  // The lead column, between the header and the body while laid out with one and out of the frame
+  // otherwise. It scrolls its content when it is taller.
+  readonly leadSlot: HTMLElement;
   // The scroll viewport, and the content box inside it the game appends to.
   readonly body: HTMLElement;
   readonly content: HTMLElement;
@@ -203,8 +233,8 @@ function wholeHeight(element: HTMLElement, unit: number): number {
   return wholeLength(layoutBorderBoxSize(element).height, unit);
 }
 
-// Takes the start slot out of the header and the game's content out of the slot.
-function releaseStart(slot: HTMLElement): void {
+// Takes a slot out of the frame and the game's content out of the slot.
+function releaseSlot(slot: HTMLElement): void {
   slot.remove();
   slot.replaceChildren();
 }
@@ -267,6 +297,9 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
   if (titled === (options.label !== undefined) || options.label?.trim() === "") {
     throw new RangeError("A modal frame takes a title or, without one, a nonempty label");
   }
+  if (!titled && options.titleIcon !== undefined) {
+    throw new RangeError("A modal frame without a title takes no title icon");
+  }
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string) => {
     const created = document.createElement(tag);
     created.className = className;
@@ -284,16 +317,28 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
   const header = element("div", MODAL_HEADER_CLASS);
   const title = element("h2", `${MODAL_TITLE_CLASS} ${textRoleClass("heading")}`);
   addClasses(title, options.titleClassName);
+  // With an icon the text has its own slot after it, so setTitle keeps the icon.
+  let titleText: HTMLElement = title;
   if (options.title === undefined) {
     card.setAttribute("aria-label", options.label!);
     title.hidden = true;
   } else {
     card.setAttribute("aria-labelledby", `${options.id}-title`);
     title.id = `${options.id}-title`;
-    title.textContent = options.title;
+    if (options.titleIcon !== undefined) {
+      const icon = element("span", MODAL_TITLE_ICON_CLASS);
+      icon.setAttribute("aria-hidden", "true");
+      icon.append(options.titleIcon);
+      titleText = element("span", MODAL_TITLE_TEXT_CLASS);
+      title.setAttribute("data-ui-modal-title-icon", "");
+      title.append(icon, titleText);
+    }
+    titleText.textContent = options.title;
   }
   header.append(title);
   const startSlot = element("div", MODAL_START_CLASS);
+  const endSlot = element("div", MODAL_END_CLASS);
+  const leadSlot = element("div", MODAL_LEAD_CLASS);
   const body = element("div", MODAL_BODY_CLASS);
   const content = element("div", MODAL_CONTENT_CLASS);
   if (options.description !== undefined) {
@@ -432,9 +477,12 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       if (close !== undefined) {
         releaseClose(close);
       }
-      releaseStart(startSlot);
+      releaseSlot(startSlot);
+      releaseSlot(endSlot);
+      releaseSlot(leadSlot);
     },
     element: root,
+    endSlot,
     footer,
     footerSlot,
     header,
@@ -452,29 +500,46 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       if (parts.scroll !== undefined && parts.scroll !== "native" && parts.scroll !== "game") {
         throw new RangeError("Unknown modal body scroll");
       }
-      if ((context as ModalFrameContext).start !== undefined) {
-        throw new RangeError("A DOM modal frame takes its start content in parts.start");
+      const pure = context as ModalFrameContext;
+      if (pure.start !== undefined || pure.end !== undefined) {
+        throw new RangeError("A DOM modal frame takes its header content in parts.start and end");
       }
-      const start = parts.start;
-      if (
-        start !== undefined &&
-        ([
-          backdrop,
-          body,
-          content,
-          footerSlot,
-          group.element,
-          header,
-          skin,
-          startSlot,
-          title,
-        ].includes(start.content) ||
-          start.content.contains(card) ||
-          (parts.close !== undefined && start.content.contains(parts.close)))
-      ) {
-        throw new RangeError("The start content must be the game's own element, apart from close");
+      if ((context.lead === undefined) !== (parts.lead === undefined)) {
+        throw new RangeError("A lead column needs its width and its content");
       }
-      const { height: givenTitle, ...titleRest } = parts.title ?? {};
+      const { end, lead, start } = parts;
+      const own = [
+        backdrop,
+        body,
+        content,
+        endSlot,
+        footerSlot,
+        group.element,
+        header,
+        leadSlot,
+        skin,
+        startSlot,
+        title,
+      ];
+      const contents = [start?.content, end?.content, lead?.content].filter(
+        (item): item is HTMLElement => item !== undefined,
+      );
+      for (const item of contents) {
+        if (
+          own.includes(item) ||
+          item.contains(card) ||
+          (parts.close !== undefined && item.contains(parts.close)) ||
+          contents.some((other) => other !== item && item.contains(other))
+        ) {
+          throw new RangeError(
+            "Start, end and lead content must each be the game's own element, apart from close",
+          );
+        }
+      }
+      const { height: givenTitle, width: titleFit, ...titleRest } = parts.title ?? {};
+      if (titleFit !== undefined && titleFit !== "content" && typeof titleFit !== "number") {
+        throw new RangeError("A modal title's width is whole units or content");
+      }
       const owned =
         parts.footer !== undefined && "height" in parts.footer ? parts.footer : undefined;
       const kit =
@@ -490,89 +555,181 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       }
       if (
         project !== undefined &&
-        start !== undefined &&
-        (start.width === undefined || start.height === undefined)
+        ([start, end].some(
+          (slot) => slot !== undefined && (slot.width === undefined || slot.height === undefined),
+        ) ||
+          (lead !== undefined && lead.height === undefined) ||
+          titleFit === "content")
       ) {
         throw new RangeError(
-          "A projected modal frame takes its start content's size from the game",
+          "A projected modal frame takes its slot content's and title's sizes from the game",
         );
       }
       if (session !== undefined && (laidOut === "page") !== (context.variant === "page")) {
         throw new RangeError("An open modal frame cannot change between a page and a modal");
       }
-      // The pure context with the start content's given size, or 0 until it is measured.
-      const sized = (size: ModalFrameStart | undefined): ModalFrameContext =>
-        size === undefined ? context : { ...context, start: size };
-      const given =
-        start === undefined ? undefined : { height: start.height ?? 0, width: start.width ?? 0 };
+      // The pure context with the header content's given sizes, or 0 until measured.
+      const givenSize = (slot: ModalSlotContent | undefined) =>
+        slot === undefined ? undefined : { height: slot.height ?? 0, width: slot.width ?? 0 };
+      const sized = (
+        startSize: ModalFrameStart | undefined,
+        endSize: ModalFrameStart | undefined,
+      ): ModalFrameContext => ({
+        ...context,
+        ...(startSize === undefined ? {} : { start: startSize }),
+        ...(endSize === undefined ? {} : { end: endSize }),
+      });
       const padding = context.padding ?? MODAL_FRAME.padding;
       const side = context.insets?.side ?? padding;
-      const inset = parts.footer === undefined ? (context.insets?.bottom ?? padding) : 0;
-      const sizes = (title: number, body: number, footerHeight: number | undefined) => ({
+      const bleed = context.bleed === true;
+      const inset = bleed || parts.footer !== undefined ? 0 : (context.insets?.bottom ?? padding);
+      const sizes = (
+        title: number,
+        titleWidth: number | undefined,
+        body: number,
+        footerHeight: number | undefined,
+        leadHeight: number,
+      ) => ({
         ...(parts.bodyOutset === undefined ? {} : { bodyOutset: parts.bodyOutset }),
         body,
         ...(footerHeight === undefined ? {} : { footer: footerHeight }),
-        ...(titled ? { title: { ...titleRest, height: title } } : {}),
+        ...(lead === undefined ? {} : { lead: leadHeight }),
+        ...(titled
+          ? {
+              title: {
+                ...titleRest,
+                height: title,
+                ...(titleWidth === undefined ? {} : { width: titleWidth }),
+              },
+            }
+          : {}),
       });
       // Validates the parts before any change; the measured sizes are whole by construction.
-      placeModalFrame(sized(given), sizes(givenTitle ?? 0, parts.body ?? 0, owned?.height));
-      // The start content goes in its slot before the title, measured there at max-content. A
-      // measured start that leaves the title no room takes a newly added slot out again.
-      const attached = startSlot.parentElement === header;
-      let measuredStart = given;
-      if (start === undefined) {
-        releaseStart(startSlot);
-      } else {
-        if (startSlot.childNodes.length !== 1 || startSlot.firstChild !== start.content) {
-          startSlot.replaceChildren(start.content);
+      placeModalFrame(
+        sized(givenSize(start), givenSize(end)),
+        sizes(
+          givenTitle ?? 0,
+          typeof titleFit === "number" ? titleFit : undefined,
+          parts.body ?? 0,
+          owned?.height,
+          lead?.height ?? 0,
+        ),
+      );
+      // Each header content goes in its slot, the start before the title and the end after it,
+      // measured there at max-content. Measured content that leaves the title no room takes a
+      // newly added slot out again.
+      const attachedStart = startSlot.parentElement === header;
+      const attachedEnd = endSlot.parentElement === header;
+      const holdSlot = (
+        slot: HTMLElement,
+        item: ModalSlotContent | undefined,
+        placeSlot: () => void,
+      ): ModalFrameStart | undefined => {
+        if (item === undefined) {
+          releaseSlot(slot);
+          return undefined;
         }
-        // Moving a slot that is in place would blur focused start content.
+        if (slot.childNodes.length !== 1 || slot.firstChild !== item.content) {
+          slot.replaceChildren(item.content);
+        }
+        placeSlot();
+        if (item.width !== undefined && item.height !== undefined) {
+          return { height: item.height, width: item.width };
+        }
+        const slotUnit = readUnit(card);
+        slot.setAttribute(MEASURING, "");
+        try {
+          const measured = layoutBorderBoxSize(slot);
+          return {
+            height: item.height ?? wholeLength(measured.height, slotUnit),
+            width: item.width ?? wholeLength(measured.width, slotUnit),
+          };
+        } finally {
+          slot.removeAttribute(MEASURING);
+        }
+      };
+      // Moving a slot that is in place would blur its focused content.
+      const measuredStart = holdSlot(startSlot, start, () => {
         if (header.firstChild !== startSlot) {
           header.prepend(startSlot);
         }
-        if (start.width === undefined || start.height === undefined) {
-          const startUnit = readUnit(card);
-          startSlot.setAttribute(MEASURING, "");
-          try {
-            const measured = layoutBorderBoxSize(startSlot);
-            measuredStart = {
-              height: start.height ?? wholeLength(measured.height, startUnit),
-              width: start.width ?? wholeLength(measured.width, startUnit),
-            };
-          } finally {
-            startSlot.removeAttribute(MEASURING);
-          }
+      });
+      const measuredEnd = holdSlot(endSlot, end, () => {
+        if (header.lastChild !== endSlot) {
+          header.append(endSlot);
+        }
+      });
+      if (lead === undefined) {
+        releaseSlot(leadSlot);
+      } else {
+        if (leadSlot.childNodes.length !== 1 || leadSlot.firstChild !== lead.content) {
+          leadSlot.replaceChildren(lead.content);
+        }
+        if (leadSlot.nextSibling !== body) {
+          body.before(leadSlot);
         }
       }
-      const placedContext = sized(measuredStart);
+      const placedContext = sized(measuredStart, measuredEnd);
       let rooms: ModalFrameRooms;
       try {
         rooms = modalFrameRooms(placedContext);
       } catch (error) {
-        if (!attached) {
-          releaseStart(startSlot);
+        if (!attachedStart) {
+          releaseSlot(startSlot);
+        }
+        if (!attachedEnd) {
+          releaseSlot(endSlot);
         }
         throw error;
       }
+      // A content-sized title measures its max-content width; either width is at most the room.
+      let titleWidth = typeof titleFit === "number" ? titleFit : undefined;
+      if (titleFit === "content") {
+        title.setAttribute(MEASURING, "");
+        try {
+          titleWidth = Math.max(1, wholeLength(layoutBorderBoxSize(title).width, readUnit(card)));
+        } finally {
+          title.removeAttribute(MEASURING);
+        }
+      }
+      const titleBox = Math.min(titleWidth ?? rooms.title, rooms.title);
+      const leadWidth = context.lead ?? 0;
+      const bodyInsets = bleed
+        ? { left: 0, right: 0 }
+        : { left: lead === undefined ? side : (context.gap ?? MODAL_FRAME.gap), right: side };
       const footerUnits = kit === undefined ? undefined : arrangeFooter(kit, rooms.footer);
       // The widths and insets first, so the title wraps and the content flows at their rooms.
       if (project === undefined) {
         writeLayoutProperties(
           {
-            "--ui-modal-body-width": rooms.card,
+            "--ui-modal-body-width": rooms.card - (lead === undefined ? 0 : side + leadWidth),
             "--ui-modal-card-width": rooms.card,
             "--ui-modal-inset-bottom": inset,
             "--ui-modal-inset-side": side,
-            "--ui-modal-title-width": rooms.title,
+            "--ui-modal-title-width": titleBox,
+            ...(lead === undefined ? {} : { "--ui-modal-lead-width": leadWidth }),
           },
           card,
         );
+        if (lead === undefined && !bleed) {
+          removeProperties(card, ["--ui-modal-inset-left", "--ui-modal-inset-right"]);
+        } else {
+          writeLayoutProperties(
+            {
+              "--ui-modal-inset-left": bodyInsets.left,
+              "--ui-modal-inset-right": bodyInsets.right,
+            },
+            card,
+          );
+        }
       }
       const unit = project === undefined ? readUnit(card) : 1;
       const placed = sizes(
         givenTitle ?? (titled ? wholeHeight(title, unit) : 0),
+        titleWidth,
         parts.body ?? Math.max(0, wholeHeight(content, unit) - inset),
         owned?.height ?? footerUnits?.group.height,
+        lead === undefined ? 0 : (lead.height ?? wholeHeight(lead.content, unit)),
       );
       const frame = placeModalFrame(placedContext, placed);
       const units =
@@ -611,6 +768,12 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       if (frame.start !== undefined) {
         writeLayoutProperties(box("start", frame.header, frame.start), startSlot);
       }
+      if (frame.end !== undefined) {
+        writeLayoutProperties(box("end", frame.header, frame.end), endSlot);
+      }
+      if (frame.lead !== undefined) {
+        writeLayoutProperties(box("lead", origin, frame.lead), leadSlot);
+      }
       // A game-owned title's box is as tall as the title; a measured one is its text's height.
       if (givenTitle === undefined) {
         card.style.removeProperty("--ui-modal-title-height");
@@ -618,10 +781,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         writeLayoutProperties({ "--ui-modal-title-height": frame.title.height }, card);
       }
       // Projected insets, each side its own edges' distance on the game's grid.
-      const sides = ["--ui-modal-inset-left", "--ui-modal-inset-right"];
-      if (project === undefined) {
-        removeProperties(card, sides);
-      } else {
+      if (project !== undefined) {
         const { body: unitBody, bodyInset } = units;
         const right = unitBody.x + unitBody.width;
         const end = unitBody.y + unitBody.height;
@@ -656,6 +816,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       laidOut = frame.variant;
       card.setAttribute("data-ui-modal-variant", frame.variant);
       card.toggleAttribute("data-ui-modal-scrolls", frame.scrolls);
+      card.toggleAttribute("data-ui-modal-bleed", bleed);
       card.toggleAttribute("data-ui-modal-footer", frame.footer !== undefined);
       if (parts.scroll === "game") {
         card.setAttribute("data-ui-modal-scroll", "game");
@@ -697,6 +858,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         units,
       };
     },
+    leadSlot,
     open(openOptions) {
       assertLive();
       if (session !== undefined) {
@@ -710,7 +872,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       if (!titled) {
         throw new Error("A modal frame without a title has none to set");
       }
-      title.textContent = text;
+      titleText.textContent = text;
     },
     skin,
     startSlot,
