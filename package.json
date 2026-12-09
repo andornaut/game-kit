@@ -156,6 +156,7 @@
     "./runtime/ui/refusal": "./src/ui/refusal.ts",
     "./runtime/ui/slider": "./src/ui/layout/slider.ts",
     "./runtime/ui/spacing": "./src/ui/actions/spacing.ts",
+    "./runtime/ui/touchChrome": "./src/ui/touchChrome.ts",
     "./runtime/ui/uiTheme": "./src/ui/uiTheme.ts",
     "./runtime/ui/vectorChrome": "./src/ui/vectorChrome.ts",
     "./runtime/units": "./src/units.ts",

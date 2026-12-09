@@ -84,6 +84,7 @@
     "src/ui/layout/slider.ts",
     "src/ui/projection.ts",
     "src/ui/refusal.ts",
+    "src/ui/touchChrome.ts",
     "src/ui/uiTheme.ts",
     "src/ui/vectorChrome.ts",
     "src/units.ts",
