@@ -88,11 +88,9 @@
 /* A scroller while its content is taller than it (scroller markScroller), such as a modal
    frame's body or lead column, or a dialogue panel's lead column or choices. It reserves
    --ui-scroll-reserve base px at its end for the scroll track (0 by default), as its end padding,
-   so the content never runs under an overlay track. A scroller in the Tab order shows no ring
-   after a pointer or a script's focus, and when a key focuses it, the focus ring's whole depth
-   inside its edge in the first band's colour, as an outline that forced colours keep, as a modal
-   card holding the focus does. --ui-scroll-ring-room is the focus ring's whole depth, which the
-   scroller's own ring, its controls' scroll margin and its ring room share. */
+   so the content never runs under an overlay track. --ui-scroll-ring-room is the focus ring's
+   whole depth, which the scroller's own ring, its controls' scroll margin and its ring room
+   share. */
 :where([data-ui-scrolls], [data-ui-scroll-ring-room]) {
   --ui-scroll-ring-room: calc(
     (
@@ -114,20 +112,58 @@
   scroll-margin: var(--ui-scroll-ring-room);
 }
 
+/* A scroller in the Tab order shows no ring after a pointer or a script's focus. When a key
+   focuses it, it draws the focus ring's bands (controls.css) inside its edge as inset shadows,
+   which stay put as it scrolls and paint under its content, so the ring never covers it: from the
+   edge in, band 1 at the edge, as the inset ring does. A game rule that sets the scroller's
+   box-shadow wins. Forced colours draw the whole depth inside the edge as a Highlight outline. */
 :where([data-ui-scrolls]:focus:not(:focus-visible)) {
   outline: none;
 }
 
 :where([data-ui-scrolls]:focus-visible) {
-  outline: var(--ui-scroll-ring-room) solid var(--ui-focus-ring-1-colour, Highlight);
-  outline-offset: calc(-1 * var(--ui-scroll-ring-room));
+  outline: none;
+  box-shadow:
+    inset 0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px)
+      var(--ui-focus-ring-1-colour, Highlight),
+    inset 0 0 0
+      calc(
+        (var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0)) * var(--ui-unit, 1) *
+          1px
+      )
+      var(--ui-focus-ring-2-colour, transparent),
+    inset 0 0 0 var(--ui-scroll-ring-room) var(--ui-focus-ring-3-colour, transparent);
+}
+
+/* With ring room the bands fill the room around the content box in the outside ring's order,
+   band 1 next to the content, so the ring sits where a control's would and the content never
+   lies under it until it scrolls into the room. */
+:where([data-ui-scroll-ring-room][data-ui-scrolls]:focus-visible) {
+  box-shadow:
+    inset 0 0 0 calc(var(--ui-focus-ring-3-width, 0) * var(--ui-unit, 1) * 1px)
+      var(--ui-focus-ring-3-colour, transparent),
+    inset 0 0 0
+      calc(
+        (var(--ui-focus-ring-3-width, 0) + var(--ui-focus-ring-2-width, 0)) * var(--ui-unit, 1) *
+          1px
+      )
+      var(--ui-focus-ring-2-colour, transparent),
+    inset 0 0 0 var(--ui-scroll-ring-room) var(--ui-focus-ring-1-colour, Highlight);
+}
+
+@media (forced-colors: active) {
+  :where([data-ui-scrolls]:focus-visible) {
+    outline: var(--ui-scroll-ring-room) solid Highlight;
+    outline-offset: calc(-1 * var(--ui-scroll-ring-room));
+  }
 }
 
 /* A scroller with ring room (markScroller ringRoom) keeps the focus ring's whole depth as padding
    inside each edge, the reserve after it at its end, so a ring outside a row at the list's edge
-   stays inside its clip. Its content box stays where the game places it: the box grows outward
-   by the room on every side, through content-box sizing and a negative margin of the same depth.
-   A game rule that sets the scroller's box-sizing or margin wins. */
+   stays inside its clip and its own ring never lies over its content. Its content box stays
+   where the game places it: the box grows outward by the room on every side, through content-box
+   sizing and a negative margin of the same depth. A game rule that sets the scroller's box-sizing
+   or margin wins. */
 :where([data-ui-scroll-ring-room]) {
   box-sizing: content-box;
   margin: calc(-1 * var(--ui-scroll-ring-room));

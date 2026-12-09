@@ -9,9 +9,10 @@ import { watchRefits } from "./actionGroup.ts";
 // it fits. A scroller holding a control stays out of the Tab order, since focusing the control
 // scrolls it into view. A tabindex the game sets is left alone. While a marked scroller holds the
 // focus, Up and Down scroll it rather than step the focus (ui/focusKeys scrollsFocused). A key's
-// focus draws the focus ring inside its edge (ui.css). bindScroller marks again on each refit.
-// With ringRoom, the scroller keeps the focus ring's depth as room inside each edge (ui.css), so
-// a ring drawn outside a row at the list's edge stays inside its clip.
+// focus draws the focus ring's bands inside its edge, under its content (ui.css). bindScroller
+// marks again on each refit. With ringRoom, the scroller keeps the focus ring's depth as room
+// inside each edge (ui.css), so a ring drawn outside a row at the list's edge stays inside its
+// clip and its own ring fills the room around its content instead of lying under it.
 
 // On a scroller that keeps the focus ring's depth as room inside each edge (ScrollerOptions
 // ringRoom).

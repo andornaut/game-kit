@@ -2,8 +2,8 @@
 // dialogue panel 600x160 in a card at --ui-unit 1, its lead column 300 wide, with words taller
 // than the column and a 12 scroll reserve (--ui-scroll-reserve): the lead column takes
 // the reserve as its end padding and a tab stop, Tab reaches it before the choices, a key scrolls
-// it and draws the focus ring inside its edge, a pointer's focus draws none, and a page whose
-// words fit drops the reserve and the tab stop. Choices that fit stay unmarked.
+// it and draws the focus ring's bands inside its edge, a pointer's focus draws none, and a page
+// whose words fit drops the reserve and the tab stop. Choices that fit stay unmarked.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -89,17 +89,15 @@ try {
       const style = getComputedStyle(lead);
       return {
         focused: document.activeElement === lead,
-        offset: style.outlineOffset,
-        outline: [style.outlineStyle, style.outlineWidth],
+        outline: style.outlineStyle,
+        shadow: style.boxShadow,
         visible: lead.matches(":focus-visible"),
       };
     });
-    assert.deepEqual(keyed, {
-      focused: true,
-      offset: "-2px",
-      outline: ["solid", "2px"],
-      visible: true,
-    });
+    // The ring's bands inside the column's edge, band 1 2 px deep, the others empty.
+    const { shadow, ...state } = keyed;
+    assert.deepEqual(state, { focused: true, outline: "none", visible: true });
+    assert.match(shadow, /^rgba?\([^)]*\) 0px 0px 0px 2px inset, /);
     await page.keyboard.press("PageDown");
     await page.waitForFunction(
       () => (window as unknown as { view: { lead: HTMLElement } }).view.lead.scrollTop > 0,
@@ -117,12 +115,14 @@ try {
     await page.mouse.click(60, 40);
     const pointed = await page.evaluate(() => {
       const { lead } = (window as unknown as { view: { lead: HTMLElement } }).view;
+      const style = getComputedStyle(lead);
       return {
         focused: document.activeElement === lead,
-        outline: getComputedStyle(lead).outlineStyle,
+        outline: style.outlineStyle,
+        shadow: style.boxShadow,
       };
     });
-    assert.deepEqual(pointed, { focused: true, outline: "none" });
+    assert.deepEqual(pointed, { focused: true, outline: "none", shadow: "none" });
 
     // A page whose words fit drops the reserve and the tab stop.
     const short = await page.evaluate(() => {

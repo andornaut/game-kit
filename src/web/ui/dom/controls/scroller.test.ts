@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
+import { focusRingShadow } from "../../../../ui/uiTheme.ts";
 import {
   bindScroller,
   clearScroller,
@@ -193,15 +194,53 @@ describe("ui.css", () => {
     );
   });
 
-  it("draws a key's focus ring inside the scroller's edge and a pointer's none", () => {
+  // A rule's declarations with whitespace collapsed: the first after the text before it, such as
+  // a forced-colours block's opening.
+  const flat = (text: string) =>
+    text.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")").trim();
+  const ringRule = (selector: string, before = "") => {
+    const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(`${escape(before)}\\s*${escape(selector)} \\{([^}]*)\\}`);
+    return flat(pattern.exec(css)?.[1] ?? "");
+  };
+
+  it("draws a key's focus ring's bands inside the scroller's edge and a pointer's none", () => {
     expect(css).toMatch(
       /:where\(\[data-ui-scrolls\]:focus:not\(:focus-visible\)\) \{\s*outline: none;/,
     );
-    const ring = /:where\(\[data-ui-scrolls\]:focus-visible\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(ring).toContain("var(--ui-focus-ring-1-colour, Highlight)");
+    const ring = ringRule(":where([data-ui-scrolls]:focus-visible)");
+    expect(ring).toContain("outline: none;");
+    // The control ring's bands, inset from the edge in, the whole depth the room's length.
+    const bands = focusRingShadow("Highlight")
+      .replaceAll("0 0 0 calc", "inset 0 0 0 calc")
+      .split(/, (?=inset)/);
     expect(ring).toContain(
-      "outline: var(--ui-scroll-ring-room) solid var(--ui-focus-ring-1-colour, Highlight);",
+      `box-shadow: ${flat(
+        [
+          ...bands.slice(0, 2),
+          "inset 0 0 0 var(--ui-scroll-ring-room) var(--ui-focus-ring-3-colour, transparent)",
+        ].join(", "),
+      )};`,
     );
+  });
+
+  it("fills a ring room scroller's room with the bands in the outside ring's order", () => {
+    const ring = ringRule(":where([data-ui-scroll-ring-room][data-ui-scrolls]:focus-visible)");
+    expect(ring).toContain(
+      "box-shadow: inset 0 0 0 calc(var(--ui-focus-ring-3-width, 0) * var(--ui-unit, 1) * 1px) " +
+        "var(--ui-focus-ring-3-colour, transparent), inset 0 0 0 calc((var(--ui-focus-ring-3-width, 0) + " +
+        "var(--ui-focus-ring-2-width, 0)) * var(--ui-unit, 1) * 1px) " +
+        "var(--ui-focus-ring-2-colour, transparent), inset 0 0 0 var(--ui-scroll-ring-room) " +
+        "var(--ui-focus-ring-1-colour, Highlight);",
+    );
+  });
+
+  it("draws the whole depth inside the edge as a Highlight outline in forced colours", () => {
+    const ring = ringRule(
+      ":where([data-ui-scrolls]:focus-visible)",
+      "@media (forced-colors: active) {",
+    );
+    expect(ring).toContain("outline: var(--ui-scroll-ring-room) solid Highlight;");
     expect(ring).toContain("outline-offset: calc(-1 * var(--ui-scroll-ring-room));");
   });
 });

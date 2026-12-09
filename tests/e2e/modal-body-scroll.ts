@@ -2,7 +2,7 @@
 // card on the modal layer at --ui-unit 1 with a 12 scroll reserve (--ui-scroll-reserve), its body
 // holding only text taller than its room and its footer one action: the body takes the reserve
 // as its end padding and a tab stop, Tab reaches it from the card before the footer, Down and Up
-// scroll it, a key's focus draws the focus ring inside its edge, and a body whose text fits is
+// scroll it, a key's focus draws the focus ring's bands inside its edge, and a body whose text fits is
 // no tab stop. A body of buttons takes no tab stop, Tab scrolls each into view with its outside
 // ring whole, and a button's negative ring edges put its ring on its smaller face, outside and
 // under the inset ring.
@@ -135,12 +135,15 @@ try {
       const { body } = (window as unknown as { fixture: Fixture }).fixture.frame;
       const style = getComputedStyle(body);
       return {
-        offset: style.outlineOffset,
-        outline: [style.outlineStyle, style.outlineWidth],
+        outline: style.outlineStyle,
+        shadow: style.boxShadow,
         visible: body.matches(":focus-visible"),
       };
     });
-    assert.deepEqual(ring, { offset: "-2px", outline: ["solid", "2px"], visible: true });
+    // The ring's bands inside the body's edge, band 1 2 px deep, the others empty.
+    assert.equal(ring.outline, "none");
+    assert(ring.visible);
+    assert.match(ring.shadow, /^rgba?\([^)]*\) 0px 0px 0px 2px inset, /);
 
     // Down and Up scroll the body; the focus stays on it.
     const scrollTop = () =>
