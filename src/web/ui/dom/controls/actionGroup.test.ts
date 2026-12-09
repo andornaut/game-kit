@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import type { ButtonSize } from "../../../../ui/actions/buttonLayout.ts";
 import {
@@ -402,6 +402,10 @@ describe("screen order", () => {
 });
 
 describe("createPressContext", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   // Every box is placed in px at --ui-unit 2 from the root's corner at (10, 20).
   const at = (element: Element, x: number, y: number, width: number, height: number) =>
     vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
@@ -464,6 +468,44 @@ describe("createPressContext", () => {
     expect(value(unlock, "--ui-action-outset-bottom")).toBe("12");
     context.dispose();
     expect(value(back, "--ui-action-outset-top")).toBe("12");
+    root.remove();
+  });
+
+  it("measures members in a turned frame in the frame's axes", () => {
+    const { arrange, back, footer, root, row, stack, unlock } = cheats();
+    // <body> as frameTurnLandscapeGame.css draws it on a 390x844 portrait page, turned by 90:
+    // the frame's x runs down the page and its y from right to left.
+    const read = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) =>
+      target === document.body
+        ? ({ transform: "matrix(0, 1, -1, 0, 390, 0)" } as CSSStyleDeclaration)
+        : read(target, pseudo),
+    );
+    const turned = (element: Element, x: number, y: number, width: number, height: number) =>
+      vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
+        bottom: 10 + x + width,
+        height: width,
+        left: 390 - (20 + y) - height,
+        right: 390 - (20 + y),
+        top: 10 + x,
+        width: height,
+        x: 390 - (20 + y) - height,
+        y: 10 + x,
+      } as DOMRect);
+    turned(document.body, -10, -20, 844, 390);
+    turned(root, 0, 0, 400, 400);
+    turned(stack.element, 0, 0, 200, 96);
+    turned(row, 0, 120, 200, 96);
+    turned(footer.element, 0, 240, 200, 96);
+    arrange();
+    const context = createPressContext(root);
+    context.add(stack);
+    context.add(row);
+    context.add(footer);
+    context.apply();
+    expect(value(unlock, "--ui-action-outset-bottom")).toBe("6");
+    expect(value(back, "--ui-action-outset-top")).toBe("6");
+    context.dispose();
     root.remove();
   });
 

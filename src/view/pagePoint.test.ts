@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { clampInto, type Point } from "../rect.ts";
-import { type FrameTurn, pageToGame } from "./pagePoint.ts";
+import { clampInto, type Point, type Rect } from "../rect.ts";
+import { type FrameTurn, pageRectToFrame, pageToGame } from "./pagePoint.ts";
 
 // A 648x360 game drawn at 720x400 (10/9 scale) with 140 px bars either side, unturned; turned,
 // the same canvas on its side, its box 400 wide and 720 tall with 140 px bars above and below, so
@@ -40,4 +40,25 @@ describe("pageToGame", () => {
       expect(clampInto({ ...GAME, x: 0, y: 0 }, point)).toEqual(game);
     },
   );
+});
+
+// A row 280 wide and 44 tall, 100 from the frame's left and 50 from its top, in an 844x390 frame
+// on a 390x844 portrait page: turned by 90 the frame's top-left is the page's top-right, turned
+// by -90 its bottom-left; unturned, the frame sits 8 in from the page's corner.
+const ROW = { height: 44, width: 280, x: 100, y: 50 };
+const PAGE_FRAME: Record<FrameTurn, Rect> = {
+  0: { height: 390, width: 844, x: 8, y: 8 },
+  90: { height: 844, width: 390, x: 0, y: 0 },
+  [-90]: { height: 844, width: 390, x: 0, y: 0 },
+};
+const DRAWN: Record<FrameTurn, Rect> = {
+  0: { height: 44, width: 280, x: 108, y: 58 },
+  90: { height: 280, width: 44, x: 296, y: 100 },
+  [-90]: { height: 280, width: 44, x: 50, y: 464 },
+};
+
+describe("pageRectToFrame", () => {
+  it.each<FrameTurn>([0, 90, -90])("maps a box drawn turned %i into the frame's axes", (turn) => {
+    expect(pageRectToFrame(turn, PAGE_FRAME[turn], DRAWN[turn])).toEqual(ROW);
+  });
 });

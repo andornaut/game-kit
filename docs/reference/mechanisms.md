@@ -101,3 +101,13 @@ No frames, a negative or nonfinite duration or a nonfinite `ms` throws `RangeErr
 game coordinates for turns of 0, 90 or -90 degrees. Pass a measured canvas box in client CSS
 pixels with finite, positive width and height. Defer mapping while either measured span is zero.
 The result is unclamped, including points outside the canvas.
+
+`pageRectToFrame(turn, frameBox, rect)` in the same module maps a box drawn on the page into the
+page frame's own axes, from the frame's top-left. Turned, its width and height swap.
+`runtime/web/view/dom/frameAxes` applies it to the DOM. `readFrameTurn(document)` is the turn
+`<body>` is drawn at, read from its computed transform, so it holds before `watchFrameTurn` marks
+`<html>` and in a game that does not watch the turn. `readFrameAxes(document)` takes the turn and
+`<body>`'s drawn box once per measurement pass, and `frameBox(axes, element)` is the element's
+`getBoundingClientRect` in the frame's axes. Only lengths and offsets between boxes read with the
+same axes are meaningful. Kit layout measurements that read drawn boxes (`measureFormRowPaint`
+and `createPressContext`'s `apply`) use it, so a turned frame measures as an unturned one.

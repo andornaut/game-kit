@@ -7,18 +7,40 @@ import { measureFormRowPaint } from "./formRowInk.ts";
 const rule = { holdMs: 500, slopPx: 5 };
 const FACE = { ascent: 0.8, descent: 0.2 } as const;
 
-function placeBox(element: Element, top: number, height: number): void {
+function drawBox(element: Element, box: { height: number; width: number; x: number; y: number }) {
   vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
-    bottom: top + height,
-    height,
-    left: 0,
-    right: 100,
+    ...box,
+    bottom: box.y + box.height,
+    left: box.x,
+    right: box.x + box.width,
     toJSON: () => ({}),
-    top,
-    width: 100,
-    x: 0,
-    y: top,
+    top: box.y,
   });
+}
+
+// The page frame as frameTurnLandscapeGame.css draws it on a 390x844 portrait page, <body> turned
+// by 90 about its top-left onto the page, or unturned.
+let turned = false;
+function turnFrame(): void {
+  turned = true;
+  const read = window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) =>
+    target === document.body
+      ? ({ transform: "matrix(0, 1, -1, 0, 390, 0)" } as CSSStyleDeclaration)
+      : read(target, pseudo),
+  );
+  drawBox(document.body, { height: 844, width: 390, x: 0, y: 0 });
+}
+
+// A box 100 wide from the frame's left edge, top to top + height down the frame, drawn on the
+// page: turned by 90, the frame's x runs down the page and its y from right to left.
+function placeBox(element: Element, top: number, height: number): void {
+  drawBox(
+    element,
+    turned
+      ? { height: 100, width: height, x: 390 - top - height, y: 0 }
+      : { height, width: 100, x: 0, y: top },
+  );
 }
 
 // Every glyph run's ink reaches 8 above its baseline and 2 below.
@@ -60,6 +82,7 @@ function switchRow() {
 }
 
 afterEach(() => {
+  turned = false;
   document.body.replaceChildren();
   vi.restoreAllMocks();
 });
@@ -76,6 +99,17 @@ describe("measureFormRowPaint", () => {
       valueHeight: 25,
     });
     expect(fonts.every((font) => font.includes("10px"))).toBe(true);
+  });
+
+  it("measures a row in a turned frame in the frame's axes", () => {
+    turnFrame();
+    const row = switchRow();
+    const { context } = measure();
+    expect(measureFormRowPaint({ fontFace: FACE, measure: context, unit: 2 }, row)).toEqual({
+      ink: { controlStateInsetPx: 3, labelNoteInsetPx: 6 },
+      painted: { bottom: 32, top: 6 },
+      valueHeight: 25,
+    });
   });
 
   it("skips a hidden note and an empty state word", () => {

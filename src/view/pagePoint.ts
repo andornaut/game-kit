@@ -35,3 +35,27 @@ export function pageToGame(
     y: ((client.y - canvasBox.y) * gameSize.height) / canvasBox.height,
   };
 }
+
+// A box drawn on the page, in client pixels, in the page frame's own axes: frameBox is the
+// frame's box on the page (its getBoundingClientRect), turned by turn, and the result is placed
+// from the frame's own top-left, which the turn puts at frameBox's top-right turned by 90 and its
+// bottom-left turned by -90. Turned, the box's width and height swap. Lengths keep their scale.
+export function pageRectToFrame(turn: FrameTurn, frameBox: Rect, rect: Rect): Rect {
+  if (turn === 90) {
+    return {
+      height: rect.width,
+      width: rect.height,
+      x: rect.y - frameBox.y,
+      y: frameBox.x + frameBox.width - (rect.x + rect.width),
+    };
+  }
+  if (turn === -90) {
+    return {
+      height: rect.width,
+      width: rect.height,
+      x: frameBox.y + frameBox.height - (rect.y + rect.height),
+      y: rect.x - frameBox.x,
+    };
+  }
+  return { height: rect.height, width: rect.width, x: rect.x - frameBox.x, y: rect.y - frameBox.y };
+}

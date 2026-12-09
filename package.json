@@ -262,6 +262,7 @@
     "./runtime/web/ui/dom/uiTheme.css": "./src/web/ui/dom/uiTheme.css",
     "./runtime/web/ui/dom/vectorChrome": "./src/web/ui/dom/layout/vectorChrome.ts",
     "./runtime/web/ui/dom/viewUnits": "./src/web/ui/dom/viewUnits.ts",
+    "./runtime/web/view/dom/frameAxes": "./src/web/view/dom/frameAxes.ts",
     "./runtime/web/view/dom/watchFrameTurn": "./src/web/view/dom/watchFrameTurn.ts",
     "./runtime/web/view/frameTurn": "./src/web/view/frameTurn.ts",
     "./runtime/web/view/frameTurnLandscapeGame.css": "./src/web/view/frameTurnLandscapeGame.css",

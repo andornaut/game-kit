@@ -1,4 +1,5 @@
 import type { FormRowPaintedBounds } from "../../../../ui/layout/formRow.ts";
+import { type FrameAxes, frameBox, readFrameAxes } from "../../../view/dom/index.ts";
 import type { FormRowInkSpacing, FormRowView } from "./formRow.ts";
 
 // Measures a form row's painted text from its fonts, for the shared form spacing: the ink insets
@@ -9,6 +10,7 @@ import type { FormRowInkSpacing, FormRowView } from "./formRow.ts";
 // of each line box at (lineHeight + (ascent - descent) * fontSize) / 2; the first and last lines'
 // ink extents are those of the whole text (a note's own lines when it has more than one), which
 // can only overstate the paint. Measure after setInkSpacing for painted bounds that include it.
+// Boxes are measured in the page frame's axes (frameBox), so a turned frame measures as unturned.
 
 export interface FormRowInkContext {
   // A 2D context used only to measure text.
@@ -45,7 +47,12 @@ function shown(element: HTMLElement | undefined): element is HTMLElement {
   );
 }
 
-function textInk(context: FormRowInkContext, rowTop: number, element: HTMLElement): TextInk {
+function textInk(
+  context: FormRowInkContext,
+  axes: FrameAxes,
+  rowTop: number,
+  element: HTMLElement,
+): TextInk {
   const view = element.ownerDocument.defaultView!;
   const style = view.getComputedStyle(element);
   const fontSize = Number.parseFloat(style.fontSize);
@@ -55,7 +62,7 @@ function textInk(context: FormRowInkContext, rowTop: number, element: HTMLElemen
   const { ascent, descent } = context.fontFace;
   const parsedLine = Number.parseFloat(style.lineHeight);
   const lineHeight = Number.isFinite(parsedLine) ? parsedLine : fontSize * (ascent + descent);
-  const box = element.getBoundingClientRect();
+  const box = frameBox(axes, element);
   const lines = Math.max(1, Math.round(box.height / lineHeight));
   const { measure } = context;
   measure.font = [style.fontStyle, style.fontWeight, `${fontSize}px`, style.fontFamily]
@@ -67,7 +74,7 @@ function textInk(context: FormRowInkContext, rowTop: number, element: HTMLElemen
   const baseline = (lineHeight + (ascent - descent) * fontSize) / 2;
   const above = baseline - measure.measureText(firstText).actualBoundingBoxAscent;
   const below = lineHeight - baseline - measure.measureText(lastText).actualBoundingBoxDescent;
-  const top = box.top - rowTop;
+  const top = box.y - rowTop;
   return { above, below, bottom: top + lines * lineHeight - below, top: top + above };
 }
 
@@ -78,17 +85,19 @@ export function measureFormRowPaint(context: FormRowInkContext, row: FormRowView
   if (!Number.isFinite(unit) || unit <= 0) {
     throw new RangeError("unit must be a positive number of CSS px");
   }
-  const rowBox = row.element.getBoundingClientRect();
-  const label = shown(row.label) ? textInk(context, rowBox.top, row.label) : undefined;
-  const note = shown(row.note) ? textInk(context, rowBox.top, row.note) : undefined;
-  const state = shown(row.state) ? textInk(context, rowBox.top, row.state) : undefined;
+  const axes = readFrameAxes(row.element.ownerDocument);
+  const rowBox = frameBox(axes, row.element);
+  const label = shown(row.label) ? textInk(context, axes, rowBox.y, row.label) : undefined;
+  const note = shown(row.note) ? textInk(context, axes, rowBox.y, row.note) : undefined;
+  const state = shown(row.state) ? textInk(context, axes, rowBox.y, row.state) : undefined;
   const boxes = [row.element.querySelector(".ui-form-row-icon > *"), row.switch].flatMap(
     (element) => {
       if (element === null || element === undefined) {
         return [];
       }
-      const box = element.getBoundingClientRect();
-      return box.height > 0 ? [{ bottom: box.bottom - rowBox.top, top: box.top - rowBox.top }] : [];
+      const box = frameBox(axes, element);
+      const top = box.y - rowBox.y;
+      return box.height > 0 ? [{ bottom: top + box.height, top }] : [];
     },
   );
   const extents = [label, note, state, ...boxes].filter(
@@ -115,6 +124,6 @@ export function measureFormRowPaint(context: FormRowInkContext, row: FormRowView
   return {
     ink,
     painted: { bottom: Math.max(painted.bottom, painted.top), top: painted.top },
-    ...(valueShown ? { valueHeight: row.value.getBoundingClientRect().height / unit } : {}),
+    ...(valueShown ? { valueHeight: frameBox(axes, row.value).height / unit } : {}),
   };
 }

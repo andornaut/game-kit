@@ -14,6 +14,7 @@ import {
   separatePressAreas,
 } from "../../../../ui/actions/actionGroup.ts";
 import type { ButtonRole, ButtonSize } from "../../../../ui/actions/buttonLayout.ts";
+import { frameBox, readFrameAxes } from "../../../view/dom/index.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { layoutBorderBoxSize } from "../layoutSize.ts";
 import { readUnit } from "../viewUnits.ts";
@@ -758,12 +759,14 @@ export function createPressContext(root: HTMLElement): PressContext {
         return;
       }
       const unit = readUnit(root);
-      const origin = root.getBoundingClientRect();
-      // The layout box: as drawn, less each translate from element up to root's children.
+      const axes = readFrameAxes(root.ownerDocument);
+      const origin = frameBox(axes, root);
+      // The layout box: as drawn in the page frame's axes, less each translate from element up to
+      // root's children.
       const measure = (element: HTMLElement): Rect => {
-        const rect = element.getBoundingClientRect();
-        let left = rect.left - origin.left;
-        let top = rect.top - origin.top;
+        const rect = frameBox(axes, element);
+        let left = rect.x - origin.x;
+        let top = rect.y - origin.y;
         for (let node: HTMLElement | null = element; node !== null && node !== root;) {
           const [x, y] = translateOf(node);
           left -= x;
