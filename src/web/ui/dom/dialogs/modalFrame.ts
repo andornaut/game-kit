@@ -18,6 +18,7 @@ import {
   createActionGroup,
   type DomActionGroupContext,
 } from "../controls/actionGroup.ts";
+import { type ActionRoot, actionRootOf } from "../controls/actionRoot.ts";
 import { guardClicks, listenOutsideTaps, type PressGuard } from "../domPress.ts";
 import { focusDefault, focusTarget } from "../focusModality.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
@@ -177,8 +178,9 @@ export interface ModalFrameOpen {
 
 // The session is the frame's press gate: it accepts while shown, not inert, enabled, painted and,
 // with an input gate, its scope (or for a page, the gate) on top. While it does not, the card is
-// inert and hidden from assistive technology, and a modal frame is off the modal layer; it goes
-// back on when it accepts again.
+// inert and hidden from assistive technology, its live elements are inert, and a modal frame is
+// off the modal layer; it goes back on when it accepts again. Each state change, gate stack change
+// and close cancels the pending press of the action root owning the card and live elements.
 export interface ModalFrameSession {
   accepts(): boolean;
   // Capture on press or key down; the check also fails after any state change.
@@ -462,7 +464,35 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
     let focused = false;
     let scope: ModalInputScope | undefined;
     let closeLayer: (() => void) | undefined;
+    // The live elements the session made inert, never one the game made inert.
+    const marked = new Set<HTMLElement>();
     const eligible = () => alive && shown && !inert;
+    // Ends the pending press, hold and press paint of the action root owning the card and each
+    // live element. The root and its hold dispatcher end them on window blur and pagehide.
+    const cancelPresses = () => {
+      const roots = new Set<ActionRoot>();
+      for (const element of [card, ...(live ?? [])]) {
+        const owner = actionRootOf(element);
+        if (owner !== undefined) {
+          roots.add(owner);
+        }
+      }
+      for (const owner of roots) {
+        owner.cancel();
+      }
+    };
+    const markLive = (accepted: boolean) => {
+      for (const element of live ?? []) {
+        if (accepted) {
+          if (marked.delete(element)) {
+            element.inert = false;
+          }
+        } else if (!element.inert) {
+          marked.add(element);
+          element.inert = true;
+        }
+      }
+    };
     const owns = () => eligible() && (scope ?? input)?.accepts() !== false;
     const accepts = () => owns() && enabled && painted;
     const leaveLayer = () => {
@@ -480,12 +510,17 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       }
       root.hidden = !shown;
       card.inert = !accepted;
+      markLive(accepted);
       if (accepted) {
         card.removeAttribute("aria-hidden");
       } else {
         card.setAttribute("aria-hidden", "true");
         const active = document.activeElement;
-        if (active !== null && active !== card && card.contains(active)) {
+        if (
+          active !== null &&
+          active !== card &&
+          [card, ...(live ?? [])].some((element) => element.contains(active))
+        ) {
           (active as HTMLElement).blur();
         }
       }
@@ -518,6 +553,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
     const stops: (() => void)[] = [];
     const change = () => {
       revision += 1;
+      cancelPresses();
       if (!eligible()) {
         const closing = scope;
         scope = undefined;
@@ -581,11 +617,20 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         reveal.cancel();
       });
     }
-    // Synchronizes at once, and after every change of the gate's stack.
+    // Synchronizes at once, and after every change of the gate's stack, which also ends a press.
     if (input === undefined) {
       sync();
     } else {
-      stops.push(input.subscribe(sync));
+      let subscribed = false;
+      stops.push(
+        input.subscribe(() => {
+          if (subscribed && alive) {
+            cancelPresses();
+          }
+          sync();
+        }),
+      );
+      subscribed = true;
     }
     return {
       accepts,
@@ -594,6 +639,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         if (!alive) {
           return;
         }
+        cancelPresses();
         alive = false;
         session = undefined;
         stops.forEach((stop) => stop());
@@ -606,6 +652,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         root.hidden = false;
         card.inert = false;
         card.removeAttribute("aria-hidden");
+        markLive(true);
         if (hideBackdrop) {
           backdrop.hidden = false;
         }

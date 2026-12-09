@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createModalInputGate } from "../../../../input/modalInput.ts";
 import { createPressContext } from "../controls/actionGroup.ts";
+import { createActionRoot } from "../controls/actionRoot.ts";
 import { trackInputModality } from "../focusModality.ts";
 import {
   createModalFrame,
@@ -855,6 +856,103 @@ describe("createModalFrame sessions", () => {
     expect(clicked).toHaveBeenCalledTimes(2);
     session.close();
     layer.dispose();
+  });
+
+  it("keeps live elements inert while the session takes no input and returns them on close", () => {
+    const parts = page();
+    layOut(parts.frame, parts);
+    const companion = document.createElement("button");
+    parts.frame.element.append(companion);
+    const layer = createModalLayer(parts.root);
+    const gate = createModalInputGate();
+    const session = parts.frame.open({ input: gate, layer, live: [companion] });
+    expect(companion.inert).toBe(false);
+    for (const [off, on] of [
+      [() => session.setEnabled(false), () => session.setEnabled(true)],
+      [() => session.setInert(true), () => session.setInert(false)],
+      [() => session.setShown(false), () => session.setShown(true)],
+    ] as const) {
+      companion.focus();
+      off();
+      expect(companion.inert).toBe(true);
+      expect(document.activeElement).not.toBe(companion);
+      on();
+      expect(companion.inert).toBe(false);
+    }
+    const other = gate.open();
+    expect(companion.inert).toBe(true);
+    session.close();
+    expect(companion.inert).toBe(false);
+    other.close();
+    layer.dispose();
+  });
+
+  it("ends a press and hold on the card and live elements at each state and gate change", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const parts = page();
+    const root = createActionRoot(
+      {
+        current: () => true,
+        guard: { gate: { accepts: () => true, capture: () => () => true } },
+        holdMs: 500,
+        slopPx: () => 5,
+      },
+      parts.root,
+    );
+    const activate = vi.fn();
+    const keep = root.button({
+      content: { kind: "text", label: "Keep" },
+      getAction: () => ({ activate }),
+    });
+    const companion = root.button({
+      content: { kind: "text", label: "Map" },
+      getAction: () => ({ activate }),
+    });
+    parts.frame.content.append(keep.element);
+    parts.frame.element.append(companion.element);
+    layOut(parts.frame, parts);
+    const layer = createModalLayer(parts.root);
+    const gate = createModalInputGate();
+    const session = parts.frame.open({ input: gate, layer, live: [companion.element] });
+    const pointer = (type: string, target: HTMLElement) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          button: 0,
+          cancelable: true,
+          isPrimary: true,
+          pointerId: 3,
+          pointerType: "touch",
+        }),
+      );
+    let other: { close(): void } | undefined;
+    const changes = [
+      [() => session.setEnabled(false), () => session.setEnabled(true)],
+      [() => session.setInert(true), () => session.setInert(false)],
+      [() => session.setShown(false), () => session.setShown(true)],
+      [() => (other = gate.open()), () => other?.close()],
+    ] as const;
+    for (const control of [keep.element, companion.element]) {
+      for (const [change, restore] of changes) {
+        pointer("pointerdown", control);
+        expect(control.hasAttribute("data-ui-pressed")).toBe(true);
+        change();
+        expect(control.hasAttribute("data-ui-pressed")).toBe(false);
+        vi.advanceTimersByTime(500);
+        pointer("pointerup", control);
+        restore();
+      }
+    }
+    expect(activate).not.toHaveBeenCalled();
+    // Closing ends a press too.
+    pointer("pointerdown", keep.element);
+    session.close();
+    expect(keep.element.hasAttribute("data-ui-pressed")).toBe(false);
+    vi.advanceTimersByTime(500);
+    expect(activate).not.toHaveBeenCalled();
+    root.dispose();
+    layer.dispose();
+    vi.useRealTimers();
   });
 
   it("covers the viewport with its backdrop when asked", () => {
