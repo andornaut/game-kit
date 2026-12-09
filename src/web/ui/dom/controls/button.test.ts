@@ -989,3 +989,69 @@ it("discards owned paint when a button is repurposed or becomes unavailable", ()
   expect(view.element.hasAttribute("data-ui-pressed")).toBe(false);
   view.dispose();
 });
+
+it.each(["native-click", "pointer-release"] as const)(
+  "clears owned %s paint when the pointer leaves, cancels or leaves after a hold",
+  (activation) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const root = document.createElement("div");
+    const outside = document.createElement("span");
+    const activate = vi.fn();
+    const hold = vi.fn();
+    const view = createButton(document, {
+      content: { kind: "text", label: "Sound" },
+      getAction: () => ({ activate, hold }),
+      pressFeedback: "owned",
+      rule,
+    });
+    root.append(view.element, outside);
+    document.body.append(root);
+    const guard = { gate: createModalInputGate() };
+    const resolve = (target: EventTarget | null) =>
+      target instanceof Node && view.element.contains(target) ? view.holdAction() : null;
+    const stop = bindHoldActions(
+      activation === "native-click"
+        ? { guard, resolve }
+        : { activation, guard, resolve, resolvePointer: (event) => resolve(event.target) },
+      root,
+    );
+    const send = (type: string, target: Element = view.element, init: PointerEventInit = {}) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          isPrimary: true,
+          pointerId: 7,
+          pointerType: "mouse",
+          ...init,
+        }),
+      );
+    const pressed = () => view.element.hasAttribute("data-ui-pressed");
+    try {
+      send("pointerdown");
+      expect(pressed()).toBe(true);
+      send("pointermove", outside);
+      send("pointerout", view.element, { relatedTarget: outside });
+      expect(pressed()).toBe(false);
+      send("pointerup", outside);
+      expect(activate).not.toHaveBeenCalled();
+
+      send("pointerdown");
+      expect(pressed()).toBe(true);
+      send("pointercancel");
+      expect(pressed()).toBe(false);
+
+      send("pointerdown");
+      vi.advanceTimersByTime(rule.holdMs);
+      expect(hold).toHaveBeenCalledOnce();
+      expect(pressed()).toBe(true);
+      send("pointermove", outside);
+      expect(pressed()).toBe(false);
+      send("pointerup", outside);
+      expect(activate).not.toHaveBeenCalled();
+    } finally {
+      stop();
+      view.dispose();
+    }
+  },
+);
