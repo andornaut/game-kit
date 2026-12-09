@@ -1,4 +1,5 @@
 import type { Point, Rect } from "../rect.ts";
+import { placeArea, viewScale } from "./playView.ts";
 
 type Size = Readonly<Pick<Rect, "height" | "width">>;
 
@@ -28,7 +29,7 @@ export interface RenderFit {
 
 // Fits base (logical pixels) to css (CSS pixels) with a backing r device pixels per CSS pixel.
 export function renderFit(base: Size, r: number, css: Size): RenderFit {
-  const fit = Math.min(css.width / base.width, css.height / base.height);
+  const fit = viewScale(base, css);
   const zoom = r * fit;
   return {
     backing: { height: Math.round(css.height * r), width: Math.round(css.width * r) },
@@ -41,14 +42,9 @@ export function renderFit(base: Size, r: number, css: Size): RenderFit {
 
 // The fitted view in the backing, in whole device pixels: fit.view's size at the backing's top,
 // centred across with Math.floor, so an odd spare pixel goes to the right bar. A camera's
-// viewport.
+// viewport: playView's "top" placement in device pixels.
 export function topCentredViewport(fit: RenderFit): Rect {
-  return {
-    height: fit.view.height,
-    width: fit.view.width,
-    x: Math.floor((fit.backing.width - fit.view.width) / 2),
-    y: 0,
-  };
+  return placeArea("top", fit.backing, fit.view);
 }
 
 // The whole backing in logical pixels, at fit.zoom: what a camera at that zoom over the whole

@@ -59,7 +59,7 @@ For the retired aliases, use `runtime/<legacy-path>` except for the build and te
 | `build/hashedIconsPlugin`     | `web/pwa/vite/hashedIconsPlugin`         |
 | `build/precachePlugin`        | `web/pwa/vite/precachePlugin`            |
 
-The test paths replace only the `testing/` prefix. The paths `test/storageFixture`, `test/dom/failingLocalStorage`, `test/phaser/sceneStub` and `test/phaser/loaderStub` map to their implementations.
+The test paths replace only the `testing/` prefix. The paths `test/storageFixture`, `test/dom/failingLocalStorage`, `test/layoutViews`, `test/phaser/sceneStub` and `test/phaser/loaderStub` map to their implementations.
 
 Import the `RgbaImage` type from `@andornaut/art-kit/build/rgbaImage`. See the [0.110.0 migration](../reference/migrations.md#pager-press-feedback-and-rgba-helpers-in-01100) for raster helpers. Build manifest construction and validation use `build/buildManifest`. Import `isBuildId` from `build/buildVersion` and installed-build contracts from `runtime/web/pwa/buildContract`.
 

@@ -218,6 +218,7 @@ for (const [canonical, legacy] of [
   ['build/precacheList', 'web/pwa/precacheList'],
   ['test/storageFixture', 'testing/storageFixture'],
   ['test/dom/failingLocalStorage', 'testing/dom/failingLocalStorage'],
+  ['test/layoutViews', 'testing/layoutViews'],
   ['test/phaser/loaderStub', 'testing/phaser/loaderStub'],
   ['test/phaser/sceneStub', 'testing/phaser/sceneStub'],
 ]) {
@@ -247,6 +248,9 @@ assert.throws(() => import.meta.resolve('@andornaut/game-kit/web/crash/dom/crash
 assert.equal(clamp(0,1,2), 1);
 assert.equal(renderPolicy({'default-src': ["'self'"]}), "default-src 'self'");
 assert.equal(frameTurnFor('landscape', true, 'portrait-secondary'), -90);
+const { edgeOffsets } = await import('@andornaut/game-kit/runtime/view/playView');
+const { NOTCHED_PHONE } = await import('@andornaut/game-kit/test/layoutViews');
+assert.deepEqual(edgeOffsets({ ...NOTCHED_PHONE.landscape.insets, right: 0 }), NOTCHED_PHONE.landscape.insets);
 for (const sheet of ['frameTurnLandscapeGame.css', 'frameTurnPortraitGame.css']) {
   assert.ok(import.meta.resolve('@andornaut/game-kit/runtime/web/view/' + sheet).endsWith('/dist/web/view/' + sheet));
 }
