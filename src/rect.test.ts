@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { clamp01 } from "./numbers.ts";
 import {
+  centredAt,
   clampInto,
   containsPoint,
   type EdgeBox,
@@ -312,5 +313,37 @@ describe("segmentDistance", () => {
         );
       }
     }
+  });
+});
+
+// Verbatim game copies, the oracles, with Point as Vec and Size as its two fields.
+// Ada src/ui/sticks.ts centredAt.
+function adaCentredAt(centre: Vec, frame: number): Vec {
+  return { x: centre.x - (frame - 1) / 2, y: centre.y - (frame - 1) / 2 };
+}
+// Chibi src/ui/chrome/touchControls.ts centredAt.
+function chibiCentredAt(centre: Vec, frame: { height: number; width: number }): Vec {
+  return { x: centre.x - (frame.width - 1) / 2, y: centre.y - (frame.height - 1) / 2 };
+}
+
+describe("centredAt", () => {
+  it("matches Ada's square and Chibi's sized copies", () => {
+    for (const centre of [
+      { x: 0, y: 0 },
+      { x: 40, y: 17 },
+      { x: 12.5, y: -3.25 },
+    ]) {
+      for (const width of [1, 2, 7, 31, 32.5]) {
+        for (const height of [1, 9, 30]) {
+          expect(centredAt({ height, width }, centre)).toStrictEqual(
+            chibiCentredAt(centre, { height, width }),
+          );
+        }
+        expect(centredAt({ height: width, width }, centre)).toStrictEqual(
+          adaCentredAt(centre, width),
+        );
+      }
+    }
+    expect(centredAt({ height: 5, width: 31 }, { x: 40, y: 17 })).toEqual({ x: 25, y: 15 });
   });
 });

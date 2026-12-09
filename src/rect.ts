@@ -145,6 +145,12 @@ export function clampInto(rect: Rect, point: Point): Point {
   return { x: within(point.x, rect.x, rect.width), y: within(point.y, rect.y, rect.height) };
 }
 
+// The top-left of a frame of size whose centre pixel sits on centre: centre less (size - 1) / 2
+// on each axis, whole for an odd size.
+export function centredAt(size: Readonly<Pick<Rect, "height" | "width">>, centre: Point): Point {
+  return { x: centre.x - (size.width - 1) / 2, y: centre.y - (size.height - 1) / 2 };
+}
+
 // The distance from point to the segment from from to to: to the segment's nearest point, at
 // t = clamp01(((point - from) . (to - from)) / |to - from|^2) along it, or t = 0 for a
 // zero-length segment, as Math.hypot(point.x - from.x - t * dx, point.y - from.y - t * dy).
