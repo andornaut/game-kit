@@ -41,7 +41,7 @@ import {
 // and arranges in the choices' room; measureChoices gives its natural size. Each layout marks the
 // scroll columns (markScroller: the lead column and the choices, or the framed panel's lead column
 // and body), so a column whose content is taller reserves --ui-scroll-reserve at its end and one
-// without a focusable control of its own, such as the words, takes a place in the Tab order.
+// without a control in the Tab order of its own, such as the words, takes a place in the Tab order.
 
 export const DIALOGUE_PORTRAIT_CLASS = "ui-dialogue-portrait";
 export const DIALOGUE_SPEAKER_CLASS = "ui-dialogue-speaker";

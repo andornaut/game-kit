@@ -26,6 +26,12 @@ function overflow(scroller: HTMLElement, height: { content: number; reserved?: n
   });
 }
 
+// Lets the observers deliver the changes made so far.
+const settle = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 10);
+  });
+
 function scroller(): HTMLElement {
   const element = document.createElement("div");
   element.append(document.createElement("p"));
@@ -87,6 +93,43 @@ describe("markScroller", () => {
     overflow(element, { content: 80 });
     markScroller({}, element);
     expect(element.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("counts a control at a negative tabindex out of the Tab order", () => {
+    const element = scroller();
+    const row = document.createElement("button");
+    row.tabIndex = -1;
+    const custom = document.createElement("div");
+    custom.setAttribute("tabindex", "-2");
+    element.append(row, custom);
+    overflow(element, { content: 300 });
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("0");
+    custom.setAttribute("tabindex", "0");
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("counts only a hidden or inert element between the scroller and its control", () => {
+    // A dialog inert until its art paints holds the scroller and its rows alike.
+    const dialog = document.createElement("div");
+    dialog.toggleAttribute("inert", true);
+    const element = document.createElement("div");
+    const group = document.createElement("div");
+    group.append(document.createElement("button"));
+    element.append(group);
+    dialog.append(element);
+    document.body.append(dialog);
+    overflow(element, { content: 300 });
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("-1");
+    element.toggleAttribute("inert", true);
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("-1");
+    element.toggleAttribute("inert", false);
+    group.toggleAttribute("inert", true);
+    markScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("0");
   });
 
   it("sets or removes the ring room before it measures, and leaves it when not given", () => {
@@ -173,6 +216,69 @@ describe("bindScroller", () => {
     window.dispatchEvent(new Event("resize"));
     details.dispatchEvent(new Event("toggle"));
     expect(element.tabIndex).toBe(0);
+  });
+
+  it("keeps -1 for rows added under a dialog inert until it paints", async () => {
+    // A page's list: bound empty and detached, its rows appended, the page attached inert while
+    // its art loads, then accepted, which changes no hidden attribute.
+    const dialog = document.createElement("div");
+    const element = document.createElement("div");
+    overflow(element, { content: 80 });
+    const binding = bindScroller({ ringRoom: true }, element);
+    const content = document.createElement("div");
+    element.append(content);
+    const rows = Array.from({ length: 3 }, () => document.createElement("button"));
+    content.append(...rows);
+    dialog.append(element);
+    overflow(element, { content: 300 });
+    document.body.append(dialog);
+    dialog.toggleAttribute("inert", true);
+    await vi.waitFor(() => expect(element.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true));
+    expect(element.getAttribute("tabindex")).toBe("-1");
+    dialog.toggleAttribute("inert", false);
+    await settle();
+    expect(element.getAttribute("tabindex")).toBe("-1");
+    binding.dispose();
+  });
+
+  it("sets the stop again as rows move into or out of the Tab order, until dispose", async () => {
+    const element = scroller();
+    const rows = Array.from({ length: 2 }, () => document.createElement("button"));
+    for (const row of rows) {
+      row.tabIndex = -1;
+    }
+    element.append(...rows);
+    overflow(element, { content: 300 });
+    const binding = bindScroller({}, element);
+    expect(element.getAttribute("tabindex")).toBe("0");
+    rows[0]!.removeAttribute("tabindex");
+    await vi.waitFor(() => expect(element.getAttribute("tabindex")).toBe("-1"));
+    rows[0]!.disabled = true;
+    await vi.waitFor(() => expect(element.getAttribute("tabindex")).toBe("0"));
+    rows[1]!.tabIndex = 0;
+    await vi.waitFor(() => expect(element.getAttribute("tabindex")).toBe("-1"));
+    rows[1]!.toggleAttribute("inert", true);
+    await vi.waitFor(() => expect(element.getAttribute("tabindex")).toBe("0"));
+    rows[0]!.disabled = false;
+    await vi.waitFor(() => expect(element.getAttribute("tabindex")).toBe("-1"));
+    binding.dispose();
+    rows[0]!.disabled = true;
+    await settle();
+    expect(element.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("leaves a game's tabindex alone when rows change", async () => {
+    const element = scroller();
+    element.tabIndex = 0;
+    const row = document.createElement("button");
+    row.tabIndex = -1;
+    element.append(row);
+    overflow(element, { content: 300 });
+    const binding = bindScroller({}, element);
+    row.removeAttribute("tabindex");
+    await settle();
+    expect(element.getAttribute("tabindex")).toBe("0");
+    binding.dispose();
   });
 });
 
