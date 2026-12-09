@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Hosted dialogue panel region and speaker heading in 0.128.0
+
+- `createHostedDialoguePanel` takes `region`: the panel, or the named region, carries `data-ui-dialogue-region` (`DIALOGUE_REGION_ATTRIBUTE`) and shows the modal card's inset ring after a key. Delete game rules that remove the outline on that region.
+- Both dialogue panels take `speaker: { level }` (a whole number from 1 to 6, else `RangeError`) to make the speaker name a heading; the default stays a paragraph. Delete game `role="heading"` and `aria-level` writes on the speaker.
+- `words` is a paragraph the game fills with text or nodes (such as a span carrying a trimmed line); the panel never writes its children.
+
 ## HUD disc press areas, dialogue choices, scrollers, refits and held-key focus repeat in 0.127.0
 
 Breaking where noted below (refit triggers and errors, scroller keys, held-key repeats). Adopt 0.126.0 first or in the same commit.
