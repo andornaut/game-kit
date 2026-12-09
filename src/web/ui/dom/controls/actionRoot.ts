@@ -24,8 +24,8 @@ import { createPager, type PagerOptions, type PagerView } from "./pager.ts";
 // binding and whether one did. A root's dispose() ends the bindings it made; root-free bindings
 // (bindAction, bindActionView, bindHoldAction) last until their disposers. A nested root owns its
 // subtree. Every root above an element must still admit it. A native click that an element's own
-// listener answers (bindView, bindHoldAction, click: "element") passes the owning root's admission
-// in document capture first, as a root-built control's click does.
+// listener answers (bindView, bindActionView, bindHoldAction, click: "element") passes the owning
+// root's admission in document capture first, as a root-built control's click does.
 
 // The discrete controls assertBound requires to be bound, unless the context names its own.
 export const DISCRETE_CONTROLS = [
@@ -105,6 +105,11 @@ export interface RootControlOptions {
   readonly pointer?: "root" | "caller";
 }
 
+// What bindView and bindActionView take with a view: who owns its pointer presses.
+export type RootViewOptions = Pick<RootControlOptions, "pointer">;
+
+type ViewArguments = readonly [ActionView] | readonly [RootViewOptions, ActionView];
+
 export type RootButtonOptions = Omit<ButtonOptions, "pressFeedback" | "rule"> & RootControlOptions;
 export type RootCloseButtonOptions = Omit<CloseButtonOptions, "pressFeedback" | "rule"> &
   RootControlOptions;
@@ -122,8 +127,10 @@ export interface ActionRoot {
   // Registers action on element and answers its native clicks. One binding per element.
   bind(action: RootAction, element: HTMLElement): () => void;
   // Registers a kit view created elsewhere. Its own native click handler stays and runs only for
-  // a click the root admits, so the view acts as one the root built.
+  // a click the root admits, so the view acts as one the root built. options.pointer "caller"
+  // leaves its pointer taps and holds to the caller's own gesture; its keys stay the view's.
   bindView(view: ActionView): () => void;
+  bindView(options: RootViewOptions, view: ActionView): () => void;
   // The loading-failure and crash-screen port: binds their original element and action.
   readonly bindHoldAction: HoldActionBinding;
   button(options: RootButtonOptions): ButtonView;
@@ -311,11 +318,13 @@ function bindEntry(made: RootRecord | undefined, action: RootAction, element: HT
   return () => remove(entry);
 }
 
-function bindEntryView(made: RootRecord | undefined, view: ActionView): () => void {
+function bindEntryView(made: RootRecord | undefined, args: ViewArguments): () => void {
+  const [options, view]: readonly [RootViewOptions, ActionView] =
+    args.length === 1 ? [{}, args[0]] : args;
   const entry = add({
     element: view.element,
     ownClick: true,
-    pointer: "root",
+    pointer: options.pointer ?? "root",
     record: made,
     view,
   });
@@ -330,9 +339,12 @@ export function bindAction(action: RootAction, element: HTMLElement): () => void
 }
 
 // Registers a kit view with no root, keeping its native click handler: the nearest live action
-// root above it at each press dispatches its holds and keys and admits its clicks.
-export function bindActionView(view: ActionView): () => void {
-  return bindEntryView(undefined, view);
+// root above it at each press dispatches its holds and keys and admits its clicks. options.pointer
+// "caller" leaves its pointer taps and holds to the caller's own gesture, as bindView's does.
+export function bindActionView(view: ActionView): () => void;
+export function bindActionView(options: RootViewOptions, view: ActionView): () => void;
+export function bindActionView(...args: ViewArguments): () => void {
+  return bindEntryView(undefined, args);
 }
 
 // The root-free HoldActionBinding, for a control a Kit factory builds before its root exists:
@@ -585,9 +597,10 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
   })();
   const stopClicks = guardClicks(context.guard, root);
   // Refuses, before any element listener, a native click on an element-answered binding this root
-  // owns that it does not admit now, root-free or made by any root. Document capture also covers
-  // an element this root bound that is now outside every root, which a root-built control
-  // refuses through its action.
+  // owns that it does not admit now, root-free or made by any root, and a pointer click on a kit
+  // view whose pointer presses are the caller's, which its gesture already took. Document capture
+  // also covers an element this root bound that is now outside every root, which a root-built
+  // control refuses through its action.
   const admitOwnClick = (event: MouseEvent) => {
     const { target } = event;
     for (
@@ -598,10 +611,10 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
       const entry = node instanceof view.HTMLElement ? entries.get(node) : undefined;
       if (entry !== undefined) {
         if (
-          entry.ownClick &&
           answers(record, entry) &&
           (entry.action?.hitTarget !== "self" || node === target) &&
-          !live(entry)
+          ((entry.ownClick && !live(entry)) ||
+            (entry.view !== undefined && entry.pointer === "caller" && event.detail !== 0))
         ) {
           event.preventDefault();
           event.stopImmediatePropagation();
@@ -652,7 +665,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
         { activate: action.activate, available: action.available, click: "element" },
         action.element,
       ),
-    bindView: (kitView) => bindEntryView(record, kitView),
+    bindView: (...args: ViewArguments) => bindEntryView(record, args),
     button: (options) => {
       const { getAction, pointer, pressFeedback, ...rest } = options;
       return control({ getAction, pointer, pressFeedback }, (shared) =>

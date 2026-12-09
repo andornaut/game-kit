@@ -550,6 +550,44 @@ describe("createActionRoot", () => {
     expect(activate).toHaveBeenCalledOnce();
   });
 
+  it("leaves a caller-owned view's pointer presses to the caller and keeps its key action", () => {
+    const activate = vi.fn();
+    const view = (label: string) =>
+      createButton(document, {
+        content: { kind: "text", label },
+        getAction: () => ({ activate }),
+        rule: { holdMs: 500, slopPx: 5 },
+      });
+    // Bound before its root, as a scene's choice button is, and through a root and its factory.
+    const late = view("Choose");
+    const stop = bindActionView({ pointer: "caller" }, late);
+    host.append(late.element);
+    const root = actionRoot();
+    const bound = view("Pick");
+    root.bindView({ pointer: "caller" }, bound);
+    const built = root.button({
+      content: { kind: "text", label: "Play" },
+      getAction: () => ({ activate }),
+      pointer: "caller",
+    });
+    host.append(bound.element, built.element);
+    for (const element of [late.element, bound.element, built.element]) {
+      expect(root.resolveHold(element)).toBeNull();
+      expect(tap(element).defaultPrevented).toBe(true);
+      hold(element);
+      expect(activate).not.toHaveBeenCalled();
+      const key = root.resolveForeground(element)!;
+      expect(key.native).toBe(true);
+      key.activate();
+      click(element, 0);
+      expect(activate).toHaveBeenCalledTimes(2);
+      activate.mockClear();
+    }
+    stop();
+    root.bindView(late);
+    expect(root.resolveHold(late.element)).not.toBeNull();
+  });
+
   describe("pointer release", () => {
     let hit: Element | null;
     beforeEach(() => {
