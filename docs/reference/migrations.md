@@ -4,28 +4,28 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Shared game APIs in 0.124.0
+## Focus ring, switch centring and Cloudflare build in 0.125.0
 
-Mostly additions for games to adopt in place of local copies. These changes can affect an
-existing game:
+Breaking. Land Game Kit 0.125.0, `cloudflare.config.ts` and the Delivery Kit 10.0.0 delivery
+workflow pin in one commit; do not bump Game Kit alone.
 
-- Shortcut admission and foreground input default to `TEXT_ENTRY_RULES`, where the nearest
-  element with a `contenteditable` attribute decides, so a `contenteditable="false"` island
-  inside editable content takes keys. `TEXT_ENTRY_SELECTOR` remains for a game's own rules.
-- `hashedIconsPlugin` fails the build for an icon a page links or the web manifest names that
-  its list leaves out.
-- `securityHeadersPlugin` fails the build when two file rules set the same header on
-  overlapping paths. Remove the game's own `/.game-kit/archive-*` or other rules that repeat
-  `TRANSPORT_FILE_RULES` or `GAME_FILE_RULES`.
-- `rootRelativeUrls` also reads single-quoted and spaced attributes and CSS `url()`, so
-  `precachePlugin` checks those links in the game page too.
-- `gameViteConfig` sets `test.maxWorkers: 4` and inlines `@andornaut/game-kit` in Vitest.
-- `build/eslintBoundaries.mjs` needs the new optional peer `eslint-plugin-import-x` `^4.18.1`, which the games already pin.
-- `gitHead(dir)` returns a trimmed hash.
-- `ModalFrameSession.scope` is `ModalInputScope | undefined` rather than optional.
-- The crash screen takes its clipboard from `document.defaultView`; `CrashPage` no longer has
-  `navigator`, and "No clipboard here" and "Copy failed" are one message.
-- The Kit slider steps with A, D, H and L as well as the arrows, and Up and Down move focus off it.
+- `gameViteConfig` builds every game's site and any Worker with `@cloudflare/vite-plugin` into the
+  Cloudflare Build Output at `.cloudflare/output/v1/`. It no longer writes `dist/`.
+  `WORKER_ENVIRONMENT` is exported from `build/gameConfig`, beside `outsideEnvironment`. Every
+  game writes `cloudflare.config.ts` at its repository root with `defineConfig` from
+  `@cloudflare/config/public`, moving `accountId`, the Worker `name`, `compatibilityDate`,
+  `domains`, `workersDev`, `previewUrls` and `observability` from `wrangler.jsonc`; a game with a
+  Worker also sets `entrypoint` and `env: { ASSETS: bindings.assets() }`. A build without the file
+  fails and names the expected path.
+- `@cloudflare/vite-plugin` 2.0.1 and `@cloudflare/config` 1.0.0 are required peers; install them
+  as exact devDependencies.
+- Ignore `.cloudflare/` in Git, Prettier and ESLint in place of `dist/`, and point bundle checks,
+  `clean` (`rm -rf .cloudflare .wrangler`) and `preview` (`npm run build && vite preview`) at
+  `.cloudflare/output/v1/`; site files are in `workers/default/assets/`.
+- Deploy through Delivery Kit 10.0.0's default `build_output` (`.cloudflare/output/v1`), passing
+  only `worker_name`; remove `output_directory` and `wrangler_config`. A game that built its
+  Worker with its own Vite plugin deletes that plugin, `.assetsignore` and the Wrangler `main`
+  and `assets` settings.
 - Every Kit control draws the focus ring on keyboard focus (`:focus-visible`) and on no other
   state: up to three bands outside the control's edge, following its shape, drawn on the ring
   host's `::after` as spread shadows and as a `Highlight` outline in forced colours. New theme
@@ -55,6 +55,30 @@ existing game:
 - New `focusDefault` in `runtime/web/ui/dom/focusModality`. The modal layer, a modal frame's
   non-modal open and the crash screen focus their default control through it, so on a touch
   device nothing (in a modal layer card, the card itself) is focused until a key is pressed.
+
+## Shared game APIs in 0.124.0
+
+Mostly additions for games to adopt in place of local copies. These changes can affect an
+existing game:
+
+- Shortcut admission and foreground input default to `TEXT_ENTRY_RULES`, where the nearest
+  element with a `contenteditable` attribute decides, so a `contenteditable="false"` island
+  inside editable content takes keys. `TEXT_ENTRY_SELECTOR` remains for a game's own rules.
+- `hashedIconsPlugin` fails the build for an icon a page links or the web manifest names that
+  its list leaves out.
+- `securityHeadersPlugin` fails the build when two file rules set the same header on
+  overlapping paths. Remove the game's own `/.game-kit/archive-*` or other rules that repeat
+  `TRANSPORT_FILE_RULES` or `GAME_FILE_RULES`.
+- `rootRelativeUrls` also reads single-quoted and spaced attributes and CSS `url()`, so
+  `precachePlugin` checks those links in the game page too.
+- `gameViteConfig` sets `test.maxWorkers: 4` and inlines `@andornaut/game-kit` in Vitest.
+- `build/eslintBoundaries.mjs` needs the new optional peer `eslint-plugin-import-x` `^4.18.1`, which the games already pin.
+- `gitHead(dir)` returns a trimmed hash.
+- `ModalFrameSession.scope` is `ModalInputScope | undefined` rather than optional.
+- The crash screen takes its clipboard from `document.defaultView`; `CrashPage` no longer has
+  `navigator`, and "No clipboard here" and "Copy failed" are one message.
+- The Kit slider steps with A, D, H and L as well as the arrows, and Up and Down move focus off it.
+- The close button fills its face on focus and press and no longer dims its glyph.
 
 ## Shared convergence helpers in 0.123.0
 
