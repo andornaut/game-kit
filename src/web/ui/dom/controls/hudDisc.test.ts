@@ -218,8 +218,12 @@ describe("hudDisc.css", () => {
     expect(css).toMatch(
       /:where\(button\.ui-hud-disc:focus-visible\)::after \{[^}]*border-radius: 50%;/,
     );
+    // Unit conversions, the edge's default and the inset ring's floor are the only lengths.
     expect(
-      css.replace(/\*\s+-?1px\b/g, "").replaceAll("var(--ui-focus-ring-edge, 0px)", ""),
+      css
+        .replace(/\*\s+-?1px\b/g, "")
+        .replaceAll("var(--ui-focus-ring-edge, 0px)", "")
+        .replaceAll("max(0px, ", ""),
     ).not.toMatch(/\d(px|rem|em)\b/);
     // The pressed strip's own rules are checked below.
     for (const state of rules(css.replace(KEYFRAMES, "")).filter(

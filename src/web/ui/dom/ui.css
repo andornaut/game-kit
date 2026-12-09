@@ -96,6 +96,19 @@
   padding-inline-end: calc(var(--ui-scroll-reserve, 0) * var(--ui-unit, 1) * 1px);
 }
 
+/* A control in a marked scroller takes the focus ring's whole depth as its scroll margin, so the
+   browser scrolls it into view with an outside ring fully shown. */
+:where([data-ui-scrolls])
+  :where(a[href], button, input, select, summary, textarea, [contenteditable], [tabindex]) {
+  scroll-margin: calc(
+    (
+        var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +
+          var(--ui-focus-ring-3-width, 0)
+      ) *
+      var(--ui-unit, 1) * 1px
+  );
+}
+
 :where([data-ui-scrolls]:focus:not(:focus-visible)) {
   outline: none;
 }
@@ -218,7 +231,10 @@
 
 /* The inset ring under data-ui-focus-ring-inset (controls.css). */
 [data-ui-focus-ring-inset] .game-kit-graphics-status .game-kit-graphics-copy:focus-visible::after {
-  inset: 0;
+  inset: max(0px, calc(-1 * var(--ui-focus-ring-edge-top, var(--ui-focus-ring-edge, 0px))))
+    max(0px, calc(-1 * var(--ui-focus-ring-edge-right, var(--ui-focus-ring-edge, 0px))))
+    max(0px, calc(-1 * var(--ui-focus-ring-edge-bottom, var(--ui-focus-ring-edge, 0px))))
+    max(0px, calc(-1 * var(--ui-focus-ring-edge-left, var(--ui-focus-ring-edge, 0px))));
   box-shadow:
     inset 0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px)
       var(--ui-focus-ring-1-colour, Highlight),

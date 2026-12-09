@@ -141,6 +141,16 @@ describe("ui.css", () => {
     );
   });
 
+  it("keeps the focus ring's depth as the scroll margin of a marked scroller's controls", () => {
+    const rule =
+      /:where\(\[data-ui-scrolls\]\)\s*:where\([^)]*\[tabindex\]\) \{([^}]*)\}/.exec(css)?.[1] ??
+      "";
+    expect(rule.replace(/\s+/g, " ")).toContain(
+      "scroll-margin: calc( ( var(--ui-focus-ring-1-width, 2) + var(--ui-focus-ring-2-width, 0) +",
+    );
+    expect(rule).toContain("var(--ui-unit, 1) * 1px");
+  });
+
   it("draws a key's focus ring inside the scroller's edge and a pointer's none", () => {
     expect(css).toMatch(
       /:where\(\[data-ui-scrolls\]:focus:not\(:focus-visible\)\) \{\s*outline: none;/,

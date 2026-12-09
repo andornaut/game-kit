@@ -186,14 +186,19 @@ button.ui-standard-button:focus-visible > .ui-button-face:not(.ui-hud-disc-face)
 
 /* The inset ring, under FOCUS_RING_INSET_ATTRIBUTE (data-ui-focus-ring-inset) on an ancestor
    such as a scroller that clips its overflow: the same bands inside the host's edge, from the edge
-   in, so the clip never cuts them. Forced colours draw the whole depth inside the edge. */
+   in, so the clip never cuts them. A side whose edge is negative (a face smaller than its host)
+   starts the ring that far in, at the face, as the outside ring does. Forced colours draw the
+   whole depth inside the edge. */
 [data-ui-focus-ring-inset]
   button:is(.ui-control-button, .ui-button-face):not(.ui-hud-disc-face):focus-visible::after,
 [data-ui-focus-ring-inset]
   button.ui-standard-button:focus-visible
   > .ui-button-face:not(.ui-hud-disc-face)::after,
 [data-ui-focus-ring-inset] .ui-slider-row:focus-visible::after {
-  inset: 0;
+  inset: max(0px, calc(-1 * var(--ui-focus-ring-edge-top, var(--ui-focus-ring-edge, 0px))))
+    max(0px, calc(-1 * var(--ui-focus-ring-edge-right, var(--ui-focus-ring-edge, 0px))))
+    max(0px, calc(-1 * var(--ui-focus-ring-edge-bottom, var(--ui-focus-ring-edge, 0px))))
+    max(0px, calc(-1 * var(--ui-focus-ring-edge-left, var(--ui-focus-ring-edge, 0px))));
   box-shadow:
     inset 0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px)
       var(--ui-focus-ring-1-colour, Highlight),

@@ -319,9 +319,12 @@
 }
 
 /* The inset ring under data-ui-focus-ring-inset (controls.css): the bands inside the disc's
-   circle. */
+   circle, from a negative edge's depth in. */
 :where([data-ui-focus-ring-inset] button.ui-hud-disc:focus-visible)::after {
-  inset: 0;
+  inset: max(0px, calc(-1 * var(--ui-focus-ring-edge-top, var(--ui-focus-ring-edge, 0px))))
+    max(0px, calc(-1 * var(--ui-focus-ring-edge-right, var(--ui-focus-ring-edge, 0px))))
+    max(0px, calc(-1 * var(--ui-focus-ring-edge-bottom, var(--ui-focus-ring-edge, 0px))))
+    max(0px, calc(-1 * var(--ui-focus-ring-edge-left, var(--ui-focus-ring-edge, 0px))));
   box-shadow:
     inset 0 0 0 calc(var(--ui-focus-ring-1-width, 2) * var(--ui-unit, 1) * 1px)
       var(--ui-focus-ring-1-colour, Highlight),

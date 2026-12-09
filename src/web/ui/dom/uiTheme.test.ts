@@ -225,6 +225,13 @@ describe("kit focus rings", () => {
   const RING_INSET = `inset: ${(["top", "right", "bottom", "left"] as const)
     .map((side) => `calc(-1 * var(--ui-focus-ring-edge-${side}, var(--ui-focus-ring-edge, 0px)))`)
     .join(" ")};`;
+  // Inside the edge, a negative edge (a face smaller than its host) moves the ring in to the face.
+  const INSET_RING_INSET = `inset: ${(["top", "right", "bottom", "left"] as const)
+    .map(
+      (side) =>
+        `max(0px, calc(-1 * var(--ui-focus-ring-edge-${side}, var(--ui-focus-ring-edge, 0px))))`,
+    )
+    .join(" ")};`;
 
   it("draws the ring only on a keyboard-focused host's ::after, outside its edge", () => {
     const rings = rules.filter(({ body }) => body.includes("--ui-focus-ring-1-width"));
@@ -285,7 +292,7 @@ describe("kit focus rings", () => {
         );
         expect(insets.map(({ forced }) => forced).sort(), where(rule)).toEqual([false, true]);
         const [plain, forced] = [insets.find((r) => !r.forced)!, insets.find((r) => r.forced)!];
-        expect(plain.body).toContain("inset: 0;");
+        expect(plain.body).toContain(INSET_RING_INSET);
         expect(plain.body).toContain(`box-shadow: ${shadow};`);
         expect(forced.body).toContain("box-shadow: none;");
         expect(forced.body).toMatch(/outline-offset: calc\(.*-1px\);/);

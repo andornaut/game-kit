@@ -3,7 +3,9 @@
 // holding only text taller than its room and its footer one action: the body takes the reserve
 // as its end padding and a tab stop, Tab reaches it from the card before the footer, Down and Up
 // scroll it, a key's focus draws the focus ring inside its edge, and a body whose text fits is
-// no tab stop.
+// no tab stop. A body of buttons takes no tab stop, Tab scrolls each into view with its outside
+// ring whole, and a button's negative ring edges put its ring on its smaller face, outside and
+// under the inset ring.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -13,6 +15,7 @@ import { createServer } from "vite";
 const markup = `<!doctype html>
   <link rel="stylesheet" href="/src/web/ui/dom/ui.css?direct">
   <link rel="stylesheet" href="/src/web/ui/dom/controls/actionGroup.css?direct">
+  <link rel="stylesheet" href="/src/web/ui/dom/controls/controls.css?direct">
   <link rel="stylesheet" href="/src/web/ui/dom/dialogs/modalFrame.css?direct">
   <style>
     body { margin: 0; font: 400 16px/20px "Liberation Sans", sans-serif; }
@@ -21,6 +24,7 @@ const markup = `<!doctype html>
     .fixture-action { box-sizing: border-box; padding: 0; border: 0;
       font: 700 18px/22px "Liberation Sans", sans-serif; }
     .ui-modal-text { margin: 0; }
+    .fixture-row { display: block; width: 200px; height: 40px; margin: 0 0 8px; border: 0; }
   </style>
   <div class="ui-layer"><div id="cards"></div></div>`;
 
@@ -32,7 +36,11 @@ interface Body {
 
 interface Fixture {
   readonly body: () => Body;
-  readonly frame: { readonly body: HTMLElement; readonly card: HTMLElement };
+  readonly frame: {
+    readonly body: HTMLElement;
+    readonly card: HTMLElement;
+    readonly content: HTMLElement;
+  };
   readonly layout: (text: string) => Body;
   readonly ok: HTMLButtonElement;
 }
@@ -166,8 +174,76 @@ try {
     assert.deepEqual(short, { marked: false, paddingRight: "0px", tabIndex: null });
     await page.keyboard.press("Tab");
     assert.equal(await active(), "ok");
-    console.log(JSON.stringify({ browser: browser.version(), long, ring, short }, null, 1));
-    console.log("PASS modal body scroll: reserve, tab stop, keyboard scroll and inset focus ring");
+    // A body of buttons: no tab stop, and Tab brings each into view with its ring whole.
+    const rows = await page.evaluate(() => {
+      const { frame, layout } = (window as unknown as { fixture: Fixture }).fixture;
+      const list = Array.from({ length: 10 }, (_, index) => {
+        const row = document.createElement("button");
+        row.className = "ui-control-button fixture-row";
+        row.textContent = `Row ${index + 1}`;
+        return row;
+      });
+      frame.content.querySelector("p")!.after(...list);
+      const laidOut = layout("Rows");
+      frame.card.focus();
+      return laidOut;
+    });
+    assert.deepEqual(rows, { marked: true, paddingRight: "12px", tabIndex: null });
+    const clipped: string[] = [];
+    // Each Tab follows the last, so the steps run in order.
+    for (let row = 1; row <= 10; row += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await page.keyboard.press("Tab");
+      // eslint-disable-next-line no-await-in-loop
+      await page.waitForTimeout(50);
+      // eslint-disable-next-line no-await-in-loop
+      const shown = await page.evaluate(() => {
+        const { body } = (window as unknown as { fixture: Fixture }).fixture.frame;
+        const focused = document.activeElement as HTMLElement;
+        const ring = focused.getBoundingClientRect();
+        const room = body.getBoundingClientRect();
+        // The ring's two px past each edge, inside the body's box.
+        return {
+          label: focused.textContent,
+          whole: ring.top - 2 >= room.top - 0.5 && ring.bottom + 2 <= room.bottom + 0.5,
+        };
+      });
+      assert.equal(shown.label, `Row ${row}`);
+      if (!shown.whole) {
+        clipped.push(shown.label ?? "");
+      }
+    }
+    assert.deepEqual(clipped, [], "Tab scrolls each row into view with its ring whole");
+
+    // Negative edges ring a face smaller than its host, outside and under the inset ring.
+    const face = await page.evaluate(() => {
+      const { body } = (window as unknown as { fixture: Fixture }).fixture.frame;
+      const row = document.activeElement as HTMLElement;
+      for (const [side, length] of [
+        ["top", 4],
+        ["right", 6],
+        ["bottom", 4],
+        ["left", 6],
+      ] as const) {
+        row.style.setProperty(`--ui-focus-ring-edge-${side}`, `${-length}px`);
+      }
+      const inset = () => {
+        const style = getComputedStyle(row, "::after");
+        return [style.top, style.right, style.bottom, style.left].join(" ");
+      };
+      const outside = inset();
+      body.setAttribute("data-ui-focus-ring-inset", "");
+      const inside = inset();
+      body.removeAttribute("data-ui-focus-ring-inset");
+      return { inside, outside };
+    });
+    assert.deepEqual(face, { inside: "4px 6px 4px 6px", outside: "4px 6px 4px 6px" });
+    console.log(
+      JSON.stringify({ browser: browser.version(), face, long, ring, rows, short }, null, 1),
+    );
+    console.log(
+      "PASS modal body scroll: reserve, tab stop, keyboard scroll, inset ring, ring margin, face ring",
+    );
   } finally {
     await browser.close();
   }
