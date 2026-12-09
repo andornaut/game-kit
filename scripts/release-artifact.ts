@@ -777,7 +777,12 @@ try {
   close();
   assert.equal(hud.inert,false);
   assert.equal(other.inert,false);
-  assert.throws(()=>layer.open({isolation:'dialog',live:[hud]},dialog));
+  const closeLive=layer.open({isolation:'dialog',live:[hud]},dialog);
+  assert.equal(hud.inert,false);
+  assert.equal(other.inert,true);
+  closeLive();
+  assert.equal(other.inert,false);
+  assert.throws(()=>layer.open({isolation:'dialog',live:[dialog]},dialog),RangeError);
   assert.equal(layer.back(),false);
   const legacy=layer.open({},dialog);
   assert.equal(hud.inert,false);
