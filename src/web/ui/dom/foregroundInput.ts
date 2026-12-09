@@ -4,8 +4,9 @@ import {
   capturePressGuard,
   type PressGuard,
   type ShortcutEventOptions,
+  type ShortcutTargetEvent,
   type ShortcutTargetOptions,
-  TEXT_ENTRY_SELECTOR,
+  TEXT_ENTRY_RULES,
 } from "../../../input/index.ts";
 import { foregroundDirection, foregroundKeyAction, stepFocus } from "../../../ui/focusKeys.ts";
 import type { HoldAction } from "../../input/dom/index.ts";
@@ -90,12 +91,15 @@ const sliderOwns = ({ code, key }: { readonly code?: string; readonly key?: stri
   return direction === "left" || direction === "right";
 };
 
-// Controls that keep their own keys: editors for all but Tab, sliders for horizontal keys, and summaries
+const notTab = ({ key }: ShortcutTargetEvent) => key !== "Tab";
+// Controls that keep their own keys: editors for all but Tab, where the nearest element with a
+// contenteditable attribute decides as in shortcut admission, sliders for horizontal keys, and summaries
 // and links for their native confirmation.
 const NATIVE_TARGETS: ShortcutTargetOptions = {
   contentEditable: "admit",
   rules: [
-    { keys: ({ key }) => key !== "Tab", selector: `${TEXT_ENTRY_SELECTOR}, [role="textbox"]` },
+    ...TEXT_ENTRY_RULES.map((rule) => ({ ...rule, keys: notTab })),
+    { keys: notTab, selector: '[role="textbox"]' },
     { keys: sliderOwns, selector: '[role="slider"]' },
     {
       keys: ({ key }) => key === "Enter" || key === " " || key === "Spacebar",
@@ -103,6 +107,8 @@ const NATIVE_TARGETS: ShortcutTargetOptions = {
     },
   ],
 };
+// Text entry for a secondary press, with the same nearest-contenteditable decision.
+const TEXT_ENTRY_TARGETS: ShortcutTargetOptions = { contentEditable: "admit" };
 
 interface OwnedKey {
   readonly surface?: ForegroundSurface;
@@ -576,7 +582,7 @@ export function bindForegroundInput(
       surface === undefined ||
       !ready(surface) ||
       !inside(surface, target) ||
-      (target instanceof view.Element && target.closest(TEXT_ENTRY_SELECTOR))
+      !admitsShortcutTarget(TEXT_ENTRY_TARGETS, { target })
     ) {
       return;
     }

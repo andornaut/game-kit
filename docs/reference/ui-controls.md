@@ -15,7 +15,9 @@ when adopting the router.
 
 Arrows, WASD and HJKL move focus. A focused `role="slider"` keeps its horizontal keys, ArrowLeft and ArrowRight and the A, H, D and L positions (`KeyboardEvent.code`), and up and down keys move focus off it. Enter, Space, E and F invoke the focused eligible action.
 Editors, composition, native controls and keys explicitly reserved by the surface keep their own
-handling. Supply `preserveKey` where a control owns directional movement. Escape uses the top
+handling. Editors are text fields, selects, `[role="textbox"]` and editable content, where the
+nearest element with a `contenteditable` attribute decides, as in `TEXT_ENTRY_RULES`: a control in
+a `contenteditable="false"` island inside editable content takes keys and secondary presses. Supply `preserveKey` where a control owns directional movement. Escape uses the top
 surface's eligible Skip or dismissal. The game supplies the fallback and eligibility rules.
 
 Pass `classifySemanticKey` to replace the default logical press aliases. It reads a `ForegroundSemanticKey` with `code`, `key` and `shiftKey` and returns `"press"` for an alias or `undefined`. For example, `({ code }) => code === "KeyE" || code === "KeyF" ? "press" : undefined` follows physical keys across keyboard layouts. Classified aliases activate once on admitted keydown and can use Shift. Enter, Space, Tab, arrows and Escape keep their built-in handling. A classified physical alias takes precedence over a printable letter shortcut. Editing and composition keep their existing handling.

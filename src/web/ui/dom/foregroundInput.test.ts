@@ -274,6 +274,36 @@ describe("foreground input", () => {
     expect(document.activeElement).toBe(editor);
   });
 
+  it("lets the nearest contenteditable attribute decide text entry for keys and secondary presses", () => {
+    const { input, root } = fixture();
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    const island = document.createElement("span");
+    island.contentEditable = "false";
+    const nested = document.createElement("span");
+    nested.contentEditable = "true";
+    root.append(editor);
+    editor.append(island);
+    const free = control(island);
+    island.append(nested);
+    const typed = control(nested);
+    input.register({
+      resolve: (target) => [free, typed].find(({ element }) => element.contains(target as Node)),
+      root,
+    });
+
+    free.element.focus();
+    expect(key("e")).toBe(true);
+    expect(free.activate).toHaveBeenCalledOnce();
+    expect(pointer("pointerdown", free.element)).toBe(false);
+    expect(pointer("contextmenu", free.element)).toBe(true);
+    typed.element.focus();
+    expect(key("e")).toBe(false);
+    expect(typed.activate).not.toHaveBeenCalled();
+    expect(pointer("pointerdown", typed.element, { pointerId: 2 })).toBe(false);
+    expect(pointer("contextmenu", typed.element, { pointerId: 2 })).toBe(false);
+  });
+
   it("owns only eligible secondary gestures, including release on a removed action", () => {
     const { input, root } = fixture();
     const bottom = control(root);
