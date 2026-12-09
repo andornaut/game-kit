@@ -6,6 +6,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 ## HUD disc press areas in 0.127.0
 
+- A disc bound with `bindHudDiscHeld` carries `data-ui-hud-disc-held` (`HUD_DISC_HELD_ATTRIBUTE`) and `touch-action: none` on its button and press area (from `hudDisc.css`), so a browser pan no longer cancels a held touch that moves off the disc. Load `hudDisc.css` for held discs and remove game-side `touch-action` workarounds.
 - Extend a HUD disc press area past its face with `setHudDiscHitArea({ top, right, bottom, left }, disc)` (`runtime/web/ui/dom/hudDisc`, `--ui-hud-disc-hit-*` in base px) where the game places the disc itself; a disc in an action group keeps the group press area. The face, press dip, focus ring and layout are unchanged, and no existing disc changes. Delete game press shapes and canvas touch-role routing for discs this covers.
 
 ## Safe-area edges, play-view geometry, action root ancestry and press cue in 0.126.0
