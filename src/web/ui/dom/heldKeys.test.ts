@@ -38,6 +38,20 @@ describe("bindHeldKeys", () => {
     expect(held.has("KeyA")).toBe(false);
   });
 
+  it("passes each key down that newly holds its key to press", () => {
+    const held = createHeldKeys({ codes: new Set(["KeyA", "Space"]) });
+    const pressed: string[] = [];
+    const unbind = bindHeldKeys({ press: (event) => pressed.push(event.code), view: window }, held);
+    keyboard("keydown", "Space", document.body);
+    keyboard("keydown", "Space", document.body, true);
+    keyboard("keydown", "KeyQ", document.body);
+    keyboard("keydown", "KeyA", document.body);
+    keyboard("keyup", "Space", document.body);
+    keyboard("keydown", "Space", document.body);
+    expect(pressed).toEqual(["Space", "KeyA", "Space"]);
+    unbind();
+  });
+
   it("releases keys when the focus enters text entry, and on each reported change", () => {
     const held = createHeldKeys({ codes: new Set(["KeyA"]) });
     const host = document.createElement("div");

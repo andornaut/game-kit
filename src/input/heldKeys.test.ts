@@ -25,6 +25,23 @@ describe("createHeldKeys", () => {
     expect(keys.has("KeyA")).toBe(false);
   });
 
+  it("calls press once per press, for the key down that newly holds its key", () => {
+    const press = vi.fn((event: HeldKeyEvent) => {
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+    });
+    const keys = createHeldKeys({ accepts: (event) => event.code !== "KeyD", codes: CODES, press });
+    const first = key("Space");
+    keys.down(first);
+    keys.down(key("Space", { repeat: true }));
+    keys.down(key("Space"));
+    keys.down(key("KeyD"));
+    keys.down(key("KeyQ"));
+    expect(press.mock.calls).toEqual([[first]]);
+    keys.up({ code: "Space" });
+    keys.down(key("Space"));
+    expect(press).toHaveBeenCalledTimes(2);
+  });
+
   it("never revives a cleared key from its repeats", () => {
     const keys = createHeldKeys({ codes: CODES });
     keys.down(key("KeyD"));

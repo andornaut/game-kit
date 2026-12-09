@@ -27,6 +27,9 @@ export interface HeldKeysOptions {
   // The shortcut admission (admitsShortcutKey) at key down, and the target half at focus().
   // Default {}: composition, system modifiers, a prevented key, keyCode 229 and text entry reject.
   readonly admission?: ShortcutEventOptions & ShortcutTargetOptions;
+  // Called with each key down that newly holds its key, after its default is prevented: the first
+  // press, for an action that runs once per press.
+  readonly press?: (event: HeldKeyEvent) => void;
 }
 
 export interface HeldKeys {
@@ -45,7 +48,7 @@ export interface HeldKeys {
 }
 
 export function createHeldKeys(options: HeldKeysOptions): HeldKeys {
-  const { accepts, admission = {}, codes } = options;
+  const { accepts, admission = {}, codes, press } = options;
   const held = new Set<string>();
   return {
     clear: () => held.clear(),
@@ -62,6 +65,7 @@ export function createHeldKeys(options: HeldKeysOptions): HeldKeys {
         return false;
       }
       held.add(event.code);
+      press?.(event);
       return true;
     },
     focus(target) {
