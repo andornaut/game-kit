@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cutFrame, setNineSlice } from "./sheetFrames.ts";
+import { cutFrame, NINE_SLICE_PART_CLASS, nineSliceElements, setNineSlice } from "./sheetFrames.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -50,5 +50,34 @@ describe("setNineSlice", () => {
       element.style.getPropertyValue("--ui-button-pressed-image"),
       element.style.getPropertyValue("--ui-button-pressed-slice"),
     ]).toEqual(['url("blob:frame")', "3 5 6 4"]);
+  });
+});
+
+describe("nineSliceElements", () => {
+  it("places one part element per part, showing its art stretched to its box", () => {
+    const [corner, middle] = nineSliceElements(
+      document,
+      { frame: { x: 10, y: 20 }, sheet: { height: 32, width: 64 }, url: "blob:sheet" },
+      [
+        {
+          box: { height: 8, left: 0, top: 0, width: 8 },
+          from: { height: 4, width: 4, x: 0, y: 0 },
+        },
+        {
+          box: { height: 24, left: 8, top: 8, width: 84 },
+          from: { height: 4, width: 4, x: 4, y: 4 },
+        },
+      ],
+    );
+    expect(corner!.className).toBe(NINE_SLICE_PART_CLASS);
+    expect(corner!.style.backgroundImage).toBe('url("blob:sheet")');
+    expect(corner!.style.backgroundPosition).toBe("-20px -40px");
+    expect([
+      middle!.style.left,
+      middle!.style.top,
+      middle!.style.width,
+      middle!.style.height,
+    ]).toEqual(["8px", "8px", "84px", "24px"]);
+    expect(middle!.style.backgroundSize).toBe("1344px 192px");
   });
 });

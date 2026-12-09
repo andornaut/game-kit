@@ -138,7 +138,7 @@ const DIRECT_MODULES = {
     "vectorChrome",
   ],
   "ui/actions": ["actionGroup", "buttonLayout", "hitAreas", "hudDisc", "pager"],
-  "ui/layout": ["formRow", "layoutTree", "modalFrame", "slider"],
+  "ui/layout": ["formRow", "layoutTree", "modalFrame", "nineSlice", "slider"],
   "web/ui/dom": [
     "copyText",
     "domPress",

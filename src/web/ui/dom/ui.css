@@ -33,13 +33,22 @@
 
 /* A nine-slice frame from a sheet frame (sheetFrames). The game points --ui-frame-image and
    --ui-frame-slice at a frame's --<name>-image and --<name>-slice, and --ui-frame-width at the
-   whole-pixel edges (viewUnits slice()). */
+   whole-pixel edges: one for all (viewUnits slice()) or one per edge, top right bottom left
+   (viewUnits sliceWidths()). */
 .ui-frame {
   border-style: solid;
   border-width: var(--ui-frame-width, 0px);
   border-image-source: var(--ui-frame-image, none);
   border-image-slice: var(--ui-frame-slice, 0) fill;
   image-rendering: pixelated;
+}
+
+/* One part of a nine-slice drawn on the device-pixel grid (sheetFrames nineSliceElements). */
+.ui-nine-slice-part {
+  position: absolute;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
 /* A layer held hidden until its art decodes (imageReady). It keeps its layout and takes no

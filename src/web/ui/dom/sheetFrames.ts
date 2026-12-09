@@ -1,17 +1,16 @@
-import type { Rect } from "../../../rect.ts";
+import type { Point, Rect } from "../../../rect.ts";
+import {
+  type SliceInsets,
+  type SlicePart,
+  slicePartBackground,
+} from "../../../ui/layout/nineSlice.ts";
 
 // Sheet frames as CSS images. A packed sheet holds many frames, and CSS border-image and
 // background-image take a whole image, so each frame is cut out of the image source the game has
 // already loaded into its own blob: image (which a CSP img-src of 'self' blob: allows), with no
 // second download. ui.css .ui-frame draws a nine-slice frame from the custom properties set here.
 
-// A nine-slice frame's insets, in the frame's own pixels.
-export interface SliceInsets {
-  readonly bottom: number;
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-}
+export type { SliceInsets } from "../../../ui/layout/nineSlice.ts";
 
 // Cuts rect, in source pixels, out of source into its own PNG and returns its blob: URL, which the
 // caller revokes with URL.revokeObjectURL once nothing shows it. Rejects where the page has no 2D
@@ -48,4 +47,37 @@ export function setNineSlice(
   const { bottom, left, right, top } = frame.slice;
   element.style.setProperty(`--${name}-image`, `url("${frame.url}")`);
   element.style.setProperty(`--${name}-slice`, `${top} ${right} ${bottom} ${left}`);
+}
+
+export const NINE_SLICE_PART_CLASS = "ui-nine-slice-part";
+
+// One element per part (ui/layout/nineSlice nineSliceParts) of a frame at frame on the sheet image
+// at url, sheet's size: each NINE_SLICE_PART_CLASS, absolutely placed at its box in px and showing
+// its part of the art stretched to it (slicePartBackground), for the caller to put in a
+// positioned holder in the parts' units, such as a layer scaled to device pixels.
+export function nineSliceElements(
+  document: Document,
+  image: {
+    readonly frame: Point;
+    readonly sheet: { readonly height: number; readonly width: number };
+    readonly url: string;
+  },
+  parts: readonly SlicePart[],
+): HTMLElement[] {
+  return parts.map((part) => {
+    const element = document.createElement("span");
+    element.className = NINE_SLICE_PART_CLASS;
+    const { position, size } = slicePartBackground(image, part);
+    const { box } = part;
+    Object.assign(element.style, {
+      backgroundImage: `url("${image.url}")`,
+      backgroundPosition: position,
+      backgroundSize: size,
+      height: `${box.height}px`,
+      left: `${box.left}px`,
+      top: `${box.top}px`,
+      width: `${box.width}px`,
+    });
+    return element;
+  });
 }
