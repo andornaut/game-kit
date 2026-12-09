@@ -1,5 +1,5 @@
 import { fnv1a64 } from "../fnv1a64.ts";
-import { type Point, type Rect, rectsOverlap } from "../rect.ts";
+import { type Point, type Rect, rectContains, rectsOverlap } from "../rect.ts";
 import { popSearchEntry, pushSearchEntry } from "./searchHeap.ts";
 
 // A flyer's hitbox size and its offset from the actor position, in pixels; `speed` is
@@ -112,15 +112,6 @@ function finiteRect(rect: Readonly<Rect>): boolean {
   );
 }
 
-function inside(outer: Readonly<Rect>, rect: Readonly<Rect>): boolean {
-  return (
-    rect.x >= outer.x &&
-    rect.y >= outer.y &&
-    rect.x + rect.width <= outer.x + outer.width &&
-    rect.y + rect.height <= outer.y + outer.height
-  );
-}
-
 function validate<Id>(options: AirBuildOptions, profile: FlightProfile, area: AirArea<Id>): void {
   const { body } = profile;
   if (
@@ -152,7 +143,11 @@ function validate<Id>(options: AirBuildOptions, profile: FlightProfile, area: Ai
     throw new RangeError("An air build window must be finite");
   }
   for (const perch of area.perches) {
-    if (!inside(bounds, perch) || perch.width !== body.width || perch.height !== body.height) {
+    if (
+      !rectContains(bounds, perch) ||
+      perch.width !== body.width ||
+      perch.height !== body.height
+    ) {
       throw new RangeError(
         "Each perch must be a hitbox inside the bounds at the profile's body size",
       );
@@ -192,7 +187,7 @@ export function buildAirMap<Id>(
   const { body, speed } = profile;
   const { bounds } = area;
   const { window } = options;
-  const kept = (rect: Readonly<Rect>) => window === undefined || inside(window, rect);
+  const kept = (rect: Readonly<Rect>) => window === undefined || rectContains(window, rect);
   const step = profile.cell * options.tileSize;
   const columns =
     bounds.width >= body.width ? Math.floor((bounds.width - body.width) / step) + 1 : 0;

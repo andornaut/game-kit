@@ -1,4 +1,5 @@
 import { fnv1a64 } from "../fnv1a64.ts";
+import { clamp } from "../numbers.ts";
 import { insideWithin, overlapsWithin, type Point, type Rect } from "../rect.ts";
 import { popSearchEntry, pushSearchEntry } from "./searchHeap.ts";
 import {
@@ -213,9 +214,6 @@ function union3(a: Readonly<Rect> | undefined, b: Readonly<Rect>, c: Readonly<Re
 }
 function finite(...values: number[]): boolean {
   return values.every(Number.isFinite);
-}
-function clamp(low: number, high: number, value: number): number {
-  return Math.min(high, Math.max(low, value));
 }
 function commandCode(commands: readonly TraversalCommand[]): string {
   return commands.map((c) => (c.jump ? "LSR" : "lsr")[c.move + 1]).join("");
