@@ -512,6 +512,53 @@ function parentRoom(padding: "content" | "padding", unit: number, parent: HTMLEl
   return Math.max(0, Math.floor(inner / unit + 1e-6));
 }
 
+// A face to wrap: an action's element, the part of it measured (the element by default) and its
+// size in whole base px, undefined while the action is hidden.
+export interface WrapFace {
+  readonly element: HTMLElement;
+  readonly measure?: HTMLElement | undefined;
+  readonly size?: ButtonSize | undefined;
+}
+
+// face's height in whole base px at width, as group measures it (its measure()) with the face held
+// at width, its label wrapping there.
+function heightAt(
+  group: Pick<ActionGroupView, "element" | "measure">,
+  width: number,
+  face: Omit<WrapFace, "size">,
+): number {
+  const { style } = face.element;
+  const before = [style.getPropertyValue("width"), style.getPropertyPriority("width")] as const;
+  style.setProperty("width", `${width * readUnit(group.element)}px`, "important");
+  try {
+    return Math.max(1, group.measure([face.measure ?? face.element])[0]!.height);
+  } finally {
+    if (before[0] === "") {
+      style.removeProperty("width");
+    } else {
+      style.setProperty("width", ...before);
+    }
+  }
+}
+
+// The faces at most room across, in their order: a shown face wider than room takes room across at
+// the height group measures it there, its label wrapping; every other face keeps its size. The
+// faces are group's direct children, measured by its measure(), so a view whose measure() shows
+// the group first, such as a modal frame's footer, measures them before its first layout. This is
+// bindActionGroupFit's wrap, for a caller that arranges the group itself at a room it knows, such
+// as a dialogue panel's paging row.
+export function wrapFaces<F extends WrapFace>(
+  group: Pick<ActionGroupView, "element" | "measure">,
+  room: number,
+  faces: readonly F[],
+): F[] {
+  return faces.map((face) =>
+    face.size !== undefined && face.size.width > room
+      ? { ...face, size: { height: heightAt(group, room, face), width: room } }
+      : face,
+  );
+}
+
 // Fits group to its room: measures the shown faces, takes the room from the parent (or the
 // caller), lets the caller adjust the arrangement, and arranges or arranges as a grid; then again
 // on each window resize and options.events, each time the document's fonts finish loading
@@ -535,26 +582,6 @@ export function bindActionGroupFit(
   }
   const document = element.ownerDocument;
   let disposed = false;
-  // Action index's face height in whole base px at width, measured with the face held at width.
-  const heightAt = (current: readonly FitAction[], index: number, width: number): number => {
-    const action = current[index]!;
-    const unit = readUnit(element);
-    const { style } = action.element;
-    const before = [style.getPropertyValue("width"), style.getPropertyPriority("width")] as const;
-    element.setAttribute(ACTION_MEASURING_ATTRIBUTE, "");
-    style.setProperty("width", `${width * unit}px`, "important");
-    try {
-      const { height } = layoutBorderBoxSize(action.measure ?? action.element);
-      return Math.max(1, Math.ceil(height / unit - 1e-6));
-    } finally {
-      if (before[0] === "") {
-        style.removeProperty("width");
-      } else {
-        style.setProperty("width", ...before);
-      }
-      element.removeAttribute(ACTION_MEASURING_ATTRIBUTE);
-    }
-  };
   const fit = () => {
     const parent = element.parentElement;
     if (
@@ -585,13 +612,16 @@ export function bindActionGroupFit(
       typeof options.room === "function"
         ? options.room(shown)
         : parentRoom(options.room ?? "content", unit, parent);
-    const wrapped = measured.map((size, index) =>
-      options.wrap === true && size !== undefined && size.width > room
-        ? { height: heightAt(current, index, room), width: room }
-        : size,
-    );
+    const wrapped =
+      options.wrap === true
+        ? wrapFaces(
+            group,
+            room,
+            current.map((action, index) => ({ ...action, size: measured[index] })),
+          ).map(({ size }) => size)
+        : measured;
     const adjusted = options.adjust?.(wrapped, room, (index, width) =>
-      heightAt(current, index, width),
+      heightAt(group, width, current[index]!),
     );
     const faces = current.map((_, index) =>
       hidden[index] ? undefined : (adjusted?.sizes?.[index] ?? wrapped[index]),

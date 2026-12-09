@@ -33,6 +33,29 @@ function sized(element: HTMLElement, size: { height: number; width: number }): v
   );
 }
 
+// Gives button a layout box of natural size, and of height wrapped and the width it is held at
+// while a style width holds it narrower, as its label wraps there.
+function wrapping(
+  button: HTMLElement,
+  natural: { height: number; width: number },
+  wrapped: number,
+): void {
+  vi.spyOn(button, "getClientRects").mockReturnValue([natural] as unknown as DOMRectList);
+  const read = window.getComputedStyle.bind(window);
+  const previous = vi.mocked(window.getComputedStyle).getMockImplementation?.() ?? read;
+  vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) => {
+    if (target !== button) {
+      return previous(target, pseudo);
+    }
+    const held = button.style.width;
+    return {
+      boxSizing: "border-box",
+      height: `${held === "" ? natural.height : wrapped}px`,
+      width: held === "" ? `${natural.width}px` : held,
+    } as CSSStyleDeclaration;
+  });
+}
+
 // Gives column a viewport height and a content height, which the scroll reserve makes reserved
 // taller, as narrower text wraps to more lines.
 function overflow(column: HTMLElement, height: { content: number; reserved?: number }): void {
@@ -147,6 +170,18 @@ describe("createDialoguePanel", () => {
     view.layout(CONTEXT, { close, lead: 200 });
     expect(previous.style.getPropertyValue("--ui-action-width")).toBe("100");
     expect(next.style.getPropertyValue("--ui-action-x")).toBe(String(408 - 80));
+  });
+
+  it("wraps a Next wider than the footer's room at its width, stacking Previous over it", () => {
+    const { close, next, view } = panel();
+    wrapping(next, { height: 48, width: 500 }, 96);
+    const { footer, frame } = view.layout(CONTEXT, { close, lead: 200 });
+    expect(footer?.axis).toBe("stack");
+    // Each face across the 408 room, Previous over the wrapped Next, 8 apart.
+    expect(footer?.actions[0]).toMatchObject({ face: { height: 48, width: 408, x: 0, y: 0 } });
+    expect(footer?.actions[1]).toMatchObject({ face: { height: 96, width: 408, x: 0, y: 56 } });
+    expect(frame.footer?.height).toBe(152);
+    expect(next.style.width).toBe("");
   });
 
   it("puts the portrait on the speaker's side, page by page", () => {
@@ -276,6 +311,26 @@ describe("createHostedDialoguePanel", () => {
       hidden: true,
     });
     expect(view.element.style.getPropertyValue("--ui-dialogue-panel-gap")).toBe("16");
+  });
+
+  it("wraps a Next wider than the paging row at its width, the row stacking across it", () => {
+    const { next, previous, view } = hosted();
+    wrapping(next, { height: 48, width: 500 }, 96);
+    // 600 - 200 - 8 = 392 room beside the lead column.
+    const paging = view.layout({ lead: 200, width: 600 });
+    expect(paging.axis).toBe("stack");
+    expect(paging.actions[0]).toMatchObject({
+      face: { height: 48, width: 392, x: 0, y: 0 },
+      key: previous,
+    });
+    expect(paging.actions[1]).toMatchObject({
+      face: { height: 96, width: 392, x: 0, y: 56 },
+      key: next,
+    });
+    previous.hidden = true;
+    expect(view.layout({ lead: 200, width: 600 }).actions[1]).toMatchObject({
+      face: { height: 96, width: 392, x: 0, y: 0 },
+    });
   });
 
   it("lays out a first page, its hidden Previous unmeasured, with Next alone at the end", () => {

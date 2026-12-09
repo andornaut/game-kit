@@ -17,6 +17,7 @@ import {
   type DomAction,
   refitWithin,
   watchRefits,
+  wrapFaces,
 } from "./actionGroup.ts";
 
 function fixture() {
@@ -783,6 +784,35 @@ describe("bindActionGroupFit", () => {
     expect(value(back.element, "--ui-action-height")).toBe("40");
     fit.dispose();
     body.remove();
+  });
+
+  it("wraps only the faces wider than the room, measured by the group's view", () => {
+    const element = document.createElement("div");
+    const [wide, narrow, hidden, part] = ["Trade", "Leave", "Back", "Ask"].map((label) => {
+      const button = document.createElement("button");
+      button.textContent = label;
+      return button;
+    });
+    const widths: string[] = [];
+    // A view's measure(), as a modal frame's footer wraps its group's to show it first.
+    const measure = vi.fn((elements: readonly HTMLElement[]) =>
+      elements.map((face) => {
+        widths.push(`${face.textContent}:${(face === part ? wide! : face).style.width}`);
+        return { height: 72, width: 90 };
+      }),
+    );
+    const faces = wrapFaces({ element, measure }, 80, [
+      { element: wide!, measure: part!, size: { height: 48, width: 120 } },
+      { element: narrow!, size: { height: 48, width: 80 } },
+      { element: hidden! },
+    ]);
+    expect(faces.map(({ size }) => size)).toEqual([
+      { height: 72, width: 80 },
+      { height: 48, width: 80 },
+      undefined,
+    ]);
+    expect(widths).toEqual(["Ask:80px"]);
+    expect(wide!.style.width).toBe("");
   });
 
   it("lets the caller set the sizes, gap and axis from the measured faces", () => {

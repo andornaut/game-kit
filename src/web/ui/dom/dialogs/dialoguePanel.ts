@@ -1,5 +1,5 @@
 import type { ActionArrangement } from "../../../../ui/actions/actionGroup.ts";
-import { MODAL_FRAME } from "../../../../ui/layout/modalFrame.ts";
+import { MODAL_FRAME, modalFrameRooms } from "../../../../ui/layout/modalFrame.ts";
 import { textRoleClass } from "../../../../ui/uiTheme.ts";
 import {
   ACTION_CLASS,
@@ -9,6 +9,7 @@ import {
   createActionGroup,
   type DomActionGroupContext,
   type FitAction,
+  wrapFaces,
 } from "../controls/actionGroup.ts";
 import { markScroller } from "../controls/scroller.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
@@ -31,12 +32,14 @@ import {
 // a card or frame the game already has, which keeps its own header, footer and close; focus runs
 // the lead column, the choices, Previous, then Next; a paging host the game gives takes Previous
 // and Next out of the panel to the game's place for them. The game's buttons (createButton) decide
-// their own visibility: a hidden Previous, Next or Skip takes no place. setSide puts the portrait
-// on the speaker's side of the lead column, page by page. setChoices puts the page's choices in a
-// content-sized stack each layout measures and arranges in the choices' room. Each layout marks the
-// scroll columns (markScroller: the lead column and the choices, or the framed panel's lead column
-// and body), so a column whose content is taller reserves --ui-scroll-reserve at its end and one
-// without a focusable control of its own, such as the words, takes a place in the Tab order.
+// their own visibility: a hidden Previous, Next or Skip takes no place. A Previous or Next wider
+// than the paging row takes the row's width and wraps its label (wrapFaces), so the row stacks
+// with each face across it. setSide puts the portrait on the speaker's side of the lead column,
+// page by page. setChoices puts the page's choices in a content-sized stack each layout measures
+// and arranges in the choices' room. Each layout marks the scroll columns (markScroller: the lead
+// column and the choices, or the framed panel's lead column and body), so a column whose content
+// is taller reserves --ui-scroll-reserve at its end and one without a focusable control of its
+// own, such as the words, takes a place in the Tab order.
 
 export const DIALOGUE_PORTRAIT_CLASS = "ui-dialogue-portrait";
 export const DIALOGUE_SPEAKER_CLASS = "ui-dialogue-speaker";
@@ -232,18 +235,21 @@ function createChoiceStack(context: DialogueChoiceContext, column: HTMLElement):
 }
 
 // Previous at the row's start edge (secondary) and Next at its end (primary), each measured by
-// group while shown. A hidden one is not measured and takes no size, so it takes no place.
+// group while shown, at most row across: a face wider than the row takes the row's width and wraps
+// its label, at the height group measures it there, so the row stacks with each face across it.
+// A hidden one is not measured and takes no size, so it takes no place.
 function pagingActions(
-  group: Pick<ActionGroupView, "measure">,
+  context: { readonly group: Pick<ActionGroupView, "element" | "measure">; readonly row: number },
   previous: HTMLElement,
   next: HTMLElement,
 ): readonly ArrangeAction[] {
+  const { group, row } = context;
   const sized = (element: HTMLElement) =>
     element.hidden ? {} : { size: group.measure([element])[0]! };
-  return [
+  return wrapFaces(group, row, [
     { edge: "start", element: previous, role: "secondary", ...sized(previous) },
     { edge: "end", element: next, role: "primary", ...sized(next) },
-  ];
+  ]);
 }
 
 export function createDialoguePanel(
@@ -267,11 +273,18 @@ export function createDialoguePanel(
     layout(context, layoutParts = {}) {
       const { lead: leadHeight, skip: skipSize, ...frameParts } = layoutParts;
       const shownSkip = skip !== undefined && !skip.hidden;
+      // The footer's room comes from the frame context alone, so the paging faces wrap at it
+      // before the frame measures the footer.
+      const paging = pagingActions(
+        { group: frame.footer, row: modalFrameRooms(context).footer },
+        previous,
+        next,
+      );
       const place = () =>
         frame.layout(context, {
           ...frameParts,
           ...(shownSkip ? { end: { content: skip, ...skipSize } } : {}),
-          footer: { actions: pagingActions(frame.footer, previous, next) },
+          footer: { actions: paging },
           lead: {
             content: parts.lead,
             ...(leadHeight === undefined ? {} : { height: leadHeight }),
@@ -328,7 +341,8 @@ export interface HostedDialoguePanelView extends DialogueParts {
   // paging host's.
   readonly paging: ActionGroupView;
   // Measures the shown Previous and Next and places them in the room beside the lead column, or
-  // across the paging width in a paging host, arranges the choice stack in the choices' room and
+  // across the paging width in a paging host, a face wider than that row taking its width and
+  // wrapping its label, arranges the choice stack in the choices' room and
   // marks the lead column and choices that scroll. Lay out again after the page, the widths, the
   // buttons' visibility or the fonts change. Throws RangeError on lengths that are not whole
   // units, leave the paging row no room, or a paging width without a paging host or the reverse.
@@ -397,7 +411,7 @@ export function createHostedDialoguePanel(
           "A hosted dialogue panel needs whole lengths with room beside its lead",
         );
       }
-      const actions = pagingActions(paging, previous, next);
+      const actions = pagingActions({ group: paging, row }, previous, next);
       writeLayoutProperties(
         { "--ui-dialogue-lead": lead, "--ui-dialogue-panel-gap": gap },
         element,
