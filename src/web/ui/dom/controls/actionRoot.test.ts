@@ -1,0 +1,369 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createModalInputGate, type ModalInputGate } from "../../../../input/modalInput.ts";
+import {
+  type ActionRoot,
+  type ActionRootContext,
+  actionRootOf,
+  createActionRoot,
+} from "./actionRoot.ts";
+
+function pointer(type: string, target: EventTarget, init: PointerEventInit = {}) {
+  const event = new PointerEvent(type, {
+    bubbles: true,
+    button: 0,
+    cancelable: true,
+    clientX: 8,
+    clientY: 8,
+    isPrimary: true,
+    pointerId: 4,
+    pointerType: "mouse",
+    ...init,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function click(target: EventTarget, detail = 1) {
+  const event =
+    detail === 0
+      ? new MouseEvent("click", { bubbles: true, cancelable: true, detail })
+      : new PointerEvent("click", { bubbles: true, cancelable: true, detail, pointerId: 4 });
+  target.dispatchEvent(event);
+  return event;
+}
+
+// A short tap: down, up and the browser's click.
+function tap(target: EventTarget) {
+  pointer("pointerdown", target);
+  pointer("pointerup", target);
+  return click(target);
+}
+
+// A hold past holdMs, then its release and the browser's click.
+function hold(target: EventTarget) {
+  pointer("pointerdown", target);
+  vi.advanceTimersByTime(500);
+  pointer("pointerup", target);
+  return click(target);
+}
+
+let host: HTMLElement;
+let gate: ModalInputGate;
+let current: boolean;
+const roots: ActionRoot[] = [];
+
+function context(overrides: Partial<ActionRootContext> = {}): ActionRootContext {
+  return {
+    current: () => current,
+    guard: { gate },
+    holdMs: 500,
+    slopPx: () => 5,
+    ...overrides,
+  };
+}
+
+function actionRoot(element = host, overrides: Partial<ActionRootContext> = {}) {
+  const root = createActionRoot(context(overrides), element);
+  roots.push(root);
+  return root;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  host = document.createElement("div");
+  document.body.append(host);
+  gate = createModalInputGate();
+  current = true;
+});
+
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    root.dispose();
+  }
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
+
+describe("createActionRoot", () => {
+  it("taps and holds a pre-bound kit button once each and suppresses the held release", () => {
+    const root = actionRoot();
+    const activate = vi.fn();
+    const button = root.button({
+      content: { kind: "text", label: "Play" },
+      getAction: () => ({ activate }),
+    });
+    host.append(button.element);
+    expect(button.element.getAttribute("data-ui-press-feedback")).toBe("owned");
+    tap(button.element);
+    expect(activate).toHaveBeenCalledOnce();
+    expect(hold(button.element).defaultPrevented).toBe(true);
+    expect(activate).toHaveBeenCalledTimes(2);
+    click(button.element, 0);
+    expect(activate).toHaveBeenCalledTimes(3);
+  });
+
+  it("binds a caller action with its hold override and answers keyboard clicks", () => {
+    const root = actionRoot();
+    const element = document.createElement("div");
+    element.setAttribute("role", "button");
+    host.append(element);
+    const activate = vi.fn();
+    const held = vi.fn();
+    root.bind({ activate, available: () => true, hold: held }, element);
+    tap(element);
+    expect(activate).toHaveBeenCalledOnce();
+    hold(element);
+    expect(held).toHaveBeenCalledOnce();
+    expect(activate).toHaveBeenCalledOnce();
+    click(element, 0);
+    expect(activate).toHaveBeenCalledTimes(2);
+    expect(() => root.bind({ activate, available: () => true }, element)).toThrow(
+      "one action binding",
+    );
+  });
+
+  it("refuses clicks, holds and foreground actions while current is false", () => {
+    const root = actionRoot();
+    const activate = vi.fn();
+    const button = root.button({
+      content: { kind: "text", label: "Play" },
+      getAction: () => ({ activate }),
+    });
+    host.append(button.element);
+    current = false;
+    tap(button.element);
+    hold(button.element);
+    click(button.element, 0);
+    expect(activate).not.toHaveBeenCalled();
+    expect(root.resolveHold(button.element)).toBeNull();
+    expect(root.resolveForeground(button.element)).toBeNull();
+    current = true;
+    const action = root.resolveForeground(button.element)!;
+    expect(action.native).toBe(true);
+    current = false;
+    expect(action.available()).toBe(false);
+  });
+
+  it("reads the hold rule from the context at the pressed element and cancels past slop", () => {
+    const slopPx = vi.fn(() => 3);
+    const root = actionRoot(host, { slopPx });
+    const element = document.createElement("button");
+    host.append(element);
+    const activate = vi.fn();
+    root.bind({ activate, available: () => true }, element);
+    expect(root.resolveHold(element)?.rule).toEqual({ holdMs: 500, slopPx: 3 });
+    expect(slopPx).toHaveBeenCalledWith(element);
+    pointer("pointerdown", element);
+    pointer("pointermove", element, { clientX: 20 });
+    vi.advanceTimersByTime(500);
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it("calls beforeHold as a hold fires and cancels a pending hold on subscribe and hiding", () => {
+    let invalidate = () => undefined as void;
+    const beforeHold = vi.fn();
+    const root = actionRoot(host, {
+      beforeHold,
+      subscribe: (listener) => {
+        invalidate = listener;
+        return () => undefined;
+      },
+    });
+    const element = document.createElement("button");
+    host.append(element);
+    const activate = vi.fn();
+    root.bind({ activate, available: () => true }, element);
+    pointer("pointerdown", element);
+    vi.advanceTimersByTime(500);
+    expect(beforeHold).toHaveBeenCalledWith(element);
+    expect(activate).toHaveBeenCalledOnce();
+    pointer("pointerup", element);
+    pointer("pointerdown", element);
+    invalidate();
+    vi.advanceTimersByTime(500);
+    expect(activate).toHaveBeenCalledOnce();
+    pointer("pointerup", element);
+    pointer("pointerdown", element);
+    window.dispatchEvent(new Event("pagehide"));
+    vi.advanceTimersByTime(500);
+    expect(activate).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a nested root's subtree to it and holds it to every root above", () => {
+    const outer = actionRoot();
+    const inner = document.createElement("section");
+    host.append(inner);
+    let innerCurrent = true;
+    const nested = actionRoot(inner, { current: () => innerCurrent });
+    const element = document.createElement("button");
+    inner.append(element);
+    const activate = vi.fn();
+    nested.bind({ activate, available: () => true }, element);
+    expect(outer.resolveHold(element)).toBeNull();
+    expect(nested.resolveHold(element)).not.toBeNull();
+    expect(actionRootOf(element)).toBe(nested);
+    current = false;
+    expect(nested.resolveHold(element)).toBeNull();
+    current = true;
+    innerCurrent = false;
+    expect(nested.resolveHold(element)).toBeNull();
+    innerCurrent = true;
+    const shared = document.createElement("div");
+    const control = document.createElement("button");
+    shared.append(control);
+    inner.append(shared);
+    outer.bind({ activate, available: () => true }, control);
+    expect(outer.resolveHold(control)).toBeNull();
+    const release = outer.share(shared);
+    expect(outer.resolveHold(control)).not.toBeNull();
+    outer.assertBound();
+    release();
+    expect(() => outer.assertBound()).toThrow("another action root");
+  });
+
+  it("audits every discrete control in a subtree, attached or not", () => {
+    const root = actionRoot();
+    const panel = document.createElement("div");
+    const button = root.button({
+      content: { kind: "text", label: "Play" },
+      getAction: () => ({ activate: () => undefined }),
+    });
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    label.append(checkbox);
+    panel.append(button.element, label);
+    root.bind({ activate: () => undefined, available: () => true }, label);
+    root.assertBound(panel);
+    const stray = document.createElement("span");
+    stray.dataset.action = "stray";
+    panel.append(stray);
+    expect(() => root.assertBound(panel)).toThrow("no action binding");
+  });
+
+  it("frees its bindings on disposal", () => {
+    const root = actionRoot();
+    const activate = vi.fn();
+    const button = root.button({
+      content: { kind: "text", label: "Play" },
+      getAction: () => ({ activate }),
+    });
+    const element = document.createElement("button");
+    host.append(button.element, element);
+    root.bind({ activate, available: () => true }, element);
+    root.dispose();
+    tap(button.element);
+    tap(element);
+    expect(activate).not.toHaveBeenCalled();
+    expect(() => root.assertBound()).toThrow("disposed");
+    const next = actionRoot();
+    next.bind({ activate, available: () => true }, element);
+    tap(element);
+    expect(activate).toHaveBeenCalledOnce();
+  });
+
+  it("binds a pager's steps, a form row and a HUD disc", () => {
+    const root = actionRoot();
+    const state = { next: true, page: 0, pages: 2, previous: false };
+    const step = vi.fn();
+    const pager = root.pager({
+      countText: ({ page, pages }) => `${page + 1} / ${pages}`,
+      labels: { next: "Next", previous: "Previous" },
+      state: () => state,
+      step,
+    });
+    const run = vi.fn();
+    const row = root.formRow({ getAction: () => ({ activate: run }), label: "Sound" });
+    const disc = root.hudDisc({
+      getAction: () => ({ activate: run }),
+      name: "Use",
+      size: "small",
+      sizes: { small: { face: 24, icon: 16 } },
+    });
+    host.append(pager.element, row.element, disc.element);
+    hold(pager.next.element);
+    expect(step).toHaveBeenCalledExactlyOnceWith(1);
+    tap(row.element);
+    hold(disc.element);
+    expect(run).toHaveBeenCalledTimes(2);
+    root.assertBound();
+    pager.dispose();
+    expect(() => root.assertBound()).toThrow("no action binding");
+  });
+
+  it("binds a factory's original action without a second click listener", () => {
+    const root = actionRoot();
+    const element = document.createElement("button");
+    const activate = vi.fn();
+    element.addEventListener("click", activate);
+    host.append(element);
+    const stop = root.bindHoldAction({ activate, available: () => true, element });
+    tap(element);
+    expect(activate).toHaveBeenCalledOnce();
+    hold(element);
+    expect(activate).toHaveBeenCalledTimes(2);
+    stop();
+    expect(root.resolveHold(element)).toBeNull();
+  });
+
+  it("leaves pointer taps and holds of a caller-owned control to the caller", () => {
+    const root = actionRoot();
+    const element = document.createElement("button");
+    host.append(element);
+    const activate = vi.fn();
+    root.bind({ activate, available: () => true, pointer: "caller" }, element);
+    expect(root.resolveHold(element)).toBeNull();
+    tap(element);
+    expect(activate).not.toHaveBeenCalled();
+    click(element, 0);
+    expect(activate).toHaveBeenCalledOnce();
+  });
+
+  describe("pointer release", () => {
+    let hit: Element | null;
+    beforeEach(() => {
+      Object.defineProperty(document, "elementFromPoint", {
+        configurable: true,
+        value: () => hit,
+      });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(document, "elementFromPoint");
+    });
+
+    it("activates on release, maps a surface's point and consumes the owned click", () => {
+      const onPressChange = vi.fn();
+      const root = actionRoot(host, { pointerRelease: { onPressChange } });
+      const surface = document.createElement("div");
+      const chip = document.createElement("button");
+      surface.append(chip);
+      host.append(surface);
+      const select = vi.fn();
+      const run = vi.fn();
+      root.bind(
+        {
+          activate: select,
+          available: () => true,
+          hitTarget: "self",
+          resolvePointer: () => chip,
+        },
+        surface,
+      );
+      root.bind({ activate: run, available: () => true }, chip);
+      hit = surface;
+      // The release activates the mapped chip. The surface's own listener answers no pointer click.
+      tap(surface);
+      expect(run).toHaveBeenCalledOnce();
+      expect(select).not.toHaveBeenCalled();
+      expect(onPressChange).toHaveBeenNthCalledWith(1, chip);
+      expect(onPressChange).toHaveBeenLastCalledWith(null);
+      hit = chip;
+      expect(tap(chip).defaultPrevented).toBe(true);
+      expect(run).toHaveBeenCalledTimes(2);
+      click(chip, 0);
+      expect(run).toHaveBeenCalledTimes(3);
+    });
+  });
+});

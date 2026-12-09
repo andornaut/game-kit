@@ -1,0 +1,653 @@
+import type { PressGuard } from "../../../../input/index.ts";
+import {
+  bindHoldActions,
+  type HoldAction,
+  type HoldActionBinding,
+  type HoldActionsOptions,
+} from "../../../input/dom/index.ts";
+import { watchVisibilitySignals } from "../../../pwa/dom/visibility.ts";
+import { guardClicks } from "../domPress.ts";
+import type { ForegroundAction } from "../foregroundInput.ts";
+import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
+import { createFormRow, type FormRowOptions, type FormRowView } from "./formRow.ts";
+import { createHudDisc, type HudDiscOptions, type HudDiscView } from "./hudDisc.ts";
+import { createPager, type PagerOptions, type PagerView } from "./pager.ts";
+
+// One action root per game UI root: the single binding through which every discrete control
+// under it is pressed, tapped, held and confirmed from the keyboard. It installs the kit hold
+// dispatcher (holdActions) and the click guard (domPress guardClicks) on root, keeps an action
+// registry, and builds the kit's buttons, form rows, HUD discs and pagers already bound to it.
+// A nested root owns its subtree. Every root above an element must still admit it.
+
+// The discrete controls assertBound requires to be bound, unless the context names its own.
+export const DISCRETE_CONTROLS = [
+  "button",
+  'input:is([type="button" i], [type="submit" i], [type="reset" i], [type="checkbox" i], [type="radio" i])',
+  '[role="button"], [role="checkbox"], [role="radio"], [role="switch"]',
+  "[data-action]",
+].join(", ");
+
+export interface ActionRootPointerRelease {
+  // Observe presses on this target instead of root, such as the document for a canvas region.
+  readonly pointerTarget?: HTMLElement | Document;
+  // The bound element a press is on, null to refuse it, or undefined to hit-test its point.
+  readonly resolvePointer?: (event: PointerEvent) => HTMLElement | null | undefined;
+  // The pressed element while a press is owned, then null.
+  readonly onPressChange?: (element: HTMLElement | null) => void;
+}
+
+export interface ActionRootContext {
+  // The game's hold duration for every discrete control, in milliseconds.
+  readonly holdMs: number;
+  // The hold slop in client CSS px at element, read at each press.
+  readonly slopPx: (element: HTMLElement) => number;
+  // Whether element may act now: readiness, the current view and other caller admission.
+  readonly current: (element: HTMLElement) => boolean;
+  // Captured at pointerdown and held to release: clicks, foreground surfaces and holds.
+  readonly guard: PressGuard;
+  // Holds only, where the root admits a contact separately. Defaults to guard.
+  readonly holdGuard?: PressGuard;
+  readonly allowNonPrimaryTouch?: boolean;
+  // The root owns short releases as well as holds; native clicks then answer keys only.
+  readonly pointerRelease?: ActionRootPointerRelease;
+  // Reports scope and readiness changes; the root cancels its pending press on each.
+  readonly subscribe?: (invalidate: () => void) => () => void;
+  // Runs as a hold fires, before its action, such as to cancel a scene's own press.
+  readonly beforeHold?: (element: HTMLElement) => void;
+  // The selector assertBound audits. Defaults to DISCRETE_CONTROLS.
+  readonly discrete?: string;
+}
+
+// A caller action on an element that is not a kit control.
+export interface RootAction {
+  readonly activate: () => void;
+  readonly available: () => boolean;
+  // A different hold action. Omitted, a hold activates.
+  readonly hold?: () => void;
+  // Compared with Object.is. Defaults to the binding, so a rebound element is a new action.
+  readonly identity?: unknown;
+  readonly ownAriaDisabled?: HoldAction["ownAriaDisabled"];
+  readonly beginPressFeedback?: HoldAction["beginPressFeedback"];
+  // Who answers native clicks: a root listener (the default) or one the element already has.
+  readonly click?: "root" | "element";
+  // "caller": the caller's own gesture takes pointer taps and holds; keys still come here.
+  readonly pointer?: "root" | "caller";
+  // "self": presses on descendants are not this action's.
+  readonly hitTarget?: "descendants" | "self";
+  // Runs before a root-answered click activates; false refuses the click.
+  readonly admitClick?: (event: MouseEvent) => boolean;
+  // Pointer-release roots: maps a physical point in this element to a bound descendant, null
+  // to refuse, or undefined to keep the physical target.
+  readonly resolvePointer?: (
+    context: { readonly physicalTarget: Element },
+    event: PointerEvent,
+  ) => HTMLElement | null | undefined;
+}
+
+// A kit control view the root resolves through its own descriptors.
+export type ActionView = Pick<ButtonView, "element" | "foregroundAction" | "holdAction">;
+
+// What the pre-bound factories take in place of a rule: press paint and pointer ownership.
+export interface RootControlOptions {
+  // "manual": the caller paints presses through setPressed. Defaults to "owned".
+  readonly pressFeedback?: "manual" | "owned";
+  // "caller": the caller's own gesture takes pointer taps and holds, as RootAction.pointer.
+  readonly pointer?: "root" | "caller";
+}
+
+export type RootButtonOptions = Omit<ButtonOptions, "pressFeedback" | "rule"> & RootControlOptions;
+export type RootFormRowOptions = Omit<FormRowOptions, "pressFeedback" | "rule"> &
+  RootControlOptions;
+export type RootHudDiscOptions = Omit<HudDiscOptions, "pressFeedback" | "rule"> &
+  RootControlOptions;
+export type RootPagerOptions = Omit<PagerOptions, "pressFeedback" | "rule"> &
+  Pick<RootControlOptions, "pressFeedback">;
+
+export interface ActionRoot {
+  readonly element: HTMLElement;
+  // The root's guard, for the foreground surface that resolves through resolveForeground.
+  readonly guard: PressGuard;
+  // Registers action on element and answers its native clicks. One binding per element.
+  bind(action: RootAction, element: HTMLElement): () => void;
+  // Registers a kit view created elsewhere. Its own native click handler stays.
+  bindView(view: ActionView): () => void;
+  // The loading-failure and crash-screen port: binds their original element and action.
+  readonly bindHoldAction: HoldActionBinding;
+  button(options: RootButtonOptions): ButtonView;
+  formRow(options: RootFormRowOptions): FormRowView;
+  hudDisc(options: RootHudDiscOptions): HudDiscView;
+  pager(options: RootPagerOptions): PagerView;
+  // The hold descriptor for a press at target, for this root's dispatcher and its tests.
+  resolveHold(target: EventTarget | null): HoldAction | null;
+  // The foreground action at target: a ForegroundSurface's resolve.
+  resolveForeground(target: EventTarget): ForegroundAction | null;
+  // Throws unless every discrete control in subtree is bound to this root or a nested one.
+  assertBound(subtree?: HTMLElement): void;
+  // Lets scope, inside a nested root, belong to this root instead.
+  share(scope: HTMLElement): () => void;
+  // Ends the pending press after a scope or readiness change the root was not told about.
+  cancel(): void;
+  dispose(): void;
+}
+
+interface RootRecord {
+  active: boolean;
+  readonly api: ActionRoot;
+  readonly context: ActionRootContext;
+  readonly element: HTMLElement;
+}
+
+interface Entry {
+  readonly action?: RootAction;
+  readonly element: HTMLElement;
+  readonly pointer: "root" | "caller";
+  readonly record: RootRecord;
+  readonly view?: ActionView;
+}
+
+const records = new WeakMap<HTMLElement, RootRecord>();
+const shares = new WeakMap<HTMLElement, RootRecord>();
+const entries = new WeakMap<HTMLElement, Entry>();
+
+// The live root that owns element: the nearest shared scope or root above it.
+function owner(element: HTMLElement): RootRecord | undefined {
+  for (let node: HTMLElement | null = element; node !== null; node = node.parentElement) {
+    const record = shares.get(node) ?? records.get(node);
+    if (record !== undefined) {
+      return record.active ? record : undefined;
+    }
+  }
+  return undefined;
+}
+
+// Every root above element admits it.
+function allows(element: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node !== null; node = node.parentElement) {
+    const record = records.get(node);
+    if (
+      record !== undefined &&
+      (!record.active || !record.context.guard.gate.accepts() || !record.context.current(element))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function admits(record: RootRecord, element: HTMLElement): boolean {
+  return (
+    record.active &&
+    element.isConnected &&
+    record.element.contains(element) &&
+    owner(element) === record &&
+    element.closest("[hidden], [inert]") === null &&
+    allows(element)
+  );
+}
+
+function live(entry: Entry): boolean {
+  return entries.get(entry.element) === entry && admits(entry.record, entry.element);
+}
+
+// The root that owns element, if it is live.
+export function actionRootOf(element: HTMLElement): ActionRoot | undefined {
+  return owner(element)?.api;
+}
+
+function describe(control: HTMLElement): string {
+  return control.outerHTML.slice(0, 120);
+}
+
+export function createActionRoot(context: ActionRootContext, root: HTMLElement): ActionRoot {
+  const { holdMs } = context;
+  if (!Number.isFinite(holdMs) || holdMs < 0) {
+    throw new RangeError("Hold duration must be finite and nonnegative");
+  }
+  const document = root.ownerDocument;
+  const view = document.defaultView;
+  if (view === null) {
+    throw new Error("An action root requires a document window");
+  }
+  if (records.get(root)?.active === true || shares.has(root)) {
+    throw new Error("An element can hold one action root");
+  }
+  const bound = new Map<Entry, () => void>();
+  const scopes = new Set<HTMLElement>();
+  const { pointerRelease } = context;
+
+  const add = (entry: Entry, release = () => undefined): Entry => {
+    if (!record.active) {
+      throw new Error("The action root has been disposed");
+    }
+    if (entries.has(entry.element)) {
+      throw new Error("A control must have one action binding");
+    }
+    entries.set(entry.element, entry);
+    bound.set(entry, release);
+    return entry;
+  };
+  const remove = (entry: Entry) => {
+    const release = bound.get(entry);
+    if (release === undefined) {
+      return;
+    }
+    bound.delete(entry);
+    if (entries.get(entry.element) === entry) {
+      entries.delete(entry.element);
+    }
+    release();
+  };
+
+  // The nearest bound element at target inside this root, stopping at a nested root.
+  const find = (target: EventTarget | null): Entry | undefined => {
+    if (!(target instanceof view.Node)) {
+      return undefined;
+    }
+    const start = target instanceof view.HTMLElement ? target : target.parentElement;
+    for (
+      let node: HTMLElement | null = start;
+      node !== null && root.contains(node);
+      node = node.parentElement
+    ) {
+      const entry = entries.get(node);
+      if (entry !== undefined) {
+        return entry.record === record && (entry.action?.hitTarget !== "self" || node === target)
+          ? entry
+          : undefined;
+      }
+      if (node !== root && records.has(node)) {
+        return undefined;
+      }
+    }
+    return undefined;
+  };
+
+  const rule = (element: HTMLElement) => ({ holdMs, slopPx: context.slopPx(element) });
+  // A hold runs beforeHold, then its action while the binding is live.
+  const held = (entry: Entry, run: () => void) => () => {
+    context.beforeHold?.(entry.element);
+    if (live(entry)) {
+      run();
+    }
+  };
+
+  const resolveHold = (target: EventTarget | null): HoldAction | null => {
+    const entry = find(target);
+    if (entry === undefined || entry.pointer === "caller" || !live(entry)) {
+      return null;
+    }
+    const { action, element } = entry;
+    if (action === undefined) {
+      const descriptor = entry.view!.holdAction();
+      if (descriptor === null) {
+        return null;
+      }
+      return {
+        ...descriptor,
+        activate: () => {
+          if (live(entry)) {
+            descriptor.activate();
+          }
+        },
+        available: () => live(entry) && descriptor.available(),
+        hold: held(entry, descriptor.hold ?? descriptor.activate),
+        rule: rule(element),
+      };
+    }
+    const begin = action.beginPressFeedback;
+    return {
+      activate: () => {
+        if (live(entry) && action.available()) {
+          action.activate();
+        }
+      },
+      available: () => live(entry) && action.available(),
+      ...(begin === undefined
+        ? {}
+        : { beginPressFeedback: () => (live(entry) ? begin() : undefined) }),
+      element,
+      hold: held(entry, () => {
+        if (action.available()) {
+          (action.hold ?? action.activate)();
+        }
+      }),
+      identity: action.identity ?? entry,
+      ...(action.ownAriaDisabled === undefined ? {} : { ownAriaDisabled: action.ownAriaDisabled }),
+      rule: rule(element),
+    };
+  };
+
+  const resolveForeground = (target: EventTarget): ForegroundAction | null => {
+    const entry = find(target);
+    if (entry === undefined || !live(entry)) {
+      return null;
+    }
+    const { action, element } = entry;
+    if (action === undefined) {
+      const descriptor = entry.view!.foregroundAction();
+      return descriptor === null
+        ? null
+        : {
+            ...descriptor,
+            activate: () => {
+              if (live(entry)) {
+                descriptor.activate();
+              }
+            },
+            available: () => live(entry) && descriptor.available(),
+          };
+    }
+    const begin = action.beginPressFeedback;
+    return {
+      activate: () => {
+        if (live(entry) && action.available()) {
+          action.activate();
+        }
+      },
+      available: () => live(entry) && action.available(),
+      ...(begin === undefined
+        ? {}
+        : { beginPressFeedback: () => (live(entry) ? begin() : undefined) }),
+      element,
+      identity: action.identity ?? entry,
+      // A native button's Enter and Space become the click its listener answers.
+      ...(element instanceof view.HTMLButtonElement ? { native: true as const } : {}),
+    };
+  };
+
+  // A pointer-release press at its physical point, mapped through the nearest surface on it.
+  const resolvePointer = (event: PointerEvent): HoldAction | null => {
+    const chosen = pointerRelease?.resolvePointer?.(event);
+    if (chosen !== undefined) {
+      return chosen === null ? null : resolveHold(chosen);
+    }
+    const physical = document.elementFromPoint(event.clientX, event.clientY);
+    if (physical === null || !root.contains(physical)) {
+      return null;
+    }
+    for (
+      let node: HTMLElement | null =
+        physical instanceof view.HTMLElement ? physical : physical.parentElement;
+      node !== null && root.contains(node);
+      node = node.parentElement
+    ) {
+      const entry = entries.get(node);
+      const map = entry?.action?.resolvePointer;
+      if (entry !== undefined && map !== undefined) {
+        if (entry.record !== record || !live(entry)) {
+          return null;
+        }
+        const mapped = map({ physicalTarget: physical }, event);
+        if (mapped === undefined) {
+          break;
+        }
+        if (mapped === null || !live(entry) || !node.contains(mapped)) {
+          return null;
+        }
+        return resolveHold(mapped);
+      }
+      if (node !== root && records.has(node)) {
+        break;
+      }
+    }
+    return resolveHold(physical);
+  };
+
+  const bind = (action: RootAction, element: HTMLElement) => {
+    const entry: Entry = { action, element, pointer: action.pointer ?? "root", record };
+    const onClick = (event: MouseEvent) => {
+      if (
+        (action.hitTarget === "self" && event.target !== element) ||
+        (event.detail !== 0 && (pointerRelease !== undefined || entry.pointer === "caller")) ||
+        !live(entry) ||
+        !action.available() ||
+        action.admitClick?.(event) === false
+      ) {
+        return;
+      }
+      action.activate();
+    };
+    const listens = action.click !== "element";
+    add(entry, () => {
+      if (listens) {
+        element.removeEventListener("click", onClick);
+      }
+    });
+    if (listens) {
+      element.addEventListener("click", onClick);
+    }
+    return () => remove(entry);
+  };
+
+  // A kit control built on this root: its rule reads the slop at its element, and its action
+  // is the caller's only while the root admits the control.
+  const control = <View extends ActionView & { dispose(): void }>(
+    options: {
+      readonly getAction: ButtonOptions["getAction"];
+      readonly pointer: RootControlOptions["pointer"];
+      readonly pressFeedback: RootControlOptions["pressFeedback"];
+    },
+    create: (shared: Pick<ButtonOptions, "getAction" | "pressFeedback" | "rule">) => View,
+  ): View => {
+    // Filled once the view exists: construction reads neither.
+    const mounted: { element?: HTMLElement; entry?: Entry } = {};
+    const created = create({
+      getAction: (button) =>
+        mounted.entry !== undefined && live(mounted.entry) ? options.getAction(button) : null,
+      ...(options.pressFeedback === "manual" ? {} : { pressFeedback: "owned" as const }),
+      rule: {
+        holdMs,
+        get slopPx() {
+          return mounted.element === undefined ? 0 : context.slopPx(mounted.element);
+        },
+      },
+    });
+    const owned = add({
+      element: created.element,
+      pointer: options.pointer ?? "root",
+      record,
+      view: created,
+    });
+    mounted.element = created.element;
+    mounted.entry = owned;
+    return {
+      ...created,
+      dispose() {
+        remove(owned);
+        created.dispose();
+      },
+    };
+  };
+
+  const stopHolds = (() => {
+    const shared: HoldActionsOptions = {
+      ...(context.allowNonPrimaryTouch === undefined
+        ? {}
+        : { allowNonPrimaryTouch: context.allowNonPrimaryTouch }),
+      guard: context.holdGuard ?? context.guard,
+      resolve: resolveHold,
+    };
+    if (pointerRelease === undefined) {
+      return bindHoldActions(shared, root);
+    }
+    const { onPressChange, pointerTarget } = pointerRelease;
+    return bindHoldActions(
+      {
+        ...shared,
+        activation: "pointer-release",
+        ...(onPressChange === undefined
+          ? {}
+          : { onPressChange: (action) => onPressChange(action?.element ?? null) }),
+        ...(pointerTarget === undefined ? {} : { pointerTarget }),
+        resolvePointer,
+      },
+      root,
+    );
+  })();
+  const stopClicks = guardClicks(context.guard, root);
+  const cancel = () => {
+    if (record.active) {
+      stopHolds.cancel();
+    }
+  };
+  const stopVisibility = watchVisibilitySignals(
+    { pageHideTarget: view, visibilityTarget: document },
+    (event) => {
+      if (event.type === "pagehide" || document.hidden) {
+        cancel();
+      }
+    },
+  );
+  let stopSubscription: (() => void) | undefined;
+
+  const api: ActionRoot = {
+    assertBound(subtree = root) {
+      if (!record.active) {
+        throw new Error("The action root has been disposed");
+      }
+      const selector = context.discrete ?? DISCRETE_CONTROLS;
+      const controls = [...subtree.querySelectorAll<HTMLElement>(selector)];
+      if (subtree.matches(selector)) {
+        controls.unshift(subtree);
+      }
+      for (const discrete of controls) {
+        const label = discrete.matches('input:is([type="checkbox" i], [type="radio" i])')
+          ? discrete.closest("label")
+          : null;
+        const entry = entries.get(discrete) ?? (label === null ? undefined : entries.get(label));
+        if (entry === undefined || !entry.record.active) {
+          throw new Error(`Discrete control has no action binding: ${describe(discrete)}`);
+        }
+        if (
+          (entry.record !== record && !root.contains(entry.record.element)) ||
+          (root.contains(discrete) && owner(discrete) !== entry.record)
+        ) {
+          throw new Error(
+            `Discrete control is bound to another action root: ${describe(discrete)}`,
+          );
+        }
+      }
+    },
+    bind,
+    bindHoldAction: (action) =>
+      bind(
+        { activate: action.activate, available: action.available, click: "element" },
+        action.element,
+      ),
+    bindView(kitView) {
+      const entry = add({ element: kitView.element, pointer: "root", record, view: kitView });
+      return () => remove(entry);
+    },
+    button: (options) => {
+      const { getAction, pointer, pressFeedback, ...rest } = options;
+      return control({ getAction, pointer, pressFeedback }, (shared) =>
+        createButton(document, { ...rest, ...shared }),
+      );
+    },
+    cancel,
+    dispose() {
+      if (!record.active) {
+        return;
+      }
+      try {
+        for (const entry of [...bound.keys()]) {
+          remove(entry);
+        }
+        for (const scope of scopes) {
+          if (shares.get(scope) === record) {
+            shares.delete(scope);
+          }
+        }
+        scopes.clear();
+      } finally {
+        record.active = false;
+        if (records.get(root) === record) {
+          records.delete(root);
+        }
+        stopSubscription?.();
+        stopVisibility();
+        stopClicks();
+        stopHolds();
+      }
+    },
+    element: root,
+    formRow: (options) => {
+      const { getAction, pointer, pressFeedback, ...rest } = options;
+      return control({ getAction, pointer, pressFeedback }, (shared) =>
+        createFormRow(document, { ...rest, ...shared }),
+      );
+    },
+    guard: context.guard,
+    hudDisc: (options) => {
+      const { getAction, pointer, pressFeedback, ...rest } = options;
+      return control({ getAction, pointer, pressFeedback }, (shared) =>
+        createHudDisc(document, { ...rest, ...shared }),
+      );
+    },
+    pager: (options) => {
+      const { active, pressFeedback, ...rest } = options;
+      // Filled once the pager exists: construction reads neither.
+      const mounted: { group?: HTMLElement; steps: readonly Entry[] } = { steps: [] };
+      const pager = createPager(document, {
+        ...rest,
+        active: () =>
+          mounted.steps.length > 0 &&
+          mounted.steps.every((step) => entries.get(step.element) === step) &&
+          mounted.group !== undefined &&
+          admits(record, mounted.group) &&
+          active?.() !== false,
+        ...(pressFeedback === "manual" ? {} : { pressFeedback: "owned" as const }),
+        rule: {
+          holdMs,
+          get slopPx() {
+            return mounted.group === undefined ? 0 : context.slopPx(mounted.group);
+          },
+        },
+      });
+      const owned = [pager.previous, pager.next].map((step) =>
+        add({ element: step.element, pointer: "root", record, view: step }),
+      );
+      mounted.group = pager.element;
+      mounted.steps = owned;
+      return {
+        ...pager,
+        dispose() {
+          for (const step of owned) {
+            remove(step);
+          }
+          pager.dispose();
+        },
+      };
+    },
+    resolveForeground,
+    resolveHold,
+    share(scope) {
+      if (
+        !record.active ||
+        scope === root ||
+        !root.contains(scope) ||
+        shares.has(scope) ||
+        records.has(scope)
+      ) {
+        throw new Error("A shared scope must be a free element inside a live action root");
+      }
+      shares.set(scope, record);
+      scopes.add(scope);
+      return () => {
+        if (shares.get(scope) === record) {
+          shares.delete(scope);
+        }
+        scopes.delete(scope);
+      };
+    },
+  };
+  const record: RootRecord = { active: true, api, context, element: root };
+  records.set(root, record);
+  try {
+    stopSubscription = context.subscribe?.(cancel);
+  } catch (error) {
+    api.dispose();
+    throw error;
+  }
+  return api;
+}

@@ -80,6 +80,47 @@ const card = createButton(document, {
 
 The loading-failure presenter keeps its asset-independent inline fallback and adds a themed keyboard-focus cue when the browser exposes the necessary focus and forced-colors features. Native focus remains visible on the fallback path. Retry still uses its existing single-flight and input guards.
 
+## Game action root
+
+`createActionRoot(context, root)` from `runtime/web/ui/dom/actionRoot` is the one binding every discrete control under a game UI root goes through. It installs `bindHoldActions` and `guardClicks` on `root`, keeps the action registry, and builds kit controls already bound to it. Use it in place of a game's own registry, hold adapter and button factories.
+
+`context` supplies the game's values and admission:
+
+- `holdMs`, the hold duration for every discrete control (500 in every game), and `slopPx(element)`, the hold slop in client CSS px at the pressed element, read at each press.
+- `current(element)`, whether the element may act now: readiness, the current view, and any other caller admission. Every root above an element, nested roots included, must admit it, along with its `guard.gate.accepts()`. Controls inside `[hidden]` or `[inert]` never act.
+- `guard`, the `PressGuard` for clicks, holds and the foreground surface. `holdGuard` replaces it for holds only, where the game admits a pointer contact before a hold may start.
+- `subscribe(invalidate)` reports scope and readiness changes. The root cancels its pending press on each one, on a hidden page and on `pagehide`. `cancel()` does the same for a change the root was not told about.
+- `beforeHold(element)` runs as a hold fires, before its action, for example to end a scene's own press.
+- `pointerRelease` makes the root own short releases as well as holds (`activation: "pointer-release"`). Its `resolvePointer(event)` returns the bound element, `null` to refuse, or `undefined` to hit-test the pointer's point. The nearest bound element there with its own `resolvePointer` maps that point to a bound descendant. `pointerTarget` and `onPressChange(element | null)` pass through. In this mode the root's click listeners answer only pointerless clicks. `allowNonPrimaryTouch` passes through in both modes.
+- `discrete`, the selector `assertBound` audits, defaults to `DISCRETE_CONTROLS`: buttons, button-like and checkable inputs, the button, checkbox, radio and switch roles, and `[data-action]`.
+
+The returned root has these members:
+
+- `button`, `formRow`, `hudDisc` and `pager` take the kit factory's options without `rule` and build that control on the root's document. Each reads its slop at its own element, paints owned press feedback unless `pressFeedback: "manual"`, and gets the caller's `getAction` (a pager, its `active`) only while the root admits it. `pointer: "caller"` leaves a control's pointer taps and holds to the caller's own gesture; keys still reach it. The view's `dispose()` also unbinds it.
+- `bind(action, element)` binds a caller `RootAction` on an element that is not a kit control and returns its disposer. The action has `activate`, `available`, an optional `hold` override, `identity` (the binding by default), `ownAriaDisabled`, `beginPressFeedback` and `pointer`. The root answers its native clicks unless `click: "element"` says the element's own listener does. `hitTarget: "self"` ignores presses on descendants, and `admitClick(event)` can refuse a click before it activates. An element takes one binding, in any root.
+- `bindView(view)` registers a kit view created elsewhere, such as a close control, keeping its native click handler. `bindHoldAction` is the `HoldActionBinding` for `LoadingFailureContext` and `CrashScreenOptions`.
+- `resolveHold(target)` and `resolveForeground(target)` return the current descriptors with the root's rule and admission. Pass `resolveForeground` and `guard` to the `ForegroundSurface` that covers the root. A native button's foreground action is `native`.
+- `assertBound(subtree = root)` throws unless every discrete control in the subtree, attached or not, is bound to this root or a root nested in it. A checkbox or radio counts through its bound `label`. Call it from tests after building each view as the guard against controls that bypass the root.
+- `share(scope)` lets a scope inside a nested root belong to this root. `actionRootOf(element)` returns the live root that owns an element.
+- `dispose()` removes the listeners and every binding. A nested root keeps its own until its owner disposes it.
+
+```ts
+const actions = createActionRoot(
+  {
+    current: (element) => ready() && inCurrentView(element),
+    guard: { gate: scope.gate },
+    holdMs: ACTION_HOLD_MS,
+    slopPx: (element) => DRAG_THRESHOLD * readUnit(element),
+  },
+  layer,
+);
+const play = actions.button({
+  appearance: { className: "game-button", layout: "caller" },
+  content: { kind: "text", label: "Play" },
+  getAction: () => ({ activate: startGame }),
+});
+```
+
 ## Action groups and UI theme
 
 `runtime/ui/actionGroup` lays out a group of action faces and owns the spacing between them. `arrangeActions(context, items)` takes each face's outer ink bounds in whole game units with the lip included, from data (`BUTTON_SIZE`) or measured labels plus padding. Fitting uses full font sizes. A row that does not fit `width` stacks, and a stack wider than `width` throws `RangeError`. Hidden items keep their identity, take no space and do not count. Secondary actions keep the caller's order and at most one visible primary goes last, rightmost in a row and at the bottom of a stack. A sole visible action is centred. Results stay in the caller's order with each visible action's `face`, `press`, `outset` and visual `order`.

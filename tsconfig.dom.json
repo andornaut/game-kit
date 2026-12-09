@@ -46,6 +46,7 @@
     "src/web/save/dom/pageLocalStore.ts",
     "src/web/save/dom/pageSessionStore.ts",
     "src/web/ui/dom/controls/actionGroup.ts",
+    "src/web/ui/dom/controls/actionRoot.ts",
     "src/web/ui/dom/controls/button.ts",
     "src/web/ui/dom/controls/buttonLayout.ts",
     "src/web/ui/dom/controls/buttonSkin.ts",

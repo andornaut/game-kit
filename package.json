@@ -192,6 +192,7 @@
     "./runtime/web/save/switchSetting": "./src/web/save/switchSetting.ts",
     "./runtime/web/ui/dom/actionGroup": "./src/web/ui/dom/controls/actionGroup.ts",
     "./runtime/web/ui/dom/actionGroup.css": "./src/web/ui/dom/controls/actionGroup.css",
+    "./runtime/web/ui/dom/actionRoot": "./src/web/ui/dom/controls/actionRoot.ts",
     "./runtime/web/ui/dom/button": "./src/web/ui/dom/controls/button.ts",
     "./runtime/web/ui/dom/buttonFrame.css": "./src/web/ui/dom/controls/buttonFrame.css",
     "./runtime/web/ui/dom/buttonLayout": "./src/web/ui/dom/controls/buttonLayout.ts",
