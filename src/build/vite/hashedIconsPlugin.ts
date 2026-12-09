@@ -1,13 +1,14 @@
 import type { Plugin } from "vite";
 
 import { mapLimit, READ_LIMIT } from "../../mapLimit.ts";
-import { hashIcons } from "../hashedIcons.ts";
+import { hashIcons, pageIconUrls } from "../hashedIcons.ts";
+import { webManifestIconUrls } from "../precacheList.ts";
 import { contentHash } from "./contentHash.ts";
 
 export interface HashedIconsPluginOptions {
   // The icons to hash, as root-relative URLs of files in the public directory, e.g.
-  // "/icons/icon-192.png": the web app manifest's icons and the pages' favicons and
-  // apple-touch-icon.
+  // "/icons/icon-192.png": every icon the web app manifest names and every favicon and
+  // apple-touch-icon a built page links.
   readonly icons: readonly string[];
   // The web app manifest's URL; it keeps its name, as a launched app fetches it by that name.
   // "/manifest.webmanifest" when unset.
@@ -18,8 +19,10 @@ export interface HashedIconsPluginOptions {
 // (../hashedIcons), beside Vite's own hashed output, and points
 // every built page and the web app manifest there. The manifest is written into the build output
 // under its own name with its icons rewritten, so precachePlugin precaches the hashed icons it
-// names. Fails the build for an icon that is missing or that nothing names. Runs after Vite has
-// written the pages and before precachePlugin reads them.
+// names. Fails the build for a listed icon that is missing or that nothing names, and for an
+// icon a built page links (pageIconUrls) or the manifest names that icons does not list, which
+// would ship under its plain name. Runs after Vite has written the pages and before
+// precachePlugin reads them.
 export function hashedIconsPlugin({
   icons,
   webManifest = "/manifest.webmanifest",
@@ -61,6 +64,25 @@ export function hashedIconsPlugin({
           ] as const;
         }),
       ]);
+      const manifestName = webManifest.slice(1);
+      let manifestIcons: string[] = [];
+      try {
+        manifestIcons = webManifestIconUrls(JSON.parse(texts.get(manifestName) ?? ""));
+      } catch (error) {
+        this.error(`hashed icons: ${webManifest} is not JSON: ${(error as Error).message}`);
+      }
+      const listed = new Set(icons);
+      const unlisted = [
+        ...pages.map(
+          (page) => [page.fileName, pageIconUrls(texts.get(page.fileName) ?? "")] as const,
+        ),
+        [manifestName, manifestIcons] as const,
+      ].flatMap(([name, urls]) =>
+        urls.filter((url) => !listed.has(url)).map((url) => `${url} (${name})`),
+      );
+      if (unlisted.length > 0) {
+        this.error(`hashed icons: icons does not list ${unlisted.join(", ")}`);
+      }
       const hashed = hashIcons(contentHash, build.assetsDir, iconFiles, texts);
       if (hashed.unreferenced.length > 0) {
         this.error(`hashed icons: no page or manifest names ${hashed.unreferenced.join(", ")}`);

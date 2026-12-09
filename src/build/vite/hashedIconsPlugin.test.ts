@@ -85,8 +85,13 @@ describe("hashedIconsPlugin", { timeout: 60_000 }, () => {
     ],
     [
       "an icon nothing names",
-      { icons: ["/icons/a.png", "/icons/c.png"], webManifest: "/app.webmanifest" },
+      { icons: ["/icons/a.png", "/icons/b.png", "/icons/c.png"], webManifest: "/app.webmanifest" },
       "hashed icons: no page or manifest names /icons/c.png",
+    ],
+    [
+      "icons a page links or the manifest names but the list leaves out",
+      { icons: ["/icons/c.png"], webManifest: "/app.webmanifest" },
+      "hashed icons: icons does not list /icons/a.png (index.html), /icons/b.png (app.webmanifest)",
     ],
     [
       "a missing web app manifest",

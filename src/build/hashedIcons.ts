@@ -15,6 +15,29 @@ export function hashedIconUrl(assetsDir: string, url: string, hash: string): str
   return `/${assetsDir}${stem}-${hash}${extension}`;
 }
 
+// The rel tokens of a link that names a page icon.
+const ICON_RELS = new Set(["apple-touch-icon", "apple-touch-icon-precomposed", "icon"]);
+const LINK_TAG = /<link\b[^>]*>/gi;
+// An attribute in a tag: its name, then a double-quoted, single-quoted or unquoted value.
+const ATTRIBUTE = /\s([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+
+// The icons a page links: the href of each <link> whose rel holds icon, apple-touch-icon or
+// apple-touch-icon-precomposed, in document order without repeats.
+export function pageIconUrls(html: string): string[] {
+  const urls = Array.from(html.matchAll(LINK_TAG), ([tag]) => {
+    const attributes = new Map<string, string>();
+    for (const [, name = "", ...values] of tag.matchAll(ATTRIBUTE)) {
+      // A repeated attribute keeps its first value, as browsers read it.
+      if (!attributes.has(name.toLowerCase())) {
+        attributes.set(name.toLowerCase(), values.find((value) => value !== undefined) ?? "");
+      }
+    }
+    const rels = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/);
+    return rels.some((rel) => ICON_RELS.has(rel)) ? attributes.get("href") : undefined;
+  });
+  return [...new Set(urls.filter((url) => url !== undefined))];
+}
+
 export interface HashedIcons {
   // Each icon's file under its hashed URL.
   readonly files: ReadonlyMap<string, Uint8Array>;

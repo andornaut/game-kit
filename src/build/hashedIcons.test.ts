@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hashedIconUrl, hashIcons } from "./hashedIcons.ts";
+import { hashedIconUrl, hashIcons, pageIconUrls } from "./hashedIcons.ts";
 
 describe("hashedIconUrl", () => {
   it.each([
@@ -10,6 +10,31 @@ describe("hashedIconUrl", () => {
     ["/icons/icon.min.svg", "/assets/icons/icon.min-Ab12Cd34.svg"],
   ])("names %s %s", (url, hashed) => {
     expect(hashedIconUrl("assets", url, "Ab12Cd34")).toBe(hashed);
+  });
+});
+
+describe("pageIconUrls", () => {
+  it.each<[string, string, string[]]>([
+    [
+      "favicons and apple-touch-icons in order, each once",
+      '<link rel="icon" href="/a.png"><link href="/b.png" rel="apple-touch-icon">' +
+        '<link rel="icon" href="/a.png">',
+      ["/a.png", "/b.png"],
+    ],
+    [
+      "single-quoted, unquoted and multi-token rels",
+      "<LINK REL='shortcut icon' HREF='/a.ico'><link rel=apple-touch-icon-precomposed href=/b.png>",
+      ["/a.ico", "/b.png"],
+    ],
+    [
+      "no other links",
+      '<link rel="manifest" href="/m.webmanifest"><link rel="stylesheet" href="/s.css">' +
+        '<img src="/icon.png"><link rel="icon">',
+      [],
+    ],
+    ["a repeated href's first value", '<link rel="icon" href="/a.png" href="/b.png">', ["/a.png"]],
+  ])("finds %s", (_, html, urls) => {
+    expect(pageIconUrls(html)).toEqual(urls);
   });
 });
 

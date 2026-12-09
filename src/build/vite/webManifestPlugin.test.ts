@@ -148,7 +148,10 @@ describe("webManifestPlugin", { timeout: 60_000 }, () => {
     ],
     [
       "a manifest without the token",
-      [hashedIconsPlugin({ icons: [] }), webManifestPlugin({ token: '"%OTHER%"', value: VALUE })],
+      [
+        hashedIconsPlugin({ icons: ["/icons/a.png"] }),
+        webManifestPlugin({ token: '"%OTHER%"', value: VALUE }),
+      ],
       'web manifest: /manifest.webmanifest has no "%OTHER%" placeholders instead of one',
     ],
   ])("fails the build for %s", async (_, plugins, message) => {

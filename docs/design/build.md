@@ -43,6 +43,18 @@ kind and a `.json` or `.bin` suffix, so no two of them, and none of them with a 
 rule and joins repeated header names, so this keeps one `Cache-Control` per path. The router
 script and the `/.game-kit/records/` Cache Storage keys have no rule.
 
+## Hashed icons
+
+`hashedIconsPlugin({ icons, webManifest })` writes each listed icon again under its
+content-hashed name in Vite's assets directory and points the built pages and the web app
+manifest there. The list must match what the site names in both directions. A listed icon that
+is missing or that no page or manifest names fails the build, and so does an icon a built page
+links (`rel` holding `icon`, `apple-touch-icon` or `apple-touch-icon-precomposed`) or the
+manifest names that the list leaves out, since it would ship under its plain name. A game
+therefore needs no test of its own that the list is complete or that each file exists.
+`build/hashedIcons`' `pageIconUrls(html)` returns the icons a page links, in document order
+without repeats.
+
 ## Web app manifest value
 
 `webManifestPlugin` replaces one quoted JSON string token in the web app manifest with a
