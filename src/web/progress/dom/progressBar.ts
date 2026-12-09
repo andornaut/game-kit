@@ -25,8 +25,14 @@ export const PROGRESS_BAR_PROPERTIES = {
 } as const;
 
 // pending: unknown total, the segment travels; determinate: a measured share; complete: full
-// for the full hold, then fading out over the fade, then hidden; idle: hidden.
+// for the full hold, then fading out over the fade, then idle; idle: hidden.
 export type ProgressBarState = "complete" | "determinate" | "idle" | "pending";
+
+// progressBar.css's animation of a complete bar, which spans the full hold and the fade.
+const COMPLETE_ANIMATION = "progress-bar-complete";
+// The stylesheet's full hold without timing.
+const DEFAULT_FULL_MS = 250;
+const IDLE: ProgressSnapshot = { active: false, value: undefined };
 
 // The indeterminate motion, how long a finished measured bar stays full and how long it then
 // takes to fade out, default 0. With it the segment steps a whole pixel at a time; without it
@@ -101,11 +107,42 @@ export function progressBarPixelProperties(
   };
 }
 
+const isCompleteAnimation = (animation: Animation) =>
+  "animationName" in animation && animation.animationName === COMPLETE_ANIMATION;
+
+// Calls done once the complete animation on element ends or is cancelled, or, where none runs
+// (no stylesheet, or not rendered), after holdMs. Returns a function that cancels the wait. The
+// animation starts at the next style update, which a busy main thread delays, so a timer set
+// as the state changes can end before the fade does.
+const afterComplete = (element: HTMLElement, holdMs: number, done: () => void): (() => void) => {
+  const animation =
+    typeof element.getAnimations === "function"
+      ? element.getAnimations().find(isCompleteAnimation)
+      : undefined;
+  if (animation === undefined) {
+    const timeout = setTimeout(done, holdMs);
+    return () => clearTimeout(timeout);
+  }
+  let waiting = true;
+  const end = () => {
+    if (waiting) {
+      waiting = false;
+      done();
+    }
+  };
+  animation.finished.then(end, end);
+  return () => {
+    waiting = false;
+  };
+};
+
 // A progress bar whose indeterminate segment, full hold and fade run from progressBar.css alone,
 // so the same markup animates before any script runs; script writes geometry and colours as
 // CSSOM properties, the timing and its whole-pixel travel (progressBarPixelProperties) as custom
 // properties and the state as attributes, never style text, and drives no frames. update shows a
-// value; report follows a progress state, hiding the bar while idle. The caller owns the
+// value; report follows a progress state, hiding the bar while idle. Once measured work
+// finishes, report holds the bar full through its full hold and fade, then follows the latest
+// snapshot reported meanwhile, hiding the bar when there is none. The caller owns the
 // coordinate space, scaling and accessible label. This adapter imports no renderer and can mount
 // before the game's Phaser module is loaded. Throws as checkProgressBarStyle and
 // checkProgressMotion do, and on a negative or nonfinite fullMs or fadeMs.
@@ -189,11 +226,40 @@ export function createDomProgressBar(
       element.setAttribute("aria-valuenow", String(layout.value));
     }
   };
+  // While complete: cancels the wait for the hold and fade, and the latest snapshot reported
+  // meanwhile.
+  let completing: { cancel: () => void; latest: ProgressSnapshot } | undefined;
+  const stopCompleting = () => {
+    completing?.cancel();
+    completing = undefined;
+  };
   const update = (value: ProgressValue) => {
+    stopCompleting();
     if (value !== undefined && Number.isFinite(value)) {
       show("determinate", value);
     } else {
       show("pending", 1);
+    }
+  };
+  const hide = () => {
+    element.hidden = true;
+    element.dataset.state = "idle";
+    element.removeAttribute("aria-valuenow");
+  };
+  const follow = (snapshot: ProgressSnapshot) => {
+    if (snapshot.active) {
+      update(snapshot.value);
+    } else if (element.dataset.state === "determinate") {
+      show("complete", 1);
+      const holdMs = (timing?.fullMs ?? DEFAULT_FULL_MS) + (timing?.fadeMs ?? 0);
+      const cancel = afterComplete(element, holdMs, () => {
+        const latest = completing?.latest ?? IDLE;
+        completing = undefined;
+        follow(latest);
+      });
+      completing = { cancel, latest: IDLE };
+    } else {
+      hide();
     }
   };
   update(undefined);
@@ -212,16 +278,15 @@ export function createDomProgressBar(
         segment.style.backgroundColor = cssColour(colours.fills[index]!);
       });
     },
-    remove: () => element.remove(),
+    remove() {
+      stopCompleting();
+      element.remove();
+    },
     report(snapshot) {
-      if (snapshot.active) {
-        update(snapshot.value);
-      } else if (element.dataset.state === "determinate") {
-        show("complete", 1);
-      } else if (element.dataset.state !== "complete") {
-        element.hidden = true;
-        element.dataset.state = "idle";
-        element.removeAttribute("aria-valuenow");
+      if (completing === undefined) {
+        follow(snapshot);
+      } else {
+        completing.latest = snapshot;
       }
     },
     update,

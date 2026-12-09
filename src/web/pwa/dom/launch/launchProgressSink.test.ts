@@ -50,7 +50,7 @@ describe("launchProgressSink", () => {
     expect(reset.seen.at(-1)).toEqual(active(0.2));
   });
 
-  it("drives a startup operation, ends it on failure and resumes on retry", () => {
+  it("drives a startup operation, holds its value on failure and resumes on retry", () => {
     const progress = createProgressState();
     const startup = progress.begin();
     const seen: ProgressSnapshot[] = [];
@@ -62,15 +62,37 @@ describe("launchProgressSink", () => {
 
     sink.report({ phase: "installing", value: 0.4 });
     onFailure({ reason: "network", retry });
-    // The bar ends without a full hold.
-    expect(seen).toEqual([active(undefined), active(0.4), active(undefined), IDLE]);
+    // The bar holds the last value under Loading failed: no segment travels, nothing completes.
+    expect(seen).toEqual([active(undefined), active(0.4)]);
     expect(report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason: "network" }));
 
     report.mock.calls[0]![0].retry();
     expect(retry).toHaveBeenCalledOnce();
-    expect(seen.slice(4)).toEqual([active(undefined), active(0.4)]);
+    expect(seen).toHaveLength(2);
     sink.report({ phase: "installing", value: 0.6 });
     expect(seen.at(-1)).toEqual(active(0.6));
+  });
+
+  it("holds an empty bar on a failure before any report, and nothing after ready", () => {
+    const early = setup();
+    early.sink.failed();
+    early.sink.retried();
+    expect(early.seen).toEqual([active(undefined), active(0)]);
+
+    const progress = createProgressState();
+    const startup = progress.begin();
+    const seen: ProgressSnapshot[] = [];
+    progress.subscribe((snapshot) => seen.push(snapshot));
+    launchProgressSink(progress, { startup }).failed();
+    expect(seen).toEqual([active(undefined), active(0)]);
+
+    const late = setup();
+    late.sink.report({ phase: "booting", value: 0.5 });
+    late.sink.report({ phase: "ready", value: 1 });
+    late.sink.failed();
+    late.sink.retried();
+    expect(late.seen.at(-1)).toEqual(IDLE);
+    expect(late.begin).toHaveBeenCalledOnce();
   });
 
   it("hands boot's operation the launch's value and routes its shares to bootProgress", () => {

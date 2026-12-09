@@ -22,8 +22,9 @@ export interface LaunchProgressSink {
   readonly boot: { begin(): ProgressHandle };
   // Routes the boot loads' shares to the launch's bootProgress, once a launch exists.
   bind(bootProgress: BootProgress): void;
-  // A first install failed: the operation under way ends without a full hold, since its work did
-  // not finish.
+  // A first install failed: the operation under way holds the last reported value, 0 before
+  // any, with no travelling segment and no full hold, while the failure shows. Nothing after
+  // "ready".
   failed(): void;
   // Wraps the page's onFailure: each failure calls failed() before report, and its retry calls
   // retried() before the launch's retry.
@@ -31,7 +32,8 @@ export interface LaunchProgressSink {
   // The launch's onProgress. Begins an operation on progress when none is under way, then shows
   // value. "ready" finishes the operation under way, at value, and begins none.
   report(next: Pick<LaunchProgress, "phase" | "value">): void;
-  // A failed first install's retry: a new operation, resuming at the last reported value.
+  // A failed first install's retry: the operation under way, or a new one, carries on from the
+  // last reported value. Nothing after "ready".
   retried(): void;
 }
 
@@ -48,11 +50,17 @@ export function launchProgressSink(
   let bootProgress: BootProgress | undefined;
 
   const failed = () => {
-    shown?.progress(undefined);
-    shown?.finish();
+    if (ready) {
+      return;
+    }
+    shown ??= progress.begin();
+    shown.progress(value ?? 0);
   };
   const retried = () => {
-    shown = progress.begin();
+    if (ready) {
+      return;
+    }
+    shown ??= progress.begin();
     if (value !== undefined) {
       shown.progress(value);
     }

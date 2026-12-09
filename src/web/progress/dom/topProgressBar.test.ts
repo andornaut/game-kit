@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 
-import { createProgressState } from "../../../progressState.ts";
+import { createLayeredProgress, createProgressState } from "../../../progressState.ts";
 import type { ProgressBarColours } from "./progressBar.ts";
 import { mountTopProgressBar, type TopProgressBarContext } from "./topProgressBar.ts";
 
@@ -35,6 +35,8 @@ afterAll(() => {
   }
 });
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
   observers.length = 0;
   document.body.replaceChildren();
 });
@@ -151,4 +153,48 @@ it("repaints in dimmed colours while the dim applies, and takes new colours in p
   view.setColours({ ...CONTEXT.style, track: 0x444444 });
   expect(track.style.backgroundColor).toBe(css("backgroundColor", "#444444"));
   expect(view.bar.dataset.state).toBe("pending");
+});
+
+// A boot whose determinate run finishes over a lower layer still pending, such as module
+// startup, on a main thread busy enough that the stylesheet's hold and fade start late.
+// tests/e2e/progress-bar-hold.ts checks the same in Chromium under progressBar.css.
+it("holds a finished bar full through its fade, past the layers' hold", async () => {
+  vi.useFakeTimers();
+  let fadeEnds!: () => void;
+  const finished = new Promise<void>((resolve) => {
+    fadeEnds = resolve;
+  });
+  const fading = [{ animationName: "progress-bar-complete", finished } as unknown as Animation];
+  function animations(this: Element) {
+    return this.getAttribute("data-state") === "complete" ? fading : [];
+  }
+  const getAnimations = vi.spyOn(Element.prototype, "getAnimations").mockImplementation(animations);
+  const timing = { cycleMs: 1000, fadeMs: 150, fullMs: 250, segment: 0.25 };
+  const run = createProgressState();
+  const startup = createProgressState();
+  const startupLoad = startup.begin();
+  const progress = createLayeredProgress(globalThis, timing, {
+    background: startup,
+    foreground: run,
+  });
+  const view = mountTopProgressBar({ ...CONTEXT, timing }, progress, sized(200, 100));
+  const reads = run.begin();
+  reads.progress(0.6);
+  reads.progress(1);
+  reads.finish();
+  expect(view.bar.dataset.state).toBe("complete");
+  // The layers release the pending startup once their own hold has passed.
+  vi.advanceTimersByTime(400);
+  expect(view.bar.dataset.state).toBe("complete");
+  expect(view.bar.getAttribute("aria-valuenow")).toBe("1");
+  startupLoad.finish();
+  vi.advanceTimersByTime(400);
+  expect(view.bar.dataset.state).toBe("complete");
+  fadeEnds();
+  await finished;
+  expect(view.bar.dataset.state).toBe("idle");
+  expect(view.bar.hidden).toBe(true);
+  expect(getAnimations).toHaveBeenCalled();
+  view.dispose();
+  progress.dispose();
 });

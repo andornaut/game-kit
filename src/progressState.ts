@@ -93,10 +93,10 @@ const checkHold = (hold: ProgressHold) => {
 // it is active, and the background whenever it alone is. When the shown layer's measured work
 // finishes, the bar reports idle, so it holds full and fades, and nothing else shows until
 // hold's fullMs + fadeMs have passed on timer; a foreground operation that begins meanwhile cuts
-// the hold short and shows at once on the same bar. Work of unknown total that finishes hands
-// over at once. Subscription reports the current snapshot immediately. dispose stops following
-// the layers and cancels any hold. Throws a RangeError on a negative or nonfinite fullMs or
-// fadeMs.
+// the hold short and reports at once. createDomProgressBar shows what follows only once its own
+// hold and fade have ended. Work of unknown total that finishes hands over at once. Subscription
+// reports the current snapshot immediately. dispose stops following the layers and cancels any
+// hold. Throws a RangeError on a negative or nonfinite fullMs or fadeMs.
 export function createLayeredProgress(
   timer: Timer,
   hold: ProgressHold,

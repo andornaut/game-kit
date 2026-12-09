@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { indeterminateSegment, type ProgressBarStyle } from "../../../progress.ts";
 import { createProgressState } from "../../../progressState.ts";
@@ -169,6 +169,61 @@ describe("createDomProgressBar", () => {
     expect(band.style.width).toBe("100px");
     bar.report({ active: false, value: undefined });
     expect(element.dataset.state).toBe("complete");
+  });
+
+  describe("once measured work finishes", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const complete = (timing?: DomProgressBarOptions["timing"]) => {
+      vi.useFakeTimers();
+      const mounted = mount(timing);
+      mounted.bar.report({ active: true, value: 0.4 });
+      mounted.bar.report({ active: false, value: undefined });
+      return mounted;
+    };
+
+    it("holds full through the hold and fade, then follows the latest snapshot", () => {
+      const { band, bar, element } = complete({
+        cycleMs: 1000,
+        fadeMs: 150,
+        fullMs: 250,
+        segment: 0.25,
+      });
+      bar.report({ active: true, value: undefined });
+      bar.report({ active: true, value: 0.2 });
+      vi.advanceTimersByTime(399);
+      expect(element.dataset.state).toBe("complete");
+      expect(element.attributes.get("aria-valuenow")).toBe("1");
+      expect(band.style.width).toBe("100px");
+      vi.advanceTimersByTime(1);
+      expect(element.dataset.state).toBe("determinate");
+      expect(element.attributes.get("aria-valuenow")).toBe("0.2");
+    });
+
+    it("is hidden after the stylesheet's default hold when nothing follows", () => {
+      const { bar, element } = complete();
+      bar.report({ active: true, value: undefined });
+      bar.report({ active: false, value: undefined });
+      vi.advanceTimersByTime(249);
+      expect(element.dataset.state).toBe("complete");
+      vi.advanceTimersByTime(1);
+      expect(element.dataset.state).toBe("idle");
+      expect(element.hidden).toBe(true);
+      expect(element.attributes.has("aria-valuenow")).toBe(false);
+    });
+
+    it("shows update at once and cancels the hold on remove", () => {
+      const { bar, element } = complete();
+      bar.update(0.3);
+      expect(element.dataset.state).toBe("determinate");
+      vi.advanceTimersByTime(1000);
+      expect(element.dataset.state).toBe("determinate");
+      bar.report({ active: false, value: undefined });
+      bar.remove();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it("hides at once when unknown work finishes", () => {
