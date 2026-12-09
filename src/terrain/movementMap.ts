@@ -1,5 +1,5 @@
+import { fnv1a64 } from "../fnv1a64.ts";
 import { insideWithin, overlapsWithin, type Point, type Rect } from "../rect.ts";
-import { fnv1a64 } from "./fnv1a64.ts";
 import { popSearchEntry, pushSearchEntry } from "./searchHeap.ts";
 import {
   stepTraversal,

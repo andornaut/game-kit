@@ -56,6 +56,7 @@ const SOURCE_BANDS = [
         "arrays.ts",
         "assertNever.ts",
         "colour.ts",
+        "fnv1a64.ts",
         "lines.ts",
         "mapLimit.ts",
         "maps.ts",

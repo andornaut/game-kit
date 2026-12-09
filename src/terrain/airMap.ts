@@ -1,5 +1,5 @@
+import { fnv1a64 } from "../fnv1a64.ts";
 import { type Point, type Rect, rectsOverlap } from "../rect.ts";
-import { fnv1a64 } from "./fnv1a64.ts";
 import { popSearchEntry, pushSearchEntry } from "./searchHeap.ts";
 
 // A flyer's hitbox size and its offset from the actor position, in pixels; `speed` is
