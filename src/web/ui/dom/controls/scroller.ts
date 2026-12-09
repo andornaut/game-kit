@@ -96,8 +96,9 @@ export function clearScroller(scroller: HTMLElement): void {
 }
 
 // Marks scroller now (markScroller) and again on the window's resize, on each refit event, each
-// time the document's fonts finish loading and after an element in it is shown or hidden
-// (watchRefits), until dispose. Mark it again through fit after its content changes otherwise.
+// time the document's fonts finish loading and after nodes or text in it change or an element in
+// it or above it is shown or hidden (watchRefits), until dispose. Mark it again through fit after
+// a style or class change.
 export function bindScroller(
   options: ScrollerBindingOptions,
   scroller: HTMLElement,
