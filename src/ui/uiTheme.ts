@@ -111,15 +111,17 @@ export function textRoleClass(role: TextRole): string {
   return `ui-text-${role}`;
 }
 
-function cssColour(role: UiColourRole, colour: UiColour): string {
+// A UI colour as CSS text, lower-case #rrggbb or #rrggbbaa. Throws RangeError, naming the value
+// name, on a malformed colour.
+export function uiColourValue(name: string, colour: UiColour): string {
   if (typeof colour === "number") {
     if (!Number.isInteger(colour) || colour < 0 || colour > 0xffffff) {
-      throw new RangeError(`${role} must be 0xRRGGBB`);
+      throw new RangeError(`${name} must be 0xRRGGBB`);
     }
     return cssHex(colour);
   }
   if (!HEX.test(colour)) {
-    throw new RangeError(`${role} must be #rrggbb or #rrggbbaa`);
+    throw new RangeError(`${name} must be #rrggbb or #rrggbbaa`);
   }
   return colour.toLowerCase();
 }
@@ -130,7 +132,7 @@ export function colourProperties(colours: UiColours): Record<string, string> {
   return Object.fromEntries(
     Object.entries(colours).map(([role, colour]) => [
       colourProperty(role as UiColourRole),
-      cssColour(role as UiColourRole, colour),
+      uiColourValue(role, colour),
     ]),
   );
 }
@@ -175,7 +177,7 @@ export function focusRingProperties(
       throw new RangeError("A focus ring band's width must be finite and positive");
     }
     properties[focusRingProperty("colour", index)] =
-      band === undefined ? "transparent" : cssColour("focusRing", band.colour);
+      band === undefined ? "transparent" : uiColourValue("focusRing", band.colour);
     properties[focusRingProperty("width", index)] = band?.width ?? 0;
   }
   return properties;

@@ -746,9 +746,26 @@ const unguard = [shopStock, jobList, projectList].map((list) =>
 
 ## FPS readout
 
-Import `bindFpsReadout` from `@andornaut/game-kit/runtime/web/ui/dom/fpsReadout`. Pass an existing element and `{ sample, intervalMs, format? }` as `bindFpsReadout(options, element)`. The interval is a positive 32-bit integer in milliseconds. The default renders the rounded FPS as a number. Supply `format(roundedFps)` for local units or text.
+The Kit places and draws the FPS readout. `mountFpsReadout(options, document)` from `@andornaut/game-kit/runtime/web/ui/dom/fpsReadout` appends it to `<html>` after `<body>` and returns `{ setVisible, dispose }`. The options are `{ sample, intervalMs, format?, theme }`: `sample()` reads the frame rate, such as `() => game.loop.actualFps`; the interval is a positive 32-bit integer in milliseconds; the default renders the rounded FPS as a number, and `format(roundedFps)` supplies units or text. `theme` is the game's look: `panel` and `text` colours (`0xRRGGBB`, `#rrggbb` or `#rrggbbaa`), the `label` text role's `{ size, lineHeight, weight }` and a CSS `fontFamily` list. The mount writes them on the readout as `--ui-fps-readout-panel`, `--ui-fps-readout-text`, `--ui-fps-readout-font-family` and `--ui-text-label-*`; the readout is outside the game's UI layer, so the lengths are CSS px. An invalid interval or theme throws `RangeError` before anything is added.
 
-Call `setVisible(setting)` with the initial setting and on changes. The binding starts hidden, samples immediately on show, and refreshes on the element's document clock while shown. Repeated calls with the same visibility preserve the current interval. Call `dispose()` to stop sampling and hide the readout. The caller retains the element and owns its host, label, accessibility attributes and styling.
+`ui.css` styles `FPS_READOUT_CLASS` (`ui-fps-readout`): fixed at the window's bottom-right corner, `calc(env(safe-area-inset-right, 0px) + 8px)` from the right and `calc(env(safe-area-inset-bottom, 0px) + 8px)` from the bottom, on the screen's own safe-area edges. The frame turn turns `<body>`, not the readout, and the play view does not move it, so it may sit over a letterbox bar. At `z-index: 2147483647` beside `<body>` it draws over every page layer, modal cards, the update offer card and the crash screen included; only the browser's top layer (a native modal dialog or a fullscreen element) covers it. It takes no presses (`pointer-events: none`) and is `aria-hidden`, since a diagnostic that changes several times a second is not announced.
+
+Call `setVisible(setting)` with the initial setting and on changes. The readout starts hidden, samples immediately on show, and refreshes on the document's clock while shown. Repeated calls with the same visibility preserve the current interval. Call `dispose()` to stop sampling and remove the readout.
+
+```ts
+import { mountFpsReadout } from "@andornaut/game-kit/runtime/web/ui/dom/fpsReadout";
+
+const readout = mountFpsReadout(
+  {
+    format: (fps) => `${fps} FPS`,
+    intervalMs: 500,
+    sample: () => game.loop.actualFps,
+    theme: { fontFamily: "monospace", label: LABEL_ROLE, panel: "#000000b3", text: PAGE_TEXT },
+  },
+  document,
+);
+readout.setVisible(settings.fpsCounter);
+```
 
 `FPS_COUNTER_TEXT` from the pure `@andornaut/game-kit/runtime/ui/fpsCounter` is the Settings toggle's shared copy: `label` ("FPS counter") and `note` ("Shows FPS in the bottom right."), the help text below the label. A game's settings model and layout import it there, outside its DOM layers. `fpsReadout` re-exports the same object.
 
@@ -761,7 +778,7 @@ On a notched phone the canvas stays full-screen and only HUD and edge controls m
 - `--ui-edge-offset-left` and `--ui-edge-offset-right` are both the larger of the left and right insets, so the layout does not shift when the phone turns over.
 - `--ui-edge-offset-top` and `--ui-edge-offset-bottom` are the top and bottom insets.
 
-Add a control's own distance to its edge's offset, such as `right: calc(var(--ui-edge-offset-right) + 8px)` for the FPS readout. `mountTopProgressBar` places its host `--ui-edge-offset-top` below its parent's top. The Kit places no other control at a screen edge: HUD discs, the navigation entry, touch controls, the FPS readout and full-screen modal frames sit where the game puts them, so the game applies the offsets there. A full-screen modal frame's `content` rect is `safeRect(edgeOffsets(insets), margin, view)`.
+Add a control's own distance to its edge's offset, such as `right: calc(var(--ui-edge-offset-right) + 8px)`. `mountTopProgressBar` places its host `--ui-edge-offset-top` below its parent's top, and the [FPS readout](#fps-readout) keeps 8 px from the screen's own safe-area edges, unturned. The Kit places no other control at a screen edge: HUD discs, the navigation entry, touch controls and full-screen modal frames sit where the game puts them, so the game applies the offsets there. A full-screen modal frame's `content` rect is `safeRect(edgeOffsets(insets), margin, view)`.
 
 For layout computed in script, such as HUD drawn in the canvas, `readFrameInsets(document)` from `runtime/web/view/dom/frameAxes` reads the frame's `--inset-*` in CSS px, and throws without a turned-frame stylesheet. Read it again when the frame resizes or turns, such as in a `followFrameTurn` refit. `followFrameInsets(document, listener)` in the same module calls `listener` with the insets now and whenever they change, rechecked on each window and visual viewport resize and frame turn mark, and returns an idempotent stop function. `runtime/view/playView` turns them into logical px (`safeInsets`) and applies the same rule (`edgeOffsets`, `hudRect`, `safeGameArea`); see [Play view](integration-contracts.md#display-and-controls).
 

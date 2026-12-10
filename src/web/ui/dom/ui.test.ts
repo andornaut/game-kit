@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { BUTTON_GAP, SMALL_BUTTON_GAP, STACK_BUTTON_GAP } from "../../../ui/actions/spacing.ts";
+import { FPS_READOUT_CLASS } from "./fpsReadout.ts";
 import { GRAPHICS_STATUS_CLASSES } from "./graphicsStatus.ts";
 import { PENDING_ATTRIBUTE } from "./imageReady.ts";
 import { REFUSAL_ATTRIBUTES, REFUSAL_SHAKE_MS } from "./refusalCue.ts";
@@ -95,5 +96,31 @@ describe("ui.css", () => {
 
   it.each(["left", "right", "out", "back"])("styles the %s shake stroke", (stroke) => {
     expect(css).toContain(`[${REFUSAL_ATTRIBUTES.shake}="${stroke}"]`);
+  });
+
+  // tests/e2e/fps-readout.ts checks the drawn corner under emulated insets and a turned frame.
+  it("fixes the FPS readout at the window's bottom-right, over every layer, taking no presses", () => {
+    const rule = new RegExp(`\\.${FPS_READOUT_CLASS}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    const declarations = Object.fromEntries(
+      rule
+        .split(";")
+        .map((declaration) => declaration.trim())
+        .filter((declaration) => declaration !== "")
+        .map((declaration) => declaration.split(/:\s*/, 2)),
+    );
+    expect(declarations).toMatchObject({
+      background: "var(--ui-fps-readout-panel)",
+      bottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)",
+      color: "var(--ui-fps-readout-text)",
+      "font-family": "var(--ui-fps-readout-font-family)",
+      "font-size": "calc(var(--ui-text-label-size) * 1px)",
+      "font-weight": "var(--ui-text-label-weight)",
+      "line-height": "calc(var(--ui-text-label-line-height) * 1px)",
+      "pointer-events": "none",
+      position: "fixed",
+      right: "calc(env(safe-area-inset-right, 0px) + 8px)",
+      "z-index": "2147483647",
+    });
+    expect(css.split(`.${FPS_READOUT_CLASS}`)).toHaveLength(2);
   });
 });

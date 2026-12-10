@@ -368,3 +368,29 @@
     );
   }
 }
+
+/* The FPS readout (fpsReadout mountFpsReadout), a child of <html> after <body>: fixed at the
+   window's bottom-right corner 8 CSS px in from the screen's own safe-area edges, so the frame turn
+   and the play view never move it and it may sit over the letterbox. It draws over every layer of
+   the page, modal cards, the update offer card and the crash screen included; only the browser's
+   top layer (a native modal dialog or a fullscreen element) covers it. It takes no presses. Its
+   panel, text colour, font and the label text role's lengths, in CSS px, are the game's, which
+   mountFpsReadout writes on it. */
+.ui-fps-readout {
+  position: fixed;
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  z-index: 2147483647;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px 6px;
+  background: var(--ui-fps-readout-panel);
+  color: var(--ui-fps-readout-text);
+  font-family: var(--ui-fps-readout-font-family);
+  font-size: calc(var(--ui-text-label-size) * 1px);
+  line-height: calc(var(--ui-text-label-line-height) * 1px);
+  font-weight: var(--ui-text-label-weight);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
