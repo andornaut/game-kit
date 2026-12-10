@@ -1,11 +1,12 @@
 // Run node tests/e2e/modal-stack.ts in the stock Playwright container. Opens card A on a modal
-// layer drawn in stack order, then the update offer card, which opens pinned on top, then card B
-// (a Kit modal frame), which goes beneath the offer and above A. Back cancels the offer, the focus
-// returns to B and Escape closes B, then A. Back with no offer reaches the game. A second offer's
-// Update now closes the card while its switch runs, and back then reaches neither the offer nor
-// the game. The game's back listeners, capture and not, are added before the offer card, and
-// back over the offer never reaches them. At each step it checks the
-// focus, the stack, the draw order and the pixels: one dim shows, under the top card (A's layer
+// layer drawn in stack order while the game's required loading runs. An update offer made then is
+// held: no card shows and back reaches the game. Once loading finishes the update offer card
+// opens pinned on top, then card B (a Kit modal frame), which goes beneath the offer and above A.
+// Back cancels the offer, the focus returns to B and Escape closes B, then A. Back with no offer
+// reaches the game. A second offer's Update now closes the card while its switch runs, and back
+// then reaches neither the offer nor the game. The game's back listeners, capture and not, are
+// added before the offer card, and back over the offer never reaches them. At each step it checks
+// the focus, the stack, the draw order and the pixels: one dim shows, under the top card (A's layer
 // dims through a game rule on data-ui-modal-covered, B and the offer through the frame backdrop).
 // Screenshots go to /outputs when it is mounted.
 import assert from "node:assert/strict";
@@ -79,6 +80,7 @@ async function build(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const paths = {
       actions: "/src/web/ui/dom/controls/actionRoot.ts",
+      attempts: "/src/load/loadingAttempts.ts",
       back: "/src/web/pwa/backNavigation.ts",
       card: "/src/web/ui/dom/dialogs/modalCard.ts",
       frame: "/src/web/ui/dom/dialogs/modalFrame.ts",
@@ -90,6 +92,7 @@ async function build(page: Page): Promise<void> {
     };
     const [
       actionRoot,
+      attempts,
       back,
       modalCard,
       modalFrame,
@@ -100,6 +103,7 @@ async function build(page: Page): Promise<void> {
       pageBack,
     ] = (await Promise.all([
       import(paths.actions),
+      import(paths.attempts),
       import(paths.back),
       import(paths.card),
       import(paths.frame),
@@ -110,6 +114,7 @@ async function build(page: Page): Promise<void> {
       import(paths.pageBack),
     ])) as [
       typeof import("../../src/web/ui/dom/controls/actionRoot.ts"),
+      typeof import("../../src/load/loadingAttempts.ts"),
       typeof import("../../src/web/pwa/backNavigation.ts"),
       typeof import("../../src/web/ui/dom/dialogs/modalCard.ts"),
       typeof import("../../src/web/ui/dom/dialogs/modalFrame.ts"),
@@ -150,6 +155,9 @@ async function build(page: Page): Promise<void> {
       frameB,
     );
     const state = updateOffer.createUpdateOfferState({ failure: "retry" });
+    // The game's required loading: one boot lease, loading until the fixture finishes it.
+    let boot: "loading" | "ready" = "loading";
+    const loading = attempts.createRequiredLoading([{ retry: () => {}, status: () => boot }]);
     const dismissed: string[] = [];
     // The game's back listeners, added before the offer card, which back over the offer never
     // reaches.
@@ -170,6 +178,7 @@ async function build(page: Page): Promise<void> {
         host: document.getElementById("update")!,
         input: gate,
         layer,
+        loading,
         pause: () => () => {},
         save: () => {},
       },
@@ -191,6 +200,10 @@ async function build(page: Page): Promise<void> {
         back: () => pageBack.routePageBack(window),
         dismissed,
         gameBacks,
+        loaded: () => {
+          boot = "ready";
+          loading.invalidate();
+        },
         offer: () =>
           state.offer({
             dismiss: () => dismissed.push("offer"),
@@ -302,7 +315,27 @@ try {
       { covered: [], opened: ["a"], order: ["hud", "update", "b", "a"], pauses: true },
       /^a-ok$/,
     );
+    const backs = () =>
+      page.evaluate(() => {
+        const { dismissed, gameBacks } = (
+          window as unknown as { fixture: { dismissed: string[]; gameBacks: string[] } }
+        ).fixture;
+        return { dismissed, gameBacks };
+      });
     await fixture("offer");
+    await expectState(
+      "held",
+      { covered: [], opened: ["a"], order: ["hud", "update", "b", "a"], pauses: true },
+      /^a-ok$/,
+    );
+    assert.equal(await page.locator("#update .ui-modal-frame").isVisible(), false, "held");
+    await fixture("back");
+    assert.deepEqual(
+      await backs(),
+      { dismissed: [], gameBacks: ["capture", "bubble"] },
+      "back while held",
+    );
+    await fixture("loaded");
     await expectState(
       "offer",
       { covered: ["a"], opened: ["a", "update"], order: ["hud", "b", "a", "update"], pauses: true },
@@ -345,15 +378,12 @@ try {
       // eslint-disable-next-line no-await-in-loop
       assert.match((await fixture<State>("state")).focus, /@offer$/, `Tab ${step}`);
     }
-    const backs = () =>
-      page.evaluate(() => {
-        const { dismissed, gameBacks } = (
-          window as unknown as { fixture: { dismissed: string[]; gameBacks: string[] } }
-        ).fixture;
-        return { dismissed, gameBacks };
-      });
     await fixture("back");
-    assert.deepEqual(await backs(), { dismissed: ["offer"], gameBacks: [] }, "back over the offer");
+    assert.deepEqual(
+      await backs(),
+      { dismissed: ["offer"], gameBacks: ["capture", "bubble"] },
+      "back over the offer",
+    );
     await expectState(
       "back",
       { covered: ["a"], opened: ["a", "b"], order: ["hud", "a", "b", "update"], pauses: true },
@@ -385,7 +415,7 @@ try {
     await fixture("back");
     assert.deepEqual(
       await backs(),
-      { dismissed: ["offer"], gameBacks: ["capture", "bubble"] },
+      { dismissed: ["offer"], gameBacks: ["capture", "bubble", "capture", "bubble"] },
       "back with no offer",
     );
     await fixture("offer");
@@ -406,12 +436,13 @@ try {
     await page.keyboard.press("Escape");
     assert.deepEqual(
       await backs(),
-      { dismissed: ["offer"], gameBacks: ["capture", "bubble"] },
+      { dismissed: ["offer"], gameBacks: ["capture", "bubble", "capture", "bubble"] },
       "back while switching",
     );
     await decoder.close();
     console.log(
-      "PASS the update offer stays pinned over a stack under one dim and closes as Update now switches",
+      "PASS the update offer waits for loading, stays pinned over a stack under one dim and " +
+        "closes as Update now switches",
     );
   } finally {
     await browser.close();

@@ -1,4 +1,5 @@
 import type { ModalInputGate } from "../../../../input/index.ts";
+import type { RequiredLoading } from "../../../../load/index.ts";
 import type { ModalClose } from "../../../../ui/layout/modalFrame.ts";
 import type { ActionRoot, RootCloseButtonOptions } from "../../../ui/dom/controls/actionRoot.ts";
 import type { ButtonAppearance } from "../../../ui/dom/controls/button.ts";
@@ -25,13 +26,20 @@ import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 // switch the state keeps for a retry ("retry") opens the card again with the failure title and its
 // controls enabled. Closing releases the dim, then the pause.
 //
+// An offer made while the game's required loading runs is held until that loading finishes
+// (game-coordinator Updates policy: if the game is still loading, the offer shows once loading
+// finishes). A held offer shows no card, pauses and dims nothing, takes no Back and cancels
+// nothing. Once loading is ready the offer then current opens, so an offer withdrawn while held
+// never shows and a replaced one shows as its replacement. Required loading that starts again
+// closes an open card and keeps the offer, which opens again once loading finishes.
+//
 // Back always belongs to the offer, with no opt-out: the follower is a back interceptor of the page
 // (interceptPageBack), which the page's Back owner asks before the game's route, so no game back
 // listener sees a Back it takes, whenever the game registered that listener. From the card's open
-// to its close, each Back cancels the offer and goes no further, while the game loads, while the
-// card waits for its dim (the reveal is cancelled with it) and while its input is held. While
-// Update now switches, with the card closed, Back is swallowed and the offer stays. The follower's
-// dismiss cancels on the same terms.
+// to its close, each Back cancels the offer and goes no further, while the card waits for its dim
+// (the reveal is cancelled with it) and while its input is held. While Update now switches, with
+// the card closed, Back is swallowed and the offer stays. A held offer takes no Back, so the game's
+// loading screen keeps its own Back. The follower's dismiss cancels on the same terms.
 //
 // The update offer card (mountUpdateOfferCard) is the shared card on the follower (game-coordinator
 // Updates policy): a modal card titled Update available with no body, secondary Cancel on the
@@ -92,6 +100,12 @@ export interface UpdateOfferFollowContext {
   // Starts the game's dim under the card as it opens, after the pause. The card stays hidden and
   // takes no input until the dim is ready. Undefined opens the card without a reveal.
   readonly dim?: () => UpdateOfferDim;
+  // The game's required loading (createRequiredLoading), whose ready state means the player can see
+  // and press the card. Required, with no opt-out: while its state is anything but ready, an offer
+  // is held (no card, pause, dim or Back) and an open card closes, keeping the offer; once ready,
+  // the offer then current opens. Observe the boot's required resources on it before an offer can
+  // arrive, since a registry with none is ready.
+  readonly loading: Pick<RequiredLoading, "state" | "subscribe">;
   // Pauses play as the card opens, keeping any pause already in effect, and returns the release,
   // called after the card closes. It runs before the card's open, with the focus still on the
   // opener, so it may record the opener or show the card's host.
@@ -109,8 +123,8 @@ export interface UpdateOfferFollower {
   // while Update now switches.
   acts(): boolean;
   // Cancels the offer while the card is open, whether or not it takes input yet (a pending
-  // reveal, the game loading): Cancel, the close control, Escape, P, outside tap. Back reaches the
-  // offer on the same terms through the context's back.
+  // reveal, input the game holds): Cancel, the close control, Escape, P, outside tap. Back reaches
+  // the offer on the same terms through the context's back. Nothing while the offer is held.
   dismiss(): void;
   // Stops following and closes an open card, releasing its dim and pause. The card and the offer
   // state stay the game's.
@@ -138,23 +152,29 @@ function revealOver(dim: UpdateOfferDim): UpdateOfferReveal {
   return { cancel: () => finish(false), revealed };
 }
 
-// Back has no opt-out: a context without its target fails before anything is built.
-function assertBack(back: EventTarget): void {
+// Back and required loading have no opt-out: a context without either fails before anything is
+// built.
+function assertContext(context: Pick<UpdateOfferFollowContext, "back" | "loading">): void {
+  const { back, loading } = context;
   if (typeof (back as Partial<EventTarget> | undefined)?.addEventListener !== "function") {
     throw new TypeError("The update offer needs the page back target");
+  }
+  if (typeof (loading as Partial<RequiredLoading> | undefined)?.subscribe !== "function") {
+    throw new TypeError("The update offer needs the game's required loading");
   }
 }
 
 // Builds the game's card (context.card) and follows offer until dispose(). An offer already
-// visible opens it at once, so follow once the game can show it, such as after boot. Back on
+// visible opens it at once when context.loading is ready and is held until then. Back on
 // context.back cancels the open offer (UpdateOfferFollowContext back).
 export function followUpdateOffer(
   context: UpdateOfferFollowContext,
   offer: UpdateOfferState,
 ): UpdateOfferFollower {
-  const { back, text = UPDATE_OFFER_TEXT } = context;
-  assertBack(back);
+  const { back, loading, text = UPDATE_OFFER_TEXT } = context;
+  assertContext(context);
   let snapshot: UpdateOfferSnapshot = offer.current();
+  let loaded = loading.state.kind === "ready";
   let open = false;
   let title = "";
   let release: (() => void) | undefined;
@@ -162,10 +182,12 @@ export function followUpdateOffer(
   let reveal: UpdateOfferReveal | undefined;
   let disposed = false;
   let stop = () => {};
+  let unload = () => {};
   let unintercept = () => {};
   const acts = () => open && card.accepts();
   // Back is the open offer's whether or not the card takes input. While Update now switches, with
-  // the card closed, it is taken here and the state ignores the dismissal.
+  // the card closed, it is taken here and the state ignores the dismissal. A held offer leaves it
+  // to the game.
   const intercept = () => {
     if (!open && !snapshot.accepting) {
       return false;
@@ -191,6 +213,7 @@ export function followUpdateOffer(
       }
       disposed = true;
       unintercept();
+      unload();
       stop();
       shut();
     },
@@ -213,13 +236,14 @@ export function followUpdateOffer(
     release = undefined;
     releasing?.();
   };
-  const follow = (next: UpdateOfferSnapshot) => {
+  // Shows the current snapshot. Update now closes the card while the build switches; a failure
+  // kept for a retry opens it. Required loading holds the offer.
+  const show = () => {
     if (disposed) {
       return;
     }
-    snapshot = next;
-    // Update now closes the card while the build switches; a failure kept for a retry opens it.
-    if (!next.visible || next.accepting) {
+    const next = snapshot;
+    if (!next.visible || next.accepting || !loaded) {
       shut();
       return;
     }
@@ -242,8 +266,26 @@ export function followUpdateOffer(
     }
     card.refresh?.();
   };
+  const follow = (next: UpdateOfferSnapshot) => {
+    if (!disposed) {
+      snapshot = next;
+      show();
+    }
+  };
   if (!disposed) {
     unintercept = interceptPageBack(back, intercept);
+  }
+  // The registry replays its current state at once, which changes nothing here.
+  const unloading = loading.subscribe((state) => {
+    const ready = state.kind === "ready";
+    if (ready !== loaded) {
+      loaded = ready;
+      show();
+    }
+  });
+  unload = unloading;
+  if (disposed) {
+    unloading();
   }
   const stopping = offer.subscribe(follow);
   stop = stopping;
@@ -295,6 +337,8 @@ export interface UpdateOfferCardContext {
   // The host of the game's page back navigation, the window: the follower's back, whose Back
   // cancels the open offer, pending reveal included, ahead of every game back listener.
   readonly back: EventTarget;
+  // The game's required loading: the follower's loading, which holds an offer until it is ready.
+  readonly loading: Pick<RequiredLoading, "state" | "subscribe">;
   // Starts the game's dim under the card as it opens. The card stays hidden (data-ui-pending) and
   // takes no input until the dim is ready, then shows and takes input after the next paint.
   // Undefined shows the card at once, over the frame backdrop's --ui-modal-backdrop.
@@ -325,14 +369,13 @@ export interface UpdateOfferCardView {
 }
 
 // Builds the card in context.host, hidden, and follows offer (followUpdateOffer) until dispose().
-// An offer already visible opens it at once, so mount it once the game can show it, such as after
-// boot.
+// An offer already visible opens it at once when context.loading is ready and is held until then.
 export function mountUpdateOfferCard(
   context: UpdateOfferCardContext,
   offer: UpdateOfferState,
 ): UpdateOfferCardView {
   const { actions, appearance = {}, host, text = UPDATE_OFFER_TEXT } = context;
-  assertBack(context.back);
+  assertContext(context);
   const document = host.ownerDocument;
   const frame = createModalFrame(document, {
     ...appearance.frame,
@@ -444,6 +487,7 @@ export function mountUpdateOfferCard(
         };
       },
       ...(context.dim === undefined ? {} : { dim: context.dim }),
+      loading: context.loading,
       pause: context.pause,
       save: context.save,
       text,

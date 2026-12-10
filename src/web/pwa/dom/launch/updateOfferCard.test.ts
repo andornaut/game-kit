@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createModalInputGate } from "../../../../input/modalInput.ts";
+import { createRequiredLoading } from "../../../../load/loadingAttempts.ts";
 import { MODAL_FRAME } from "../../../../ui/layout/modalFrame.ts";
 import { type ActionRoot, createActionRoot } from "../../../ui/dom/controls/actionRoot.ts";
 import { createModalLayer, type ModalLayer } from "../../../ui/dom/dialogs/modalLayer.ts";
@@ -49,6 +50,19 @@ function fakeOffer(version = "2") {
   };
 }
 
+// The game's required loading over one boot lease the test finishes and starts again.
+function bootLoading(initial: "loading" | "ready" = "loading") {
+  let status = initial;
+  const loading = createRequiredLoading([{ retry: () => {}, status: () => status }]);
+  return {
+    loading,
+    set(next: "loading" | "ready") {
+      status = next;
+      loading.invalidate();
+    },
+  };
+}
+
 // A keyboard click, which the action root answers without a pointer press.
 function press(element: HTMLElement) {
   element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
@@ -63,6 +77,8 @@ let state: UpdateOfferState;
 // The host of the page's back navigation, where it dispatches PAGE_BACK_EVENT.
 let page: EventTarget;
 let mounted: ReturnType<typeof mountUpdateOfferCard>[];
+// Required loading with nothing to load, ready from the start.
+let loaded: ReturnType<typeof createRequiredLoading>;
 const released = vi.fn();
 const pause = vi.fn(() => released);
 const save = vi.fn();
@@ -83,6 +99,7 @@ function mount(overrides: Partial<UpdateOfferCardContext> = {}) {
       },
       host,
       layer,
+      loading: loaded,
       pause,
       save,
       ...overrides,
@@ -116,6 +133,7 @@ beforeEach(() => {
   layer = createModalLayer(root);
   state = createUpdateOfferState({ failure: "retry" });
   page = new EventTarget();
+  loaded = createRequiredLoading();
   mounted = [];
   opener.focus();
 });
@@ -419,20 +437,103 @@ describe("mountUpdateOfferCard", () => {
     released.mockReset();
   });
 
-  it("cancels the offer on back while the game holds the card's input, such as while it loads", () => {
+  it("cancels the offer on back while the game holds the card's input under a pinned scope", () => {
     const later = vi.fn();
     page.addEventListener(PAGE_BACK_EVENT, later, true);
     const input = createModalInputGate();
     const card = mount({ input });
     const { offer } = fakeOffer();
     state.offer(offer);
-    const loading = input.open({ pinned: true });
+    const holding = input.open({ pinned: true });
     expect(card.frame.card.inert).toBe(true);
     backPress();
     expect(offer.dismiss).toHaveBeenCalledOnce();
     expect(later).not.toHaveBeenCalled();
     expect(card.isOpen()).toBe(false);
-    loading.close();
+    holding.close();
+  });
+
+  it("holds an offer made while the game loads, with no card, pause or dim, and opens it once ready", () => {
+    const boot = bootLoading();
+    const dim = vi.fn(() => ({ ready: Promise.resolve(), release: () => {} }));
+    const card = mount({ dim, loading: boot.loading });
+    const { offer } = fakeOffer();
+    state.offer(offer);
+    expect(card.isOpen()).toBe(false);
+    expect(card.frame.element.hidden).toBe(true);
+    expect(pause).not.toHaveBeenCalled();
+    expect(dim).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+    boot.set("ready");
+    expect(card.isOpen()).toBe(true);
+    expect(card.frame.element.hidden).toBe(false);
+    expect(pause).toHaveBeenCalledOnce();
+    expect(dim).toHaveBeenCalledOnce();
+    expect(offer.dismiss).not.toHaveBeenCalled();
+  });
+
+  it("leaves Back to the game's loading rules while an offer is held, cancelling nothing", () => {
+    const boot = bootLoading();
+    const game = vi.fn();
+    page.addEventListener(PAGE_BACK_EVENT, game);
+    const card = mount({ loading: boot.loading });
+    const { offer } = fakeOffer();
+    state.offer(offer);
+    backPress();
+    expect(game).toHaveBeenCalledOnce();
+    expect(offer.dismiss).not.toHaveBeenCalled();
+    expect(state.current().visible).toBe(true);
+    boot.set("ready");
+    expect(card.isOpen()).toBe(true);
+    backPress();
+    expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(game).toHaveBeenCalledOnce();
+  });
+
+  it("never opens an offer withdrawn while held, and opens the one current once ready", () => {
+    const boot = bootLoading();
+    const card = mount({ loading: boot.loading });
+    state.offer(fakeOffer().offer);
+    state.dismiss();
+    boot.set("ready");
+    expect(card.isOpen()).toBe(false);
+    expect(pause).not.toHaveBeenCalled();
+    boot.set("loading");
+    const replaced = fakeOffer("2");
+    const current = fakeOffer("3");
+    state.offer(replaced.offer);
+    state.offer(current.offer);
+    boot.set("ready");
+    expect(card.isOpen()).toBe(true);
+    expect(pause).toHaveBeenCalledOnce();
+    press(card.frame.footer.element.children[1] as HTMLButtonElement);
+    expect(current.saves).toEqual([save]);
+    expect(replaced.saves).toEqual([]);
+  });
+
+  it("opens an offer made after loading finishes at once", () => {
+    const boot = bootLoading();
+    const card = mount({ loading: boot.loading });
+    boot.set("ready");
+    expect(pause).not.toHaveBeenCalled();
+    state.offer(fakeOffer().offer);
+    expect(card.isOpen()).toBe(true);
+    expect(pause).toHaveBeenCalledOnce();
+  });
+
+  it("closes an open card, keeping the offer, while required loading runs again", () => {
+    const boot = bootLoading("ready");
+    const card = mount({ loading: boot.loading });
+    const { offer } = fakeOffer();
+    state.offer(offer);
+    boot.set("loading");
+    expect(card.isOpen()).toBe(false);
+    expect(released).toHaveBeenCalledOnce();
+    expect(offer.dismiss).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+    boot.set("ready");
+    expect(card.isOpen()).toBe(true);
+    expect(pause).toHaveBeenCalledTimes(2);
   });
 
   it("swallows back while Update now switches with the card closed, which leaves the offer", async () => {
@@ -457,7 +558,7 @@ describe("mountUpdateOfferCard", () => {
     expect(later).not.toHaveBeenCalled();
   });
 
-  it("requires the page back target, so no game can leave back out", () => {
+  it("requires the page back target and required loading, so no game can leave either out", () => {
     const context = {
       actions,
       card: {
@@ -472,10 +573,15 @@ describe("mountUpdateOfferCard", () => {
       save,
     };
     // @ts-expect-error back is required.
-    expect(() => mountUpdateOfferCard(context, state)).toThrow(TypeError);
+    expect(() => mountUpdateOfferCard({ ...context, loading: loaded }, state)).toThrow(TypeError);
+    // @ts-expect-error loading is required.
+    expect(() => mountUpdateOfferCard({ ...context, back: page }, state)).toThrow(TypeError);
     expect(host.children).toHaveLength(0);
     expect(() =>
-      mountUpdateOfferCard({ ...context, back: undefined as unknown as EventTarget }, state),
+      mountUpdateOfferCard(
+        { ...context, back: undefined as unknown as EventTarget, loading: loaded },
+        state,
+      ),
     ).toThrow(TypeError);
   });
 
@@ -554,6 +660,7 @@ describe("followUpdateOffer", () => {
       {
         back: target,
         card: fake.card,
+        loading: createRequiredLoading(),
         pause: () => {
           order.push("pause");
           return () => order.push("release");
@@ -662,6 +769,7 @@ describe("followUpdateOffer", () => {
             }),
             release: () => order.push("undim"),
           }),
+          loading: createRequiredLoading(),
           pause: () => () => order.push("release"),
           save,
         },
@@ -775,11 +883,34 @@ describe("followUpdateOffer", () => {
     expect(later).toHaveBeenCalledTimes(2);
   });
 
-  it("requires the page back target, so no game can leave back out", () => {
-    const context = { card: fake.card, pause: () => () => {}, save };
+  it("requires the page back target and required loading, so no game can leave either out", () => {
+    const loading = createRequiredLoading();
+    const card = { card: fake.card, pause: () => () => {}, save };
     // @ts-expect-error back is required.
-    expect(() => followUpdateOffer(context, offers)).toThrow(TypeError);
+    expect(() => followUpdateOffer({ ...card, loading }, offers)).toThrow(TypeError);
+    // @ts-expect-error loading is required.
+    expect(() => followUpdateOffer({ ...card, back: target }, offers)).toThrow(TypeError);
     expect(fake.follower()).toBeUndefined();
+  });
+
+  it("holds the offer while loading, where neither dismiss nor back reaches it, then opens it", () => {
+    const boot = bootLoading();
+    const route = vi.fn();
+    const follower = follow({ loading: boot.loading });
+    const { offer } = fakeOffer();
+    offers.offer(offer);
+    follower.dismiss();
+    routePageBack(target, route);
+    expect(route).toHaveBeenCalledOnce();
+    expect(offer.dismiss).not.toHaveBeenCalled();
+    expect(follower.isOpen()).toBe(false);
+    expect(order).toEqual([]);
+    boot.set("ready");
+    expect(order).toEqual(["pause", "open Update available", "refresh"]);
+    follower.dispose();
+    boot.set("loading");
+    boot.set("ready");
+    expect(order).toEqual(["pause", "open Update available", "refresh", "close", "release"]);
   });
 
   it("closes an open card and releases its dim and pause on dispose, then follows no more", async () => {
@@ -814,6 +945,7 @@ describe("followUpdateOffer", () => {
             setTitle: () => {},
           };
         },
+        loading: createRequiredLoading(),
         pause: () => () => order.push("release"),
         save,
       },
