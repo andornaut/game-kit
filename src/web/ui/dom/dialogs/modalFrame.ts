@@ -150,7 +150,11 @@ export interface ModalFrameOpen {
   readonly close?: () => void;
   // The control focused on open, or undefined for the card itself.
   readonly focus?: HTMLElement;
-  // The game's modal input gate: open() takes a scope on it for the frame's life.
+  // The game's modal input gate: open() takes a scope on it for the frame's life. The scope opens,
+  // and the gate notifies its listeners, after the card is on the modal layer (a page: shown)
+  // with the focus in it, so a listener reading document.activeElement finds the card. With a
+  // pending reveal the scope opens at once, while the card is inert and the focus is where it
+  // was.
   readonly input?: ModalInputGate;
   // Controls of the same screen drawn outside the card that stay live with it: the modal layer's
   // live elements, after the card's controls in the focus order. Each must sit above the backdrop
@@ -168,8 +172,9 @@ export interface ModalFrameOpen {
   // page.
   readonly modal?: boolean;
   // The frame's art reveal (imageReady's Reveal): the card takes no input and stays off the modal layer
-  // until the reveal settles revealed and the browser paints once more, then onPaint runs. A
-  // reveal settled false leaves the card without input. close() cancels it.
+  // until the reveal settles revealed and the browser paints once more. Then the card goes on the
+  // layer and takes the focus, and onPaint runs after. A reveal settled false leaves the card
+  // without input. close() cancels it.
   readonly reveal?: { readonly revealed: Promise<boolean>; cancel(): void };
   readonly onPaint?: () => void;
   // Applies domPress guardClicks to the card and each live element with the session as the gate,
@@ -463,6 +468,8 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
     let revision = 0;
     let wasAccepted = false;
     let focused = false;
+    // While a new scope is about to open: it opens on top, so the card owns input meanwhile.
+    let opening = false;
     let scope: ModalInputScope | undefined;
     let closeLayer: (() => void) | undefined;
     // The live elements the session made inert, never one the game made inert.
@@ -494,7 +501,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         }
       }
     };
-    const owns = () => eligible() && (scope ?? input)?.accepts() !== false;
+    const owns = () => eligible() && (opening || (scope ?? input)?.accepts() !== false);
     const accepts = () => owns() && enabled && painted;
     const leaveLayer = () => {
       const leave = closeLayer;
@@ -551,6 +558,17 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         return () => accepted && started === revision && captured() && accepts();
       },
     };
+    // Opens the scope once sync has put the card on the layer and moved the focus into it, so the
+    // gate's listeners read the focus in the card.
+    const openScope = (gate: ModalInputGate) => {
+      opening = true;
+      try {
+        sync();
+      } finally {
+        opening = false;
+      }
+      scope = gate.open();
+    };
     const stops: (() => void)[] = [];
     const change = () => {
       revision += 1;
@@ -560,11 +578,10 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         scope = undefined;
         closing?.close();
       } else if (scope === undefined && input !== undefined) {
-        scope = input.open();
+        openScope(input);
       }
       sync();
     };
-    scope = input?.open();
     if (outsideTap !== undefined) {
       stops.push(
         listenOutsideTaps(
@@ -601,8 +618,8 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         const paint = () => {
           if (alive) {
             painted = true;
-            openOptions.onPaint?.();
             sync();
+            openOptions.onPaint?.();
           }
         };
         if (typeof page?.requestAnimationFrame === "function") {
@@ -622,6 +639,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
     if (input === undefined) {
       sync();
     } else {
+      openScope(input);
       let subscribed = false;
       stops.push(
         input.subscribe(() => {

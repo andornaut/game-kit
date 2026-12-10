@@ -81,7 +81,8 @@ export interface UpdateOfferFollowContext {
   // takes no input until the dim is ready. Undefined opens the card without a reveal.
   readonly dim?: () => UpdateOfferDim;
   // Pauses play as the card opens, keeping any pause already in effect, and returns the release,
-  // called after the card closes.
+  // called after the card closes. It runs before the card's open, with the focus still on the
+  // opener, so it may record the opener or show the card's host.
   readonly pause: () => () => void;
   // Settles the game's saves before the switch: UpdateOfferState.accept's save.
   readonly save: () => void | PromiseLike<void>;
@@ -244,7 +245,8 @@ export interface UpdateOfferCardContext {
     readonly parts?: () => UpdateOfferCardParts;
   };
   // Pauses play as the card opens, keeping any pause already in effect, and returns the release,
-  // called after the card closes.
+  // called after the card closes. It runs before the card opens, with the focus still on the
+  // opener; the card then takes the focus before its input scope opens (ModalFrameOpen input).
   readonly pause: () => () => void;
   // Settles the game's saves before the switch: UpdateOfferState.accept's save.
   readonly save: () => void | PromiseLike<void>;

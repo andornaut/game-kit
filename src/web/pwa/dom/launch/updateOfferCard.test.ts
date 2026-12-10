@@ -189,6 +189,59 @@ describe("mountUpdateOfferCard", () => {
     expect(pending.saves).toHaveLength(2);
   });
 
+  it("pauses on the opener's focus, then notifies its input gate with the focus in the card", () => {
+    const input = createModalInputGate();
+    const order: [string, Element | null][] = [];
+    let listening = false;
+    input.subscribe(() => {
+      if (listening) {
+        order.push(["input", document.activeElement]);
+      }
+    });
+    listening = true;
+    pause.mockImplementationOnce(() => {
+      order.push(["pause", document.activeElement]);
+      return released;
+    });
+    const card = mount({ input });
+    state.offer(fakeOffer().offer);
+    expect(order.map(([step]) => step)).toEqual(["pause", "input"]);
+    expect(order[0]![1]).toBe(opener);
+    expect(card.frame.card.contains(order[1]![1]!)).toBe(true);
+    state.dismiss();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("notifies its input gate at open while the dim is pending, and takes the focus once shown", async () => {
+    let ready = () => {};
+    const input = createModalInputGate();
+    const card = mount({
+      dim: () => ({
+        ready: new Promise<void>((resolve) => {
+          ready = resolve;
+        }),
+        release: () => {},
+      }),
+      input,
+    });
+    const seen: { readonly focus: Element | null; readonly pending: boolean }[] = [];
+    let listening = false;
+    input.subscribe(() => {
+      if (listening) {
+        seen.push({
+          focus: document.activeElement,
+          pending: card.frame.card.hasAttribute("data-ui-pending"),
+        });
+      }
+    });
+    listening = true;
+    state.offer(fakeOffer().offer);
+    expect(seen).toEqual([{ focus: opener, pending: true }]);
+    ready();
+    await vi.waitFor(() => expect(card.frame.card.contains(document.activeElement)).toBe(true));
+    state.dismiss();
+  });
+
   it("waits for the game's dim before showing the card and taking input, and releases it first", async () => {
     let ready = () => {};
     const order: string[] = [];

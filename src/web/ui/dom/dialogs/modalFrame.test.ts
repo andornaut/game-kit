@@ -785,6 +785,94 @@ describe("createModalFrame sessions", () => {
     layer.dispose();
   });
 
+  it("opens its input scope after the card is on the layer and holds the focus", () => {
+    const parts = page();
+    layOut(parts.frame, parts);
+    const layer = createModalLayer(parts.root);
+    const gate = createModalInputGate();
+    parts.opener.focus();
+    const seen: (Element | null)[] = [];
+    let listening = false;
+    gate.subscribe(() => {
+      if (listening) {
+        seen.push(document.activeElement);
+      }
+    });
+    listening = true;
+    const session = parts.frame.open({ focus: parts.leave, input: gate, layer });
+    expect(seen).toEqual([parts.leave]);
+    session.setShown(false);
+    seen.length = 0;
+    session.setShown(true);
+    expect(seen).toEqual([parts.leave]);
+    session.close();
+    layer.dispose();
+  });
+
+  it("opens the scope of a frame over another with the focus already in the upper card", () => {
+    const lower = page();
+    layOut(lower.frame, lower);
+    const layer = createModalLayer(lower.root);
+    const gate = createModalInputGate();
+    const below = lower.frame.open({ focus: lower.stay, input: gate, layer });
+    const upper = createModalFrame(document, { id: "upper", title: "Sure?" });
+    const yes = document.createElement("button");
+    upper.content.append(yes);
+    lower.cards.append(upper.element);
+    height(upper.title, 28);
+    height(upper.content, 40);
+    upper.layout(PLAIN);
+    const seen: (Element | null)[] = [];
+    let listening = false;
+    gate.subscribe(() => {
+      if (listening) {
+        seen.push(document.activeElement);
+      }
+    });
+    listening = true;
+    const above = upper.open({ focus: yes, input: gate, layer });
+    expect(seen).toEqual([yes]);
+    expect(lower.frame.card.inert).toBe(true);
+    above.close();
+    expect(document.activeElement).toBe(lower.stay);
+    below.close();
+    layer.dispose();
+  });
+
+  it("notifies at open while a reveal is pending, then focuses the card before onPaint", async () => {
+    paintAtOnce();
+    const parts = page();
+    layOut(parts.frame, parts);
+    const layer = createModalLayer(parts.root);
+    const gate = createModalInputGate();
+    parts.opener.focus();
+    const seen: (Element | null)[] = [];
+    let listening = false;
+    gate.subscribe(() => {
+      if (listening) {
+        seen.push(document.activeElement);
+      }
+    });
+    listening = true;
+    const art = reveal();
+    let painted: Element | null = null;
+    const session = parts.frame.open({
+      focus: parts.leave,
+      input: gate,
+      layer,
+      onPaint: () => {
+        painted = document.activeElement;
+      },
+      reveal: art,
+    });
+    expect(seen).toEqual([parts.opener]);
+    expect(parts.frame.card.inert).toBe(true);
+    art.settle(true);
+    await vi.waitFor(() => expect(painted).toBe(parts.leave));
+    session.close();
+    layer.dispose();
+  });
+
   it("never takes input after a reveal settles unrevealed", async () => {
     paintAtOnce();
     const parts = page();
