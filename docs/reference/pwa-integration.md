@@ -155,10 +155,11 @@ window, or `undefined` before one is built and after its disposal, so any
 module reads `exitOffered` or calls `canLeave()` and `leave()` without the game
 keeping its own reference.
 
-- `onBack()` is called on each Back the guard keeps on the game. Without it,
-  each such Back dispatches a plain `Event` of type `PAGE_BACK_EVENT`
-  (`"back-pressed"`, from `runtime/web/pwa/backNavigation`) on the window, and
-  the game's screens listen for that type on the window.
+- `onBack()` is called on each Back the guard keeps on the game that no back
+  interceptor takes (below). Without it, each such Back dispatches a plain
+  `Event` of type `PAGE_BACK_EVENT` (`"back-pressed"`, from
+  `runtime/web/pwa/backNavigation`) on the window, and the game's screens
+  listen for that type on the window.
 - `bindExit(exit)` is called once with the guard's `{ canLeave, leave }` before
   the guard is enabled. The function it returns runs first at disposal.
 - `firefoxAndroidApp` is `"guard"` by default: Firefox for Android's installed
@@ -167,11 +168,24 @@ keeping its own reference.
   browser keeps its own Back. `exitOffered` is read either way. `guarded` reports
   whether a guard was built.
 
+Each Back the guard keeps goes through `routePageBack(window, onBack?)` from
+the same module: it is offered first to the window's back interceptors, the
+one registered last first, and reaches `onBack` (or the `PAGE_BACK_EVENT`
+dispatch) only when none takes it. `interceptPageBack(window, intercept)`
+registers one and returns an idempotent disposer; `intercept()` returns true to
+take the Back, which then reaches nothing else. Interceptors run before the
+dispatch, so they precede the game's `onBack` and every `PAGE_BACK_EVENT`
+listener, capture or not, whenever the game registered them. The [update offer card](#update-offer-card) and
+[follower](#update-offer-follower) intercept this way. A game or test that
+stands in for a Back calls `routePageBack(window)` rather than dispatching
+`PAGE_BACK_EVENT` itself, which no interceptor sees.
+
 The game keeps Back routing, through `onBack` or its `PAGE_BACK_EVENT`
 listeners. To assemble the parts directly, create one
 page-level guard with `createBackNavigationGuard` from
 `@andornaut/game-kit/runtime/web/pwa/dom/backNavigation`. Pass the actual window `history`,
-the window as timer and event target, the game's `stateKey`, and the existing `onBack` route.
+the window as timer and event target, the game's `stateKey`, and
+`onBack: () => routePageBack(window, route)` with the game's route, so interceptors still come first.
 Use `backCloseWatcher(navigator.userAgent, browserCloseWatcher())` to select the watcher.
 `backCloseWatcher` is in `@andornaut/game-kit/runtime/web/pwa/backNavigation`.
 
@@ -232,7 +246,7 @@ normally. Automatic and save-required activation use their existing reporting.
 - **Pause and focus.** `pause()` runs as the card opens and returns the release, called after it closes. Keep any pause already in effect inside it. It runs before the card opens, with the focus still on the opener, so it may record the opener or show the card's host. The card then takes the focus before its `input` scope opens ([modal frame open order](ui-controls.md#modal-frame)); a game that raises the layer holding the focus does so after the card opens, or raises the card's host itself. Closing restores the focus to the opener, else `restore()`.
 - **Dim.** By default the card shows at once over the frame backdrop, which paints `--ui-modal-backdrop` (unset, nothing). A game that dims its canvas under the card passes `dim()`, which runs as the card opens, after `pause()`, starts the dim and returns `{ ready, release }`: such as the Kit's `addModalShade` with `onceBeforeRender`, or `mountModalBackdrop` and its `ready` ([display and controls](integration-contracts.md#display-and-controls)). The card stays hidden (`data-ui-pending`) and takes no input until `ready` settles (a rejection counts), then shows and takes input after the next paint (the frame's `reveal`). `release()` runs after the card closes, before the pause's release.
 - **Dismissal.** The dismissal button reads **Cancel**. Cancel, the X, Escape, P, back and, with `outsideTap`, a backdrop tap cancel the offer (its `dismiss()`). Play continues on this build and the next cold launch applies the staged one.
-- **Back.** `back` is required: the target the game's `createPageBackNavigation` dispatches `PAGE_BACK_EVENT` on, the window. There is no opt-out; a context without it throws. The Kit listens there (capture) from mount until `dispose()`, so it runs before every back listener the game adds later. From the card's open to its close, each back cancels the offer and goes no further: while the game is loading, while the card waits for its dim (the reveal is cancelled and the card never shows) and while the game's input gate holds the card. While **Update now** switches, with the card closed, back is swallowed: it reaches neither the offer, which stays, nor the game. A game back listener registered before the card mounts runs first and must not stop the event while the offer shows. Escape, P, Cancel, the X and the backdrop tap act on the shown card; while the card waits for its dim it is hidden, so only back reaches the offer.
+- **Back.** `back` is required: the host of the game's `createPageBackNavigation`, the window. There is no opt-out; a context without it throws. The card is a back interceptor of that host (`interceptPageBack`) from mount until `dispose()`, so the page's back navigation offers it each Back before the game's `onBack` or its `PAGE_BACK_EVENT` dispatch: no game back listener sees a Back the card takes, whenever the game registered it, capture or not. From the card's open to its close, each Back cancels the offer and goes no further: while the game is loading, while the card waits for its dim (the reveal is cancelled and the card never shows) and while the game's input gate holds the card. While **Update now** switches, with the card closed, Back is swallowed: it reaches neither the offer, which stays, nor the game. Otherwise Back reaches the game as before. A `PAGE_BACK_EVENT` the game dispatches itself bypasses the card; route a stand-in Back with `routePageBack(window)` instead. Escape, P, Cancel, the X and the backdrop tap act on the shown card; while the card waits for its dim it is hidden, so only Back reaches the offer.
 - **Pinned.** The card opens pinned on the [modal stack](ui-controls.md#modal-stack) by default: it stays the top card over any screen or card, a card the game opens while it shows goes directly beneath it, and its `input` scope stays on top of the gate. The focus returns into the card beneath as it closes. A game whose own `ModalInputGate` wrapper ignores `open({ pinned })` passes `pinned` to its scope, or `pinned: false` to open the card over the top card as before.
 - **Update now.** Calls `offer.accept(save)` and closes the card as any close does: the focus returns to the opener, the dim's `release()` runs, then the pause's release. The switch (save, activate, reload) then runs with no card and cannot be cancelled. A failed switch the state keeps for a retry (`failure: "retry"`) still holds the offer, so the card opens again, pausing and dimming as before, titled `text.failure` with every control enabled. With `failure: "hide"` it stays closed.
 - **Words.** `UPDATE_OFFER_TEXT` from `runtime/web/pwa/updateOfferText` holds `title` (Update available), `failure` (The update could not finish. Try again.), `cancel` (Cancel), `accept` (Update now) and `close` (Close). Pass `text` to replace any of them.
@@ -277,7 +291,7 @@ mountUpdateOfferCard(
 - **Context.** `back` (required), `pause()` and `save()` are the card's. `card(follower)` builds the game's card once, before following, given the follower its controls call. Optional: `dim()` (as the card's) and `text` (`title` and `failure`, default `UPDATE_OFFER_TEXT`'s).
 - **The game's card.** `open(title, reveal)` shows it, after `pause()` and `dim()`. With a dim, `reveal` is `{ revealed, cancel }`, the shape of `ModalFrameOpen`'s `reveal`: keep the card hidden and without input until `revealed` settles `true`; it settles `false` when the card closes first. `close()` hides it and ends its input: when the offer goes, and as **Update now** starts switching, so the card is never shown while the build switches. After a failed switch the state keeps for a retry the follower opens it again with `open(text.failure, reveal)`, every control enabled. `setTitle(title)` retitles the open card, such as `text.title` once a new offer replaces a failed one. `accepts()` says whether the open card takes input, such as its modal session's. `refresh()`, optional, runs after `open` and each change while the card is open, for controls that read `acts()`.
 - **Order.** Opening runs `pause()`, `dim()`, `open`, then `refresh`. `pause()` and `dim()` run with the focus still on the opener; the card takes it in `open`. Closing runs `close()`, cancels a pending reveal, then the dim's `release()`, then the pause's release.
-- **Follower.** `acts()` is true while the card is open and accepts input. `accept()` (the offer's `accept(save)`) acts only then: wire **Update now** to it. It closes the card before the switch runs. `dismiss()` cancels the offer whenever the card is open, before it takes input as well (a pending reveal, the game loading): wire Cancel (labelled Cancel), the close control, Escape, P and an outside tap to it. Back cancels on the same terms through `back`, as on the card, and is swallowed while **Update now** switches. `isOpen()` reports the card, and `dispose()` stops following and closes an open card, releasing its dim and pause. Focus restore, the modal input gate and the card's look stay with the game's card.
+- **Follower.** `acts()` is true while the card is open and accepts input. `accept()` (the offer's `accept(save)`) acts only then: wire **Update now** to it. It closes the card before the switch runs. `dismiss()` cancels the offer whenever the card is open, before it takes input as well (a pending reveal, the game loading): wire Cancel (labelled Cancel), the close control, Escape, P and an outside tap to it. Back cancels on the same terms through `back`, as on the card, ahead of every game back listener and `onBack`, and is swallowed while **Update now** switches. `isOpen()` reports the card, and `dispose()` stops following and closes an open card, releasing its dim and pause. Focus restore, the modal input gate and the card's look stay with the game's card.
 
 ```ts
 import { followUpdateOffer } from "@andornaut/game-kit/runtime/web/pwa/dom/updateOfferCard";

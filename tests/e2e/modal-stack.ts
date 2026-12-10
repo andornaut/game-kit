@@ -1,8 +1,10 @@
 // Run node tests/e2e/modal-stack.ts in the stock Playwright container. Opens card A on a modal
 // layer drawn in stack order, then the update offer card, which opens pinned on top, then card B
 // (a Kit modal frame), which goes beneath the offer and above A. Back cancels the offer, the focus
-// returns to B and Escape closes B, then A. A second offer's Update now closes the card while its
-// switch runs, and back then reaches neither the offer nor the game. At each step it checks the
+// returns to B and Escape closes B, then A. Back with no offer reaches the game. A second offer's
+// Update now closes the card while its switch runs, and back then reaches neither the offer nor
+// the game. The game's back listeners, capture and not, are added before the offer card, and
+// back over the offer never reaches them. At each step it checks the
 // focus, the stack, the draw order and the pixels: one dim shows, under the top card (A's layer
 // dims through a game rule on data-ui-modal-covered, B and the offer through the frame backdrop).
 // Screenshots go to /outputs when it is mounted.
@@ -84,6 +86,7 @@ async function build(page: Page): Promise<void> {
       layer: "/src/web/ui/dom/dialogs/modalLayer.ts",
       offer: "/src/web/pwa/dom/launch/updateOffer.ts",
       offerCard: "/src/web/pwa/dom/launch/updateOfferCard.ts",
+      pageBack: "/src/web/pwa/dom/pageBackNavigation.ts",
     };
     const [
       actionRoot,
@@ -94,6 +97,7 @@ async function build(page: Page): Promise<void> {
       modalLayer,
       updateOffer,
       offerCard,
+      pageBack,
     ] = (await Promise.all([
       import(paths.actions),
       import(paths.back),
@@ -103,6 +107,7 @@ async function build(page: Page): Promise<void> {
       import(paths.layer),
       import(paths.offer),
       import(paths.offerCard),
+      import(paths.pageBack),
     ])) as [
       typeof import("../../src/web/ui/dom/controls/actionRoot.ts"),
       typeof import("../../src/web/pwa/backNavigation.ts"),
@@ -112,6 +117,7 @@ async function build(page: Page): Promise<void> {
       typeof import("../../src/web/ui/dom/dialogs/modalLayer.ts"),
       typeof import("../../src/web/pwa/dom/launch/updateOffer.ts"),
       typeof import("../../src/web/pwa/dom/launch/updateOfferCard.ts"),
+      typeof import("../../src/web/pwa/dom/pageBackNavigation.ts"),
     ];
     const overlay = document.getElementById("overlay")!;
     const gate = modalInput.createModalInputGate();
@@ -145,6 +151,11 @@ async function build(page: Page): Promise<void> {
     );
     const state = updateOffer.createUpdateOfferState({ failure: "retry" });
     const dismissed: string[] = [];
+    // The game's back listeners, added before the offer card, which back over the offer never
+    // reaches.
+    const gameBacks: string[] = [];
+    window.addEventListener(back.PAGE_BACK_EVENT, () => gameBacks.push("capture"), true);
+    window.addEventListener(back.PAGE_BACK_EVENT, () => gameBacks.push("bubble"));
     offerCard.mountUpdateOfferCard(
       {
         actions,
@@ -164,9 +175,6 @@ async function build(page: Page): Promise<void> {
       },
       state,
     );
-    // A game back listener added after the card, which back over the offer never reaches.
-    const gameBacks: string[] = [];
-    window.addEventListener(back.PAGE_BACK_EVENT, () => gameBacks.push("back"));
     const aDialog = document.getElementById("a-dialog")!;
     let closeA: () => void = () => {};
     let sessionB: { close(): void } | undefined;
@@ -179,7 +187,8 @@ async function build(page: Page): Promise<void> {
             element.tagName) + (element.closest("#update") === null ? "" : "@offer");
     Object.assign(window, {
       fixture: {
-        back: () => window.dispatchEvent(new Event(back.PAGE_BACK_EVENT)),
+        // A Back the page's back navigation keeps on the game, routed as it routes it.
+        back: () => pageBack.routePageBack(window),
         dismissed,
         gameBacks,
         offer: () =>
@@ -336,13 +345,15 @@ try {
       // eslint-disable-next-line no-await-in-loop
       assert.match((await fixture<State>("state")).focus, /@offer$/, `Tab ${step}`);
     }
+    const backs = () =>
+      page.evaluate(() => {
+        const { dismissed, gameBacks } = (
+          window as unknown as { fixture: { dismissed: string[]; gameBacks: string[] } }
+        ).fixture;
+        return { dismissed, gameBacks };
+      });
     await fixture("back");
-    assert.deepEqual(
-      await page.evaluate(
-        () => (window as unknown as { fixture: { dismissed: string[] } }).fixture.dismissed,
-      ),
-      ["offer"],
-    );
+    assert.deepEqual(await backs(), { dismissed: ["offer"], gameBacks: [] }, "back over the offer");
     await expectState(
       "back",
       { covered: ["a"], opened: ["a", "b"], order: ["hud", "a", "b", "update"], pauses: true },
@@ -371,6 +382,12 @@ try {
       /^opener$/,
     );
     await expectPixels("escape-a", points, { a: WHITE, b: WHITE, empty: WHITE });
+    await fixture("back");
+    assert.deepEqual(
+      await backs(),
+      { dismissed: ["offer"], gameBacks: ["capture", "bubble"] },
+      "back with no offer",
+    );
     await fixture("offer");
     await expectState(
       "offer-again",
@@ -388,13 +405,8 @@ try {
     await fixture("back");
     await page.keyboard.press("Escape");
     assert.deepEqual(
-      await page.evaluate(() => {
-        const { dismissed, gameBacks } = (
-          window as unknown as { fixture: { dismissed: string[]; gameBacks: string[] } }
-        ).fixture;
-        return { dismissed, gameBacks };
-      }),
-      { dismissed: ["offer"], gameBacks: [] },
+      await backs(),
+      { dismissed: ["offer"], gameBacks: ["capture", "bubble"] },
       "back while switching",
     );
     await decoder.close();

@@ -20,7 +20,8 @@ export function isBackGuardState(stateKey: string, state: unknown): boolean {
 export const BACK_GUARD_GESTURES = ["keydown", "pointerup"] as const;
 
 // The window Event type createPageBackNavigation dispatches for each Back the guard keeps on the
-// game when the game passes no onBack, so the game's screens listen for it on the window.
+// game when the game passes no onBack and no back interceptor takes the Back (routePageBack), so
+// the game's screens listen for it on the window.
 export const PAGE_BACK_EVENT = "back-pressed";
 
 // The key that is a close request on a keyboard. The game's own keys handle it, so the close it

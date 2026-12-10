@@ -6,6 +6,7 @@ import { MODAL_FRAME } from "../../../../ui/layout/modalFrame.ts";
 import { type ActionRoot, createActionRoot } from "../../../ui/dom/controls/actionRoot.ts";
 import { createModalLayer, type ModalLayer } from "../../../ui/dom/dialogs/modalLayer.ts";
 import { PAGE_BACK_EVENT, UPDATE_OFFER_TEXT, type UpdateOffer } from "../../index.ts";
+import { routePageBack } from "../pageBackNavigation.ts";
 import { createUpdateOfferState, type UpdateOfferState } from "./updateOffer.ts";
 import {
   followUpdateOffer,
@@ -59,14 +60,15 @@ let opener: HTMLButtonElement;
 let actions: ActionRoot;
 let layer: ModalLayer;
 let state: UpdateOfferState;
-// The page's back target, where its page back navigation dispatches PAGE_BACK_EVENT.
+// The host of the page's back navigation, where it dispatches PAGE_BACK_EVENT.
 let page: EventTarget;
 let mounted: ReturnType<typeof mountUpdateOfferCard>[];
 const released = vi.fn();
 const pause = vi.fn(() => released);
 const save = vi.fn();
 
-const backPress = (target: EventTarget = page) => target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+// One Back the page's back navigation keeps on the game, routed as it routes it.
+const backPress = (target: EventTarget = page) => routePageBack(target);
 
 function mount(overrides: Partial<UpdateOfferCardContext> = {}) {
   const card = mountUpdateOfferCard(
@@ -374,30 +376,35 @@ describe("mountUpdateOfferCard", () => {
     expect(card.frame.card.contains(document.activeElement)).toBe(true);
   });
 
-  it("cancels the offer on the page back event before the game's listeners, capture included", () => {
+  it("cancels the offer on Back before the game's listeners, whenever the game added them", () => {
+    const earlier = vi.fn();
+    page.addEventListener(PAGE_BACK_EVENT, earlier);
+    page.addEventListener(PAGE_BACK_EVENT, earlier, true);
     const card = mount();
-    const { offer } = fakeOffer();
     const later = vi.fn();
     page.addEventListener(PAGE_BACK_EVENT, later);
     page.addEventListener(PAGE_BACK_EVENT, later, true);
+    const { offer } = fakeOffer();
     state.offer(offer);
     backPress();
     expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(earlier).not.toHaveBeenCalled();
     expect(later).not.toHaveBeenCalled();
     expect(card.isOpen()).toBe(false);
     backPress();
+    expect(earlier).toHaveBeenCalledTimes(2);
     expect(later).toHaveBeenCalledTimes(2);
   });
 
   it("cancels the offer and its reveal on back while the card waits for the game's dim", async () => {
     const order: string[] = [];
     released.mockImplementation(() => order.push("pause"));
+    const later = vi.fn();
+    page.addEventListener(PAGE_BACK_EVENT, later, true);
     const card = mount({
       dim: () => ({ ready: new Promise(() => {}), release: () => order.push("dim") }),
       input: createModalInputGate(),
     });
-    const later = vi.fn();
-    page.addEventListener(PAGE_BACK_EVENT, later);
     const { offer } = fakeOffer();
     state.offer(offer);
     expect(card.frame.card.hasAttribute("data-ui-pending")).toBe(true);
@@ -413,6 +420,8 @@ describe("mountUpdateOfferCard", () => {
   });
 
   it("cancels the offer on back while the game holds the card's input, such as while it loads", () => {
+    const later = vi.fn();
+    page.addEventListener(PAGE_BACK_EVENT, later, true);
     const input = createModalInputGate();
     const card = mount({ input });
     const { offer } = fakeOffer();
@@ -421,15 +430,18 @@ describe("mountUpdateOfferCard", () => {
     expect(card.frame.card.inert).toBe(true);
     backPress();
     expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(later).not.toHaveBeenCalled();
     expect(card.isOpen()).toBe(false);
     loading.close();
   });
 
   it("swallows back while Update now switches with the card closed, which leaves the offer", async () => {
+    // A game listener added before the card, capture included, never sees it.
+    const later = vi.fn();
+    page.addEventListener(PAGE_BACK_EVENT, later, true);
+    page.addEventListener(PAGE_BACK_EVENT, later);
     const card = mount();
     const pending = fakeOffer();
-    const later = vi.fn();
-    page.addEventListener(PAGE_BACK_EVENT, later);
     state.offer(pending.offer);
     press(card.frame.footer.element.children[1] as HTMLButtonElement);
     expect(card.isOpen()).toBe(false);
@@ -624,10 +636,7 @@ describe("followUpdateOffer", () => {
     const follower = follow({
       dim: () => ({ ready: new Promise(() => {}), release: () => order.push("undim") }),
     });
-    const reveals = [
-      () => follower.dismiss(),
-      () => target.dispatchEvent(new Event(PAGE_BACK_EVENT)),
-    ].map((dismiss) => {
+    const reveals = [() => follower.dismiss(), () => routePageBack(target)].map((dismiss) => {
       const { offer } = fakeOffer();
       offers.offer(offer);
       const reveal = fake.reveal()!;
@@ -698,21 +707,27 @@ describe("followUpdateOffer", () => {
   it("swallows back while Update now switches, and leaves it to the game once the offer goes", async () => {
     offers.dispose();
     offers = createUpdateOfferState({ failure: "hide" });
-    const later = vi.fn();
+    // The game's listener and route, both registered before the follower.
+    const earlier = vi.fn();
+    const route = vi.fn();
+    target.addEventListener(PAGE_BACK_EVENT, earlier, true);
     const follower = follow();
-    target.addEventListener(PAGE_BACK_EVENT, later, true);
     const pending = fakeOffer();
     offers.offer(pending.offer);
     follower.accept();
-    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
-    expect(later).not.toHaveBeenCalled();
+    routePageBack(target);
+    routePageBack(target, route);
+    expect(earlier).not.toHaveBeenCalled();
+    expect(route).not.toHaveBeenCalled();
     expect(pending.offer.dismiss).not.toHaveBeenCalled();
     expect(offers.current().visible).toBe(true);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await pending.reject(new Error("offline"));
     expect(follower.isOpen()).toBe(false);
-    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
-    expect(later).toHaveBeenCalledOnce();
+    routePageBack(target);
+    routePageBack(target, route);
+    expect(earlier).toHaveBeenCalledOnce();
+    expect(route).toHaveBeenCalledOnce();
   });
 
   it("uses the game's titles", async () => {
@@ -727,23 +742,36 @@ describe("followUpdateOffer", () => {
   });
 
   it("cancels the open offer on back, input held or not, and leaves back to the game otherwise", () => {
+    // Game listeners added before and after the follower, capture included, and a game route
+    // never see back over the offer.
+    const earlier = vi.fn();
     const later = vi.fn();
+    const route = vi.fn();
+    target.addEventListener(PAGE_BACK_EVENT, earlier, true);
+    target.addEventListener(PAGE_BACK_EVENT, earlier);
     const follower = follow();
-    // A game listener added after the follower, capture included, never sees back over the offer.
     target.addEventListener(PAGE_BACK_EVENT, later, true);
-    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    routePageBack(target);
+    routePageBack(target, route);
+    expect(earlier).toHaveBeenCalledTimes(2);
     expect(later).toHaveBeenCalledOnce();
+    expect(route).toHaveBeenCalledOnce();
     for (const accepting of [false, true]) {
       fake.setAccepting(accepting);
-      const { offer } = fakeOffer();
-      offers.offer(offer);
-      target.dispatchEvent(new Event(PAGE_BACK_EVENT));
-      expect(offer.dismiss).toHaveBeenCalledOnce();
-      expect(follower.isOpen()).toBe(false);
-      expect(later).toHaveBeenCalledOnce();
+      for (const back of [() => routePageBack(target), () => routePageBack(target, route)]) {
+        const { offer } = fakeOffer();
+        offers.offer(offer);
+        back();
+        expect(offer.dismiss).toHaveBeenCalledOnce();
+        expect(follower.isOpen()).toBe(false);
+      }
     }
+    expect(earlier).toHaveBeenCalledTimes(2);
+    expect(later).toHaveBeenCalledOnce();
+    expect(route).toHaveBeenCalledOnce();
     follower.dispose();
-    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    routePageBack(target);
+    expect(earlier).toHaveBeenCalledTimes(4);
     expect(later).toHaveBeenCalledTimes(2);
   });
 

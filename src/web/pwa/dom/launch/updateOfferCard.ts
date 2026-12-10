@@ -13,7 +13,8 @@ import {
   type ModalFrameView,
 } from "../../../ui/dom/dialogs/modalFrame.ts";
 import type { ModalLayer } from "../../../ui/dom/dialogs/modalLayer.ts";
-import { PAGE_BACK_EVENT, UPDATE_OFFER_TEXT, type UpdateOfferText } from "../../index.ts";
+import { UPDATE_OFFER_TEXT, type UpdateOfferText } from "../../index.ts";
+import { interceptPageBack } from "../pageBackNavigation.ts";
 import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 
 // The update offer follower (followUpdateOffer) owns the in-session offer's lifecycle over a
@@ -24,11 +25,13 @@ import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 // switch the state keeps for a retry ("retry") opens the card again with the failure title and its
 // controls enabled. Closing releases the dim, then the pause.
 //
-// Back always belongs to the offer, with no opt-out: from the card's open to its close, each page
-// back event cancels the offer and goes no further, while the game loads, while the card waits
-// for its dim (the reveal is cancelled with it) and while its input is held. While Update now
-// switches, with the card closed, back is swallowed and the offer stays. The follower's dismiss
-// cancels on the same terms.
+// Back always belongs to the offer, with no opt-out: the follower is a back interceptor of the page
+// (interceptPageBack), which the page's Back owner asks before the game's route, so no game back
+// listener sees a Back it takes, whenever the game registered that listener. From the card's open
+// to its close, each Back cancels the offer and goes no further, while the game loads, while the
+// card waits for its dim (the reveal is cancelled with it) and while its input is held. While
+// Update now switches, with the card closed, Back is swallowed and the offer stays. The follower's
+// dismiss cancels on the same terms.
 //
 // The update offer card (mountUpdateOfferCard) is the shared card on the follower (game-coordinator
 // Updates policy): a modal card titled Update available with no body, secondary Cancel on the
@@ -77,10 +80,11 @@ export interface UpdateOfferCard {
 }
 
 export interface UpdateOfferFollowContext {
-  // Where the game's page back navigation dispatches PAGE_BACK_EVENT: createPageBackNavigation's
-  // host, the window. The follower listens there (capture) from follow until dispose, so it runs
-  // before every listener the game adds later. While the card is open, each back cancels the
-  // offer and stops the event; while Update now switches, with the card closed, it only stops it.
+  // The host of the game's page back navigation: createPageBackNavigation's host, the window. The
+  // follower intercepts its Back (interceptPageBack) from follow until dispose, ahead of the game's
+  // onBack and every PAGE_BACK_EVENT listener, whenever the game registered them. While the card
+  // is open, each Back cancels the offer and reaches nothing else; while Update now switches, with
+  // the card closed, it reaches nothing.
   readonly back: EventTarget;
   // Builds the game's card once, before the follower follows the offer, given the follower its
   // controls call.
@@ -158,14 +162,16 @@ export function followUpdateOffer(
   let reveal: UpdateOfferReveal | undefined;
   let disposed = false;
   let stop = () => {};
+  let unintercept = () => {};
   const acts = () => open && card.accepts();
   // Back is the open offer's whether or not the card takes input. While Update now switches, with
-  // the card closed, it stops here and the state ignores the dismissal.
-  const onBack = (event: Event) => {
-    if (open || snapshot.accepting) {
-      event.stopImmediatePropagation();
-      offer.dismiss();
+  // the card closed, it is taken here and the state ignores the dismissal.
+  const intercept = () => {
+    if (!open && !snapshot.accepting) {
+      return false;
     }
+    offer.dismiss();
+    return true;
   };
   const follower: UpdateOfferFollower = {
     accept() {
@@ -184,7 +190,7 @@ export function followUpdateOffer(
         return;
       }
       disposed = true;
-      back.removeEventListener(PAGE_BACK_EVENT, onBack, true);
+      unintercept();
       stop();
       shut();
     },
@@ -237,7 +243,7 @@ export function followUpdateOffer(
     card.refresh?.();
   };
   if (!disposed) {
-    back.addEventListener(PAGE_BACK_EVENT, onBack, true);
+    unintercept = interceptPageBack(back, intercept);
   }
   const stopping = offer.subscribe(follow);
   stop = stopping;
@@ -286,8 +292,8 @@ export interface UpdateOfferCardContext {
       "backdropCover" | "cardClassName" | "skinClassName" | "titleClassName"
     >;
   };
-  // Where the game's page back navigation dispatches PAGE_BACK_EVENT, the window: the follower's
-  // back, which cancels the open offer, pending reveal included.
+  // The host of the game's page back navigation, the window: the follower's back, whose Back
+  // cancels the open offer, pending reveal included, ahead of every game back listener.
   readonly back: EventTarget;
   // Starts the game's dim under the card as it opens. The card stays hidden (data-ui-pending) and
   // takes no input until the dim is ready, then shows and takes input after the next paint.

@@ -4,8 +4,10 @@ import { PAGE_BACK_EVENT } from "../backNavigation.ts";
 import {
   createPageBackNavigation,
   currentPageBackNavigation,
+  interceptPageBack,
   type PageBackHost,
   type PlatformBackExit,
+  routePageBack,
 } from "./pageBackNavigation.ts";
 
 const CHROME_ANDROID = "Mozilla/5.0 (Linux; Android 14) Chrome/142.0 Mobile Safari/537.36";
@@ -97,6 +99,66 @@ describe("createPageBackNavigation", () => {
     expect(heard).toHaveBeenCalledOnce();
     expect(heard.mock.calls[0]?.[0]).toMatchObject({ type: PAGE_BACK_EVENT });
     navigation.dispose();
+  });
+
+  it("offers each kept Back to the window's interceptors first, newest first, onBack or not", () => {
+    for (const onBack of [vi.fn(), undefined]) {
+      const page = new FakePage();
+      const heard = vi.fn();
+      // Registered first, capture included: an interceptor still runs before it.
+      page.addEventListener(PAGE_BACK_EVENT, heard, true);
+      const asked: string[] = [];
+      let takes = true;
+      const releaseOld = interceptPageBack(page, () => {
+        asked.push("old");
+        return false;
+      });
+      const navigation = createPageBackNavigation(
+        { stateKey: "gameBack", ...(onBack === undefined ? {} : { onBack }) },
+        page as unknown as PageBackHost,
+      );
+      const releaseNew = interceptPageBack(page, () => {
+        asked.push("new");
+        return takes;
+      });
+      const routed = () => (onBack === undefined ? heard : onBack).mock.calls.length;
+
+      page.latest()?.dispatchEvent(new Event("close"));
+      expect(asked).toEqual(["new"]);
+      expect(routed()).toBe(0);
+      expect(heard).not.toHaveBeenCalled();
+      takes = false;
+      page.latest()?.dispatchEvent(new Event("close"));
+      expect(asked).toEqual(["new", "new", "old"]);
+      expect(routed()).toBe(1);
+      releaseNew();
+      releaseNew();
+      releaseOld();
+      page.latest()?.dispatchEvent(new Event("close"));
+      expect(asked).toHaveLength(3);
+      expect(routed()).toBe(2);
+      navigation.dispose();
+    }
+  });
+
+  it("routes a Back outside the guard as the guard does", () => {
+    const page = new EventTarget();
+    const heard = vi.fn();
+    page.addEventListener(PAGE_BACK_EVENT, heard);
+    const route = vi.fn();
+    routePageBack(page);
+    routePageBack(page, route);
+    expect(heard).toHaveBeenCalledOnce();
+    expect(route).toHaveBeenCalledOnce();
+    const release = interceptPageBack(page, () => true);
+    // Interceptors are per host.
+    routePageBack(new EventTarget(), route);
+    expect(route).toHaveBeenCalledTimes(2);
+    routePageBack(page);
+    routePageBack(page, route);
+    expect(heard).toHaveBeenCalledOnce();
+    expect(route).toHaveBeenCalledTimes(2);
+    release();
   });
 
   it("is reachable from the page as the last live navigation built for it", () => {

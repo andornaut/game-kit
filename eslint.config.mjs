@@ -157,7 +157,7 @@ const DIRECT_MODULES = {
   "web/ui/dom/controls": ["actionGroup", "actionRoot", "button", "scroller"],
   "web/ui/dom/dialogs": ["modalCard", "modalFrame", "modalLayer"],
   "web/ui/dom/layout": [],
-  "web/pwa/dom": ["backReloadTail", "visibility"],
+  "web/pwa/dom": ["backReloadTail", "pageBackNavigation", "visibility"],
   "web/pwa/dom/storage": ["buildArchiveStore", "buildGroupStore", "buildStore"],
   "web/pwa/dom/transfer": [
     "buildArchiveDownload",
