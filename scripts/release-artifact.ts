@@ -250,6 +250,9 @@ assert.equal(renderPolicy({'default-src': ["'self'"]}), "default-src 'self'");
 assert.equal(frameTurnFor('landscape', true, 'portrait-secondary'), -90);
 const { edgeOffsets } = await import('@andornaut/game-kit/runtime/view/playView');
 const { NOTCHED_PHONE } = await import('@andornaut/game-kit/test/layoutViews');
+const runtimeViews = await import('@andornaut/game-kit/runtime/web/view/layoutViews');
+assert.equal(runtimeViews.NOTCHED_PHONE, NOTCHED_PHONE);
+assert.equal(Math.round(runtimeViews.largestLogicalView('landscape', { height: 360, width: 720 }).width), 783);
 assert.deepEqual(edgeOffsets({ ...NOTCHED_PHONE.landscape.insets, right: 0 }), NOTCHED_PHONE.landscape.insets);
 for (const sheet of ['frameTurnLandscapeGame.css', 'frameTurnPortraitGame.css']) {
   assert.ok(import.meta.resolve('@andornaut/game-kit/runtime/web/view/' + sheet).endsWith('/dist/web/view/' + sheet));

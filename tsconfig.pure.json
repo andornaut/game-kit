@@ -122,6 +122,7 @@
     "src/web/save/storage.ts",
     "src/web/save/switchSetting.ts",
     "src/web/view/frameTurn.ts",
-    "src/web/view/index.ts"
+    "src/web/view/index.ts",
+    "src/web/view/layoutViews.ts"
   ]
 }

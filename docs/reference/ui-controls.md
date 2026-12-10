@@ -771,4 +771,4 @@ const hud = hudRect(
 );
 ```
 
-Layout captures and layout fixtures use the base view and `NOTCHED_PHONE` from `test/layoutViews` (see [Testing fixtures](../guides/development.md#testing-fixtures)).
+Layout captures and layout fixtures use the base view and `NOTCHED_PHONE` from `runtime/web/view/layoutViews`, which `test/layoutViews` re-exports. Rules that judge what the player can see on any supported screen use `largestLogicalView(orientation, base)` from the same module (see [Testing fixtures](../guides/development.md#testing-fixtures)).
