@@ -65,6 +65,8 @@ export interface ForegroundInputOptions {
 
 export interface ForegroundInput {
   // Remove the registration on close. The router keeps ownership of an in-flight press.
+  // Never calls the surface's callbacks during register: the surface joins at the next microtask
+  // or the next key or pointer event, whichever comes first.
   register(surface: ForegroundSurface): () => void;
   dispose(): void;
 }
@@ -203,6 +205,9 @@ export function bindForegroundInput(
     throw new Error("Foreground input requires a document window");
   }
   const surfaces = new Set<ForegroundSurface>();
+  // Registered surfaces the router has not queried yet. The Kit never calls a surface's callbacks
+  // during its registration, so a caller can register before it declares the state they read.
+  const pending = new Set<ForegroundSurface>();
   const ownedKeys = new Map<string, OwnedKey>();
   const cues = new Set<KeyCue>();
   let disposed = false;
@@ -218,6 +223,7 @@ export function bindForegroundInput(
       const rank = PRIORITY[surface.layer ?? "page"];
       if (
         rank >= priority &&
+        !pending.has(surface) &&
         !passed?.has(surface) &&
         (surface.active?.() ?? visible(surface.root, view))
       ) {
@@ -390,6 +396,28 @@ export function bindForegroundInput(
     held.action?.element === event.composedPath()[0] &&
     currentKeyAction(held) !== undefined;
 
+  const invalidateCovered = () => {
+    if (secondary === undefined && ownedKeys.size === 0) {
+      return;
+    }
+    const surface = top();
+    if (secondary !== undefined && secondary.surface !== surface) {
+      secondary.cancelled = true;
+    }
+    for (const key of ownedKeys.values()) {
+      if (key.surface !== surface) {
+        invalidateKey(key);
+      }
+    }
+  };
+  // Pending surfaces join the queries: a press held under one that covers it loses its action.
+  const settle = () => {
+    if (pending.size > 0) {
+      pending.clear();
+      invalidateCovered();
+    }
+  };
+
   const escape = (event: KeyboardEvent, id: string) => {
     const passed = new Set<ForegroundSurface>();
     const own = () => {
@@ -432,6 +460,7 @@ export function bindForegroundInput(
   };
 
   const onKey = (event: KeyboardEvent) => {
+    settle();
     const key = event.key === "Spacebar" ? " " : event.key.toLowerCase();
     const id = event.code && event.code !== "Unidentified" ? event.code : key;
     const held = ownedKeys.get(id);
@@ -630,6 +659,7 @@ export function bindForegroundInput(
     return sameAction(captured, current) && !press.cancelled && check() ? current : undefined;
   };
   const onPointerDown = (event: PointerEvent) => {
+    settle();
     clearRelease();
     const secondaryButton =
       event.button === 2 && (event.pointerType === "mouse" || event.pointerType === "pen");
@@ -665,6 +695,7 @@ export function bindForegroundInput(
     }
   };
   const onPointerMove = (event: PointerEvent) => {
+    settle();
     const press = secondary;
     if (
       press !== undefined &&
@@ -683,6 +714,7 @@ export function bindForegroundInput(
     }
   };
   const onPointerEnd = (event: PointerEvent) => {
+    settle();
     const press = secondary;
     if (press === undefined || !samePointer(press.down, event)) {
       return;
@@ -722,6 +754,7 @@ export function bindForegroundInput(
       ? samePointer(origin, event)
       : target !== undefined && eventNode(event) === target);
   const onSecondaryMouse = (event: MouseEvent) => {
+    settle();
     const press = secondary;
     if (event.button !== 2 || !admitsShortcutEvent(MODIFIERS, event)) {
       if (press !== undefined && event.type === "mousedown" && (event.buttons & 2) !== 0) {
@@ -823,20 +856,6 @@ export function bindForegroundInput(
       flushCues();
     }
   };
-  const invalidateCovered = () => {
-    if (secondary === undefined && ownedKeys.size === 0) {
-      return;
-    }
-    const surface = top();
-    if (secondary !== undefined && secondary.surface !== surface) {
-      secondary.cancelled = true;
-    }
-    for (const key of ownedKeys.values()) {
-      if (key.surface !== surface) {
-        invalidateKey(key);
-      }
-    }
-  };
   const secondaryTypes = ["mousedown", "mouseup", "auxclick", "contextmenu"] as const;
   for (const type of KEY_EVENTS) {
     view.addEventListener(type, onKey, true);
@@ -859,6 +878,7 @@ export function bindForegroundInput(
     dispose() {
       disposed = true;
       surfaces.clear();
+      pending.clear();
       clear();
       for (const type of KEY_EVENTS) {
         view.removeEventListener(type, onKey, true);
@@ -883,11 +903,16 @@ export function bindForegroundInput(
         throw new RangeError("Foreground surface requires its document's active router");
       }
       surfaces.add(surface);
-      invalidateCovered();
+      pending.add(surface);
+      view.queueMicrotask(settle);
       let registered = true;
       return () => {
         if (registered) {
           registered = false;
+          // A surface removed before it joined still interrupts the presses it covered.
+          if (pending.delete(surface)) {
+            invalidateCovered();
+          }
           surfaces.delete(surface);
           invalidateCovered();
         }

@@ -1172,3 +1172,69 @@ it("repeats a held Tab or Shift+Tab through a modal's Tab order, wrapping", () =
   expect(hold(false)).toEqual([b, c, a, b]);
   expect(hold(true)).toEqual([a, c, b, a]);
 });
+
+it.each(["microtask", "keyup"])(
+  "never calls a surface during its registration while Enter is held, then joins at the %s",
+  async (join) => {
+    const { input, root } = fixture();
+    const view = createButton(document, {
+      content: { kind: "text", label: "Help" },
+      getAction: () => ({ activate: vi.fn() }),
+      pressFeedback: "owned",
+      rule: { holdMs: 500, slopPx: 8 },
+    });
+    cleanups.push(view.dispose);
+    root.append(view.element);
+    input.register({ resolve: view.foregroundAction, root });
+    view.element.focus();
+    expect(key("Enter")).toBe(false);
+    expect(view.element.hasAttribute("data-ui-pressed")).toBe(true);
+
+    // A page whose callbacks read state it declares after registering, as in a closure's TDZ.
+    const page = document.createElement("section");
+    document.body.append(page);
+    let declared = false;
+    const paint = () => {
+      if (!declared) {
+        throw new ReferenceError("Cannot access 'paint' before initialization");
+      }
+      return true;
+    };
+    const none = () => {
+      paint();
+      return null;
+    };
+    const stop = input.register({
+      active: paint,
+      dismiss: none,
+      guard: { gate: { accepts: paint, capture: () => paint } },
+      preserveKey: () => !paint(),
+      ready: paint,
+      resolve: none,
+      resolveKey: none,
+      root: page,
+      skip: none,
+      tabTargets: () => {
+        paint();
+        return [];
+      },
+      targets: () => {
+        paint();
+        return [];
+      },
+    });
+    cleanups.push(stop);
+    // An action root's subscription refreshes the router at once, still before the declaration.
+    input.refresh();
+    declared = true;
+    if (join === "microtask") {
+      await Promise.resolve();
+    }
+    // The page covers the held Enter, which loses its action and keeps its owner to its release.
+    const heard = vi.fn();
+    document.addEventListener("keyup", heard);
+    cleanups.push(() => document.removeEventListener("keyup", heard));
+    expect(key("Enter", {}, "keyup")).toBe(true);
+    expect(heard).not.toHaveBeenCalled();
+  },
+);
