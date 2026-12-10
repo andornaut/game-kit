@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Update offer held until loading finishes in 0.135.0
+
+Adopt 0.134.0 first or in the same commit.
+
+- Update offer hold (breaking): `followUpdateOffer` and `mountUpdateOfferCard` take a required `loading` (`Pick<RequiredLoading, "state" | "subscribe">`, the game's `createRequiredLoading` registry; `RequiredLoading` is exported from `runtime/load`), and leaving it out is a type error and throws. An offer staged while it is not ready is held with no card, pause, dim or Back interception, and opens once it is ready if still current (a withdrawn offer never shows; a replaced one shows as its replacement). Offers after ready open at once. If required loading starts again while the card is open, the card closes and the offer reopens when loading finishes. An empty registry is ready, so observe the boot resources on it (or hold a lease until play starts) before an offer can arrive. Delete the game's own boot-time offer gating. Back no longer meets an offer during loading, since such offers no longer show.
+
 ## Update offer, FPS readout and deferred foreground registration in 0.134.0
 
 Adopt 0.133.0 first or in the same commit.
