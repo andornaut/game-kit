@@ -1173,9 +1173,22 @@ it("repeats a held Tab or Shift+Tab through a modal's Tab order, wrapping", () =
   expect(hold(true)).toEqual([a, c, b, a]);
 });
 
-it.each(["microtask", "keyup"])(
+it.each(["microtask", "microtask without window.queueMicrotask", "keyup"])(
   "never calls a surface during its registration while Enter is held, then joins at the %s",
   async (join) => {
+    if (join === "microtask without window.queueMicrotask") {
+      // A game test window that lacks the member.
+      const view = document.defaultView!;
+      const own = Object.getOwnPropertyDescriptor(view, "queueMicrotask");
+      Object.defineProperty(view, "queueMicrotask", { configurable: true, value: undefined });
+      cleanups.push(() => {
+        if (own === undefined) {
+          Reflect.deleteProperty(view, "queueMicrotask");
+        } else {
+          Object.defineProperty(view, "queueMicrotask", own);
+        }
+      });
+    }
     const { input, root } = fixture();
     const view = createButton(document, {
       content: { kind: "text", label: "Help" },
@@ -1227,7 +1240,7 @@ it.each(["microtask", "keyup"])(
     // An action root's subscription refreshes the router at once, still before the declaration.
     input.refresh();
     declared = true;
-    if (join === "microtask") {
+    if (join !== "keyup") {
       await Promise.resolve();
     }
     // The page covers the held Enter, which loses its action and keeps its owner to its release.

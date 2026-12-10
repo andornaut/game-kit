@@ -904,7 +904,8 @@ export function bindForegroundInput(
       }
       surfaces.add(surface);
       pending.add(surface);
-      view.queueMicrotask(settle);
+      // A promise job, not view.queueMicrotask, so a window without that member still joins.
+      void Promise.resolve().then(settle);
       let registered = true;
       return () => {
         if (registered) {
