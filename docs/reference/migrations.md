@@ -4,10 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Scroller tab stops that follow their controls in 0.132.0
+## Scroller tab stops that follow their controls and fractional room in 0.132.0
 
 Adopt 0.131.0 first or in the same commit.
 
+- Room: `bindActionGroupFit`'s `room: "content"` and `"padding"`, and the dialogue choice stack's column room, come from the fractional layout width through the new `layoutRoom(box, unit, element)` in `runtime/web/ui/dom/layoutSize`, not whole-px `clientWidth`, with a 1/16 CSS px allowance. At a non-integer `--ui-unit` a room can differ by one unit from 0.131.0, and a choices column sized to `measureChoices().width` no longer wraps its widest choice. No game change is required.
 - Scrollers: a marked scroller takes `tabindex="-1"` only while it holds a control in the Tab order (not disabled, no negative `tabindex`, and no `hidden` or `inert` element between it and the scroller); a `hidden` or `inert` ancestor of the scroller no longer decides it. A scroller holding only controls at a negative `tabindex` (refused buttons, roving rows) now takes `tabindex="0"`. `bindScroller` sets the stop again when an element inside it changes `contenteditable`, `disabled`, `hidden`, `href`, `inert`, `tabindex` or `type`, so a scroller marked while its page was inert no longer keeps a stale `0`. No game change is needed; to keep a script-reached list's scroller out of the Tab order, set its `tabindex` yourself.
 
 ## Scroller ring layer and ring room padding in 0.131.0
