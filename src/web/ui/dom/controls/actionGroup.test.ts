@@ -599,9 +599,7 @@ describe("bindActionGroupFit", () => {
   // native buttons measure 50 and 60 by 40 base px at a unit of 1, and a hidden third.
   function fitFixture() {
     const body = document.createElement("div");
-    body.style.cssText = "padding: 0 10px";
-    let clientWidth = 300;
-    Object.defineProperty(body, "clientWidth", { get: () => clientWidth });
+    body.style.cssText = "padding: 0 10px; width: 280px";
     const group = createActionGroup(document);
     const face = (width: number) => {
       const element = document.createElement("div");
@@ -622,8 +620,9 @@ describe("bindActionGroupFit", () => {
       { element: later.element, measure: later.button, role: "secondary" as const },
       { element: ok.element, measure: ok.button, role: "primary" as const },
     ];
+    // The body's width with its padding.
     const setWidth = (width: number) => {
-      clientWidth = width;
+      body.style.width = `${width - 20}px`;
     };
     return { actions, back, body, group, later, ok, setWidth };
   }

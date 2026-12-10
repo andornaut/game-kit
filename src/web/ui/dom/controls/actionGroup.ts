@@ -16,7 +16,7 @@ import {
 import type { ButtonRole, ButtonSize } from "../../../../ui/actions/buttonLayout.ts";
 import { frameBox, readFrameAxes } from "../../../view/dom/index.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
-import { layoutBorderBoxSize } from "../layoutSize.ts";
+import { layoutBorderBoxSize, layoutRoom } from "../layoutSize.ts";
 import { readUnit } from "../viewUnits.ts";
 import { placedBoxes } from "./placedRows.ts";
 
@@ -475,8 +475,8 @@ export interface ActionGroupFitOptions {
   // A grid's context less its width, read at each fit. While it gives one the actions take
   // arrangeGrid at the whole room.
   readonly grid?: () => Omit<DomActionGridContext, "width"> | undefined;
-  // The room across in whole base px: the parent's content width ("content", the default), its
-  // width with padding ("padding"), or the caller's from the shown faces' sizes.
+  // The room across in whole base px (layoutRoom): the parent's content width ("content", the
+  // default), its width with padding ("padding"), or the caller's from the shown faces' sizes.
   readonly room?: "content" | "padding" | ((shown: readonly ButtonSize[]) => number);
   // Whether the group is on screen to measure; a group whose parent has no layout box never is.
   readonly shown?: () => boolean;
@@ -497,19 +497,6 @@ export interface ActionGroupFit {
   // Removes every listener the binding added: window resize and options.events, the font and
   // hidden refits. The group and its placement stay. The group's disposal also calls it.
   dispose(): void;
-}
-
-const pixels = (value: string) => Number.parseFloat(value) || 0;
-
-// The parent's room across in whole base px at unit, with a rounding allowance so an exact length
-// keeps its last unit.
-function parentRoom(padding: "content" | "padding", unit: number, parent: HTMLElement): number {
-  const style = parent.ownerDocument.defaultView!.getComputedStyle(parent);
-  const inner =
-    padding === "padding"
-      ? parent.clientWidth
-      : parent.clientWidth - pixels(style.paddingLeft) - pixels(style.paddingRight);
-  return Math.max(0, Math.floor(inner / unit + 1e-6));
 }
 
 // A face to wrap: an action's element, the part of it measured (the element by default) and its
@@ -622,7 +609,7 @@ export function bindActionGroupFit(
     const room =
       typeof options.room === "function"
         ? options.room(shown)
-        : parentRoom(options.room ?? "content", unit, parent);
+        : layoutRoom(options.room ?? "content", unit, parent);
     const wrapped =
       options.wrap === true
         ? wrapFaces(

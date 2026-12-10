@@ -15,6 +15,7 @@ import {
 } from "../controls/actionGroup.ts";
 import { markScroller } from "../controls/scroller.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
+import { layoutRoom } from "../layoutSize.ts";
 import { readUnit } from "../viewUnits.ts";
 import {
   createModalFrame,
@@ -184,16 +185,6 @@ function createParts(
   };
 }
 
-// The room across element's content in whole base px at its --ui-unit, rounded down.
-function contentRoom(element: HTMLElement): number {
-  const style = element.ownerDocument.defaultView!.getComputedStyle(element);
-  const inner =
-    element.clientWidth -
-    (Number.parseFloat(style.paddingLeft) || 0) -
-    (Number.parseFloat(style.paddingRight) || 0);
-  return Math.max(0, Math.floor(inner / readUnit(element) + 1e-6));
-}
-
 interface ChoiceStack {
   // Arranges the choices in column's room; whether there is a stack and it was arranged.
   fit(): boolean;
@@ -253,7 +244,10 @@ function createChoiceStack(context: DialogueChoiceContext, column: HTMLElement):
           {
             context: stackContext,
             room: (shown) =>
-              Math.min(contentRoom(column), Math.max(0, ...shown.map(({ width }) => width))),
+              Math.min(
+                layoutRoom("content", readUnit(column), column),
+                Math.max(0, ...shown.map(({ width }) => width)),
+              ),
             width: "row",
             wrap: true,
           },

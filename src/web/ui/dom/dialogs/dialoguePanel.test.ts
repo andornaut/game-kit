@@ -67,19 +67,23 @@ function overflow(column: HTMLElement, height: { content: number; reserved?: num
   });
 }
 
-// Gives the choices column a layout box with a content room of width base px at --ui-unit 1, less
-// reserve while the column scrolls (its end padding).
+// Gives the choices column a layout box width CSS px across, less reserve CSS px while the column
+// scrolls (its end padding). At the default --ui-unit of 1 these are base px.
 function room(column: HTMLElement, width: number, reserve = 0): void {
-  Object.defineProperty(column, "clientWidth", { configurable: true, value: width });
   vi.spyOn(column, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
   const read = window.getComputedStyle.bind(window);
   const previous = vi.mocked(window.getComputedStyle).getMockImplementation?.() ?? read;
   vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) =>
     target === column
       ? ({
-          getPropertyValue: () => "",
+          borderLeftWidth: "0px",
+          borderRightWidth: "0px",
+          boxSizing: "border-box",
+          getPropertyValue: (name: string) => previous(target, pseudo).getPropertyValue(name),
+          height: "100px",
           paddingLeft: "0px",
           paddingRight: column.hasAttribute(SCROLLS_ATTRIBUTE) ? `${reserve}px` : "0px",
+          width: `${width}px`,
         } as unknown as CSSStyleDeclaration)
       : previous(target, pseudo),
   );
@@ -537,6 +541,31 @@ describe("createHostedDialoguePanel", () => {
     expect(view.choices.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
     expect(face(ask!).width).toBe(138);
     expect(face(trade!).width).toBe(138);
+  });
+
+  it("keeps a choice unwrapped in a column sized to its units at a non-integer unit", () => {
+    const { view } = hosted();
+    // The landscape phone's unit, 402 / 360: a 251.8 CSS px face measures 226 units.
+    const unit = 402 / 360;
+    const [ask, leave] = choiceButtons([251.8, 90]);
+    view.setChoices([
+      { element: ask!, role: "secondary" },
+      { element: leave!, role: "primary" },
+    ]);
+    for (const element of [view.choices, view.choices.firstElementChild as HTMLElement]) {
+      element.style.setProperty("--ui-unit", String(unit));
+    }
+    room(view.choices, 400);
+    expect(view.measureChoices()!.width).toBe(226);
+    // 226 units resolve to 252.367 CSS px, which layout keeps to 1/64 px (252.359): a whole-px
+    // width of 252 would leave 225.
+    room(view.choices, Math.floor(226 * unit * 64) / 64);
+    view.layout({ lead: 200, width: 600 });
+    expect(face(ask!).width).toBe(226);
+    // One unit narrower, the face takes the room and wraps.
+    room(view.choices, 225 * unit);
+    view.layout({ lead: 200, width: 600 });
+    expect(face(ask!).width).toBe(225);
   });
 
   it("replaces the choices page by page and leaves the column on dispose", () => {
