@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Deferred foreground registration in 0.134.0
+
+Adopt 0.133.0 first or in the same commit.
+
+- The foreground router never calls a surface's callbacks during `register()`, so a game may register before it declares the state its callbacks read. A new surface joins at the next microtask or the next key or pointer event, `refresh()` ignores it until then, and a held press it covers loses its action at that point (keeping its owner until release) instead of inside `register`. No consumer change is needed; a game that awaits between `register` and declaring its state is still exposed.
+
 ## Modal stack, open order and runtime layout views in 0.133.0
 
 Adopt 0.132.0 first or in the same commit.
