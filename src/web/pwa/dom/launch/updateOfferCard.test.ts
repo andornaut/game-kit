@@ -210,22 +210,37 @@ describe("mountUpdateOfferCard", () => {
     expect(card.isOpen()).toBe(false);
   });
 
-  it("saves and switches on Update now, takes no input while switching and retries a failure", async () => {
+  it("closes on Update now while it saves and switches, then reopens a failure for a retry", async () => {
     const card = mount();
     const pending = fakeOffer();
     state.offer(pending.offer);
     const accept = card.frame.footer.element.children[1] as HTMLButtonElement;
+    accept.focus();
     press(accept);
     expect(pending.saves).toEqual([save]);
-    expect(card.isOpen()).toBe(true);
-    expect(card.frame.card.inert).toBe(true);
+    expect(card.isOpen()).toBe(false);
+    expect(card.frame.element.hidden).toBe(true);
+    expect(released).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(opener);
     press(accept);
     expect(pending.saves).toHaveLength(1);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await pending.reject(new Error("offline"));
+    expect(card.isOpen()).toBe(true);
+    expect(card.frame.element.hidden).toBe(false);
     expect(card.frame.card.inert).toBe(false);
     expect(card.frame.title.textContent).toBe(UPDATE_OFFER_TEXT.failure);
-    expect(released).not.toHaveBeenCalled();
+    expect(pause).toHaveBeenCalledTimes(2);
+    expect(buttons(card)).toEqual([
+      UPDATE_OFFER_TEXT.cancel,
+      UPDATE_OFFER_TEXT.accept,
+      UPDATE_OFFER_TEXT.close,
+    ]);
+    expect(
+      [...card.frame.card.querySelectorAll("button")].filter(
+        (button) => button.disabled || button.getAttribute("aria-disabled") === "true",
+      ),
+    ).toEqual([]);
     press(accept);
     expect(pending.saves).toHaveLength(2);
   });
@@ -410,17 +425,24 @@ describe("mountUpdateOfferCard", () => {
     loading.close();
   });
 
-  it("takes back while Update now switches, which leaves the offer", () => {
+  it("swallows back while Update now switches with the card closed, which leaves the offer", async () => {
     const card = mount();
     const pending = fakeOffer();
     const later = vi.fn();
     page.addEventListener(PAGE_BACK_EVENT, later);
     state.offer(pending.offer);
     press(card.frame.footer.element.children[1] as HTMLButtonElement);
+    expect(card.isOpen()).toBe(false);
     backPress();
     expect(pending.offer.dismiss).not.toHaveBeenCalled();
     expect(later).not.toHaveBeenCalled();
-    expect(card.isOpen()).toBe(true);
+    expect(state.current().visible).toBe(true);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await pending.reject(new Error("offline"));
+    backPress();
+    expect(pending.offer.dismiss).toHaveBeenCalledOnce();
+    expect(card.isOpen()).toBe(false);
+    expect(later).not.toHaveBeenCalled();
   });
 
   it("requires the page back target, so no game can leave back out", () => {
@@ -498,7 +520,6 @@ function fakeCard() {
           calls.push(`open ${title}${shown === undefined ? "" : " revealing"}`);
         },
         refresh: () => calls.push("refresh"),
-        setEnabled: (enabled: boolean) => calls.push(`enabled ${enabled}`),
         setTitle: (title: string) => calls.push(`title ${title}`),
       };
     },
@@ -551,7 +572,7 @@ describe("followUpdateOffer", () => {
     expect(order).toEqual([]);
     offers.offer(fakeOffer().offer);
     expect(follower.isOpen()).toBe(true);
-    expect(order).toEqual(["pause", "open Update available", "enabled true", "refresh"]);
+    expect(order).toEqual(["pause", "open Update available", "refresh"]);
     expect(follower.acts()).toBe(true);
   });
 
@@ -580,7 +601,7 @@ describe("followUpdateOffer", () => {
     const follower = follow({ dim: () => ({ ready, release: () => order.push("undim") }) });
     const { offer } = fakeOffer();
     offers.offer(offer);
-    expect(order).toEqual(["pause", "open Update available revealing", "enabled true", "refresh"]);
+    expect(order).toEqual(["pause", "open Update available revealing", "refresh"]);
     let revealed: boolean | undefined;
     void fake.reveal()!.revealed.then((shown) => {
       revealed = shown;
@@ -647,14 +668,18 @@ describe("followUpdateOffer", () => {
     expect(await fake.reveal()!.revealed).toBe(true);
   });
 
-  it("retitles a failed Update now, takes no input while it switches and retries", async () => {
-    const follower = follow();
+  it("closes the card on Update now, releasing its dim and pause, and reopens a failure", async () => {
+    const follower = follow({
+      dim: () => ({ ready: Promise.resolve(), release: () => order.push("undim") }),
+    });
     const pending = fakeOffer();
     offers.offer(pending.offer);
+    await Promise.resolve();
     order.length = 0;
     follower.accept();
     expect(pending.saves).toEqual([save]);
-    expect(order).toEqual(["enabled false", "refresh"]);
+    expect(order).toEqual(["close", "undim", "release"]);
+    expect(follower.isOpen()).toBe(false);
     expect(follower.acts()).toBe(false);
     follower.accept();
     follower.dismiss();
@@ -663,10 +688,31 @@ describe("followUpdateOffer", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     order.length = 0;
     await pending.reject(new Error("offline"));
-    expect(order).toEqual([`title ${UPDATE_OFFER_TEXT.failure}`, "enabled true", "refresh"]);
+    expect(order).toEqual(["pause", `open ${UPDATE_OFFER_TEXT.failure} revealing`, "refresh"]);
+    expect(follower.isOpen()).toBe(true);
+    await fake.reveal()!.revealed;
     follower.accept();
     expect(pending.saves).toHaveLength(2);
-    expect(follower.isOpen()).toBe(true);
+  });
+
+  it("swallows back while Update now switches, and leaves it to the game once the offer goes", async () => {
+    offers.dispose();
+    offers = createUpdateOfferState({ failure: "hide" });
+    const later = vi.fn();
+    const follower = follow();
+    target.addEventListener(PAGE_BACK_EVENT, later, true);
+    const pending = fakeOffer();
+    offers.offer(pending.offer);
+    follower.accept();
+    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    expect(later).not.toHaveBeenCalled();
+    expect(pending.offer.dismiss).not.toHaveBeenCalled();
+    expect(offers.current().visible).toBe(true);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await pending.reject(new Error("offline"));
+    expect(follower.isOpen()).toBe(false);
+    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    expect(later).toHaveBeenCalledOnce();
   });
 
   it("uses the game's titles", async () => {
@@ -677,7 +723,7 @@ describe("followUpdateOffer", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await pending.reject(new Error("offline"));
     expect(order).toContain("open New version");
-    expect(order).toContain("title Nope");
+    expect(order).toContain("open Nope");
   });
 
   it("cancels the open offer on back, input held or not, and leaves back to the game otherwise", () => {
@@ -737,7 +783,6 @@ describe("followUpdateOffer", () => {
             accepts: () => true,
             close: () => order.push("close"),
             open: () => follower!.dispose(),
-            setEnabled: () => order.push("enabled"),
             setTitle: () => {},
           };
         },

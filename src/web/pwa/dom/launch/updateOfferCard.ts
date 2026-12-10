@@ -19,22 +19,24 @@ import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 // The update offer follower (followUpdateOffer) owns the in-session offer's lifecycle over a
 // card the game supplies: an offer opens the card and it closes when the offer goes. While it
 // shows, play is paused through the caller's pause hook. With dim, the game's dim starts as the
-// card opens, and the card stays hidden and without input until it is ready. While Update now
-// switches builds the card takes no input; a failure the state keeps for a retry ("retry") shows
-// the failure title. Closing releases the dim, then the pause.
+// card opens, and the card stays hidden and without input until it is ready. Update now closes the
+// card as the switch starts (save, activate, reload), which the player cannot cancel; a failed
+// switch the state keeps for a retry ("retry") opens the card again with the failure title and its
+// controls enabled. Closing releases the dim, then the pause.
 //
-// Back always belongs to an open offer, with no opt-out: from the card's open to its close, each
-// page back event cancels the offer and goes no further, while the game loads, while the card
-// waits for its dim (the reveal is cancelled with it) and while its input is held, and is
-// swallowed while Update now switches. The follower's dismiss cancels on the same terms.
+// Back always belongs to the offer, with no opt-out: from the card's open to its close, each page
+// back event cancels the offer and goes no further, while the game loads, while the card waits
+// for its dim (the reveal is cancelled with it) and while its input is held. While Update now
+// switches, with the card closed, back is swallowed and the offer stays. The follower's dismiss
+// cancels on the same terms.
 //
 // The update offer card (mountUpdateOfferCard) is the shared card on the follower (game-coordinator
 // Updates policy): a modal card titled Update available with no body, secondary Cancel on the
 // left, primary Update now on the right and the close X last, over whatever screen shows. Cancel,
 // the X, Escape, P, back and, with outsideTap, a backdrop tap cancel the offer, and the card
 // closes, restores the focus and releases the pause. Update now passes the caller's save to the
-// state, and the card stays visible without input while it switches. It opens pinned by default,
-// so it stays the top card over any card the game opens while it shows.
+// state and the card closes the same way while the build switches. It opens pinned by default, so
+// it stays the top card over any card the game opens while it shows.
 
 // ui.css hides a layer that carries it, keeping its layout (imageReady's PENDING_ATTRIBUTE).
 const PENDING = "data-ui-pending";
@@ -54,32 +56,31 @@ export interface UpdateOfferReveal {
   cancel(): void;
 }
 
-// The game's card, which the follower opens, retitles, enables and closes. Its controls call the
-// follower's dismiss and accept.
+// The game's card, which the follower opens, retitles and closes. Its controls call the follower's
+// dismiss and accept.
 export interface UpdateOfferCard {
   // Whether the open card takes input now, such as its modal session's accepts().
   accepts(): boolean;
-  // Hides the card and ends its input. The follower then cancels a pending reveal, releases the
-  // dim and releases the pause.
+  // Hides the card and ends its input, when the offer goes and as Update now starts switching. The
+  // follower then cancels a pending reveal, releases the dim and releases the pause.
   close(): void;
-  // Shows the card titled title, after the pause and the dim start. With reveal, the card stays
-  // hidden and takes no input until revealed settles true; one settled false (closed first)
-  // never shows it.
+  // Shows the card titled title, with every control enabled, after the pause and the dim start:
+  // for an offer, and for a failed switch the state keeps for a retry (the failure title). With
+  // reveal, the card stays hidden and takes no input until revealed settles true; one settled
+  // false (closed first) never shows it.
   open(title: string, reveal: UpdateOfferReveal | undefined): void;
-  // Called after each change while the card is open, after setEnabled, so its controls read
-  // acts() again.
+  // Called after open and after each change while the card is open, so its controls read acts()
+  // again.
   refresh?(): void;
-  // false while Update now switches builds, true otherwise. Called after open and on each change.
-  setEnabled(enabled: boolean): void;
-  // The open card's new title: the failure title after a failed Update now, and back.
+  // The open card's new title: the offer's title again once a new offer replaces a failed one.
   setTitle(title: string): void;
 }
 
 export interface UpdateOfferFollowContext {
   // Where the game's page back navigation dispatches PAGE_BACK_EVENT: createPageBackNavigation's
   // host, the window. The follower listens there (capture) from follow until dispose, so it runs
-  // before every listener the game adds later; while the card is open, each back cancels the
-  // offer and stops the event.
+  // before every listener the game adds later. While the card is open, each back cancels the
+  // offer and stops the event; while Update now switches, with the card closed, it only stops it.
   readonly back: EventTarget;
   // Builds the game's card once, before the follower follows the offer, given the follower its
   // controls call.
@@ -100,12 +101,12 @@ export interface UpdateOfferFollowContext {
 export interface UpdateOfferFollower {
   // Update now: passes the context's save to the offer state while acts().
   accept(): void;
-  // Whether the card's controls act now: the card is open and takes input, and the offer shows
-  // and is not switching.
+  // Whether the card's controls act now: the card is open and takes input. The card is closed
+  // while Update now switches.
   acts(): boolean;
   // Cancels the offer while the card is open, whether or not it takes input yet (a pending
-  // reveal, the game loading), ignored while Update now switches: Cancel, the close control,
-  // Escape, P, outside tap. Back reaches the offer on the same terms through the context's back.
+  // reveal, the game loading): Cancel, the close control, Escape, P, outside tap. Back reaches the
+  // offer on the same terms through the context's back.
   dismiss(): void;
   // Stops following and closes an open card, releasing its dim and pause. The card and the offer
   // state stay the game's.
@@ -157,11 +158,11 @@ export function followUpdateOffer(
   let reveal: UpdateOfferReveal | undefined;
   let disposed = false;
   let stop = () => {};
-  const acts = () => open && card.accepts() && snapshot.visible && !snapshot.accepting;
-  // Back is the open offer's whether or not the card takes input; the state ignores it while
-  // Update now switches.
+  const acts = () => open && card.accepts();
+  // Back is the open offer's whether or not the card takes input. While Update now switches, with
+  // the card closed, it stops here and the state ignores the dismissal.
   const onBack = (event: Event) => {
-    if (open) {
+    if (open || snapshot.accepting) {
       event.stopImmediatePropagation();
       offer.dismiss();
     }
@@ -211,7 +212,8 @@ export function followUpdateOffer(
       return;
     }
     snapshot = next;
-    if (!next.visible) {
+    // Update now closes the card while the build switches; a failure kept for a retry opens it.
+    if (!next.visible || next.accepting) {
       shut();
       return;
     }
@@ -232,7 +234,6 @@ export function followUpdateOffer(
       title = nextTitle;
       card.setTitle(title);
     }
-    card.setEnabled(!next.accepting);
     card.refresh?.();
   };
   if (!disposed) {
@@ -433,7 +434,6 @@ export function mountUpdateOfferCard(
               view.refresh();
             }
           },
-          setEnabled: (enabled) => session?.setEnabled(enabled),
           setTitle: retitle,
         };
       },

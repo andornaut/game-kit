@@ -1,10 +1,11 @@
 // Run node tests/e2e/modal-stack.ts in the stock Playwright container. Opens card A on a modal
 // layer drawn in stack order, then the update offer card, which opens pinned on top, then card B
 // (a Kit modal frame), which goes beneath the offer and above A. Back cancels the offer, the focus
-// returns to B and Escape closes B, then A. At each step it checks the focus, the stack, the draw
-// order and the pixels: one dim shows, under the top card (A's layer dims through a game rule on
-// data-ui-modal-covered, B and the offer through the frame backdrop). Screenshots go to /outputs
-// when it is mounted.
+// returns to B and Escape closes B, then A. A second offer's Update now closes the card while its
+// switch runs, and back then reaches neither the offer nor the game. At each step it checks the
+// focus, the stack, the draw order and the pixels: one dim shows, under the top card (A's layer
+// dims through a game rule on data-ui-modal-covered, B and the offer through the frame backdrop).
+// Screenshots go to /outputs when it is mounted.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -115,7 +116,13 @@ async function build(page: Page): Promise<void> {
     const overlay = document.getElementById("overlay")!;
     const gate = modalInput.createModalInputGate();
     const actions = actionRoot.createActionRoot(
-      { current: () => true, guard: { gate }, holdMs: 500, slopPx: () => 5 },
+      // The root's own gate: the cards' scopes on gate would hold every root press.
+      {
+        current: () => true,
+        guard: { gate: modalInput.createModalInputGate() },
+        holdMs: 500,
+        slopPx: () => 5,
+      },
       overlay,
     );
     const layer = modalLayer.createModalLayer(overlay, undefined, { drawOrder: "stack" });
@@ -157,6 +164,9 @@ async function build(page: Page): Promise<void> {
       },
       state,
     );
+    // A game back listener added after the card, which back over the offer never reaches.
+    const gameBacks: string[] = [];
+    window.addEventListener(back.PAGE_BACK_EVENT, () => gameBacks.push("back"));
     const aDialog = document.getElementById("a-dialog")!;
     let closeA: () => void = () => {};
     let sessionB: { close(): void } | undefined;
@@ -171,6 +181,7 @@ async function build(page: Page): Promise<void> {
       fixture: {
         back: () => window.dispatchEvent(new Event(back.PAGE_BACK_EVENT)),
         dismissed,
+        gameBacks,
         offer: () =>
           state.offer({
             dismiss: () => dismissed.push("offer"),
@@ -360,8 +371,36 @@ try {
       /^opener$/,
     );
     await expectPixels("escape-a", points, { a: WHITE, b: WHITE, empty: WHITE });
+    await fixture("offer");
+    await expectState(
+      "offer-again",
+      { covered: [], opened: ["update"], order: ["hud", "a", "b", "update"], pauses: true },
+      /@offer$/,
+    );
+    await page.getByRole("button", { name: "Update now" }).click();
+    await expectState(
+      "switching",
+      { covered: [], opened: [], order: ["hud", "a", "b", "update"], pauses: false },
+      /^opener$/,
+    );
+    assert.equal(await page.locator("#update .ui-modal-frame").isVisible(), false, "no card");
+    await expectPixels("switching", points, { a: WHITE, b: WHITE, empty: WHITE });
+    await fixture("back");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const { dismissed, gameBacks } = (
+          window as unknown as { fixture: { dismissed: string[]; gameBacks: string[] } }
+        ).fixture;
+        return { dismissed, gameBacks };
+      }),
+      { dismissed: ["offer"], gameBacks: [] },
+      "back while switching",
+    );
     await decoder.close();
-    console.log("PASS the update offer stays pinned over a stack drawn in order, under one dim");
+    console.log(
+      "PASS the update offer stays pinned over a stack under one dim and closes as Update now switches",
+    );
   } finally {
     await browser.close();
   }
