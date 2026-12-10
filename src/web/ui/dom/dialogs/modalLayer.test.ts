@@ -2,7 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { trackInputModality } from "../focusModality.ts";
-import { createModalLayer, type ModalLayer, type ModalOptions } from "./modalLayer.ts";
+import {
+  createModalLayer,
+  MODAL_COVERED_ATTRIBUTE,
+  type ModalLayer,
+  type ModalLayerOptions,
+  type ModalOptions,
+} from "./modalLayer.ts";
 
 // A UI root with a HUD layer (holding the opener) and a card layer (holding a dialog with three
 // buttons, the middle one hidden away and a fourth at tabindex -1).
@@ -811,4 +817,177 @@ describe("createModalLayer focus on a touch device", () => {
       expect(document.activeElement).toBe(parts.first);
     },
   );
+});
+
+describe("createModalLayer stack", () => {
+  // An overlay holding the HUD (with its opener) and one child per card, in creation order, on a
+  // layer of its own with the given options.
+  function overlay(names: readonly string[], options: ModalLayerOptions = {}) {
+    const overlayRoot = document.createElement("div");
+    const hud = document.createElement("div");
+    const opener = document.createElement("button");
+    hud.append(opener);
+    overlayRoot.append(hud);
+    const cards = Object.fromEntries(
+      names.map((name) => {
+        const modal = document.createElement("div");
+        modal.id = name;
+        const dialog = document.createElement("section");
+        const button = document.createElement("button");
+        dialog.append(button);
+        modal.append(dialog);
+        overlayRoot.append(modal);
+        return [name, { button, dialog, modal }];
+      }),
+    );
+    document.body.append(overlayRoot);
+    const stack = createModalLayer(overlayRoot, undefined, options);
+    opener.focus();
+    const card = (name: string) => cards[name]!;
+    const open = (name: string, more: ModalOptions = {}) =>
+      stack.open({ focus: card(name).button, ...more }, card(name).dialog);
+    const order = () => [...overlayRoot.children].map((child) => child.id || "hud");
+    const opened = () => stack.dialogs().map((dialog) => dialog.parentElement!.id);
+    const covered = () =>
+      [...overlayRoot.children]
+        .filter((child) => child.hasAttribute(MODAL_COVERED_ATTRIBUTE))
+        .map((child) => child.id);
+    const dispose = () => {
+      stack.dispose();
+      overlayRoot.remove();
+    };
+    return { card, covered, dispose, hud, open, opened, opener, order, stack };
+  }
+
+  it("draws each opened card over the card beneath it, and leaves the order as cards close", () => {
+    const f = overlay(["station", "confirm", "pause"], { drawOrder: "stack" });
+    const leaveStation = f.open("station");
+    const leavePause = f.open("pause");
+    expect(f.order()).toEqual(["hud", "station", "confirm", "pause"]);
+    const leaveConfirm = f.open("confirm");
+    expect(f.order()).toEqual(["hud", "station", "pause", "confirm"]);
+    expect(f.opened()).toEqual(["station", "pause", "confirm"]);
+    leaveConfirm();
+    leavePause();
+    leaveStation();
+    expect(f.order()).toEqual(["hud", "station", "pause", "confirm"]);
+    expect(f.opened()).toEqual([]);
+    f.dispose();
+  });
+
+  it("leaves the game's draw order by default", () => {
+    const f = overlay(["station", "confirm"]);
+    f.open("confirm");
+    f.open("station");
+    expect(f.order()).toEqual(["hud", "station", "confirm"]);
+    expect(f.opened()).toEqual(["confirm", "station"]);
+    f.dispose();
+  });
+
+  it("returns the focus to the card beneath as the top card closes, and then to the game", () => {
+    const f = overlay(["station", "confirm"], { drawOrder: "stack" });
+    const leaveStation = f.open("station");
+    expect(document.activeElement).toBe(f.card("station").button);
+    const leaveConfirm = f.open("confirm");
+    expect(document.activeElement).toBe(f.card("confirm").button);
+    leaveConfirm();
+    expect(document.activeElement).toBe(f.card("station").button);
+    leaveStation();
+    expect(document.activeElement).toBe(f.opener);
+    f.dispose();
+  });
+
+  it("keeps the pinned card on top of cards opened before and after it", () => {
+    const f = overlay(["update", "station", "confirm"], { drawOrder: "stack" });
+    const leaveStation = f.open("station");
+    const leaveUpdate = f.open("update", { pinned: true });
+    expect(f.order()).toEqual(["hud", "station", "update", "confirm"]);
+    expect(document.activeElement).toBe(f.card("update").button);
+    const leaveConfirm = f.open("confirm");
+    expect(f.order()).toEqual(["hud", "station", "confirm", "update"]);
+    expect(f.opened()).toEqual(["station", "confirm", "update"]);
+    expect(document.activeElement).toBe(f.card("update").button);
+    expect([f.card("station").modal.inert, f.card("confirm").modal.inert]).toEqual([true, true]);
+    leaveUpdate();
+    expect(f.opened()).toEqual(["station", "confirm"]);
+    expect(document.activeElement).toBe(f.card("confirm").button);
+    leaveConfirm();
+    expect(document.activeElement).toBe(f.card("station").button);
+    leaveStation();
+    expect(document.activeElement).toBe(f.opener);
+    f.dispose();
+  });
+
+  it("closes a card beneath the pinned card without moving the focus, which then returns to the game", () => {
+    const f = overlay(["station", "update"], { drawOrder: "stack" });
+    const leaveUpdate = f.open("update", { pinned: true });
+    const leaveStation = f.open("station");
+    expect(document.activeElement).toBe(f.card("update").button);
+    leaveStation();
+    expect(f.opened()).toEqual(["update"]);
+    expect(document.activeElement).toBe(f.card("update").button);
+    leaveUpdate();
+    expect(document.activeElement).toBe(f.opener);
+    f.dispose();
+  });
+
+  it("closes the pinned card on back while it is the top card, then the card beneath", () => {
+    const f = overlay(["station", "update"]);
+    const closeStation = vi.fn();
+    const closeUpdate = vi.fn();
+    const leaveUpdate = f.open("update", { close: closeUpdate, pinned: true });
+    const leaveStation = f.open("station", { close: closeStation });
+    expect(f.stack.back()).toBe(true);
+    expect(closeUpdate).toHaveBeenCalledOnce();
+    expect(closeStation).not.toHaveBeenCalled();
+    leaveUpdate();
+    expect(f.stack.back()).toBe(true);
+    expect(closeStation).toHaveBeenCalledOnce();
+    leaveStation();
+    expect(f.stack.back()).toBe(false);
+    f.dispose();
+  });
+
+  it("marks the children holding covered cards, so one dim shows under the top card", () => {
+    const f = overlay(["station", "confirm", "update"], { drawOrder: "stack" });
+    const leaveStation = f.open("station");
+    expect(f.covered()).toEqual([]);
+    f.open("update", { pinned: true });
+    expect(f.covered()).toEqual(["station"]);
+    const leaveConfirm = f.open("confirm");
+    expect(f.covered()).toEqual(["station", "confirm"]);
+    leaveConfirm();
+    leaveStation();
+    expect(f.covered()).toEqual([]);
+    f.dispose();
+    expect(f.covered()).toEqual([]);
+  });
+
+  it("derives the open state from the stack and notifies after the focus moves", () => {
+    const f = overlay(["station", "pause"]);
+    const states: [boolean, boolean, Element | null][] = [];
+    const stop = f.stack.subscribe(() =>
+      states.push([f.stack.isOpen(), f.stack.pauses(), document.activeElement]),
+    );
+    const leaveStation = f.open("station", { pausesPlay: false });
+    const leavePause = f.open("pause");
+    leavePause();
+    leaveStation();
+    stop();
+    f.open("pause");
+    expect(states).toEqual([
+      [false, false, f.opener],
+      [true, false, f.card("station").button],
+      [true, true, f.card("pause").button],
+      [true, false, f.card("station").button],
+      [false, false, f.opener],
+    ]);
+    f.dispose();
+  });
+
+  it("rejects an unknown draw order", () => {
+    expect(() => createModalLayer(parts.root, undefined, { drawOrder: "top" as "stack" })).toThrow(
+      RangeError,
+    );
+  });
 });

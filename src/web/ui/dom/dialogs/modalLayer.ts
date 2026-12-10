@@ -18,6 +18,13 @@ import type { ForegroundInput, ForegroundSurface } from "../foregroundInput.ts";
 // so the ring shows only after keyboard input, and tracks the document's input modality from its
 // creation. It does not use <dialog>.showModal() or popover: the top layer renders outside a
 // turned page frame. A supplied foreground router owns the keys and secondary pointer actions.
+//
+// The open cards form one stack. A card opens on top and takes the focus, unless pinned cards
+// are open: it then goes directly beneath the lowest pinned card, which keeps the focus and the
+// keys. Closing the top card returns the focus to the card beneath, or to the game when none is
+// left. With drawOrder "stack" the stack alone sets the draw order of root's children; the focus
+// never changes it. Each child of root holding an open card other than the top card's carries
+// data-ui-modal-covered, so the game paints one dim, under the top card.
 
 export interface ModalOptions {
   readonly foreground?: Pick<
@@ -40,9 +47,27 @@ export interface ModalOptions {
   // With dialog isolation each must be a distinct element under root, outside the dialog and
   // not holding it, the backdrop, another live element or a card below; open copies the list.
   readonly live?: readonly HTMLElement[];
-  // Where the focus goes on close when the element focused before open is gone, hidden or inert.
+  // Where the focus goes on close when the element focused before open is gone, hidden or inert,
+  // and no card is left beneath or the target is in the card beneath.
   readonly restore?: () => HTMLElement | null | undefined;
+  // The card stays on top of the stack, such as the update offer card: a card opened while it is
+  // open goes directly beneath it. Default false.
+  readonly pinned?: boolean;
+  // Whether the open card pauses play (ModalStack.pauses). Default true.
+  readonly pausesPlay?: boolean;
 }
+
+export interface ModalLayerOptions {
+  // "stack" draws root's children in stack order: an opening card's child of root moves, where
+  // it is not already in place, directly after the child holding the card beneath it, or directly
+  // before the child holding the lowest pinned card when that comes first. "game", the default,
+  // leaves root's children where the game puts them.
+  readonly drawOrder?: "game" | "stack";
+}
+
+// The child of root that holds an open card other than the top card's: the game drops its dim
+// there, so one dim shows, under the top card. modalFrame.css drops a frame backdrop's colour.
+export const MODAL_COVERED_ATTRIBUTE = "data-ui-modal-covered";
 
 export interface ModalLayer {
   // Closes the top card as Escape does, for the game's back handler. Returns whether a card was
@@ -55,9 +80,23 @@ export interface ModalLayer {
   open(options: ModalOptions, dialog: HTMLElement): () => void;
 }
 
+// The layer createModalLayer returns: a ModalLayer whose open state the game reads and follows.
+export interface ModalStack extends ModalLayer {
+  // The open cards' dialogs, from the bottom of the stack to the top.
+  dialogs(): readonly HTMLElement[];
+  isOpen(): boolean;
+  // Whether an open card pauses play (ModalOptions pausesPlay).
+  pauses(): boolean;
+  // Calls listener now and after every change of the stack, once the focus has moved. Returns the
+  // unsubscribe.
+  subscribe(listener: () => void): () => void;
+}
+
 interface OpenModal {
   readonly dialog: HTMLElement;
-  readonly opener: Element | null;
+  // The element the focus returns to as the card closes on top. A card opened beneath a pinned
+  // card takes the pinned card's, and one whose card beneath closes takes that card's.
+  opener: Element | null;
   readonly options: ModalOptions;
   readonly strict: boolean;
   releaseInput?: (() => void) | undefined;
@@ -163,13 +202,26 @@ function inertTargets(
 }
 
 // The modal layer over root, whose element children are the game's UI layers.
-export function createModalLayer(root: HTMLElement, foregroundInput?: ForegroundInput): ModalLayer {
+export function createModalLayer(
+  root: HTMLElement,
+  foregroundInput?: ForegroundInput,
+  layerOptions: ModalLayerOptions = {},
+): ModalStack {
   const document = root.ownerDocument;
   // From creation, so a key pressed before the first card opens counts; the layer's dispose
   // leaves it, since the tracking is the document's.
   trackInputModality(document);
+  if (
+    layerOptions.drawOrder !== undefined &&
+    layerOptions.drawOrder !== "game" &&
+    layerOptions.drawOrder !== "stack"
+  ) {
+    throw new RangeError("Unknown modal draw order");
+  }
   const stack: OpenModal[] = [];
   const inerted = new Set<Element>();
+  const covered = new Set<Element>();
+  const listeners = new Set<() => void>();
   let disposed = false;
   let observer: MutationObserver | undefined;
   let observed: OpenModal | undefined;
@@ -178,6 +230,64 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
   const top = () => stack.at(-1);
   const layerOf = (dialog: HTMLElement) =>
     [...root.children].find((child) => child.contains(dialog));
+  const notify = () => {
+    for (const listener of [...listeners]) {
+      listener();
+    }
+  };
+  // Marks the children of root holding a card beneath the top card's child.
+  const markCovered = () => {
+    const last = top();
+    const topLayer = last === undefined ? undefined : layerOf(last.dialog);
+    const targets = new Set<Element>();
+    for (const modal of stack) {
+      const layer = layerOf(modal.dialog);
+      if (layer !== undefined && layer !== topLayer) {
+        targets.add(layer);
+      }
+    }
+    for (const element of covered) {
+      if (!targets.has(element)) {
+        covered.delete(element);
+        element.removeAttribute(MODAL_COVERED_ATTRIBUTE);
+      }
+    }
+    for (const element of targets) {
+      if (!covered.has(element)) {
+        covered.add(element);
+        element.setAttribute(MODAL_COVERED_ATTRIBUTE, "");
+      }
+    }
+  };
+  // Draw order "stack": moves dialog's child of root, opening at index of the stack, after the
+  // child holding the card beneath it and before the child holding the card above it (a pinned
+  // card), where it is not already between them. A moved child keeps its focused element.
+  const place = (index: number, dialog: HTMLElement) => {
+    const layer = layerOf(dialog);
+    if (layer === undefined) {
+      return;
+    }
+    const beneath = stack[index - 1] === undefined ? undefined : layerOf(stack[index - 1]!.dialog);
+    const above = stack[index] === undefined ? undefined : layerOf(stack[index]!.dialog);
+    const follows = (first: Element | undefined, second: Element | undefined) =>
+      first === undefined ||
+      second === undefined ||
+      first === second ||
+      (first.compareDocumentPosition(second) & first.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const before = !follows(beneath, layer)
+      ? beneath!.nextElementSibling
+      : !follows(layer, above)
+        ? above!
+        : undefined;
+    if (before === undefined || before === layer) {
+      return;
+    }
+    const active = document.activeElement;
+    root.insertBefore(layer, before);
+    if (usable(active) && layer.contains(active) && document.activeElement !== active) {
+      focusTarget(active);
+    }
+  };
   const owned = (allowRoot: boolean, element: unknown): element is HTMLElement =>
     element instanceof (document.defaultView?.HTMLElement ?? HTMLElement) &&
     element.ownerDocument === document &&
@@ -553,12 +663,32 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
     document.addEventListener("keypress", onNeutralKey);
   }
   document.addEventListener("focusin", onFocusIn);
+  // After a top card closed: the focus goes to its opener where that is in the card beneath, or
+  // with none beneath; else to the restore target on the same terms; else into the card beneath.
+  const restoreFocus = (modal: OpenModal) => {
+    const below = top();
+    const { opener } = modal;
+    if (usable(opener) && (below === undefined || within(below, opener))) {
+      focusTarget(opener);
+      return;
+    }
+    const fallback = modal.options.restore?.() ?? null;
+    if ((modal.strict || below?.strict === true) && (disposed || top() !== below)) {
+      return;
+    }
+    if (usable(fallback) && (below === undefined || within(below, fallback))) {
+      focusTarget(fallback);
+    } else if (below !== undefined) {
+      focusOpen(below);
+    }
+  };
   return {
     back() {
       const modal = top();
       modal?.options.close?.();
       return modal !== undefined;
     },
+    dialogs: () => stack.map((modal) => modal.dialog),
     dispose() {
       disposed = true;
       observer?.disconnect();
@@ -577,20 +707,39 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
       for (const modal of stack) {
         modal.releaseInput?.();
       }
+      const wasOpen = stack.length > 0;
       stack.length = 0;
       applyInert();
+      markCovered();
+      if (wasOpen) {
+        notify();
+      }
+      listeners.clear();
     },
+    isOpen: () => stack.length > 0,
     open(options, dialog) {
       const accepted = prepare(options, dialog);
+      // A card opens on top, or directly beneath the lowest pinned card.
+      const lowestPin =
+        accepted.pinned === true ? -1 : stack.findIndex((modal) => modal.options.pinned === true);
+      const index = lowestPin < 0 ? stack.length : lowestPin;
+      if (layerOptions.drawOrder === "stack") {
+        place(index, dialog);
+      }
+      const covering = stack[index];
       const modal: OpenModal = {
         dialog,
-        opener: document.activeElement,
+        opener: covering === undefined ? document.activeElement : covering.opener,
         options: accepted,
         strict: accepted.isolation === "dialog",
       };
       const foreground = accepted.foreground;
       const close = accepted.close;
-      stack.push(modal);
+      stack.splice(index, 0, modal);
+      if (covering !== undefined) {
+        // The pinned card now closes into this card.
+        covering.opener = null;
+      }
       try {
         modal.releaseInput = foregroundInput?.register({
           ...foreground,
@@ -616,7 +765,10 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
           tabTargets: () => modalTargets(modal),
         });
       } catch (error) {
-        stack.pop();
+        stack.splice(stack.indexOf(modal), 1);
+        if (covering !== undefined) {
+          covering.opener = modal.opener;
+        }
         throw error;
       }
       dialog.setAttribute("aria-modal", "true");
@@ -624,35 +776,39 @@ export function createModalLayer(root: HTMLElement, foregroundInput?: Foreground
         dialog.tabIndex = -1;
       }
       applyInert();
-      focusOpen(modal);
+      markCovered();
+      if (top() === modal) {
+        focusOpen(modal);
+      }
+      notify();
       return () => {
-        const index = stack.indexOf(modal);
-        if (index < 0) {
+        const at = stack.indexOf(modal);
+        if (at < 0) {
           return;
         }
-        const wasTop = index === stack.length - 1;
-        stack.splice(index, 1);
+        const wasTop = at === stack.length - 1;
+        stack.splice(at, 1);
+        const above = stack[at];
+        if (above !== undefined && (above.opener === null || within(modal, above.opener))) {
+          // The card above closes into this card's opener now.
+          above.opener = modal.opener;
+        }
         modal.releaseInput?.();
         dialog.removeAttribute("aria-modal");
         applyInert();
-        if (!wasTop) {
-          return;
+        markCovered();
+        if (wasTop) {
+          restoreFocus(modal);
         }
-        const below = top();
-        const { opener } = modal;
-        if (usable(opener) && (below === undefined || within(below, opener))) {
-          focusTarget(opener);
-          return;
-        }
-        const fallback = modal.options.restore?.() ?? null;
-        if ((modal.strict || below?.strict === true) && (disposed || top() !== below)) {
-          return;
-        }
-        if (usable(fallback)) {
-          focusTarget(fallback);
-        } else if (below !== undefined) {
-          focusOpen(below);
-        }
+        notify();
+      };
+    },
+    pauses: () => stack.some((modal) => modal.options.pausesPlay !== false),
+    subscribe(listener) {
+      listeners.add(listener);
+      listener();
+      return () => {
+        listeners.delete(listener);
       };
     },
   };

@@ -16,6 +16,23 @@ describe("createModalInputGate", () => {
     expect([gate.accepts(), card.accepts()]).toEqual([true, false]);
   });
 
+  it("keeps a pinned scope on top, opening later scopes directly beneath the lowest pin", () => {
+    const gate = createModalInputGate();
+    const card = gate.open();
+    const update = gate.open({ pinned: true });
+    const question = gate.open();
+    expect([card.accepts(), question.accepts(), update.accepts()]).toEqual([false, false, true]);
+    const notice = gate.open({ pinned: true });
+    expect([update.accepts(), notice.accepts()]).toEqual([false, true]);
+    notice.close();
+    update.close();
+    expect([card.accepts(), question.accepts()]).toEqual([false, true]);
+    question.close();
+    expect(card.accepts()).toBe(true);
+    const next = gate.open();
+    expect([card.accepts(), next.accepts()]).toEqual([false, true]);
+  });
+
   it("rejects held underlying and modal gestures across open and close, including out-of-order close", () => {
     const gate = createModalInputGate();
     const heldUnder = gate.capture();

@@ -667,6 +667,8 @@ describe("createModalFrame for pages, projection and Chibi's cards", () => {
     const layer = createModalLayer(root);
     expect(() => frame.open({ layer })).toThrow(RangeError);
     expect(() => frame.open({ close: vi.fn() })).toThrow(RangeError);
+    expect(() => frame.open({ pinned: true })).toThrow(RangeError);
+    expect(() => frame.open({ pausesPlay: false })).toThrow(RangeError);
     opener.focus();
     const gate = createModalInputGate();
     const session = frame.open({ focus: stay, input: gate });
@@ -955,6 +957,35 @@ describe("createModalFrame sessions", () => {
     layer.dispose();
   });
 
+  it("keeps a pinned frame on top of its layer and gate, opening a later frame beneath it", () => {
+    const lower = page();
+    layOut(lower.frame, lower);
+    const layer = createModalLayer(lower.root);
+    const gate = createModalInputGate();
+    const pinned = lower.frame.open({ focus: lower.stay, input: gate, layer, pinned: true });
+    const upper = createModalFrame(document, { id: "upper", title: "Sure?" });
+    const yes = document.createElement("button");
+    upper.content.append(yes);
+    lower.cards.append(upper.element);
+    height(upper.title, 28);
+    height(upper.content, 40);
+    upper.layout(PLAIN);
+    const beneath = upper.open({ focus: yes, input: gate, layer, pausesPlay: false });
+    expect(layer.dialogs()).toEqual([upper.card, lower.frame.card]);
+    expect([pinned.accepts(), beneath.accepts()]).toEqual([true, false]);
+    expect([lower.frame.card.inert, upper.card.inert]).toEqual([false, true]);
+    expect(document.activeElement).toBe(lower.stay);
+    expect(layer.pauses()).toBe(true);
+    pinned.close();
+    expect(beneath.accepts()).toBe(true);
+    expect(upper.card.inert).toBe(false);
+    expect(document.activeElement).toBe(yes);
+    expect(layer.pauses()).toBe(false);
+    beneath.close();
+    expect(layer.isOpen()).toBe(false);
+    layer.dispose();
+  });
+
   it("opens a card off the modal layer with modal false, its backdrop hidden for the session", () => {
     const parts = page();
     layOut(parts.frame, parts);
@@ -1175,7 +1206,13 @@ describe("modalFrame.css", () => {
     expect(rule?.replace(/\s+/g, " ").trim()).toBe(
       `background-color: var(${colourProperty("cardFace")}, transparent); background-clip: padding-box;`,
     );
-    expect(css.match(/background-color/g)).toHaveLength(2);
+    expect(css.match(/background-color/g)).toHaveLength(3);
+  });
+
+  it("paints no dim on a frame backdrop under a covered child of the modal layer's root", () => {
+    expect(css).toMatch(
+      /:where\(\[data-ui-modal-covered\] \.ui-modal-backdrop\) \{\s*background-color: transparent;\s*\}/,
+    );
   });
 
   it("clips the start slot without a scroll container, and measures it at max-content", () => {

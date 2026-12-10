@@ -6,11 +6,17 @@ export interface ModalInputScope {
   close(): void;
 }
 
+export interface ModalScopeOptions {
+  // The scope stays on top: one opened while it is open goes directly beneath the lowest pinned
+  // scope, as the modal layer places a card under a pinned card.
+  readonly pinned?: boolean;
+}
+
 export interface ModalInputGate {
   // Input with no modal owner is accepted only when no modal is open.
   accepts(): boolean;
   capture(): () => boolean;
-  open(): ModalInputScope;
+  open(options?: ModalScopeOptions): ModalInputScope;
   // Called immediately and after every stack change, so adapters can clear held controls.
   subscribe(listener: () => void): () => void;
 }
@@ -20,6 +26,7 @@ export interface ModalInputGate {
 // even if the modal that interrupted it has already closed before its release arrives.
 export function createModalInputGate(): ModalInputGate {
   const stack: object[] = [];
+  const pins = new Set<object>();
   const listeners = new Set<() => void>();
   let revision = 0;
   const notify = () => {
@@ -37,9 +44,13 @@ export function createModalInputGate(): ModalInputGate {
   return {
     accepts,
     capture: () => capture(accepts),
-    open() {
+    open(options = {}) {
       const token = {};
-      stack.push(token);
+      const lowestPin = options.pinned === true ? -1 : stack.findIndex((open) => pins.has(open));
+      if (options.pinned === true) {
+        pins.add(token);
+      }
+      stack.splice(lowestPin < 0 ? stack.length : lowestPin, 0, token);
       notify();
       const accepts = () => stack.at(-1) === token;
       return {
@@ -49,6 +60,7 @@ export function createModalInputGate(): ModalInputGate {
           const index = stack.indexOf(token);
           if (index >= 0) {
             stack.splice(index, 1);
+            pins.delete(token);
             notify();
           }
         },

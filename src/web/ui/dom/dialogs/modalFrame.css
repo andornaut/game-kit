@@ -42,6 +42,12 @@
   height: auto;
 }
 
+/* A frame in a child of the modal layer's root beneath the top card's paints no dim: one dim
+   shows, under the top card (MODAL_COVERED_ATTRIBUTE). */
+:where([data-ui-modal-covered] .ui-modal-backdrop) {
+  background-color: transparent;
+}
+
 :where(.ui-modal-card) {
   position: absolute;
   box-sizing: border-box;

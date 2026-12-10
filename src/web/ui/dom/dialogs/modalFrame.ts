@@ -177,6 +177,12 @@ export interface ModalFrameOpen {
   // without input. close() cancels it.
   readonly reveal?: { readonly revealed: Promise<boolean>; cancel(): void };
   readonly onPaint?: () => void;
+  // The card stays on top of the modal layer's stack and its scope on top of the input gate's
+  // (ModalOptions and ModalScopeOptions pinned): a card opened while it shows goes beneath it.
+  // Default false. Not for a page.
+  readonly pinned?: boolean;
+  // Whether the open card pauses play (ModalOptions pausesPlay). Default true. Not for a page.
+  readonly pausesPlay?: boolean;
   // Applies domPress guardClicks to the card and each live element with the session as the gate,
   // so a click completes only a press the session admitted and still admits.
   readonly clickGuard?: { readonly tapGuard?: PressGuard["tapGuard"] };
@@ -430,7 +436,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
   // One session: a page or a frame opened with modal false stays off the modal layer, anything
   // else goes on it once eligible, enabled and painted, and leaves it while not.
   const openSession = (openOptions: ModalFrameOpen): ModalFrameSession => {
-    const { clickGuard, input, layer, live, outsideTap, reveal } = openOptions;
+    const { clickGuard, input, layer, live, outsideTap, pausesPlay, pinned, reveal } = openOptions;
     const modal = openOptions.modal ?? laidOut !== "page";
     if (modal && laidOut === "page") {
       throw new RangeError("A page is not modal");
@@ -440,10 +446,12 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       (layer !== undefined ||
         openOptions.close !== undefined ||
         live !== undefined ||
-        outsideTap !== undefined)
+        outsideTap !== undefined ||
+        pinned !== undefined ||
+        pausesPlay !== undefined)
     ) {
       throw new RangeError(
-        "A page or non-modal frame opens without the modal layer, a dismissal, live elements or outside taps",
+        "A page or non-modal frame takes no modal layer, dismissal, live elements, outside taps or stack options",
       );
     }
     if (modal && layer === undefined) {
@@ -540,6 +548,8 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
             ...(openOptions.close === undefined ? {} : { close: openOptions.close }),
             ...(openOptions.focus === undefined ? {} : { focus: openOptions.focus }),
             ...(live === undefined ? {} : { live }),
+            ...(pausesPlay === undefined ? {} : { pausesPlay }),
+            ...(pinned === undefined ? {} : { pinned }),
             ...(openOptions.restore === undefined ? {} : { restore: openOptions.restore }),
           },
           card,
@@ -567,7 +577,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       } finally {
         opening = false;
       }
-      scope = gate.open();
+      scope = pinned === true ? gate.open({ pinned }) : gate.open();
     };
     const stops: (() => void)[] = [];
     const change = () => {

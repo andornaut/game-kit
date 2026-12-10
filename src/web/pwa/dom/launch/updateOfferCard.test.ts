@@ -283,6 +283,41 @@ describe("mountUpdateOfferCard", () => {
     expect(buttons(card)).toEqual(["Cancel", "Restart", "Close"]);
   });
 
+  it("stays on top of a card the game opens while it shows, and back cancels it first", () => {
+    const input = createModalInputGate();
+    const card = mount({ back: window, input });
+    const { offer } = fakeOffer();
+    state.offer(offer);
+    const station = document.createElement("div");
+    const dialog = document.createElement("section");
+    const trade = document.createElement("button");
+    dialog.append(trade);
+    station.append(dialog);
+    root.append(station);
+    const closeStation = layer.open({ focus: trade }, dialog);
+    expect(card.frame.card.contains(document.activeElement)).toBe(true);
+    expect(station.inert).toBe(true);
+    window.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(card.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(trade);
+    closeStation();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("opens over the top card without pinning when asked", () => {
+    const card = mount({ pinned: false });
+    state.offer(fakeOffer().offer);
+    const station = document.createElement("div");
+    const dialog = document.createElement("section");
+    station.append(dialog);
+    root.append(station);
+    const closeStation = layer.open({}, dialog);
+    expect(document.activeElement).toBe(dialog);
+    closeStation();
+    expect(card.frame.card.contains(document.activeElement)).toBe(true);
+  });
+
   it("dismisses on the page back event while it takes input, before the game's listeners", () => {
     const card = mount({ back: window });
     const { offer } = fakeOffer();

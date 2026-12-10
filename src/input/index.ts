@@ -6,7 +6,7 @@ export {
   type HeldKeysOptions,
 } from "./heldKeys.ts";
 export { type HoldPress, type HoldRule, moveHold, startHold, tickHold } from "./hold.ts";
-export { type ModalInputGate, type ModalInputScope } from "./modalInput.ts";
+export { type ModalInputGate, type ModalInputScope, type ModalScopeOptions } from "./modalInput.ts";
 export { followOnePress } from "./onePress.ts";
 export {
   type OutsideArea,

@@ -28,7 +28,8 @@ import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 // left, primary Update now on the right and the close X last, over whatever screen shows. Cancel,
 // the X, Escape, P, back and, with outsideTap, a backdrop tap dismiss the offer, and the card
 // closes, restores the focus and releases the pause. Update now passes the caller's save to the
-// state, and the card stays visible without input while it switches.
+// state, and the card stays visible without input while it switches. It opens pinned by default,
+// so it stays the top card over any card the game opens while it shows, and back cancels it.
 
 // ui.css hides a layer that carries it, keeping its layout (imageReady's PENDING_ATTRIBUTE).
 const PENDING = "data-ui-pending";
@@ -276,6 +277,9 @@ export interface UpdateOfferCardContext {
   readonly input?: ModalInputGate;
   // A backdrop tap dismisses the offer. Requires input.
   readonly outsideTap?: ModalFrameOpen["outsideTap"];
+  // The card stays on top of the modal layer's stack and its scope on top of input's: a card the
+  // game opens while it shows goes directly beneath it (ModalFrameOpen pinned). Default true.
+  readonly pinned?: boolean;
   // The control that takes the focus when the opener is gone (ModalFrameOpen restore).
   readonly restore?: () => HTMLElement | null | undefined;
   // The card's words. Default UPDATE_OFFER_TEXT.
@@ -397,6 +401,7 @@ export function mountUpdateOfferCard(
               layer: context.layer,
               ...(context.input === undefined ? {} : { input: context.input }),
               ...(context.outsideTap === undefined ? {} : { outsideTap: context.outsideTap }),
+              pinned: context.pinned ?? true,
               ...(context.restore === undefined ? {} : { restore: context.restore }),
               ...(shown === undefined ? {} : { reveal: shown }),
             });
