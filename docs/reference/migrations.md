@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Modal open order in 0.133.0
+
+Adopt 0.132.0 first or in the same commit.
+
+- A modal frame session moves the focus into the card (on the modal layer, or shown for a page) before it opens its `input` scope, at `open()` and on `setShown(true)` or `setInert(false)`, so `ModalInputGate` listeners read the focus in the new card, and closing restores the focus to the exact control below. With a pending `reveal` the scope still opens at `open()` with the card inert and the focus unchanged; after the paint the card takes the focus before `onPaint` runs (previously `onPaint` ran first). The update offer card's `pause()` and `dim()` still run before it opens, with the focus on the opener: a game that raises the layer holding the focus does so after the card opens, or raises the card's host itself.
+
 ## Scroller tab stops that follow their controls and fractional room in 0.132.0
 
 Adopt 0.131.0 first or in the same commit.
