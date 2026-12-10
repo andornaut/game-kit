@@ -23,13 +23,18 @@ import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 // switches builds the card takes no input; a failure the state keeps for a retry ("retry") shows
 // the failure title. Closing releases the dim, then the pause.
 //
+// Back always belongs to an open offer, with no opt-out: from the card's open to its close, each
+// page back event cancels the offer and goes no further, while the game loads, while the card
+// waits for its dim (the reveal is cancelled with it) and while its input is held, and is
+// swallowed while Update now switches. The follower's dismiss cancels on the same terms.
+//
 // The update offer card (mountUpdateOfferCard) is the shared card on the follower (game-coordinator
 // Updates policy): a modal card titled Update available with no body, secondary Cancel on the
 // left, primary Update now on the right and the close X last, over whatever screen shows. Cancel,
-// the X, Escape, P, back and, with outsideTap, a backdrop tap dismiss the offer, and the card
+// the X, Escape, P, back and, with outsideTap, a backdrop tap cancel the offer, and the card
 // closes, restores the focus and releases the pause. Update now passes the caller's save to the
 // state, and the card stays visible without input while it switches. It opens pinned by default,
-// so it stays the top card over any card the game opens while it shows, and back cancels it.
+// so it stays the top card over any card the game opens while it shows.
 
 // ui.css hides a layer that carries it, keeping its layout (imageReady's PENDING_ATTRIBUTE).
 const PENDING = "data-ui-pending";
@@ -71,10 +76,11 @@ export interface UpdateOfferCard {
 }
 
 export interface UpdateOfferFollowContext {
-  // Where the game's page back navigation dispatches PAGE_BACK_EVENT, such as window. While the
-  // card acts, a back there dismisses the offer and stops the event's propagation (capture).
-  // Undefined leaves back to the game, such as through its modal layer's back().
-  readonly back?: EventTarget;
+  // Where the game's page back navigation dispatches PAGE_BACK_EVENT: createPageBackNavigation's
+  // host, the window. The follower listens there (capture) from follow until dispose, so it runs
+  // before every listener the game adds later; while the card is open, each back cancels the
+  // offer and stops the event.
+  readonly back: EventTarget;
   // Builds the game's card once, before the follower follows the offer, given the follower its
   // controls call.
   readonly card: (follower: UpdateOfferFollower) => UpdateOfferCard;
@@ -97,7 +103,9 @@ export interface UpdateOfferFollower {
   // Whether the card's controls act now: the card is open and takes input, and the offer shows
   // and is not switching.
   acts(): boolean;
-  // Dismisses the offer while acts(): Cancel, the close control, Escape, P, back, outside tap.
+  // Cancels the offer while the card is open, whether or not it takes input yet (a pending
+  // reveal, the game loading), ignored while Update now switches: Cancel, the close control,
+  // Escape, P, outside tap. Back reaches the offer on the same terms through the context's back.
   dismiss(): void;
   // Stops following and closes an open card, releasing its dim and pause. The card and the offer
   // state stay the game's.
@@ -125,13 +133,22 @@ function revealOver(dim: UpdateOfferDim): UpdateOfferReveal {
   return { cancel: () => finish(false), revealed };
 }
 
+// Back has no opt-out: a context without its target fails before anything is built.
+function assertBack(back: EventTarget): void {
+  if (typeof (back as Partial<EventTarget> | undefined)?.addEventListener !== "function") {
+    throw new TypeError("The update offer needs the page back target");
+  }
+}
+
 // Builds the game's card (context.card) and follows offer until dispose(). An offer already
-// visible opens it at once, so follow once the game can show it, such as after boot.
+// visible opens it at once, so follow once the game can show it, such as after boot. Back on
+// context.back cancels the open offer (UpdateOfferFollowContext back).
 export function followUpdateOffer(
   context: UpdateOfferFollowContext,
   offer: UpdateOfferState,
 ): UpdateOfferFollower {
   const { back, text = UPDATE_OFFER_TEXT } = context;
+  assertBack(back);
   let snapshot: UpdateOfferSnapshot = offer.current();
   let open = false;
   let title = "";
@@ -141,8 +158,10 @@ export function followUpdateOffer(
   let disposed = false;
   let stop = () => {};
   const acts = () => open && card.accepts() && snapshot.visible && !snapshot.accepting;
+  // Back is the open offer's whether or not the card takes input; the state ignores it while
+  // Update now switches.
   const onBack = (event: Event) => {
-    if (acts()) {
+    if (open) {
       event.stopImmediatePropagation();
       offer.dismiss();
     }
@@ -155,7 +174,7 @@ export function followUpdateOffer(
     },
     acts,
     dismiss() {
-      if (acts()) {
+      if (open) {
         offer.dismiss();
       }
     },
@@ -164,6 +183,7 @@ export function followUpdateOffer(
         return;
       }
       disposed = true;
+      back.removeEventListener(PAGE_BACK_EVENT, onBack, true);
       stop();
       shut();
     },
@@ -175,7 +195,6 @@ export function followUpdateOffer(
       return;
     }
     open = false;
-    back?.removeEventListener(PAGE_BACK_EVENT, onBack, true);
     card.close();
     const cancelling = reveal;
     reveal = undefined;
@@ -209,7 +228,6 @@ export function followUpdateOffer(
         // The card's open closed it, such as by disposing the follower.
         return;
       }
-      back?.addEventListener(PAGE_BACK_EVENT, onBack, true);
     } else if (nextTitle !== title) {
       title = nextTitle;
       card.setTitle(title);
@@ -217,6 +235,9 @@ export function followUpdateOffer(
     card.setEnabled(!next.accepting);
     card.refresh?.();
   };
+  if (!disposed) {
+    back.addEventListener(PAGE_BACK_EVENT, onBack, true);
+  }
   const stopping = offer.subscribe(follow);
   stop = stopping;
   if (disposed) {
@@ -264,9 +285,9 @@ export interface UpdateOfferCardContext {
       "backdropCover" | "cardClassName" | "skinClassName" | "titleClassName"
     >;
   };
-  // Where the game's page back navigation dispatches PAGE_BACK_EVENT, such as window: the
-  // follower's back.
-  readonly back?: EventTarget;
+  // Where the game's page back navigation dispatches PAGE_BACK_EVENT, the window: the follower's
+  // back, which cancels the open offer, pending reveal included.
+  readonly back: EventTarget;
   // Starts the game's dim under the card as it opens. The card stays hidden (data-ui-pending) and
   // takes no input until the dim is ready, then shows and takes input after the next paint.
   // Undefined shows the card at once, over the frame backdrop's --ui-modal-backdrop.
@@ -304,6 +325,7 @@ export function mountUpdateOfferCard(
   offer: UpdateOfferState,
 ): UpdateOfferCardView {
   const { actions, appearance = {}, host, text = UPDATE_OFFER_TEXT } = context;
+  assertBack(context.back);
   const document = host.ownerDocument;
   const frame = createModalFrame(document, {
     ...appearance.frame,
@@ -369,7 +391,7 @@ export function mountUpdateOfferCard(
   };
   const following = followUpdateOffer(
     {
-      ...(context.back === undefined ? {} : { back: context.back }),
+      back: context.back,
       card: (created) => {
         follower = created;
         return {

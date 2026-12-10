@@ -59,14 +59,20 @@ let opener: HTMLButtonElement;
 let actions: ActionRoot;
 let layer: ModalLayer;
 let state: UpdateOfferState;
+// The page's back target, where its page back navigation dispatches PAGE_BACK_EVENT.
+let page: EventTarget;
+let mounted: ReturnType<typeof mountUpdateOfferCard>[];
 const released = vi.fn();
 const pause = vi.fn(() => released);
 const save = vi.fn();
 
+const backPress = (target: EventTarget = page) => target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+
 function mount(overrides: Partial<UpdateOfferCardContext> = {}) {
-  return mountUpdateOfferCard(
+  const card = mountUpdateOfferCard(
     {
       actions,
+      back: page,
       card: {
         content: () => CONTENT,
         families: { small: 400 },
@@ -81,6 +87,8 @@ function mount(overrides: Partial<UpdateOfferCardContext> = {}) {
     },
     state,
   );
+  mounted.push(card);
+  return card;
 }
 
 const buttons = (card: ReturnType<typeof mount>) =>
@@ -105,10 +113,15 @@ beforeEach(() => {
   );
   layer = createModalLayer(root);
   state = createUpdateOfferState({ failure: "retry" });
+  page = new EventTarget();
+  mounted = [];
   opener.focus();
 });
 
 afterEach(() => {
+  for (const card of mounted) {
+    card.dispose();
+  }
   state.dispose();
   layer.dispose();
   actions.dispose();
@@ -151,6 +164,34 @@ describe("mountUpdateOfferCard", () => {
     }
     expect(pause).toHaveBeenCalledTimes(2);
     expect(released).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels the offer from each dismissal: Cancel, the X, Escape and back", () => {
+    const card = mount();
+    const named = (name: string) =>
+      [...card.frame.card.querySelectorAll("button")].find(
+        (button) => (button.getAttribute("aria-label") ?? button.textContent) === name,
+      )!;
+    const dismissals: Record<string, () => void> = {
+      back: () => backPress(),
+      cancel: () => press(named(UPDATE_OFFER_TEXT.cancel)),
+      close: () => press(named(UPDATE_OFFER_TEXT.close)),
+      escape: () =>
+        card.frame.card.dispatchEvent(
+          new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Escape" }),
+        ),
+    };
+    expect(named(UPDATE_OFFER_TEXT.cancel).textContent).toBe("Cancel");
+    for (const [name, dismiss] of Object.entries(dismissals)) {
+      const { offer } = fakeOffer(name);
+      state.offer(offer);
+      dismiss();
+      expect({ dismissed: vi.mocked(offer.dismiss).mock.calls.length, name }).toEqual({
+        dismissed: 1,
+        name,
+      });
+      expect(card.isOpen()).toBe(false);
+    }
   });
 
   it("dismisses on Escape through the modal layer", () => {
@@ -285,7 +326,7 @@ describe("mountUpdateOfferCard", () => {
 
   it("stays on top of a card the game opens while it shows, and back cancels it first", () => {
     const input = createModalInputGate();
-    const card = mount({ back: window, input });
+    const card = mount({ input });
     const { offer } = fakeOffer();
     state.offer(offer);
     const station = document.createElement("div");
@@ -297,7 +338,7 @@ describe("mountUpdateOfferCard", () => {
     const closeStation = layer.open({ focus: trade }, dialog);
     expect(card.frame.card.contains(document.activeElement)).toBe(true);
     expect(station.inert).toBe(true);
-    window.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    backPress();
     expect(offer.dismiss).toHaveBeenCalledOnce();
     expect(card.isOpen()).toBe(false);
     expect(document.activeElement).toBe(trade);
@@ -318,19 +359,90 @@ describe("mountUpdateOfferCard", () => {
     expect(card.frame.card.contains(document.activeElement)).toBe(true);
   });
 
-  it("dismisses on the page back event while it takes input, before the game's listeners", () => {
-    const card = mount({ back: window });
+  it("cancels the offer on the page back event before the game's listeners, capture included", () => {
+    const card = mount();
     const { offer } = fakeOffer();
     const later = vi.fn();
-    window.addEventListener(PAGE_BACK_EVENT, later);
+    page.addEventListener(PAGE_BACK_EVENT, later);
+    page.addEventListener(PAGE_BACK_EVENT, later, true);
     state.offer(offer);
-    window.dispatchEvent(new Event(PAGE_BACK_EVENT));
+    backPress();
     expect(offer.dismiss).toHaveBeenCalledOnce();
     expect(later).not.toHaveBeenCalled();
     expect(card.isOpen()).toBe(false);
-    window.dispatchEvent(new Event(PAGE_BACK_EVENT));
-    expect(later).toHaveBeenCalledOnce();
-    window.removeEventListener(PAGE_BACK_EVENT, later);
+    backPress();
+    expect(later).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels the offer and its reveal on back while the card waits for the game's dim", async () => {
+    const order: string[] = [];
+    released.mockImplementation(() => order.push("pause"));
+    const card = mount({
+      dim: () => ({ ready: new Promise(() => {}), release: () => order.push("dim") }),
+      input: createModalInputGate(),
+    });
+    const later = vi.fn();
+    page.addEventListener(PAGE_BACK_EVENT, later);
+    const { offer } = fakeOffer();
+    state.offer(offer);
+    expect(card.frame.card.hasAttribute("data-ui-pending")).toBe(true);
+    expect(card.frame.card.inert).toBe(true);
+    backPress();
+    expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(later).not.toHaveBeenCalled();
+    expect(card.isOpen()).toBe(false);
+    expect(card.frame.element.hidden).toBe(true);
+    expect(card.frame.card.hasAttribute("data-ui-pending")).toBe(false);
+    expect(order).toEqual(["dim", "pause"]);
+    released.mockReset();
+  });
+
+  it("cancels the offer on back while the game holds the card's input, such as while it loads", () => {
+    const input = createModalInputGate();
+    const card = mount({ input });
+    const { offer } = fakeOffer();
+    state.offer(offer);
+    const loading = input.open({ pinned: true });
+    expect(card.frame.card.inert).toBe(true);
+    backPress();
+    expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(card.isOpen()).toBe(false);
+    loading.close();
+  });
+
+  it("takes back while Update now switches, which leaves the offer", () => {
+    const card = mount();
+    const pending = fakeOffer();
+    const later = vi.fn();
+    page.addEventListener(PAGE_BACK_EVENT, later);
+    state.offer(pending.offer);
+    press(card.frame.footer.element.children[1] as HTMLButtonElement);
+    backPress();
+    expect(pending.offer.dismiss).not.toHaveBeenCalled();
+    expect(later).not.toHaveBeenCalled();
+    expect(card.isOpen()).toBe(true);
+  });
+
+  it("requires the page back target, so no game can leave back out", () => {
+    const context = {
+      actions,
+      card: {
+        content: () => CONTENT,
+        families: { small: 400 },
+        family: "small",
+        frame: { close: CLOSE },
+      },
+      host,
+      layer,
+      pause,
+      save,
+    };
+    // @ts-expect-error back is required.
+    expect(() => mountUpdateOfferCard(context, state)).toThrow(TypeError);
+    expect(host.children).toHaveLength(0);
+    expect(() =>
+      mountUpdateOfferCard({ ...context, back: undefined as unknown as EventTarget }, state),
+    ).toThrow(TypeError);
   });
 
   it("lays the card out with the game's title and body outset geometry", () => {
@@ -402,10 +514,12 @@ describe("followUpdateOffer", () => {
   let offers: UpdateOfferState;
   let fake: ReturnType<typeof fakeCard>;
   let order: string[];
+  let target: EventTarget;
 
   const follow = (overrides: Partial<UpdateOfferFollowContext> = {}) =>
     followUpdateOffer(
       {
+        back: target,
         card: fake.card,
         pause: () => {
           order.push("pause");
@@ -422,6 +536,7 @@ describe("followUpdateOffer", () => {
     offers = createUpdateOfferState({ failure: "retry" });
     fake = fakeCard();
     order = fake.calls;
+    target = new EventTarget();
   });
 
   afterEach(() => {
@@ -456,7 +571,7 @@ describe("followUpdateOffer", () => {
     expect(order).toEqual(["close", "undim", "release"]);
   });
 
-  it("reveals the card once the game's dim is ready, and only then do its controls act", async () => {
+  it("reveals the card once the game's dim is ready, and only then does Update now act", async () => {
     let paint = () => {};
     const ready = new Promise<void>((resolve) => {
       paint = resolve;
@@ -470,14 +585,38 @@ describe("followUpdateOffer", () => {
     void fake.reveal()!.revealed.then((shown) => {
       revealed = shown;
     });
-    follower.dismiss();
-    expect(offer.dismiss).not.toHaveBeenCalled();
+    expect(follower.acts()).toBe(false);
+    follower.accept();
+    expect(offers.current().accepting).toBe(false);
     setTimeout(paint, 100);
     await vi.advanceTimersByTimeAsync(100);
     expect(revealed).toBe(true);
     fake.setAccepting(true);
-    follower.dismiss();
-    expect(offer.dismiss).toHaveBeenCalledOnce();
+    expect(follower.acts()).toBe(true);
+    follower.accept();
+    expect(offers.current().accepting).toBe(true);
+    expect(offer.dismiss).not.toHaveBeenCalled();
+  });
+
+  it("cancels the offer and its pending reveal on dismiss and on back before the card shows", async () => {
+    fake.setAccepting(false);
+    const follower = follow({
+      dim: () => ({ ready: new Promise(() => {}), release: () => order.push("undim") }),
+    });
+    const reveals = [
+      () => follower.dismiss(),
+      () => target.dispatchEvent(new Event(PAGE_BACK_EVENT)),
+    ].map((dismiss) => {
+      const { offer } = fakeOffer();
+      offers.offer(offer);
+      const reveal = fake.reveal()!;
+      order.length = 0;
+      dismiss();
+      expect(offer.dismiss).toHaveBeenCalledOnce();
+      expect(order).toEqual(["close", "undim", "release"]);
+      return reveal.revealed;
+    });
+    expect(await Promise.all(reveals)).toEqual([false, false]);
   });
 
   it("cancels a pending reveal when the offer goes first, counting a failed dim as ready", async () => {
@@ -485,6 +624,7 @@ describe("followUpdateOffer", () => {
     const follow = () =>
       followUpdateOffer(
         {
+          back: target,
           card: fake.card,
           dim: () => ({
             ready: new Promise((_resolve, reject) => {
@@ -540,28 +680,36 @@ describe("followUpdateOffer", () => {
     expect(order).toContain("title Nope");
   });
 
-  it("dismisses on the page back event while its controls act and leaves it otherwise", () => {
-    const target = new EventTarget();
+  it("cancels the open offer on back, input held or not, and leaves back to the game otherwise", () => {
     const later = vi.fn();
-    follow({ back: target });
-    target.addEventListener(PAGE_BACK_EVENT, later);
+    const follower = follow();
+    // A game listener added after the follower, capture included, never sees back over the offer.
+    target.addEventListener(PAGE_BACK_EVENT, later, true);
     target.dispatchEvent(new Event(PAGE_BACK_EVENT));
     expect(later).toHaveBeenCalledOnce();
-    const { offer } = fakeOffer();
-    offers.offer(offer);
-    fake.setAccepting(false);
+    for (const accepting of [false, true]) {
+      fake.setAccepting(accepting);
+      const { offer } = fakeOffer();
+      offers.offer(offer);
+      target.dispatchEvent(new Event(PAGE_BACK_EVENT));
+      expect(offer.dismiss).toHaveBeenCalledOnce();
+      expect(follower.isOpen()).toBe(false);
+      expect(later).toHaveBeenCalledOnce();
+    }
+    follower.dispose();
     target.dispatchEvent(new Event(PAGE_BACK_EVENT));
-    expect(offer.dismiss).not.toHaveBeenCalled();
     expect(later).toHaveBeenCalledTimes(2);
-    fake.setAccepting(true);
-    target.dispatchEvent(new Event(PAGE_BACK_EVENT));
-    expect(offer.dismiss).toHaveBeenCalledOnce();
-    expect(later).toHaveBeenCalledTimes(2);
+  });
+
+  it("requires the page back target, so no game can leave back out", () => {
+    const context = { card: fake.card, pause: () => () => {}, save };
+    // @ts-expect-error back is required.
+    expect(() => followUpdateOffer(context, offers)).toThrow(TypeError);
+    expect(fake.follower()).toBeUndefined();
   });
 
   it("closes an open card and releases its dim and pause on dispose, then follows no more", async () => {
     const follower = follow({
-      back: window,
       dim: () => ({ ready: new Promise(() => {}), release: () => order.push("undim") }),
     });
     offers.offer(fakeOffer().offer);
@@ -582,6 +730,7 @@ describe("followUpdateOffer", () => {
     offers.offer(fakeOffer().offer);
     followUpdateOffer(
       {
+        back: target,
         card: (created) => {
           follower = created;
           return {
