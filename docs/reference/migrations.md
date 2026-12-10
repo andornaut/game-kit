@@ -4,10 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Deferred foreground registration in 0.134.0
+## Update offer back and deferred foreground registration in 0.134.0
 
 Adopt 0.133.0 first or in the same commit.
 
+- Update offer back (breaking): `followUpdateOffer` and `mountUpdateOfferCard` require `back` (the target `createPageBackNavigation` dispatches `PAGE_BACK_EVENT` on, such as `window`); leaving it out is a type error and throws. The Kit listens from follow or mount until `dispose()`, so while the card is open back cancels the offer before every back listener the game adds later, including while the game loads, while the card waits for its dim (the reveal is cancelled) and while the game's input gate holds it; back is swallowed only while Update now switches. `follower.dismiss()` cancels on the same terms. The dismissal button reads Cancel. Remove any game back fence, and stop no back event in a capture listener registered before the card while the offer shows.
 - The foreground router never calls a surface's callbacks during `register()`, so a game may register before it declares the state its callbacks read. A new surface joins at the next microtask or the next key or pointer event, `refresh()` ignores it until then, and a held press it covers loses its action at that point (keeping its owner until release) instead of inside `register`. No consumer change is needed; a game that awaits between `register` and declaring its state is still exposed.
 
 ## Modal stack, open order and runtime layout views in 0.133.0
