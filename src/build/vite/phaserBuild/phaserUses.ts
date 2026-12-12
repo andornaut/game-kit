@@ -37,7 +37,7 @@ export interface LackingNames {
 // blocks register (flagGatedNames): the constant that asks for the renderer it removes, and for
 // FEATURE_SOUND the sound manager (game.sound, a scene's sound) and the loader file types that
 // decode through it. A flag with no row removes nothing a game reaches.
-export const FLAG_FEATURES: Readonly<
+const FLAG_FEATURES: Readonly<
   Record<string, Pick<LackingNames, "imports" | "loaders" | "systems">>
 > = {
   CANVAS_RENDERER: { imports: new Set(["CANVAS"]), loaders: new Set(), systems: new Set() },
@@ -83,7 +83,7 @@ export function flagBlocks(flag: string, text: string): string[] {
 
 // The factories and game object classes that Phaser's source registers only inside its
 // `typeof <flag>` blocks, directly or in a module a block requires.
-export function flagGatedNames(
+function flagGatedNames(
   sourceDir: string,
   flag: string,
 ): Pick<LackingNames, "factories" | "gameObjects"> {
@@ -108,11 +108,7 @@ export function flagGatedNames(
 
 // What the build's Phaser lacks: the omitted namespaces, what only their folders register, and
 // what each feature flag the build sets false takes out (FLAG_FEATURES, flagGatedNames).
-export function lackingNames(
-  sourceDir: string,
-  exports: PhaserExports,
-  build: PhaserBuild,
-): LackingNames {
+function lackingNames(sourceDir: string, exports: PhaserExports, build: PhaserBuild): LackingNames {
   const folders = build.omitted.flatMap((name) => {
     const module = exports.namespaces.get(name) ?? "";
     return module.split("/").length === 2 ? [module] : [];

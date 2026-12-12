@@ -5,13 +5,13 @@ import type { BuildArchiveFile } from "../../../web/pwa/archive/index.ts";
 import { type BuildGroupReference, buildGroupUrl } from "../../../web/pwa/index.ts";
 import { archiveGroup } from "./buildArchiveFiles.ts";
 
-export interface GroupArchiveMember {
+interface GroupArchiveMember {
   // The member's canonical request URL, whose extension selects its archived media type.
   readonly url: string;
   readonly bytes: Uint8Array;
 }
 
-export interface EncodedGroupArchive {
+interface EncodedGroupArchive {
   // The pointer's entry for this group.
   readonly group: BuildGroupReference;
   // The URL the encoded bytes are served at, buildGroupUrl(group).
