@@ -4,7 +4,7 @@ import { checkRead, checkWrite, type StorageFailures } from "../storageFailures.
 
 export type { StorageFailures } from "../storageFailures.ts";
 
-export interface FailingLocalStorage extends Storage {
+interface FailingLocalStorage extends Storage {
   // The stored keys and values, for assertions and for seeding.
   readonly entries: Map<string, string>;
   readonly failures: StorageFailures;

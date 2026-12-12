@@ -4,7 +4,18 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Landing page install button (unreleased)
+## Landing page, build and test exports (unreleased)
+
+### Build and test modules
+
+- In `build/phaserUses`, use `phaserBuildProblems` to check shipped modules.
+  `FLAG_FEATURES`, `flagGatedNames` and `lackingNames` are now private.
+- In `build/groupArchive`, use `Parameters<typeof encodeGroupArchive>[1][number]`
+  for `GroupArchiveMember` and `ReturnType<typeof encodeGroupArchive>` for `EncodedGroupArchive`.
+- Replace `StorageFixture` and `FailingLocalStorage` with `ReturnType<typeof storageFixture>`
+  and `ReturnType<typeof failingLocalStorage>`. Both fixture modules still export `StorageFailures`.
+
+### Landing page install button
 
 Replace `wireInstallButton` from the removed `runtime/web/pwa/dom/installButton` path
 with `setupLandingPage({ installId, stepsId, serviceWorkerUrl, register }, window)`

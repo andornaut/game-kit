@@ -4,7 +4,7 @@ import { checkRead, checkWrite, type StorageFailures } from "./storageFailures.t
 
 export type { StorageFailures } from "./storageFailures.ts";
 
-export interface StorageFixture extends SaveStorage {
+interface StorageFixture extends SaveStorage {
   // The stored keys and values, for assertions and for seeding.
   readonly entries: Map<string, string>;
   readonly failures: StorageFailures;
