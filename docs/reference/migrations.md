@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Progress exports in 0.142.0
+
+Removed `indeterminateSegment` and the unused type name `ProgressBarState`.
+Use `indeterminateTravel` for whole-pixel segment length and step count.
+The DOM progress bar continues to animate from its stylesheet.
+
 ## Placed switch row balance in 0.141.0
 
 Call `balanceFormRowLeading(context, rowGap, rows)` from
