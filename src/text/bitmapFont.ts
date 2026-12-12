@@ -113,7 +113,7 @@ export function inkRowsOfLines(metrics: FontMetrics, lines: number): number {
 
 // A character of a line as Phaser lays it out, with the screen columns it inks from the line's
 // left edge, or null where its glyph inks nothing, such as a space's.
-export interface LaidGlyph {
+interface LaidGlyph {
   readonly char: string;
   readonly ink: { readonly left: number; readonly right: number } | null;
 }

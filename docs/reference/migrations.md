@@ -4,11 +4,19 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Font and layout type names in 0.138.0
+
+GameKit no longer exports `LaidGlyph`, `AtlasGlyph`, `PixelFontRegistration`,
+`LayoutAlignment` and `LayoutBounds` by name. Infer the same types from
+`laidGlyphs`, `PixelFontAtlas.glyphs`, `registerPixelFont` and the relevant
+`LayoutNode` properties. The functions and data shapes stay the same.
+
 ## Frame-turn export retirement in 0.137.0
 
 Replace imports from `runtime/web/view/frameTurn` with
 `readFrameTurn(document.documentElement)` from `runtime/web/view/dom/watchFrameTurn`.
 The reader returns the turn marked by the watcher and defaults to zero.
+
 
 ## Standard control focus in 0.136.0
 

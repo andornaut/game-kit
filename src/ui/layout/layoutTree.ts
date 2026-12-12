@@ -2,12 +2,12 @@ import type { Rect } from "../../rect.ts";
 
 export type LayoutSchema = Record<string, { readonly props: unknown; readonly slots: string }>;
 export type LayoutPath = readonly string[];
-export type LayoutAlignment = "top" | "center" | "baseline";
+type LayoutAlignment = "top" | "center" | "baseline";
 
 // Use the caller's bounded room as a stretchable, zero-minimum item. Shrink also lets default
 // container tracks narrow. Scroll keeps its own content scrollable. Supply the block limit
 // on the host or an ancestor, and keep a pager or other fixed content as a separate sibling.
-export type LayoutBounds = "shrink" | "scroll";
+type LayoutBounds = "shrink" | "scroll";
 
 export type LayoutColumnTrack =
   | { readonly kind: "fraction" }

@@ -2,7 +2,7 @@ import type { Scene, Types } from "phaser";
 
 import type { PixelFontAtlas } from "../index.ts";
 
-export interface PixelFontRegistration {
+interface PixelFontRegistration {
   readonly colour: string;
   readonly key: string;
   readonly lineHeight: number;

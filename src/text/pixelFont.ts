@@ -11,7 +11,7 @@ export interface PixelFontContext {
   readonly spacing: number;
 }
 
-export interface AtlasGlyph {
+interface AtlasGlyph {
   readonly advance: number;
   readonly char: string;
   readonly pixels: readonly (readonly [number, number])[];
