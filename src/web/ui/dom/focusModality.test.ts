@@ -35,6 +35,9 @@ describe("trackInputModality", () => {
     expect(inputModality(document)).toBe("keyboard");
     pointerdown(button);
     expect(inputModality(document)).toBe("pointer");
+    expect(document.documentElement.hasAttribute("data-ui-pointer-modality")).toBe(true);
+    keydown(button);
+    expect(document.documentElement.hasAttribute("data-ui-pointer-modality")).toBe(false);
   });
 
   it("sees a key that a listener under the document stops", () => {

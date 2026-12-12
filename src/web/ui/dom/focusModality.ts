@@ -15,6 +15,7 @@ interface Tracking {
 }
 
 const tracked = new WeakMap<Document, Tracking>();
+const POINTER_MODALITY_ATTRIBUTE = "data-ui-pointer-modality";
 
 // Tracks document's last input modality until the returned function removes the listeners and
 // forgets it. Tracking a document already tracked changes nothing and returns its disposer.
@@ -28,16 +29,17 @@ export function trackInputModality(document: Document): () => void {
   const options = { capture: true, passive: true } as const;
   const last: Tracking["last"] = { modality: undefined };
   const onKey = () => {
-    last.modality = "keyboard";
+    recordInputModality(document, "keyboard");
   };
   const onPointer = () => {
-    last.modality = "pointer";
+    recordInputModality(document, "pointer");
   };
   const dispose = () => {
     if (tracked.get(document)?.dispose !== dispose) {
       return;
     }
     tracked.delete(document);
+    document.documentElement?.removeAttribute(POINTER_MODALITY_ATTRIBUTE);
     document.removeEventListener("keydown", onKey, options);
     document.removeEventListener(pointerType, onPointer, options);
   };
@@ -55,8 +57,9 @@ export function inputModality(document: Document): InputModality | undefined {
 // A window capture owner can stop input before the document's passive tracker sees it.
 export function recordInputModality(document: Document, modality: InputModality): void {
   const tracking = tracked.get(document);
-  if (tracking !== undefined) {
+  if (tracking !== undefined && tracking.last.modality !== modality) {
     tracking.last.modality = modality;
+    document.documentElement?.toggleAttribute(POINTER_MODALITY_ATTRIBUTE, modality === "pointer");
   }
 }
 

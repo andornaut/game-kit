@@ -51,13 +51,24 @@ button:is(.ui-control-button, .ui-standard-button):focus-visible,
    keeps the host's own shadows. A host with a border sets --ui-focus-ring-edge (its border
    width, default 0px) so the ring starts outside it, or each side's (--ui-focus-ring-edge-top,
    -right, -bottom and -left, each defaulting to it) where the widths differ by side. Only
-   :focus-visible draws it, so a pointer or touch focus and a script's focus after a press show
-   none; press, hold and selection never draw a ring. Forced colours draw its whole depth as a
-   Highlight outline. */
+   :focus-visible draws it while keyboard input owns focus and the control is idle. A browser may
+   keep :focus-visible on a control after a pointer presses it, so the document's input marker
+   suppresses the ring independently of DOM focus. Forced colours use a Highlight outline. */
+:where(
+  :root[data-ui-pointer-modality],
+  button:is(.ui-control-button, .ui-button-face, .ui-standard-button):is(
+      [data-ui-pressed],
+      :active
+    ),
+  .ui-slider-row:is([data-ui-pressed], :active)
+) {
+  --ui-control-focus-ring-content: none;
+}
+
 button:is(.ui-control-button, .ui-button-face):not(.ui-hud-disc-face):focus-visible::after,
 button.ui-standard-button:focus-visible > .ui-button-face:not(.ui-hud-disc-face)::after,
 .ui-slider-row:focus-visible::after {
-  content: "";
+  content: var(--ui-control-focus-ring-content, "");
   position: absolute;
   inset: calc(-1 * var(--ui-focus-ring-edge-top, var(--ui-focus-ring-edge, 0px)))
     calc(-1 * var(--ui-focus-ring-edge-right, var(--ui-focus-ring-edge, 0px)))
@@ -89,9 +100,11 @@ button.ui-standard-button:focus-visible > .ui-button-face:not(.ui-hud-disc-face)
    from the theme's focus slots, unless it is pressed, so a press always shows over focus. A close
    button (closeButton.css) paints its own states, and a HUD disc (hudDisc.css) its own focus fill
    and ink; the :where() keeps the disc's exclusion from adding specificity. */
-[data-ui-focus-fill]
+:where(:root:not([data-ui-pointer-modality]))
+  [data-ui-focus-fill]
   button:is(.ui-control-button, .ui-button-face):focus-visible:not([data-ui-pressed], :active),
-[data-ui-focus-fill]
+:where(:root:not([data-ui-pointer-modality]))
+  [data-ui-focus-fill]
   button.ui-standard-button:not(.ui-close-button, [data-ui-pressed], :active):focus-visible
   > .ui-button-face:not(:where(.ui-hud-disc-face)) {
   background-color: var(--ui-button-focus-fill, Highlight);
@@ -99,10 +112,12 @@ button.ui-standard-button:focus-visible > .ui-button-face:not(.ui-hud-disc-face)
 }
 
 /* An opaque icon can cover the focus fill. Let the fill show through its artwork. */
-[data-ui-focus-fill]
+:where(:root:not([data-ui-pointer-modality]))
+  [data-ui-focus-fill]
   button.ui-standard-button:not(.ui-close-button, [data-ui-pressed], :active):focus-visible
   > [aria-hidden="true"],
-[data-ui-focus-fill]
+:where(:root:not([data-ui-pointer-modality]))
+  [data-ui-focus-fill]
   button.ui-standard-button:not(.ui-close-button, [data-ui-pressed], :active):focus-visible
   > .ui-button-face:not(:where(.ui-hud-disc-face))
   > [aria-hidden="true"] {

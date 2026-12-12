@@ -824,7 +824,6 @@ try {
     for (const entry of [
       keyboardCancel,
       keyboardReturn,
-      pressed,
       crashButton,
       crashSummary,
       selectedFocused,
@@ -833,9 +832,11 @@ try {
       assert.notEqual(entry.ring, "none");
       assert.equal(entry.outline.style, "none");
     }
+    assert(pressed.focus && pressed.focusVisible);
+    assert.equal(pressed.ring, "none");
     // Outside a theme root the ring takes Highlight, 2 base px wide, at the root's unit, outside
     // the host's edge: a bordered button sets --ui-focus-ring-edge to its border.
-    for (const entry of [keyboardCancel, keyboardReturn, pressed, selectedFocused]) {
+    for (const entry of [keyboardCancel, keyboardReturn, selectedFocused]) {
       assert.equal(entry.ring, ringOf(plainHighlight, 3));
     }
     for (const entry of [keyboardCancel, keyboardReturn]) {
@@ -1503,8 +1504,7 @@ try {
       assert.deepEqual(await closeState(), focused);
       const pressed = { ...idle, fill: colours.pressedFill, ink: colours.pressedInk };
       await closeView("press");
-      // Focus keeps its ring under a press, which adds none of its own.
-      assert.deepEqual(await closeState(), { ...pressed, ...ringed });
+      assert.deepEqual(await closeState(), pressed);
       await closeView("blur");
       assert.deepEqual(await closeState(), pressed);
       await closeView("release");
@@ -1844,6 +1844,28 @@ try {
         ringed: ["opener"],
         visible: "opener",
       });
+      const activationCount = () =>
+        target.locator("#root").evaluate((root) => Number(root.dataset.activations ?? 0));
+      const checkSelectedInput = async () => {
+        await target.keyboard.press("Tab");
+        assert.equal((await focusState(target)).active, "selected");
+        assert.deepEqual((await focusState(target)).ringed, ["selected"]);
+        const before = await activationCount();
+        await target.keyboard.down("Space");
+        await nextPaint(target);
+        assert.equal((await focusState(target)).active, "selected");
+        assert.deepEqual((await focusState(target)).ringed, []);
+        await target.keyboard.up("Space");
+        await nextPaint(target);
+        assert.equal(await activationCount(), before + 1);
+        await press("selected");
+        assert.equal(await activationCount(), before + 2);
+        assert.deepEqual((await focusState(target)).ringed, []);
+      };
+      await checkSelectedInput();
+      await target.emulateMedia({ forcedColors: "active" });
+      await target.keyboard.press("Shift+Tab");
+      await checkSelectedInput();
       await context.close();
     };
     await checkFocusShown(false);

@@ -4,6 +4,10 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Standard control focus in 0.136.0
+
+- The shared standard-control ring is hidden during presses and after pointer or touch input, even if the browser keeps the control focused. The document's modality tracker clears the pointer marker on keyboard input. Focus, activation and restoration continue through the existing controls.
+
 ## Text overflow diagnostics in 0.136.0
 
 - Removed the unused batch text-fit diagnostics `overflowingTexts` and `fitOverflow`, along with their `TextRole` and `TextOverflow` types. `runtime/text/overflow` still provides `overflowOf` for reporting overflow from measured text.

@@ -133,18 +133,32 @@
 }
 
 :where(
-  [data-ui-theme][data-ui-focus-fill]
-    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed])
+  :root:not([data-ui-pointer-modality])
+    [data-ui-theme][data-ui-focus-fill]
+    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed], :active)
     .ui-button-frame,
-  [data-ui-theme][data-ui-focus-fill]
-    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed]).ui-button-frame,
-  [data-ui-theme]
+  :root:not([data-ui-pointer-modality])
+    [data-ui-theme][data-ui-focus-fill]
+    button:focus-visible:not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-ui-pressed],
+      :active
+    ).ui-button-frame,
+  :root:not([data-ui-pointer-modality])
+    [data-ui-theme]
     [data-ui-focus-fill]
-    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed])
+    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed], :active)
     .ui-button-frame,
-  [data-ui-theme]
+  :root:not([data-ui-pointer-modality])
+    [data-ui-theme]
     [data-ui-focus-fill]
-    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed]).ui-button-frame
+    button:focus-visible:not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-ui-pressed],
+      :active
+    ).ui-button-frame
 ) {
   border-image-slice: var(--ui-button-frame-state-slice);
   background-color: var(--ui-button-focus-fill, Highlight);

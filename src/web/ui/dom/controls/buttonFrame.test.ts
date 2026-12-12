@@ -65,7 +65,8 @@ describe("buttonFrame.css", () => {
     const focus = fills[1]!.selector;
     for (const part of focus.split(/,\s*(?![^()]*\))/)) {
       expect(part).toContain("[data-ui-focus-fill]");
-      expect(part).toContain("[data-ui-pressed])");
+      expect(part).toMatch(/\[data-ui-pressed\],\s*:active\s*\)/);
+      expect(part).toContain(":root:not([data-ui-pointer-modality])");
     }
   });
 
