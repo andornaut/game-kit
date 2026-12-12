@@ -114,6 +114,8 @@ assert.deepEqual(Object.keys(storageModule), ['memoryStorage']);
 import { findTraversal } from '@andornaut/game-kit/runtime/terrain/traversal';
 import { beginCrumblingStep, endCrumblingStep } from '@andornaut/game-kit/runtime/terrain/crumbling';
 import { renderPolicy } from '@andornaut/game-kit/build/securityHeaders';
+import { rgbBytes } from '@andornaut/game-kit/runtime/colour';
+assert.deepEqual(rgbBytes(0xa319f0), [163, 25, 240]);
 import { readFrameTurn } from '@andornaut/game-kit/runtime/web/view/dom/watchFrameTurn';
 import { mountGraphicsStatus, readGraphicsStatus } from '@andornaut/game-kit/runtime/web/view/graphicsStatus';
 assert.equal(typeof mountGraphicsStatus, 'function');

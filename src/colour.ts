@@ -20,6 +20,11 @@ export function hexColour(text: string): number {
   return Number.parseInt(text.replace(/^#/, ""), 16);
 }
 
+// Encoded sRGB byte channels of an integer from 0x000000 through 0xffffff, in RGB order.
+export function rgbBytes(colour: number): readonly [number, number, number] {
+  return [(colour >>> 16) & 255, (colour >>> 8) & 255, colour & 255];
+}
+
 // The 0xrrggbb colour fraction of the way from from to to, each 8-bit channel
 // Math.round(a + (b - a) x fraction) in its place, with no colour space conversion. A fraction
 // outside 0 to 1 can carry a channel past 8 bits into its neighbour.

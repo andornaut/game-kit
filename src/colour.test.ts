@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cssHex, cssHexAlpha, hexColour, mixRgb } from "./colour.ts";
+import { cssHex, cssHexAlpha, hexColour, mixRgb, rgbBytes } from "./colour.ts";
 
 // Verbatim game copies, the oracles.
 // Archie src/ui/palette.ts colourFromHex and cssHex.
@@ -42,6 +42,14 @@ describe("cssHexAlpha", () => {
       }
     }
     expect(cssHexAlpha(0.65, 0x102030)).toBe("#102030a6");
+  });
+});
+
+describe("rgbBytes", () => {
+  it("extracts encoded channels in RGB order", () => {
+    expect(rgbBytes(hexColour("#a319f0"))).toEqual([0xa3, 0x19, 0xf0]);
+    expect(rgbBytes(0)).toEqual([0, 0, 0]);
+    expect(rgbBytes(0xffffff)).toEqual([255, 255, 255]);
   });
 });
 
