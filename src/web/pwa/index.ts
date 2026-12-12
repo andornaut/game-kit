@@ -1,11 +1,8 @@
 // What other areas import from web/pwa/; consumers import the package exports.
 export { type AppCloseHost, type AppWindowHost, canExitApp, runsInAppWindow } from "./appWindow.ts";
 export {
-  BACK_GUARD_GESTURES,
   backCloseWatcher,
-  backGuardState,
   ESCAPE_KEY,
-  isBackGuardState,
   isFirefoxAndroidApp,
   PAGE_BACK_EVENT,
 } from "./backNavigation.ts";

@@ -1,23 +1,5 @@
-// What back means for a game page: the guard entry's history state, the inputs that push it, and
-// where a close watcher can catch back. dom/backNavigation binds these to the page.
+// Back event routing and browser detection for the page navigation controller.
 import { isFirefoxAndroid } from "./installState.ts";
-
-// The history state of the extra entry that back pops instead of leaving the game.
-export function backGuardState(stateKey: string): Readonly<Record<string, true>> {
-  return { [stateKey]: true };
-}
-
-// Whether a history state is the guard entry's, a page reloaded on it included.
-export function isBackGuardState(stateKey: string, state: unknown): boolean {
-  return (state as Record<string, unknown> | null)?.[stateKey] === true;
-}
-
-// The player's input that pushes the guard entry, or creates the close watcher, when it is
-// missing. The browser records each one, an Escape keydown aside, as user interaction on the
-// current history entry before the page sees it, so the guard goes on top of an entry that back
-// may return to. A touch's pointerdown is recorded on none: a guard pushed from it would take the
-// interaction its pointerup brings, leaving the game's entry without one.
-export const BACK_GUARD_GESTURES = ["keydown", "pointerup"] as const;
 
 // The window Event type createPageBackNavigation dispatches for each Back the guard keeps on the
 // game when the game passes no onBack and no back interceptor takes the Back (routePageBack), so
