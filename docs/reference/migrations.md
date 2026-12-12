@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Landing page install button (unreleased)
+
+Replace `wireInstallButton` from the removed `runtime/web/pwa/dom/installButton` path
+with `setupLandingPage({ installId, stepsId, serviceWorkerUrl, register }, window)`
+from [`runtime/web/pwa/dom/landingPage`](pwa-integration.md#landing-page).
+Call it as the page script loads. It watches for the native prompt and wires the
+manual steps dialog. Set `register: false` to skip router registration.
+
 ## Keyboard focus in 0.149.0
 
 Remove calls to `setFocusFill` from `runtime/web/ui/dom/uiTheme` and imports of

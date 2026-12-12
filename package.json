@@ -199,7 +199,6 @@
     "./runtime/web/pwa/dom/audioUnlock": "./src/web/pwa/dom/audioUnlock.ts",
     "./runtime/web/pwa/dom/exitApp": "./src/web/pwa/dom/exitApp.ts",
     "./runtime/web/pwa/dom/groupArchiveMemberReader": "./src/web/pwa/dom/transfer/groupArchiveMemberReader.ts",
-    "./runtime/web/pwa/dom/installButton": "./src/web/pwa/dom/launch/installButton.ts",
     "./runtime/web/pwa/dom/installFlow": "./src/web/pwa/dom/launch/installFlow.ts",
     "./runtime/web/pwa/dom/landingPage": "./src/web/pwa/dom/launch/landingPage.ts",
     "./runtime/web/pwa/dom/launch": "./src/web/pwa/dom/launch/launch.ts",
