@@ -4,6 +4,26 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## View and control exports in 0.143.0
+
+The following exports were removed. The module paths remain available.
+
+- `runtime/view/renderScale` removed `canvasBounds`. Combine `canvasSize(fit)` with
+  `viewPoint(fit, { x: 0, y: 0 })` for the backing bounds in logical view coordinates.
+- `runtime/ui/buttonLayout` removed `layoutButton`, `ButtonLayoutContext`, `ButtonLayout`
+  and `withoutCurrentNavigation`. Keep group sizing in `buttonGroupSize`. Place buttons
+  with `runtime/web/ui/dom/buttonLayout` and caller layout. Filter navigation in the
+  caller, excluding only navigation entries with a defined section matching the current one.
+- `runtime/web/ui/dom/controlPresentation` removed `bindButtonAvailability`. Use
+  [standard game buttons](ui-controls.md#standard-game-buttons) with `getState`,
+  a reason element and optional `onUnavailable` feedback.
+- `runtime/web/ui/dom/hudDisc` removed `cutPressedStrip` and `PressedStripFrame`.
+  Pass a prebuilt strip to `setHudDiscFaces` with timing from `runtime/ui/hudDisc`'s
+  `pressedStripTiming`, or omit the strip to use the pressed face.
+- `runtime/web/ui/dom/viewUnits` removed `fromEdge` and `sliceWidths`. Express offsets
+  in CSS with `--ui-unit`. Compose `slice(edge)` lengths in top, right, bottom, left
+  order, using `0px` for missing sides.
+
 ## Progress exports in 0.142.0
 
 Removed `indeterminateSegment` and the unused type name `ProgressBarState`.

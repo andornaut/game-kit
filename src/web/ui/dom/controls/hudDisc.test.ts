@@ -11,7 +11,6 @@ import { createButton } from "./button.ts";
 import {
   bindHudDiscHeld,
   createHudDisc,
-  cutPressedStrip,
   HUD_DISC_ART_CLASS,
   HUD_DISC_CLASS,
   HUD_DISC_FACE_CLASS,
@@ -613,56 +612,6 @@ describe("setHudDiscFaces", () => {
     expect(() => setHudDiscFaces({ reducedMotion: false }, { pressedStrip }, disc())).toThrow(
       RangeError,
     );
-  });
-});
-
-describe("cutPressedStrip", () => {
-  it("draws the frames side by side and times the strip by its first frame", async () => {
-    const context = { drawImage: vi.fn() };
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
-      context as unknown as CanvasRenderingContext2D,
-    );
-    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
-      callback(new Blob(["png"], { type: "image/png" })),
-    );
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:strip");
-    const source = document.createElement("img");
-    const frame = (x: number, durationMs: number) => ({
-      durationMs,
-      rect: { height: 35, width: 35, x, y: 0 },
-      source,
-    });
-    const strip = await cutPressedStrip(document, [frame(0, 60), frame(35, 60), frame(70, 200)]);
-    expect(strip).toEqual({ durationMs: 180, frames: 3, url: "blob:strip" });
-    expect(context.drawImage).toHaveBeenNthCalledWith(3, source, 70, 0, 35, 35, 70, 0, 35, 35);
-    vi.restoreAllMocks();
-  });
-
-  it.each([
-    ["one frame", [{ durationMs: 60, rect: { height: 35, width: 35, x: 0, y: 0 } }]],
-    [
-      "uneven frames",
-      [
-        { durationMs: 60, rect: { height: 35, width: 35, x: 0, y: 0 } },
-        { durationMs: 80, rect: { height: 35, width: 35, x: 35, y: 0 } },
-        { durationMs: 60, rect: { height: 35, width: 35, x: 70, y: 0 } },
-      ],
-    ],
-    [
-      "frames of two sizes",
-      [
-        { durationMs: 60, rect: { height: 35, width: 35, x: 0, y: 0 } },
-        { durationMs: 60, rect: { height: 34, width: 35, x: 35, y: 0 } },
-      ],
-    ],
-  ])("rejects %s", async (_, frames) => {
-    const source = document.createElement("img");
-    await expect(
-      cutPressedStrip(
-        document,
-        frames.map((frame) => ({ ...frame, source })),
-      ),
-    ).rejects.toThrow(RangeError);
   });
 });
 

@@ -51,19 +51,6 @@ export function canvasSize(fit: RenderFit): Size {
   return { height: fit.backing.height / fit.zoom, width: fit.backing.width / fit.zoom };
 }
 
-// canvasSize placed in the view's logical coordinates: its origin is the backing's top-left,
-// (0 - view.x) / zoom and (0 - view.y) / zoom from the topCentredViewport's top-left, so it is
-// zero or negative.
-export function canvasBounds(fit: RenderFit): Rect {
-  const view = topCentredViewport(fit);
-  return {
-    height: fit.backing.height / fit.zoom,
-    width: fit.backing.width / fit.zoom,
-    x: (0 - view.x) / fit.zoom,
-    y: (0 - view.y) / fit.zoom,
-  };
-}
-
 // How far content placed in the view's logical coordinates moves to sit in the whole backing:
 // view's top-left over fit.zoom, which can be fractional since view is whole in device pixels.
 // view defaults to topCentredViewport(fit); pass a game's own viewport where it places the view

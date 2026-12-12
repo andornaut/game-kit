@@ -1,4 +1,3 @@
-import type { Rect } from "../../../../rect.ts";
 import {
   checkHudDiscHitArea,
   checkHudDiscSize,
@@ -8,11 +7,9 @@ import {
   type HudDiscSize,
   type IconBearings,
   NO_BEARINGS,
-  pressedStripTiming,
 } from "../../../../ui/actions/hudDisc.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
-import { cutFrame } from "../sheetFrames.ts";
 import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
 
 export type { HudDiscHitArea } from "../../../../ui/actions/hudDisc.ts";
@@ -318,41 +315,6 @@ export function setHudDiscFaces(
     );
     element.toggleAttribute(HUD_DISC_PRESSED_STRIP_ATTRIBUTE, created);
   };
-}
-
-// One frame of a pressed strip: the rect of an already loaded image source and its authored
-// duration in ms, such as an Aseprite tag's frames (runtime/art/aseprite sheetTags) with their
-// texture frames' cut rects.
-export interface PressedStripFrame {
-  readonly durationMs: number;
-  readonly rect: Rect;
-  readonly source: CanvasImageSource;
-}
-
-// The frames side by side, in order, as one PNG blob: URL (sheetFrames cutFrame), which the
-// caller revokes, with the strip's timing (pressedStripTiming). Rejects on frames of different
-// sizes, timing pressedStripTiming refuses, or without a 2D canvas or encoder.
-export async function cutPressedStrip(
-  document: Document,
-  frames: readonly PressedStripFrame[],
-): Promise<HudDiscPressedStrip> {
-  const timing = pressedStripTiming(frames.map(({ durationMs }) => durationMs));
-  const { height, width } = frames[0]!.rect;
-  if (frames.some(({ rect }) => rect.width !== width || rect.height !== height)) {
-    throw new RangeError("A pressed strip's frames must share one size");
-  }
-  const canvas = document.createElement("canvas");
-  canvas.width = width * frames.length;
-  canvas.height = height;
-  const context = canvas.getContext("2d");
-  if (context === null) {
-    throw new Error("No 2D canvas to cut a pressed strip with");
-  }
-  frames.forEach(({ rect, source }, index) => {
-    context.drawImage(source, rect.x, rect.y, width, height, index * width, 0, width, height);
-  });
-  const url = await cutFrame(document, canvas, { height, width: canvas.width, x: 0, y: 0 });
-  return { ...timing, url };
 }
 
 // A pointer type a held disc may take (PointerEvent.pointerType).

@@ -48,8 +48,8 @@
 
 /* A nine-slice frame from a sheet frame (sheetFrames). The game points --ui-frame-image and
    --ui-frame-slice at a frame's --<name>-image and --<name>-slice, and --ui-frame-width at the
-   whole-pixel edges: one for all (viewUnits slice()) or one per edge, top right bottom left
-   (viewUnits sliceWidths()). */
+   whole-pixel edges. Use slice(edge) once for all sides or supply top, right, bottom and
+   left lengths in order, with 0px for missing sides. */
 .ui-frame {
   border-style: solid;
   border-width: var(--ui-frame-width, 0px);

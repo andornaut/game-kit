@@ -3,11 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   createViewUnits,
-  fromEdge,
   readUnit,
   slice,
   sliceProperty,
-  sliceWidths,
   units,
   viewProperties,
 } from "./viewUnits.ts";
@@ -64,18 +62,7 @@ describe("length helpers", () => {
   it.each([
     [units(3), "calc(var(--ui-unit) * 3px)"],
     [units(0), "0px"],
-    [fromEdge("--hud-edge"), "calc(var(--ui-unit) * var(--hud-edge) * 1px)"],
-    [fromEdge("--hud-edge", 4), "calc(var(--ui-unit) * (var(--hud-edge) + 4) * 1px)"],
-    [fromEdge("--hud-edge", -4), "calc(var(--ui-unit) * (var(--hud-edge) - 4) * 1px)"],
     [slice(3), "var(--ui-slice-3)"],
-    [
-      sliceWidths({ bottom: 3, left: 3, right: 3, top: 24 }),
-      "var(--ui-slice-24) var(--ui-slice-3) var(--ui-slice-3) var(--ui-slice-3)",
-    ],
-    [
-      sliceWidths({ bottom: 3, left: 0, right: 0, top: 3 }),
-      "var(--ui-slice-3) 0px var(--ui-slice-3) 0px",
-    ],
   ])("writes %s", (actual, expected) => {
     expect(actual).toBe(expected);
   });

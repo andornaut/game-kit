@@ -265,12 +265,20 @@ it("rechecks native disabled, visible refusal, omission and inherited isolation 
   expect(view.element.getAttribute("aria-disabled")).toBe("true");
   expect(view.element.getAttribute("aria-description")).toBe("Need a key");
   expect(reason.textContent).toBe("Need a key");
+  expect(reason.hidden).toBe(false);
   view.holdAction()!.hold!();
   expect(onUnavailable).toHaveBeenCalledTimes(2);
+
+  const before = root.innerHTML;
+  state = { availability: { kind: "unavailable", reason: "" } };
+  expect(() => view.refresh()).toThrow(RangeError);
+  expect(root.innerHTML).toBe(before);
 
   state = { availability: { kind: "disabled" } };
   view.refresh();
   expect(view.element.disabled).toBe(true);
+  expect(view.element.hasAttribute("aria-description")).toBe(false);
+  expect(reason.hidden).toBe(true);
   expect(view.element.getAttribute("aria-disabled")).toBeNull();
   expect(view.holdAction()).toBeNull();
   state = { availability: { kind: "omitted" } };

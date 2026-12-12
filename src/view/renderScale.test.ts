@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { Point, Rect } from "../rect.ts";
 import {
-  canvasBounds,
   canvasSize,
   densityTexels,
   MAX_RENDER_SCALE,
@@ -142,7 +141,7 @@ describe("view placement in the backing", () => {
       expect(topCentredViewport(fit)).toStrictEqual(chibiPlayView(fit));
       expect(canvasSize(fit)).toStrictEqual(chibiCanvasSize(fit));
       expect(viewShift(fit)).toStrictEqual(chibiViewShift(fit));
-      const bounds = canvasBounds(fit);
+      const bounds = { ...canvasSize(fit), ...viewPoint(fit, { x: 0, y: 0 }) };
       const archie = archieLogicalBackingBounds(fit);
       for (const key of ["height", "width", "x", "y"] as const) {
         expect(Object.is(bounds[key], archie[key])).toBe(true);
@@ -179,7 +178,8 @@ describe("view placement in the backing", () => {
     // The height binds: a 723x360 backing holding the 720x360 view, 3 spare pixels across.
     const wide = renderFit(ADA_SCREEN, 1, { height: 360, width: 723 });
     expect(topCentredViewport(wide)).toEqual({ height: 360, width: 720, x: 1, y: 0 });
-    expect(canvasBounds(wide)).toEqual({ height: 360, width: 723, x: -1, y: 0 });
+    expect(canvasSize(wide)).toEqual({ height: 360, width: 723 });
+    expect(viewPoint(wide, { x: 0, y: 0 })).toEqual({ x: -1, y: 0 });
     expect(viewShift(wide)).toEqual({ x: 1, y: 0 });
   });
 });

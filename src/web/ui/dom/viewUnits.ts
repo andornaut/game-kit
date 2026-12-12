@@ -1,5 +1,4 @@
 import type { Rect } from "../../../rect.ts";
-import type { SliceInsets } from "../../../ui/layout/nineSlice.ts";
 import { writeLayoutProperties } from "./layoutProperties.ts";
 
 // The view-units bridge gives the DOM UI the canvas's scale, so UI CSS reads and writes base
@@ -72,28 +71,9 @@ export function units(value: number): string {
   return value === 0 ? "0px" : `calc(var(${UI_UNIT}) * ${value}px)`;
 }
 
-// A length offset base px in from the edge a custom property holds as unitless base px (as
-// layoutProperties writes it); a negative offset reaches past the edge.
-export function fromEdge(property: string, offset = 0): string {
-  const edge = `var(${property})`;
-  if (offset === 0) {
-    return `calc(var(${UI_UNIT}) * ${edge} * 1px)`;
-  }
-  const sign = offset < 0 ? "-" : "+";
-  return `calc(var(${UI_UNIT}) * (${edge} ${sign} ${Math.abs(offset)}) * 1px)`;
-}
-
 // A nine-slice edge of edge base px, as the whole CSS px the bridge sets.
 export function slice(edge: number): string {
   return `var(${sliceProperty(edge)})`;
-}
-
-// A nine-slice's edges, top right bottom left, as the whole CSS px the bridge sets for each, for a
-// border-width such as --ui-frame-width. A zero inset, a three-slice's missing side, is 0px; each
-// other must be one of the bridge's edges.
-export function sliceWidths(insets: SliceInsets): string {
-  const { bottom, left, right, top } = insets;
-  return [top, right, bottom, left].map((edge) => (edge === 0 ? "0px" : slice(edge))).join(" ");
 }
 
 // The unit in effect at element; 1 before the bridge has set it.
