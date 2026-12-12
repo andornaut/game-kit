@@ -4,6 +4,10 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Text overflow diagnostics in 0.136.0
+
+- Removed the unused batch text-fit diagnostics `overflowingTexts` and `fitOverflow`, along with their `TextRole` and `TextOverflow` types. `runtime/text/overflow` still provides `overflowOf` for reporting overflow from measured text.
+
 ## Update offer held until loading finishes in 0.135.0
 
 Adopt 0.134.0 first or in the same commit.
