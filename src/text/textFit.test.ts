@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { parseBitmapFont } from "./bitmapFont.ts";
+import { inkWidth, parseBitmapFont } from "./bitmapFont.ts";
 import {
-  bitmapMeasure,
   fitsRoom,
   fittingText,
   type TextFitStyle,
@@ -44,7 +43,7 @@ describe("widestLine", () => {
   });
 });
 
-describe("bitmapMeasure", () => {
+describe("bitmap ink", () => {
   // Two glyphs: an inked 3-column box advancing 4, and a space advancing 2.
   const font = parseBitmapFont(`<font><common lineHeight="8"/>
     <char id="32" width="0" height="0" xoffset="0" yoffset="0" xadvance="2"/>
@@ -52,12 +51,13 @@ describe("bitmapMeasure", () => {
   </font>`);
 
   it("measures scaled ink without the last glyph's right bearing", () => {
-    expect(bitmapMeasure(font)({ scale: 2 }, "oo o")).toBe(26);
+    expect(inkWidth(font, 2, "oo o")).toBe(26);
   });
 
   it("wraps text by the font's ink", () => {
     const style = { lines: 2, scale: 2 };
-    expect(fittingText(style, bitmapMeasure(font), 14, "oo oo")).toEqual({
+    const measureInk: TextMeasure = (at, line) => inkWidth(font, at.scale, line);
+    expect(fittingText(style, measureInk, 14, "oo oo")).toEqual({
       lines: ["oo", "oo"],
       style,
     });

@@ -1,5 +1,4 @@
 import { wrapWords } from "../lines.ts";
-import { type BitmapFont, inkWidth } from "./bitmapFont.ts";
 
 // Text is set at one fixed size per style and never shrinks to fit its room: text that would
 // not fit wraps onto more lines, or overflows, which fitsRoom and text/overflow tell.
@@ -10,19 +9,13 @@ export interface TextFitStyle {
   scale: number;
 }
 
-// The width of a line in screen pixels at a style, as the game measures it: bitmapMeasure for a
-// bitmap font, or a measure read off a drawn label.
+// The width of a line in screen pixels as the game measures it at the given style.
 export type TextMeasure = (style: TextFitStyle, line: string) => number;
 
 // Text set in a style, broken into its lines.
 export interface FittedText {
   lines: string[];
   style: TextFitStyle;
-}
-
-// A line's ink width in font at a style (inkWidth).
-export function bitmapMeasure(font: BitmapFont): TextMeasure {
-  return (style, line) => inkWidth(font, style.scale, line);
 }
 
 // Text in style, each paragraph (split at "\n") starting a line. A style of more than one line

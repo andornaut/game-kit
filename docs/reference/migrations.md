@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Bitmap text measurement (unreleased)
+
+Replace `bitmapMeasure(font)` from `runtime/text/textFit` with
+`const measure: TextMeasure = (style, line) => inkWidth(font, style.scale, line);`
+Import `inkWidth` from `runtime/text/bitmapFont` and keep `TextMeasure` from `runtime/text/textFit`.
+
 ## Air map exports in 0.144.0
 
 `runtime/terrain/airMap` removes three functions.
