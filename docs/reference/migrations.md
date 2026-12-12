@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Hosted dialogue and view lengths (unreleased)
+## Hosted dialogue and view lengths in 0.148.0
 
 - `runtime/web/ui/dom/dialoguePanel` removes `createDialoguePanel`, `DialoguePanelOptions`,
   `DialoguePanelContext`, `DialoguePanelParts` and `DialoguePanelView`. Use
