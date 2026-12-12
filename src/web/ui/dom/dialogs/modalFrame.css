@@ -315,9 +315,8 @@
 
 /* A hosted dialogue panel (createHostedDialoguePanel) in the game's own card or frame, at
    --ui-unit: the lead column, --ui-dialogue-lead base px wide, beside the choices over the paging
-   row, --ui-dialogue-panel-gap base px across and --ui-dialogue-panel-row-gap base px down, as the
-   framed panel places its lead column, body and footer. Given a definite height, the lead column
-   and the choices scroll their content. */
+   row, --ui-dialogue-panel-gap base px across and --ui-dialogue-panel-row-gap base px down. Given a
+   definite height, the lead column and the choices scroll their content. */
 :where(.ui-dialogue-panel) {
   --ui-modal-length: calc(var(--ui-unit, 1) * 1px);
   display: grid;

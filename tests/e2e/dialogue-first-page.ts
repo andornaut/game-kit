@@ -1,8 +1,6 @@
-// Run node tests/e2e/dialogue-first-page.ts in the stock Playwright container. Lays out a dialogue
-// panel's first page in Chromium, where a hidden Previous has no layout box and measures empty:
-// framed (createDialoguePanel), hosted (createHostedDialoguePanel) and a modal frame page whose
-// footer measures its hidden action with frame.footer.measure. Each lays out without a
-// RangeError, the card takes its width, and Next sits alone at the footer's end edge.
+// Run node tests/e2e/dialogue-first-page.ts in the stock Playwright container. Checks a hidden Previous
+// on a hosted dialogue and a standalone modal frame that measures both buttons. Next stays
+// at the end edge of each row.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
@@ -52,7 +50,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     const cases = await page.evaluate(async () => {
       const panelPath = "/src/web/ui/dom/dialogs/dialoguePanel.ts";
-      const { createDialoguePanel, createHostedDialoguePanel } = (await import(
+      const { createHostedDialoguePanel } = (await import(
         panelPath
       )) as typeof import("../../src/web/ui/dom/dialogs/dialoguePanel.ts");
       const framePath = "/src/web/ui/dom/dialogs/modalFrame.ts";
@@ -86,27 +84,6 @@ try {
           return { card: 0, error: String(error) };
         }
       };
-
-      const framed = attempt(() => {
-        const previous = button("Previous", true);
-        const next = button("Next");
-        const close = button("Close");
-        const view = createDialoguePanel(document, {
-          id: "talk",
-          label: "Conversation",
-          next,
-          previous,
-          skip: button("Skip", true),
-        });
-        cards.append(view.frame.element);
-        view.layout({ ...context, lead: 240 }, { close });
-        const card = view.frame.card.getBoundingClientRect().width;
-        const footer = face(view.frame.footer.element);
-        const result = { card, footer, next: face(next), previous: face(previous) };
-        view.dispose();
-        view.frame.element.remove();
-        return result;
-      });
 
       const hosted = attempt(() => {
         const previous = button("Previous", true);
@@ -149,7 +126,7 @@ try {
         return result;
       });
 
-      return { framed, hosted, measured };
+      return { hosted, measured };
     });
 
     console.log(JSON.stringify({ browser: browser.version(), cases }, null, 1));
@@ -164,9 +141,9 @@ try {
         `${name}: Next ends at the footer's end edge`,
       );
     }
-    assert.equal(cases.framed.card, 688);
+    assert.equal(cases.hosted.card, 600);
     assert.equal(cases.measured.card, 688);
-    console.log("PASS dialogue first page: framed, hosted and measured footer lay out");
+    console.log("PASS dialogue first page: hosted dialogue and measured modal footer");
   } finally {
     await browser.close();
   }

@@ -4,6 +4,18 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Hosted dialogue and view lengths (unreleased)
+
+- `runtime/web/ui/dom/dialoguePanel` removes `createDialoguePanel`, `DialoguePanelOptions`,
+  `DialoguePanelContext`, `DialoguePanelParts` and `DialoguePanelView`. Use
+  [`createHostedDialoguePanel({ previous, next }, host)`](ui-controls.md#self-fitting-card-and-dialogue-panel)
+  in your card or a `createModalFrame` body. Place Skip and close in the frame yourself.
+  Call the panel's `layout({ width, lead })` with its available width and lead width.
+  For a separate paging row, supply `pagingHost` and pass its width as `paging`.
+- `runtime/web/ui/dom/viewUnits` removes `units`. Use `0px` for zero and multiply other
+  lengths by `var(--ui-unit)` in CSS, for example `calc(var(--ui-unit) * 8px)`.
+  Keep `slice(edge)` for whole-pixel nine-slice edges.
+
 ## Bitmap text measurement in 0.147.0
 
 Replace `bitmapMeasure(font)` from `runtime/text/textFit` with

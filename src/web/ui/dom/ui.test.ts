@@ -8,7 +8,7 @@ import { FPS_READOUT_CLASS } from "./fpsReadout.ts";
 import { GRAPHICS_STATUS_CLASSES } from "./graphicsStatus.ts";
 import { PENDING_ATTRIBUTE } from "./imageReady.ts";
 import { REFUSAL_ATTRIBUTES, REFUSAL_SHAKE_MS } from "./refusalCue.ts";
-import { units, VIEW_PROPERTIES } from "./viewUnits.ts";
+import { UI_UNIT, VIEW_PROPERTIES } from "./viewUnits.ts";
 
 // ui.css reads the names the modules write.
 describe("ui.css", () => {
@@ -27,7 +27,9 @@ describe("ui.css", () => {
     ["--ui-stack-button-gap", STACK_BUTTON_GAP],
   ])("sets %s on the layer to %s base px", (name, gap) => {
     const layer = /\.ui-layer\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(new RegExp(`${name}:\\s*([^;]+);`).exec(layer)?.[1]).toBe(units(gap));
+    expect(new RegExp(`${name}:\\s*([^;]+);`).exec(layer)?.[1]).toBe(
+      `calc(var(${UI_UNIT}) * ${gap}px)`,
+    );
     expect(css.split(`${name}:`)).toHaveLength(2);
   });
 

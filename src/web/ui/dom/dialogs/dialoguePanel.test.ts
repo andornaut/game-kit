@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
 import {
-  createDialoguePanel,
   createHostedDialoguePanel,
   DIALOGUE_CHOICE_STACK_CLASS,
   DIALOGUE_PAGING_CLASS,
@@ -110,162 +109,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function panel() {
-  const button = (name: string) => {
-    const element = document.createElement("button");
-    element.textContent = name;
-    return element;
-  };
-  const [previous, next, skip, close] = ["Previous", "Next", "Skip", "Close"].map(button);
-  const view = createDialoguePanel(document, {
-    id: "talk",
-    label: "Conversation",
-    next: next!,
-    previous: previous!,
-    skip: skip!,
-  });
-  document.body.append(view.frame.element);
-  sized(previous!, { height: 48, width: 100 });
-  sized(next!, { height: 48, width: 80 });
-  sized(view.frame.endSlot, { height: 32, width: 60 });
-  sized(view.frame.content, { height: 120, width: 0 });
-  return { close: close!, next: next!, previous: previous!, skip: skip!, view };
-}
-
-const CONTEXT = {
-  close: { face: { height: 24, width: 24, x: 6, y: 6 } },
-  content: { height: 540, width: 960, x: 0, y: 0 },
-  families: { large: 688 },
-  family: "large",
-  lead: 240,
-} as const;
-
-describe("createDialoguePanel", () => {
-  it("holds the speaker in the lead column and orders focus Skip, choices, pager, close", () => {
-    const { close, next, previous, skip, view } = panel();
-    const choice = document.createElement("button");
-    view.choices.append(choice);
-    const { frame } = view.layout(CONTEXT, { close, lead: 200 });
-    expect([...view.lead.children]).toEqual([view.portrait, view.speaker, view.words]);
-    expect(view.words.getAttribute("aria-live")).toBe("polite");
-    expect(view.portrait.getAttribute("aria-hidden")).toBe("true");
-    expect([...view.frame.card.querySelectorAll("button")]).toEqual([
-      skip,
-      choice,
-      previous,
-      next,
-      close,
-    ]);
-    // Previous at the row's start edge and Next at its end: 688 - 16 - 240 - 8 - 16 = 408 room.
-    expect(frame.footer?.width).toBe(408);
-    expect(frame.end).toMatchObject({ height: 32, width: 60 });
-    expect(frame.footer!.x).toBe(frame.card.x + 16 + 240 + 8);
-  });
-
-  it("lays out a first page, its hidden Previous unmeasured, with Next alone at the end edge", () => {
-    const { close, next, previous, view } = panel();
-    previous.hidden = true;
-    const { frame } = view.layout(CONTEXT, { close, lead: 200 });
-    expect(frame.card.width).toBe(688);
-    expect(frame.footer?.width).toBe(408);
-    expect(next.style.getPropertyValue("--ui-action-x")).toBe(String(408 - 80));
-    expect(previous.style.getPropertyValue("--ui-action-width")).toBe("");
-    previous.hidden = false;
-    view.layout(CONTEXT, { close, lead: 200 });
-    expect(previous.style.getPropertyValue("--ui-action-width")).toBe("100");
-    expect(next.style.getPropertyValue("--ui-action-x")).toBe(String(408 - 80));
-  });
-
-  it("wraps a Next wider than the footer's room at its width, stacking Previous over it", () => {
-    const { close, next, view } = panel();
-    wrapping(next, { height: 48, width: 500 }, 96);
-    const { footer, frame } = view.layout(CONTEXT, { close, lead: 200 });
-    expect(footer?.axis).toBe("stack");
-    // Each face across the 408 room, Previous over the wrapped Next, 8 apart.
-    expect(footer?.actions[0]).toMatchObject({ face: { height: 48, width: 408, x: 0, y: 0 } });
-    expect(footer?.actions[1]).toMatchObject({ face: { height: 96, width: 408, x: 0, y: 56 } });
-    expect(frame.footer?.height).toBe(152);
-    expect(next.style.width).toBe("");
-  });
-
-  it("puts the portrait on the speaker's side, page by page", () => {
-    const { view } = panel();
-    expect(view.lead.dataset.uiDialogueSide).toBe("start");
-    view.setSide("end");
-    expect(view.lead.dataset.uiDialogueSide).toBe("end");
-    view.setSide("start");
-    expect(view.lead.dataset.uiDialogueSide).toBe("start");
-  });
-
-  it("marks the lead column and body that scroll, the lead column in the Tab order", () => {
-    const { close, view } = panel();
-    const choice = document.createElement("button");
-    view.choices.append(choice);
-    overflow(view.frame.leadSlot, { content: 300 });
-    overflow(view.frame.body, { content: 240 });
-    view.layout(CONTEXT, { close, lead: 200 });
-    expect(view.frame.leadSlot.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
-    expect(view.frame.leadSlot.tabIndex).toBe(0);
-    // The choices take the focus themselves, which scrolls them into view.
-    expect(view.frame.body.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(true);
-    expect(view.frame.body.getAttribute("tabindex")).toBe("-1");
-    overflow(view.frame.leadSlot, { content: 80 });
-    view.layout(CONTEXT, { close, lead: 200 });
-    expect(view.frame.leadSlot.hasAttribute(SCROLLS_ATTRIBUTE)).toBe(false);
-    expect(view.frame.leadSlot.hasAttribute("tabindex")).toBe(false);
-  });
-
-  it("stacks the choices in the body and lays the frame out at the stack's height", () => {
-    const { close, view } = panel();
-    const [ask, leave] = choiceButtons([120, 90]);
-    view.setChoices([
-      { element: ask!, role: "secondary" },
-      { element: leave!, role: "primary" },
-    ]);
-    const stack = view.choices.querySelector(`.${DIALOGUE_CHOICE_STACK_CLASS}`)!;
-    expect([...stack.children]).toEqual([ask, leave]);
-    room(view.choices, 400);
-    const layout = vi.spyOn(view.frame, "layout");
-    view.layout(CONTEXT, { close, lead: 200 });
-    expect(layout).toHaveBeenCalledTimes(2);
-    expect(face(ask!)).toEqual({ height: 48, width: 120, x: 0, y: 0 });
-    expect(face(leave!)).toEqual({ height: 48, width: 120, x: 0, y: 56 });
-    expect([...view.frame.card.querySelectorAll("button")].slice(1, 3)).toEqual([ask, leave]);
-  });
-
-  it("drops a hidden Skip from the header", () => {
-    const { close, skip, view } = panel();
-    skip.hidden = true;
-    const { frame } = view.layout(CONTEXT, { close, lead: 200 });
-    expect(frame.end).toBeUndefined();
-    expect(view.frame.endSlot.isConnected).toBe(false);
-  });
-
-  it("refuses a button used twice", () => {
-    const button = document.createElement("button");
-    expect(() =>
-      createDialoguePanel(document, { id: "talk", label: "Talk", next: button, previous: button }),
-    ).toThrow(RangeError);
-  });
-
-  it("marks the speaker as a heading at the level given, a paragraph by default", () => {
-    const [previous, next] = [document.createElement("button"), document.createElement("button")];
-    const options = { id: "talk", label: "Talk", next, previous };
-    const plain = createDialoguePanel(document, options).speaker;
-    expect(plain.tagName).toBe("P");
-    expect(plain.hasAttribute("role")).toBe(false);
-    expect(plain.hasAttribute("aria-level")).toBe(false);
-    const heading = createDialoguePanel(document, { ...options, speaker: { level: 3 } }).speaker;
-    expect(heading.getAttribute("role")).toBe("heading");
-    expect(heading.getAttribute("aria-level")).toBe("3");
-    for (const level of [0, 7, 2.5]) {
-      expect(() => createDialoguePanel(document, { ...options, speaker: { level } })).toThrow(
-        RangeError,
-      );
-    }
-  });
-});
-
 describe("createHostedDialoguePanel", () => {
   // A card's body content holding the panel, with the card's own footer action after it.
   function hosted() {
@@ -285,7 +128,7 @@ describe("createHostedDialoguePanel", () => {
     return { card, host, next: next!, previous: previous!, undock: undock!, view };
   }
 
-  it("fills the host with the framed panel's parts and no header, footer or close", () => {
+  it("keeps the dialogue in the host and leaves the header, footer and close to the game", () => {
     const { card, host, next, previous, undock, view } = hosted();
     const choice = document.createElement("button");
     view.choices.append(choice);
@@ -413,14 +256,17 @@ describe("createHostedDialoguePanel", () => {
     const { view } = hosted();
     expect(view.speaker.tagName).toBe("P");
     expect(view.speaker.hasAttribute("role")).toBe(false);
+    expect(view.speaker.hasAttribute("aria-level")).toBe(false);
     const [previous, next] = [document.createElement("button"), document.createElement("button")];
     const host = document.createElement("div");
     const { speaker } = createHostedDialoguePanel({ next, previous, speaker: { level: 2 } }, host);
     expect(speaker.getAttribute("role")).toBe("heading");
     expect(speaker.getAttribute("aria-level")).toBe("2");
-    expect(() =>
-      createHostedDialoguePanel({ next, previous, speaker: { level: 0 } }, host),
-    ).toThrow(RangeError);
+    for (const level of [0, 7, 2.5]) {
+      expect(() => createHostedDialoguePanel({ next, previous, speaker: { level } }, host)).toThrow(
+        RangeError,
+      );
+    }
     expect(host.childElementCount).toBe(1);
   });
 
@@ -515,17 +361,6 @@ describe("createHostedDialoguePanel", () => {
     view.dispose();
   });
 
-  it("measures the framed panel's choice stack the same way", () => {
-    const { view } = panel();
-    const [ask, leave] = choiceButtons([140, 90]);
-    view.setChoices([
-      { element: ask!, role: "secondary" },
-      { element: leave!, role: "primary" },
-    ]);
-    room(view.choices, 300);
-    expect(view.measureChoices()).toEqual({ height: 104, width: 140 });
-  });
-
   it("wraps a choice wider than the room, and refits in the room the scroll reserve leaves", () => {
     const { view } = hosted();
     const [ask, trade] = choiceButtons([120, 160]);
@@ -616,6 +451,8 @@ describe("createHostedDialoguePanel", () => {
     expect(view.lead.dataset.uiDialogueSide).toBe("start");
     view.setSide("end");
     expect(view.lead.dataset.uiDialogueSide).toBe("end");
+    view.setSide("start");
+    expect(view.lead.dataset.uiDialogueSide).toBe("start");
   });
 
   // Chibi's compact top panel: 480 across with no choices column, its paging row 688 across the

@@ -1,14 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 
-import {
-  createViewUnits,
-  readUnit,
-  slice,
-  sliceProperty,
-  units,
-  viewProperties,
-} from "./viewUnits.ts";
+import { createViewUnits, readUnit, slice, sliceProperty, viewProperties } from "./viewUnits.ts";
 
 const FIT = { unit: 1.5, view: { height: 270, width: 540, x: 30, y: 0 } };
 
@@ -58,12 +51,6 @@ describe("createViewUnits", () => {
   });
 });
 
-describe("length helpers", () => {
-  it.each([
-    [units(3), "calc(var(--ui-unit) * 3px)"],
-    [units(0), "0px"],
-    [slice(3), "var(--ui-slice-3)"],
-  ])("writes %s", (actual, expected) => {
-    expect(actual).toBe(expected);
-  });
+it("reads a whole-pixel edge from its slice property", () => {
+  expect(slice(3)).toBe("var(--ui-slice-3)");
 });

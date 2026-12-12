@@ -66,11 +66,6 @@ export function createViewUnits(
     writeLayoutProperties(viewProperties(edges, fit), layer);
 }
 
-// A length of value base px. Zero stays a length, so it is valid inside max() and calc().
-export function units(value: number): string {
-  return value === 0 ? "0px" : `calc(var(${UI_UNIT}) * ${value}px)`;
-}
-
 // A nine-slice edge of edge base px, as the whole CSS px the bridge sets.
 export function slice(edge: number): string {
   return `var(${sliceProperty(edge)})`;
