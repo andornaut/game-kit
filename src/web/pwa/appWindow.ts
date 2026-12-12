@@ -84,7 +84,7 @@ export const APP_WINDOW_CLOSES: Readonly<Record<AppPlatform, boolean>> = {
 // Whether the page runs as an installed app whose window a script cannot close: its platform's
 // app never closes (APP_WINDOW_CLOSES), or its history will hold more than the game's entry, which
 // the browser then refuses to close. That is a launch with pages before the game, or a back guard
-// entry, which dom/backNavigation's guardBackNavigation pushes where it has no close watcher;
+// entry, which the page guard can push when there is no close watcher.
 // createCloseWatcher is the factory the game gives it (backCloseWatcher's), read only for
 // whether there is one. Read it as the page loads, before any entry is pushed. A browser tab is
 // never such an app.

@@ -197,7 +197,6 @@
     "./runtime/web/pwa/buildContract": "./src/web/pwa/buildContract.ts",
     "./runtime/web/pwa/cachePolicy": "./src/web/pwa/cachePolicy.ts",
     "./runtime/web/pwa/dom/audioUnlock": "./src/web/pwa/dom/audioUnlock.ts",
-    "./runtime/web/pwa/dom/backNavigation": "./src/web/pwa/dom/backNavigation.ts",
     "./runtime/web/pwa/dom/exitApp": "./src/web/pwa/dom/exitApp.ts",
     "./runtime/web/pwa/dom/groupArchiveMemberReader": "./src/web/pwa/dom/transfer/groupArchiveMemberReader.ts",
     "./runtime/web/pwa/dom/installButton": "./src/web/pwa/dom/launch/installButton.ts",

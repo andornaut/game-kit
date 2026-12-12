@@ -180,15 +180,7 @@ stands in for a Back calls `routePageBack(window)` rather than dispatching
 `PAGE_BACK_EVENT` itself, which no interceptor sees.
 
 The game keeps Back routing, through `onBack` or its `PAGE_BACK_EVENT`
-listeners. To assemble the parts directly, create one
-page-level guard with `createBackNavigationGuard` from
-`@andornaut/game-kit/runtime/web/pwa/dom/backNavigation`. Pass the actual window `history`,
-the window as timer and event target, the game's `stateKey`, and
-`onBack: () => routePageBack(window, route)` with the game's route, so interceptors still come first.
-Use `backCloseWatcher(navigator.userAgent, browserCloseWatcher())` to select the watcher.
-`backCloseWatcher` is in `@andornaut/game-kit/runtime/web/pwa/backNavigation`.
-
-Call `setEnabled(true)` while the game owns platform Back. Keep the guard enabled while the
+listeners. Keep the guard enabled while the
 confirmation is open and after Cancel. Route `onBack` through existing nested dismissal,
 active play and Start rules. Keep separate Escape and in-game controls on their existing paths.
 
