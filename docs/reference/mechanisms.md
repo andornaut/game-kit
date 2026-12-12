@@ -91,6 +91,7 @@ No frames, a negative or nonfinite duration or a nonfinite `ms` throws `RangeErr
 - `rect.centredAt(size, centre)` is the top-left that puts an odd-sized frame's centre pixel on `centre`: `centre - (size - 1) / 2` on each axis.
 - `rect.segmentDistance(from, to, point)` is the distance from `point` to the nearest point of the segment, at `t = clamp01(((point - from) . (to - from)) / |to - from|^2)`, or `t = 0` for a zero-length segment, as `Math.hypot(point.x - from.x - t * dx, point.y - from.y - t * dy)`. See `src/rect.ts`.
 - `text/bitmapFont.advanceWidth` measures pen advance, including trailing whitespace. `inkWidth` measures inked columns. See `src/text/bitmapFont.ts`.
+- `runtime/text/overflow.overflowOf(maxLines, room, lines, widest)` reports excess lines or width from existing measurements. Pass `room` and `widest` in pixels. The result is empty when both limits are met.
 - `runtime/text/fontFace.capTop(face, type)` is how far the top of the cap height sits below the top of a CSS line box: the half-leading `(type.lineHeight - (face.ascent + face.descent) * type.size) / 2` plus `(face.ascent - face.capHeight) * type.size`, unrounded in `type`'s units. `face` is a `FontFaceMetrics`, the font's hhea ascent and descent and OS/2 cap height as fractions of the font size (such as `1854 / 2048`), which the game keeps with its font. Use it to align a title's or list's cap height to geometry, such as centring a card title between the frame and the first line.
 - `runtime/lines.groupedCount(count)` writes a whole count with en-US thousands separators (`1,234,567`), as `Intl.NumberFormat("en-US").format` does. `compactCount(options, count)` writes a count for a narrow slot: all its digits below `options.from`, else in the first of `options.units` (`{ size, suffix, decimalsBelow?, most? }`, smallest first) whose whole units are at most its `most`. Below `decimalsBelow` of a unit it shows one decimal place, kept or dropped at `.0` by `trailingZero: "keep" | "drop"`. `rounding: "floor" | "round"` makes the whole units and tenths. The last unit shows at most its `most`, and a unit without `most` never moves on. Both take a nonnegative safe integer and throw `RangeError` otherwise, so the caller floors, rounds or clamps first. Ada's pill is `{ from: 10_000, rounding: "round", trailingZero: "keep", units: [{ decimalsBelow: 100, most: 9999, size: 1000, suffix: "k" }, { most: 9999, size: 1_000_000, suffix: "m" }] }` ("44.4k", "9999k", "10m"). Archie's short dollars are `{ from: 1000, rounding: "floor", trailingZero: "drop", units }` with `k`, `M` and `B` at `decimalsBelow: 10, most: 999` and `T` at `decimalsBelow: 10` ("1.2k", "12k", "123M").
 - `runtime/lines.fillNamesWith(resolve, line)` calls the resolver once per placeholder in input order. Return a string to substitute, or `undefined` to keep the placeholder. The resolver owns lookup and coercion. Replacement text is inserted literally.
@@ -120,7 +121,11 @@ row.getBoundingClientRect())`.
 `getBoundingClientRect` in the frame's axes. Only lengths and offsets between boxes read with the
 same axes are meaningful. Kit layout measurements that read drawn boxes (`measureFormRowPaint`
 and `createPressContext`'s `apply`) use it, so a turned frame measures as an unturned one.
-`readFrameInsets(document)` in the same module is the safe-area insets on the frame's own edges
-in CSS px, from the turned-frame stylesheets' `--inset-*`, and `followFrameInsets(document,
-listener)` follows them (see
-[Safe-area edges](ui-controls.md#safe-area-edges)).
+
+`readFrameTurn(root)` from `runtime/web/view/dom/watchFrameTurn` reads the turn recorded by the
+watcher on the document root. It returns `90` or `-90` for those exact attribute values and `0`
+when the root or a recognised value is absent.
+
+`readFrameInsets(document)` from `runtime/web/view/dom/frameAxes` reads the frame's safe-area
+insets in CSS px from the turned-frame stylesheets' `--inset-*` properties.
+`followFrameInsets(document, listener)` follows them. See [Safe-area edges](ui-controls.md#safe-area-edges).
