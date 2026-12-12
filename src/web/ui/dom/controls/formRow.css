@@ -440,3 +440,14 @@
   align-self: start;
   margin-top: calc(var(--ui-form-icon-top-px) * 1px);
 }
+
+/* Move only decorative children without affecting the row's grid or pointer target. */
+:where(
+  .ui-form-rows[data-ui-form-projected][data-ui-form-spacing]
+    > .ui-form-row[data-ui-form-leading-balance]
+    > :is(.ui-form-row-icon, .ui-form-row-text)
+) {
+  position: relative;
+  inset-block-start: calc(var(--ui-form-leading-offset-px) * 1px);
+  pointer-events: none;
+}

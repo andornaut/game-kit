@@ -141,6 +141,51 @@ describe("measureFormRowPaint", () => {
     ).not.toHaveProperty("labelInkTopPx");
   });
 
+  it("balances the leading group against a fixed value and refits from the unshifted layout", () => {
+    const row = switchRow();
+    const list = row.element.parentElement!;
+    list.setAttribute("data-ui-form-projected", "");
+    list.setAttribute("data-ui-form-spacing", "");
+    const icon = document.createElement("span");
+    icon.className = "ui-form-row-icon";
+    const glyph = document.createElement("span");
+    const secondGlyph = document.createElement("span");
+    icon.append(glyph, secondGlyph);
+    row.element.append(icon);
+    placeBox(glyph, 100, 20);
+    placeBox(secondGlyph, 158, 4);
+    const { context } = measure();
+    const plain = { fontFace: FACE, measure: context, unit: 2 };
+    const optIn = { ...plain, balanceLeading: true };
+    const property = "--ui-form-leading-offset-px";
+    expect(measureFormRowPaint(plain, row).painted).toEqual({ bottom: 32, top: 0 });
+    expect(measureFormRowPaint(plain, row).ink).not.toHaveProperty("leadingOffsetPx");
+    const paint = measureFormRowPaint(optIn, row);
+    // With the second glyph, the leading bounds are [0, 62). The fixed value is
+    // [20, 63). Shifting 17 gives [17, 79), which is already the union.
+    expect(paint.ink.leadingOffsetPx).toBeCloseTo(17, 5);
+    expect(paint.painted).toEqual({ bottom: 40, top: 8 });
+    expect(paint.valueHeight).toBe(25);
+    row.setInkSpacing(paint.ink);
+    expect(Number(row.element.style.getPropertyValue(property))).toBeCloseTo(17, 5);
+    const unshiftedBox = secondGlyph.getBoundingClientRect();
+    vi.mocked(secondGlyph.getBoundingClientRect).mockImplementation(() => {
+      const offset = Math.round(Number(row.element.style.getPropertyValue(property)));
+      return { ...unshiftedBox, y: unshiftedBox.y + offset };
+    });
+    expect(measureFormRowPaint(optIn, row)).toEqual(paint);
+    expect(Number(row.element.style.getPropertyValue(property))).toBeCloseTo(17, 5);
+
+    placeBox(row.element, 100, 100);
+    const taller = measureFormRowPaint(optIn, row);
+    expect(taller.ink.leadingOffsetPx).toBeCloseTo(19, 5);
+    expect(taller.painted).toEqual({ bottom: 41, top: 9 });
+    expect(taller.valueHeight).toBe(25);
+    row.setInkSpacing(measureFormRowPaint(plain, row).ink);
+    expect(row.element.style.getPropertyValue(property)).toBe("");
+    expect(row.element.hasAttribute("data-ui-form-leading-balance")).toBe(false);
+  });
+
   it("refuses a unit that is not positive", () => {
     const row = switchRow();
     const { context } = measure();

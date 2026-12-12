@@ -382,6 +382,8 @@ export interface FormRowInkSpacing {
   readonly controlStateInsetPx?: number;
   // Position of the icon box from the top of the row's padded content.
   readonly iconTopPx?: number;
+  // Block-axis shift of the icon and label/note together on a placed switch row.
+  readonly leadingOffsetPx?: number;
 }
 
 export interface FormRowView {
@@ -675,17 +677,21 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     note,
     refresh: () => view.refresh(),
     setInkSpacing(spacing) {
-      const { controlStateInsetPx, iconTopPx, labelNoteInsetPx } = spacing ?? {};
+      const { controlStateInsetPx, iconTopPx, labelNoteInsetPx, leadingOffsetPx } = spacing ?? {};
       const properties = {
         ...(controlStateInsetPx === undefined
           ? {}
           : { "--ui-form-state-inset-px": controlStateInsetPx }),
         ...(iconTopPx === undefined ? {} : { "--ui-form-icon-top-px": iconTopPx }),
         ...(labelNoteInsetPx === undefined ? {} : { "--ui-form-note-inset-px": labelNoteInsetPx }),
+        ...(leadingOffsetPx === undefined
+          ? {}
+          : { "--ui-form-leading-offset-px": leadingOffsetPx }),
       };
       writeLayoutProperties(properties, view.element);
       for (const property of [
         "--ui-form-icon-top-px",
+        "--ui-form-leading-offset-px",
         "--ui-form-note-inset-px",
         "--ui-form-state-inset-px",
       ]) {
@@ -694,6 +700,10 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
         }
       }
       view.element.toggleAttribute("data-ui-form-icon-ink", iconTopPx !== undefined);
+      view.element.toggleAttribute(
+        "data-ui-form-leading-balance",
+        leadingOffsetPx !== undefined && leadingOffsetPx !== 0,
+      );
     },
     setLabel(next) {
       view.setContent({ kind: "text", label: next });

@@ -17,6 +17,9 @@ export interface FormRowInkContext {
   readonly measure: CanvasRenderingContext2D;
   // CSS px per unit, such as readUnit(row.element).
   readonly unit: number;
+  // On a placed switch row with shared spacing, balance the estimated paint by moving its
+  // leading group. Measure after the pair insets and the final row and value heights are set.
+  readonly balanceLeading?: boolean;
   // The font face's ascent and descent per em, as in its metrics table (such as 0.8 and 0.2).
   readonly fontFace: { readonly ascent: number; readonly descent: number };
 }
@@ -33,10 +36,13 @@ export interface FormRowPaint {
   readonly labelInkTopPx?: number;
 }
 
-interface TextInk {
-  // Ink extent in CSS px from the row box's top.
+// Ink extent in CSS px from the row box's top.
+interface InkBounds {
   readonly bottom: number;
   readonly top: number;
+}
+
+interface TextInk extends InkBounds {
   // Empty space above the first line's ink and below the last line's.
   readonly above: number;
   readonly below: number;
@@ -82,6 +88,53 @@ function textInk(
   return { above, below, bottom: top + lines * lineHeight - below, top: top + above };
 }
 
+function union(parts: readonly (InkBounds | undefined)[]): InkBounds | undefined {
+  const visible = parts.filter((part): part is InkBounds => part !== undefined);
+  if (visible.length === 0) {
+    return undefined;
+  }
+  return {
+    bottom: Math.max(...visible.map((part) => part.bottom)),
+    top: Math.min(...visible.map((part) => part.top)),
+  };
+}
+
+function shift(bounds: InkBounds, offset: number): InkBounds {
+  return { bottom: bounds.bottom + offset, top: bounds.top + offset };
+}
+
+// The sum of the union's edges increases monotonically with the leading offset. Start
+// at the feasible offset closest to zero, then search only toward better balance.
+function balanceLeading(height: number, leading: InkBounds, value: InkBounds): number | undefined {
+  const min = -leading.top;
+  const max = height - leading.bottom;
+  if (min > max || value.top < 0 || value.bottom > height) {
+    return undefined;
+  }
+  const residual = (offset: number) =>
+    Math.min(leading.top + offset, value.top) +
+    Math.max(leading.bottom + offset, value.bottom) -
+    height;
+  let near = Math.max(min, Math.min(0, max));
+  const initial = residual(near);
+  if (Math.abs(initial) < 1e-6) {
+    return near;
+  }
+  const direction = Math.sign(initial);
+  let far = direction > 0 ? min : max;
+  // If zero residual is unreachable, find the nearest point with the best residual.
+  const target = Math.max(0, direction * residual(far)) * direction;
+  while (Math.abs(far - near) > 1e-6) {
+    const mid = (near + far) / 2;
+    if (direction * (residual(mid) - target) > 1e-9) {
+      near = mid;
+    } else {
+      far = mid;
+    }
+  }
+  return far;
+}
+
 // The row's ink insets, painted bounds, value stack height and label ink top. Throws RangeError on a unit that is
 // not positive or a shown text part without a font size.
 export function measureFormRowPaint(context: FormRowInkContext, row: FormRowView): FormRowPaint {
@@ -89,36 +142,66 @@ export function measureFormRowPaint(context: FormRowInkContext, row: FormRowView
   if (!Number.isFinite(unit) || unit <= 0) {
     throw new RangeError("unit must be a positive number of CSS px");
   }
+  const { element } = row;
+  const placed = element.parentElement?.matches(
+    ".ui-form-rows[data-ui-form-projected][data-ui-form-spacing]",
+  );
+  const balance = context.balanceLeading === true && placed === true && row.switch !== undefined;
+  const property = "--ui-form-leading-offset-px";
+  const previous = balance ? element.style.getPropertyValue(property) : "";
+  if (previous !== "") {
+    // Read the unshifted layout so CSS layout rounding cannot accumulate on refits.
+    element.style.setProperty(property, "0");
+  }
+  try {
+    return measurePaint(context, row, balance);
+  } finally {
+    if (previous !== "") {
+      element.style.setProperty(property, previous);
+    }
+  }
+}
+
+function measurePaint(
+  context: FormRowInkContext,
+  row: FormRowView,
+  balance: boolean,
+): FormRowPaint {
+  const { unit } = context;
   const axes = readFrameAxes(row.element.ownerDocument);
   const rowBox = frameBox(axes, row.element);
   const label = shown(row.label) ? textInk(context, axes, rowBox.y, row.label) : undefined;
   const note = shown(row.note) ? textInk(context, axes, rowBox.y, row.note) : undefined;
   const state = shown(row.state) ? textInk(context, axes, rowBox.y, row.state) : undefined;
-  const boxes = [row.element.querySelector(".ui-form-row-icon > *"), row.switch].flatMap(
-    (element) => {
-      if (element === null || element === undefined) {
-        return [];
-      }
-      const box = frameBox(axes, element);
-      const top = box.y - rowBox.y;
-      return box.height > 0 ? [{ bottom: top + box.height, top }] : [];
-    },
-  );
-  const extents = [label, note, state, ...boxes].filter(
-    (part): part is { readonly bottom: number; readonly top: number } => part !== undefined,
-  );
+  const boxInk = (element: Element | undefined): InkBounds | undefined => {
+    if (element === undefined) {
+      return undefined;
+    }
+    const box = frameBox(axes, element);
+    const top = box.y - rowBox.y;
+    return box.height > 0 ? { bottom: top + box.height, top } : undefined;
+  };
+  const icons = balance
+    ? Array.from(row.element.querySelectorAll(":scope > .ui-form-row-icon > *"), boxInk)
+    : [boxInk(row.element.querySelector(".ui-form-row-icon > *") ?? undefined)];
+  const leading = union([label, note, ...icons]);
+  const value = union([state, boxInk(row.switch)]);
+  const offset =
+    balance && leading !== undefined && value !== undefined
+      ? balanceLeading(rowBox.height, leading, value)
+      : undefined;
+  const fitted = union([leading === undefined ? undefined : shift(leading, offset ?? 0), value]);
   const height = Math.max(0, Math.round(rowBox.height / unit));
-  const top = Math.min(...extents.map((part) => part.top));
-  const bottom = Math.max(...extents.map((part) => part.bottom));
   const clampUnits = (length: number) => Math.min(height, Math.max(0, length));
   const painted =
-    extents.length === 0
+    fitted === undefined
       ? { bottom: height, top: 0 }
       : {
-          bottom: clampUnits(Math.ceil(bottom / unit - 1e-6)),
-          top: clampUnits(Math.floor(top / unit + 1e-6)),
+          bottom: clampUnits(Math.ceil(fitted.bottom / unit - 1e-6)),
+          top: clampUnits(Math.floor(fitted.top / unit + 1e-6)),
         };
   const ink: FormRowInkSpacing = {
+    ...(offset === undefined ? {} : { leadingOffsetPx: offset }),
     ...(state === undefined ? {} : { controlStateInsetPx: state.above }),
     ...(label === undefined || note === undefined
       ? {}
