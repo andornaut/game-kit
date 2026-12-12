@@ -72,10 +72,16 @@ export function packSource(
   return join(output, `game-kit-${version}.tgz`);
 }
 
+const USAGE = "Usage: pack.ts <output-directory>";
+
 main(import.meta.url, (args) => {
+  if (args.length === 1 && args[0] === "--help") {
+    console.log(USAGE);
+    return;
+  }
   const [destination] = args;
   if (args.length !== 1 || destination === undefined) {
-    throw new ScriptError("Usage: pack.ts <output-directory>", 2);
+    throw new ScriptError(USAGE, 2);
   }
   pack(process.env, resolve(dirname(fileURLToPath(import.meta.url)), ".."), destination);
 });

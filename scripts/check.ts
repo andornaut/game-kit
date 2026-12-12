@@ -10,9 +10,15 @@ export function check(env: NodeJS.ProcessEnv, root: string, releaseDirectory?: s
   checkLocal(env, root, { mode: "release", releaseDirectory });
 }
 
+const USAGE = "Usage: check.ts [release-directory]";
+
 main(import.meta.url, (args) => {
+  if (args.length === 1 && args[0] === "--help") {
+    console.log(USAGE);
+    return;
+  }
   if (args.length > 1) {
-    throw new ScriptError("Usage: check.ts [release-directory]", 2);
+    throw new ScriptError(USAGE, 2);
   }
   check(process.env, resolve(dirname(fileURLToPath(import.meta.url)), ".."), args[0]);
 });
