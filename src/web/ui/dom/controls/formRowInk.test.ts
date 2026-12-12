@@ -2,13 +2,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createFormRow, createFormRows } from "./formRow.ts";
-import { balanceFormRowLeading, measureFormRowPaint } from "./formRowInk.ts";
+import {
+  balanceFormRowLeading,
+  type FormRowInkContext,
+  measureFormRowPaint,
+} from "./formRowInk.ts";
 import { placedDividers } from "./placedRows.ts";
 
 const rule = { holdMs: 500, slopPx: 5 };
 const FACE = { ascent: 0.8, descent: 0.2 } as const;
 
-function drawBox(element: Element, box: { height: number; width: number; x: number; y: number }) {
+function drawBox(
+  element: Pick<Element, "getBoundingClientRect">,
+  box: { height: number; width: number; x: number; y: number },
+) {
   vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
     ...box,
     bottom: box.y + box.height,
@@ -184,6 +191,50 @@ describe("measureFormRowPaint", () => {
     row.setInkSpacing(measureFormRowPaint(plain, row).ink);
     expect(row.element.style.getPropertyValue(property)).toBe("");
     expect(row.element.hasAttribute("data-ui-form-leading-balance")).toBe(false);
+  });
+
+  it("uses the laid-out text baseline to avoid moving the nearly balanced narrow row", () => {
+    const row = switchRow();
+    const list = row.element.parentElement!;
+    list.setAttribute("data-ui-form-projected", "");
+    list.setAttribute("data-ui-form-spacing", "");
+    row.setLabel("Invincibility");
+    row.setNote("Contact hazards only");
+    row.state.textContent = "On";
+    const boxes = [160.296875, 181.3125, 179.390625];
+    [row.label, row.note, row.state].forEach((part, i) => {
+      part.style.fontSize = "14.222222px";
+      part.style.lineHeight = "17.777778px";
+      placeBox(part, boxes[i]!, 17.78125);
+    });
+    placeBox(row.element, 158.203125, 43);
+    placeBox(row.switch!, 162.203125, 14);
+    placeBox(row.value, 162.203125, 34.96875);
+    const context: FormRowInkContext = {
+      fontFace: { ascent: 1854 / 2048, descent: 434 / 2048 },
+      measure: {
+        measureText: (text: string) => ({
+          actualBoundingBoxAscent: 10,
+          actualBoundingBoxDescent: text === "On" ? 0 : 3,
+          fontBoundingBoxAscent: 13,
+        }),
+      } as CanvasRenderingContext2D,
+      unit: 8 / 9,
+    };
+    const solve = () => balanceFormRowLeading(context, 25, [row]).paints[0]!;
+    expect(solve().ink.leadingOffsetPx).toBe(-1);
+
+    const createRange = document.createRange.bind(document);
+    const ranges = [...boxes];
+    vi.spyOn(document, "createRange").mockImplementation(() => {
+      const range = createRange();
+      drawBox(range, { height: 16, width: 100, x: 0, y: ranges.shift()! });
+      return range;
+    });
+    const solved = solve();
+    expect(solved.ink.leadingOffsetPx).toBe(0);
+    expect(solved.ink.controlStateInsetPx).toBeCloseTo(3.81945);
+    expect(solved.painted).toEqual(measureFormRowPaint(context, row).painted);
   });
 
   it("constrains adjacent offsets at final compact placement and protects fixed divider sides", () => {

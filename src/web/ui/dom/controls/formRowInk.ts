@@ -1,5 +1,6 @@
 import { DIVIDER_CLEARANCE } from "../../../../ui/controlPresentation.ts";
 import type { FormRowPaintedBounds } from "../../../../ui/layout/formRow.ts";
+import { pageRectToFrame } from "../../../../view/index.ts";
 import { type FrameAxes, frameBox, readFrameAxes } from "../../../view/dom/index.ts";
 import type { FormRowInkSpacing, FormRowView } from "./formRow.ts";
 import { placedDividers } from "./placedRows.ts";
@@ -45,6 +46,7 @@ interface TextInk extends InkBounds {
   // Empty space above the first line's ink and below the last line's.
   readonly above: number;
   readonly below: number;
+  readonly fromTextRange?: InkBounds;
 }
 
 function shown(element: HTMLElement | undefined): element is HTMLElement {
@@ -61,6 +63,7 @@ function textInk(
   axes: FrameAxes,
   rowTop: number,
   element: HTMLElement,
+  scoreBalance: boolean,
 ): TextInk {
   const view = element.ownerDocument.defaultView!;
   const style = view.getComputedStyle(element);
@@ -81,10 +84,54 @@ function textInk(
   const firstText = parts.length > 1 ? parts[0]! : (element.textContent ?? "");
   const lastText = parts.length > 1 ? parts.at(-1)! : (element.textContent ?? "");
   const baseline = (lineHeight + (ascent - descent) * fontSize) / 2;
-  const above = baseline - measure.measureText(firstText).actualBoundingBoxAscent;
-  const below = lineHeight - baseline - measure.measureText(lastText).actualBoundingBoxDescent;
+  const first = measure.measureText(firstText);
+  const last = firstText === lastText ? first : measure.measureText(lastText);
+  const above = baseline - first.actualBoundingBoxAscent;
+  const below = lineHeight - baseline - last.actualBoundingBoxDescent;
   const top = box.y - rowTop;
-  return { above, below, bottom: top + lines * lineHeight - below, top: top + above };
+  const fromTextRange =
+    scoreBalance &&
+    lines === 1 &&
+    element.childNodes.length === 1 &&
+    element.firstChild?.nodeType === 3
+      ? textRangeInk(axes, rowTop, box.y, box.height, element, first)
+      : undefined;
+  return {
+    above,
+    below,
+    bottom: top + lines * lineHeight - below,
+    ...(fromTextRange === undefined ? {} : { fromTextRange }),
+    top: top + above,
+  };
+}
+
+// A plain single line's DOM text range starts at the font box, whose ascent backs
+// out the laid-out baseline. Use that baseline to score balance independently of
+// the font-face formula. Keep the original insets and fit/clearance bounds.
+function textRangeInk(
+  axes: FrameAxes,
+  rowTop: number,
+  boxTop: number,
+  boxHeight: number,
+  element: HTMLElement,
+  metrics: TextMetrics,
+): InkBounds | undefined {
+  const ascent = metrics.fontBoundingBoxAscent;
+  if (!Number.isFinite(ascent) || ascent <= 0) {
+    return undefined;
+  }
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(element);
+  const { height, left: x, top: y, width } = range.getBoundingClientRect();
+  const rect = pageRectToFrame(axes.turn, axes.frame, { height, width, x, y });
+  const baseline = rect.y + ascent;
+  if (rect.height <= 0 || baseline < boxTop || baseline > boxTop + boxHeight) {
+    return undefined;
+  }
+  return {
+    bottom: baseline - rowTop + metrics.actualBoundingBoxDescent,
+    top: baseline - rowTop - metrics.actualBoundingBoxAscent,
+  };
 }
 
 function union(parts: readonly (InkBounds | undefined)[]): InkBounds | undefined {
@@ -109,12 +156,14 @@ interface MeasuredRow {
   readonly height: number;
   readonly paint: Omit<FormRowPaint, "painted">;
   readonly divider: InkBounds | undefined;
+  readonly scoreLeading: InkBounds | undefined;
+  readonly scoreValue: InkBounds | undefined;
 }
 
 // The sum of the union's edges increases monotonically with the shift. Find the
 // whole CSS px shift with the smallest residual, breaking ties toward zero.
 function bestShift(row: MeasuredRow, min: number, max: number): number {
-  const { height, leading, value } = row;
+  const { height, scoreLeading: leading, scoreValue: value } = row;
   if (leading === undefined || value === undefined) {
     return 0;
   }
@@ -288,9 +337,9 @@ function constrainedShifts(
 function measurePaint(context: FormRowInkContext, row: FormRowView, balance: boolean): MeasuredRow {
   const axes = readFrameAxes(row.element.ownerDocument);
   const rowBox = frameBox(axes, row.element);
-  const label = shown(row.label) ? textInk(context, axes, rowBox.y, row.label) : undefined;
-  const note = shown(row.note) ? textInk(context, axes, rowBox.y, row.note) : undefined;
-  const state = shown(row.state) ? textInk(context, axes, rowBox.y, row.state) : undefined;
+  const label = shown(row.label) ? textInk(context, axes, rowBox.y, row.label, balance) : undefined;
+  const note = shown(row.note) ? textInk(context, axes, rowBox.y, row.note, balance) : undefined;
+  const state = shown(row.state) ? textInk(context, axes, rowBox.y, row.state, balance) : undefined;
   const boxInk = (element: Element | undefined): InkBounds | undefined => {
     if (element === undefined) {
       return undefined;
@@ -303,7 +352,8 @@ function measurePaint(context: FormRowInkContext, row: FormRowView, balance: boo
     ? Array.from(row.element.querySelectorAll(":scope > .ui-form-row-icon > *"), boxInk)
     : [boxInk(row.element.querySelector(".ui-form-row-icon > *") ?? undefined)];
   const leading = union([label, note, ...icons]);
-  const value = union([state, boxInk(row.switch)]);
+  const track = boxInk(row.switch);
+  const value = union([state, track]);
   const ink: FormRowInkSpacing = {
     ...(state === undefined ? {} : { controlStateInsetPx: state.above }),
     ...(label === undefined || note === undefined
@@ -329,6 +379,10 @@ function measurePaint(context: FormRowInkContext, row: FormRowView, balance: boo
       ...(label === undefined ? {} : { labelInkTopPx: label.top - contentTop }),
       ...(valueShown ? { valueHeight: frameBox(axes, row.value).height / context.unit } : {}),
     },
+    scoreLeading: balance
+      ? union([label?.fromTextRange ?? label, note?.fromTextRange ?? note, ...icons])
+      : undefined,
+    scoreValue: balance ? union([state?.fromTextRange ?? state, track]) : undefined,
     top: rowBox.y,
     value,
   };
