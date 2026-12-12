@@ -4,6 +4,16 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Page Back controller in 0.139.0
+
+Replace direct imports from `runtime/web/pwa/dom/backNavigation` with
+`createPageBackNavigation({ stateKey, onBack }, window)` from
+`runtime/web/pwa/dom/pageBackNavigation`. Read exit eligibility and call
+`canLeave()` and `leave()` on the returned controller. Use
+`currentPageBackNavigation(window)` from other modules and dispose the controller
+when its page owner ends. Remove any `bindExit` option and use the returned
+controller for confirmed exit.
+
 ## Launch defaults in 0.138.0
 
 `createLaunch` defaults to the shared router URL and makes `onUpdateState`
