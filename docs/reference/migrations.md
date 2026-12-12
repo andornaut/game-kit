@@ -4,6 +4,17 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Air map exports (unreleased)
+
+`runtime/terrain/airMap` removes three functions.
+
+- For `nearestReachableAir`, iterate `reachableAir(map, mask, from)` and minimize the Euclidean
+  distance from each node's hitbox centre to the target. Break ties by lower node id and
+  return `undefined` for an empty set.
+- For fixtures that depend on `airMapCanonical` or `airMapHash`, keep the previous serializer
+  and dependency key function in your tests. Hash the canonical text with
+  `runtime/fnv1a64`'s `fnv1a64`. Ground-map `mapCanonical` and `mapHash` are unchanged.
+
 ## View and control exports in 0.143.0
 
 The following exports were removed. The module paths remain available.

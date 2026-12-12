@@ -1,21 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { type Point, type Rect, rectsOverlap } from "../rect.ts";
+import { fnv1a64 } from "../fnv1a64.ts";
+import { type Rect, rectsOverlap } from "../rect.ts";
 import {
   type AirArea,
   type AirBuildOptions,
   type AirEdgeId,
   type AirGoal,
   type AirMap,
-  airMapCanonical,
-  airMapHash,
   type AirMask,
   type AirNodeId,
   airPath,
   buildAirMap,
   type FlightProfile,
   locateAir,
-  nearestReachableAir,
   reachableAir,
   sinksAir,
 } from "./airMap.ts";
@@ -319,14 +317,6 @@ describe("reachability and location", () => {
     ]);
   });
 
-  it.each<{ to: string; toward: Point }>([
-    { to: "1,1", toward: { x: 72, y: 24 } },
-    { to: "0,0", toward: { x: -50, y: -50 } },
-  ])("finds the reachable node nearest $toward", ({ to, toward }) => {
-    const nearest = nearestReachableAir(map, OPEN, cell(map, 0, 0), toward);
-    expect(cells(map, nearest === undefined ? [] : [nearest])).toEqual([to]);
-  });
-
   it.each<{ body: Rect; to: string | undefined }>([
     { body: { height: TILE, width: TILE, x: 18, y: 2 }, to: "1,0" },
     { body: { height: TILE, width: TILE, x: 8, y: 8 }, to: "0,0" },
@@ -336,6 +326,41 @@ describe("reachability and location", () => {
     expect(found === undefined ? undefined : cells(map, [found])[0]).toBe(to);
   });
 });
+
+const rectText = (rect: Readonly<Rect>) => `${rect.x},${rect.y},${rect.width},${rect.height}`;
+
+// The canonical form, one line per entry joined by "\n", numbers in JavaScript's shortest
+// round-trip form and deps as depKey values joined by "," in the area's order:
+//   air-map 1
+//   options <tileSize> <axisChangeSeconds>
+//   window <x>,<y>,<width>,<height>                           (only when built with a window)
+//   profile <width>,<height>,<offset x>,<offset y> <speed> <cell>
+//   node <id> <kind> <x>,<y>,<width>,<height> <deps>          (in id order)
+//   edge <id> <from> <to> <kind> <axis> <seconds> <sweep> <deps>   (in id order)
+function airMapCanonical<Id>(depKey: (id: Id) => string, map: AirMap<Id>): string {
+  const deps = (ids: readonly Id[]) => ids.map(depKey).join(",");
+  const { body, cell, speed } = map.profile;
+  const lines = [
+    "air-map 1",
+    `options ${map.options.tileSize} ${map.options.axisChangeSeconds}`,
+    ...(map.options.window === undefined ? [] : [`window ${rectText(map.options.window)}`]),
+    `profile ${body.width},${body.height},${body.offset.x},${body.offset.y} ${speed} ${cell}`,
+    ...map.nodes.map(
+      (node) => `node ${node.id} ${node.kind} ${rectText(node.body)} ${deps(node.deps)}`,
+    ),
+    ...map.edges.map(
+      (edge) =>
+        `edge ${edge.id} ${edge.from} ${edge.to} ${edge.kind} ${edge.axis} ${edge.seconds} ` +
+        `${rectText(edge.sweep)} ${deps(edge.deps)}`,
+    ),
+  ];
+  return lines.join("\n");
+}
+
+// FNV-1a 64 of airMapCanonical, as 16 lowercase hex digits.
+function airMapHash<Id>(depKey: (id: Id) => string, map: AirMap<Id>): string {
+  return fnv1a64(airMapCanonical(depKey, map));
+}
 
 describe("airMapHash", () => {
   const perches = [PERCH, { ...PERCH, x: 2 * TILE - 2 }];
