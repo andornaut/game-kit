@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Landing page, build and test exports (unreleased)
+## Landing page, build and test exports in 0.150.0
 
 ### Build and test modules
 
