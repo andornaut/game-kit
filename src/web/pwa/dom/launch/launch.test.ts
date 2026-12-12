@@ -168,6 +168,7 @@ function fixture({
   session = new FakeSession(),
   soundFormat,
   updateProgress,
+  useDefaults = false,
 }: {
   archiveStore?: BuildArchiveStore;
   groupStore?: BuildGroupStore;
@@ -175,6 +176,7 @@ function fixture({
   session?: FakeSession;
   soundFormat?: string;
   updateProgress?: UpdateProgress[];
+  useDefaults?: boolean;
 } = {}) {
   const container = new FakeContainer();
   const visibility = new FakeDocument();
@@ -259,8 +261,9 @@ function fixture({
             },
           }),
       onUpdateReady: (offer) => offers.push(offer),
-      onUpdateState: (state) => updates.push(state),
-      serviceWorkerUrl: ROUTER,
+      ...(useDefaults
+        ? {}
+        : { onUpdateState: (state: UpdateState) => updates.push(state), serviceWorkerUrl: ROUTER }),
       soundFormat,
     },
   );
@@ -330,6 +333,28 @@ const failedInstall = () =>
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("uses the default router and stages updates without a state observer", async () => {
+  const f = fixture({ useDefaults: true });
+  f.deploy(V1);
+  f.container.register.mockImplementation(async () => {
+    f.container.claim();
+    return {};
+  });
+
+  await expect(f.launch.run()).resolves.toBe("play");
+  expect(f.container.register).toHaveBeenCalledWith("/sw.js", {
+    scope: "/",
+    updateViaCache: "none",
+  });
+
+  await settle();
+  f.deploy(V2);
+  f.advance(UPDATE_CHECK_MS);
+  f.launch.requestUpdateCheck();
+  await vi.waitFor(() => expect(f.offers).toHaveLength(1));
+  f.launch.dispose();
 });
 
 describe("whole-build updates", () => {

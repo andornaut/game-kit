@@ -20,6 +20,7 @@ import {
   type BuildPolicy,
   type BuildState,
   canPublishStaged,
+  DEFAULT_SERVICE_WORKER_URL,
   failureReason,
   type InstalledManifest,
   installedManifest,
@@ -162,9 +163,9 @@ export interface LaunchOptions {
   // identifies Apply across documents. The new document renders its own progress view.
   readonly onUpdateProgress?: (progress: UpdateProgress) => void;
   readonly onUpdateReady: (offer: UpdateOffer) => void;
-  readonly onUpdateState: (state: UpdateState) => void;
-  // The router worker's URL, registered with scope "/".
-  readonly serviceWorkerUrl: string;
+  readonly onUpdateState?: (state: UpdateState) => void;
+  // The router worker's URL, registered with scope "/". Defaults to "/sw.js".
+  readonly serviceWorkerUrl?: string;
   // The sound format the page plays, which the game chooses, for example the first format an
   // audio element's canPlayType accepts. Each build installs only the sound alternatives whose
   // URL extension is this format, and none of a sound that has no such alternative; an
@@ -393,7 +394,8 @@ export function createLaunch(
   const { page, policy, store } = context;
   const install = context.installBuild;
   const { session } = page.storage;
-  const routerUrl = new URL(options.serviceWorkerUrl, page.location.href).href;
+  const { onUpdateState, serviceWorkerUrl = DEFAULT_SERVICE_WORKER_URL } = options;
+  const routerUrl = new URL(serviceWorkerUrl, page.location.href).href;
   const aborts = new AbortController();
   let disposed = false;
   let reloading = false;
@@ -536,7 +538,7 @@ export function createLaunch(
     return installedManifest(options.soundFormat, await readDeployedManifest(pointer));
   };
 
-  const register = () => page.container.register(options.serviceWorkerUrl, ROUTER_REGISTRATION);
+  const register = () => page.container.register(serviceWorkerUrl, ROUTER_REGISTRATION);
 
   const controlledByRouter = () => page.container.controller?.scriptURL === routerUrl;
 
@@ -810,7 +812,9 @@ export function createLaunch(
       return;
     }
     updateState = next;
-    notify("Update state", () => options.onUpdateState(next));
+    if (onUpdateState !== undefined) {
+      notify("Update state", () => onUpdateState(next));
+    }
   };
 
   let switching: Promise<void> | undefined;

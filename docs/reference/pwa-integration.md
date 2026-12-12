@@ -34,7 +34,9 @@ registration, so the landing chunk loads none of the game or the launch.
 `DEFAULT_SERVICE_WORKER_URL` (`"/sw.js"`) from `runtime/web/pwa/buildContract`
 is the router's URL when `precachePlugin`'s `serviceWorkerFileName` is unset
 (`DEFAULT_SERVICE_WORKER_FILE_NAME`, `"sw.js"`). Pass it as `serviceWorkerUrl`
-to the landing page and the launch. `registerRouter` remains exported from
+to the landing page. `createLaunch` uses it by default and accepts an explicit
+`serviceWorkerUrl` for a custom router. Supply `onUpdateState` when the caller
+observes staging state. `registerRouter` remains exported from
 `runtime/web/pwa/dom/launch`.
 
 ## Page hide signals
