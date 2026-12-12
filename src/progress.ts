@@ -112,25 +112,3 @@ export function indeterminateTravel(
   const length = Math.min(track, Math.max(1, Math.round(motion.segment * track)));
   return { length, steps: track + length };
 }
-
-// The visible part of the travelling segment within a track of whole pixels, x from the
-// track's left edge. Its leading edge steps one pixel at a time through indeterminateTravel's
-// positions, each held for an equal share of the cycle, so the segment is clipped while it
-// enters and leaves. progressBar.css draws the same motion. Throws as checkProgressMotion does.
-export function indeterminateSegment(
-  motion: ProgressMotion,
-  width: number,
-  elapsedMs: number,
-): { readonly width: number; readonly x: number } {
-  const { length, steps } = indeterminateTravel(motion, width);
-  if (steps === 0) {
-    return { width: 0, x: 0 };
-  }
-  const { cycleMs } = motion;
-  const track = steps - length;
-  const time = Number.isFinite(elapsedMs) ? elapsedMs : 0;
-  const phase = (((time % cycleMs) + cycleMs) % cycleMs) / cycleMs;
-  const lead = Math.floor(phase * steps);
-  const x = Math.max(0, lead - length);
-  return { width: Math.min(track, lead) - x, x };
-}

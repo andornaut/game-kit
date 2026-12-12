@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   checkProgressBarStyle,
-  indeterminateSegment,
   indeterminateTravel,
   progressBarLayout,
   type ProgressBarStyle,
@@ -15,7 +14,6 @@ const style: ProgressBarStyle = {
   track: 0x333333,
 };
 const frame = { height: 4, width: 102, x: 10, y: 20 };
-const motion = { cycleMs: 1000, segment: 0.25 };
 
 describe("checkProgressBarStyle", () => {
   it.each([{}, { frameAlpha: 0, trackAlpha: 1 }])("accepts alphas %o", (alphas) => {
@@ -67,48 +65,12 @@ describe("indeterminateTravel", () => {
     expect(indeterminateTravel({ cycleMs: 1000, segment }, width)).toEqual(travel);
   });
 
-  it("gives indeterminateSegment one leading-edge pixel per step, each an equal share", () => {
-    const { length, steps } = indeterminateTravel(motion, 100);
-    const leads = Array.from({ length: steps }, (_, step) => {
-      const { width, x } = indeterminateSegment(motion, 100, ((step + 0.5) * 1000) / steps);
-      return { lead: x + width, start: x };
-    });
-    expect(leads.map(({ start }) => start)).toEqual(
-      Array.from({ length: steps }, (_, step) => Math.max(0, step - length)),
-    );
-    expect(leads.map(({ lead }) => lead)).toEqual(
-      Array.from({ length: steps }, (_, step) => Math.min(100, step)),
-    );
-  });
-
-  it("rejects bad motion", () => {
-    expect(() => indeterminateTravel({ cycleMs: 1000, segment: 0 }, 100)).toThrow(RangeError);
-  });
-});
-
-describe("indeterminateSegment", () => {
-  it.each([
-    [0, { width: 0, x: 0 }],
-    [100, { width: 12, x: 0 }],
-    [900, { width: 13, x: 87 }],
-    [1400, { width: 25, x: 25 }],
-    [-600, { width: 25, x: 25 }],
-  ])("travels left to right, entering and leaving clipped, at %s ms", (elapsedMs, span) => {
-    expect(indeterminateSegment(motion, 100, elapsedMs)).toEqual(span);
-  });
-
-  it("keeps at least one pixel and at most the track", () => {
-    expect(indeterminateSegment({ cycleMs: 10, segment: 0.001 }, 100, 5).width).toBe(1);
-    expect(indeterminateSegment({ cycleMs: 10, segment: 1 }, 100, 5)).toEqual({ width: 100, x: 0 });
-    expect(indeterminateSegment(motion, 0, 5)).toEqual({ width: 0, x: 0 });
-  });
-
   it.each([
     { cycleMs: 0, segment: 0.25 },
     { cycleMs: Infinity, segment: 0.25 },
     { cycleMs: 1000, segment: 0 },
     { cycleMs: 1000, segment: 1.5 },
   ])("rejects motion %o", (bad) => {
-    expect(() => indeterminateSegment(bad, 100, 0)).toThrow(RangeError);
+    expect(() => indeterminateTravel(bad, 100)).toThrow(RangeError);
   });
 });

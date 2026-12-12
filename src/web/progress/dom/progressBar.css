@@ -3,7 +3,7 @@
    coloured segment, which fills the band. While pending the band spans the track and its segment
    travels from beyond the left edge to beyond the right once every --progress-bar-cycle, clipped
    as it enters and leaves. With --progress-bar-segment-width (px) and --progress-bar-steps both
-   set, the segment is that wide and steps one pixel at a time, as indeterminateSegment does;
+   set, the segment is that wide and steps one pixel at a time;
    otherwise it is --progress-bar-segment of the track wide and travels continuously. Once
    complete the full bar stays opaque for --progress-bar-full, then fades linearly to transparent
    over --progress-bar-fade (default 0ms) and is hidden; script waits for this animation's end

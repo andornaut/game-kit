@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { indeterminateSegment, type ProgressBarStyle } from "../../../progress.ts";
+import type { ProgressBarStyle } from "../../../progress.ts";
 import { createProgressState } from "../../../progressState.ts";
 import {
   createDomProgressBar,
@@ -256,17 +256,19 @@ describe("progressBarPixelProperties", () => {
 
   // The stylesheet translates the segment from -width by one pixel per step, steps(n, end),
   // and the band clips it to the track.
-  it("steps the segment through indeterminateSegment's spans", () => {
+  it.each([
+    [0, { width: 0, x: 0 }],
+    [150, { width: 12, x: 0 }],
+    [600, { width: 25, x: 25 }],
+    [1350, { width: 13, x: 87 }],
+  ])("draws the expected clipped span at %s ms", (elapsedMs, span) => {
     const track = 100;
     const properties = progressBarPixelProperties(style, motion, frame);
     const length = Number.parseInt(properties[PROGRESS_BAR_PROPERTIES.segmentWidth]!, 10);
     const steps = Number(properties[PROGRESS_BAR_PROPERTIES.steps]);
-    for (let elapsedMs = 0; elapsedMs < motion.cycleMs; elapsedMs += 7) {
-      const left = -length + Math.floor((elapsedMs / motion.cycleMs) * steps);
-      const x = Math.max(0, left);
-      const span = { width: Math.min(track, left + length) - x, x };
-      expect(span).toEqual(indeterminateSegment(motion, track, elapsedMs));
-    }
+    const left = -length + Math.floor((elapsedMs / motion.cycleMs) * steps);
+    const x = Math.max(0, left);
+    expect({ width: Math.min(track, left + length) - x, x }).toEqual(span);
   });
 });
 
