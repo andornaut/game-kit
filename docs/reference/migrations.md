@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Bitmap text measurement (unreleased)
+## Bitmap text measurement in 0.147.0
 
 Replace `bitmapMeasure(font)` from `runtime/text/textFit` with
 `const measure: TextMeasure = (style, line) => inkWidth(font, style.scale, line);`
