@@ -9,19 +9,24 @@ area in the [design index](../design/README.md) or return to the [documentation 
 | `id`         | `gk-` and a zero-padded sequence (`gk-0001`), allocated in order of recording. |
 | `title`      | A short imperative title.                                                      |
 | `status`     | `proposed`, `approved`, `declined`, `done`, `cancelled` or `superseded`.       |
-| `approved`   | A short approval or decline reference, such as `user, 2026-11-18`.             |
+| `approved`   | A short request, approval or decline reference, such as `user, 2026-11-18`.    |
 | `design`     | The design area in `docs/design/`.                                             |
 | `related`    | A list of related work IDs.                                                    |
 | `supersedes` | The ID of the item this one replaces; omitted otherwise.                       |
+| `shipment`   | Approved boundary for new work, `source`, `release` or `deployment`.           |
 
-The sections are Scope, Criteria, Decisions and Outcome. Decisions and Outcome state what was
-decided or delivered, and why, in a line or two each.
+For new items, include Scope, Criteria, Decisions, References, Verification and Outcome. Link the design and
+related work in References. Summarize each decision and its reason in Decisions.
+Before implementation, name the checks, expected results and evidence in Verification.
+Use the coordinator-installed CLI from the repository root. Validate the index and work files with `coordination-kit work check --root .`.
 
 - Only `main` edits design index tables and approved scope. Approval commits the work-file stub
   and its index row on `main`, and that commit allocates the ID.
 - Workers edit only their own work file and the design prose that ships with their feature.
-  The commit that lands the item sets `status: done`; a release tag containing that commit
-  marks it deployed.
+- Close source work after required checks pass on published `main`. For release or deployment
+  work, verify the approved release or deployment. Track game adoption separately from kit publication.
+  The owner records the shipped revision, result and applicable check and delivery links in
+  Outcome, sets `status: done` on `main`, then runs `coordination-kit work finish <id> --root .`.
 - A changed or reverted decision is a new work item with `supersedes`. A finished item's outcome
   is never rewritten.
 - Work files are public: no session IDs, hostnames, local home-directory paths or quoted
