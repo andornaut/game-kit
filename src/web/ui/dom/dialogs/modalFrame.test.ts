@@ -64,6 +64,14 @@ function layoutBox(
   );
 }
 
+const boxAt = (element: HTMLElement, left: number, top: number, width: number, height: number) =>
+  vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
+    height,
+    left,
+    top,
+    width,
+  } as DOMRect);
+
 function height(element: HTMLElement, px: number): void {
   layoutBox(element, { height: px, width: 0 });
 }
@@ -112,6 +120,160 @@ afterEach(() => {
   document.body.replaceChildren();
   trackInputModality(document)();
   vi.restoreAllMocks();
+});
+
+describe("automatic footer grid fallback", () => {
+  const context = { ...CONTEXT, content: { height: 360, width: 720, x: 0, y: 0 } };
+  function menu(primary = 95) {
+    const { close, frame, root } = page();
+    const actions = [141, 86, 96, 123, primary].map((width, index) => ({
+      element: document.createElement("button"),
+      role: index === 4 ? ("primary" as const) : ("secondary" as const),
+      size: { height: 48, width },
+      locked: index === 4,
+    }));
+    const buttons = actions.map(({ element }) => element);
+    // Put the primary first in the input and DOM to exercise screen ordering.
+    const unordered = [actions[4]!, ...actions.slice(0, 4)];
+    frame.footer.element.replaceChildren(...unordered.map(({ element }) => element));
+    const footer = {
+      actions: unordered,
+      fallbackGrid: { cellWidth: "row-fill", columns: 2 },
+    } as const;
+    const parts = { body: 0, bodyOutset: 12, close, footer, title: { height: 24 } };
+    return { buttons, frame, parts, root };
+  }
+
+  it.each([95, 76])(
+    "pins five actions with a centred %i-unit primary and keeps only the body scrollable",
+    (width) => {
+      const { buttons, frame, parts } = menu(width);
+      const layout = frame.layout(context, parts);
+      expect(layout.footer).toBeUndefined();
+      expect(layout.frame).toMatchObject({
+        card: { height: 246 },
+        header: { height: 62 },
+        footer: { height: 160, width: 468 },
+        scrolls: false,
+      });
+      expect(
+        buttons.map((button) =>
+          ["x", "y", "width", "height"].map((field) =>
+            Number(value(button, `--ui-action-${field}`)),
+          ),
+        ),
+      ).toEqual([
+        [0, 0, 226, 48],
+        [242, 0, 226, 48],
+        [0, 56, 226, 48],
+        [242, 56, 226, 48],
+        [Math.floor((468 - width) / 2), 112, width, 48],
+      ]);
+      const tall = frame.layout(context, { ...parts, body: 300 }).frame;
+      expect(tall).toMatchObject({
+        card: { height: 328 },
+        body: { height: 82 },
+        footer: { height: 160 },
+        scrolls: true,
+      });
+      expect(tall.footer!.y + 160).toBe(tall.card.y + 328 - 16);
+      expect(tall.footer!.y - 12).toBeGreaterThanOrEqual(
+        tall.close!.press.y + tall.close!.press.height + 8,
+      );
+    },
+  );
+
+  it("keeps focus through exact row fit, overflow and hidden actions, with X last", () => {
+    const { buttons, frame, parts, root } = menu();
+    const fit = (width: number) =>
+      frame.layout({ ...context, families: { medium: width + 32 } }, parts);
+    expect(fit(605).footer?.axis).toBe("row");
+    const layer = createModalLayer(root);
+    const session = frame.open({ close: vi.fn(), focus: buttons[0]!, layer });
+    expect(fit(604).frame.footer?.height).toBe(160);
+    expect(document.activeElement).toBe(buttons[0]);
+    const order = ["Tab", "ArrowRight", "Tab", "Tab", "Tab", "Tab"].map((key) => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key }),
+      );
+      return document.activeElement;
+    });
+    expect(order).toEqual([...buttons.slice(1), parts.close, buttons[0]]);
+    buttons[3]!.hidden = true;
+    expect(fit(468).footer?.axis).toBe("row");
+    expect(value(buttons[3]!, "--ui-action-x")).toBe("");
+    expect(document.activeElement).toBe(buttons[0]);
+    session.close();
+    layer.dispose();
+  });
+
+  it("keeps the default stack and refuses an oversized fallback before grid placement", () => {
+    const { frame, parts } = menu();
+    const normal = { ...parts, footer: { actions: parts.footer.actions } };
+    expect(frame.layout(CONTEXT, normal).footer?.axis).toBe("stack");
+    expect(() => frame.layout(context, normal)).toThrow(/header and footer/);
+    expect(() => frame.layout({ ...context, families: { medium: 242 + 32 } }, parts)).toThrow(
+      /header and footer/,
+    );
+    expect(frame.footer.element.dataset.uiActionAxis).toBe("stack");
+    expect(
+      frame.layout({ ...context, families: { medium: 243 + 32 } }, parts).frame.footer?.height,
+    ).toBe(160);
+  });
+
+  it("keeps an ordinary grid in the card press context across refits", () => {
+    const { buttons, frame, parts, root } = menu();
+    const neighbor = document.createElement("button");
+    frame.content.append(neighbor);
+    boxAt(root, 0, 0, 720, 360);
+    boxAt(frame.footer.element, 126, 130, 468, 160);
+    boxAt(neighbor, 126, 74, 226, 48);
+    const presses = createPressContext(root);
+    presses.add(frame.footer);
+    presses.add(neighbor);
+    frame.layout(context, parts);
+    frame.layout(context, { ...parts, body: 48 });
+    expect(value(buttons[0]!, "--ui-action-outset-top")).toBe("4");
+    presses.dispose();
+    expect(value(buttons[0]!, "--ui-action-outset-top")).toBe("12");
+  });
+
+  it("rejects mixing a grid fallback with explicit axes, edges or a middle slot", () => {
+    const { frame, parts } = menu();
+    const { actions } = parts.footer;
+    const middle = { element: document.createElement("div"), size: { height: 48, width: 60 } };
+    for (const options of [
+      { context: { axis: "stack" } },
+      { context: { axis: "row" } },
+      { context: { align: "edges" } },
+      { context: { middle } },
+      { actions: [{ ...actions[0]!, edge: "end" }] },
+    ] as const) {
+      expect(() =>
+        frame.layout(context, { ...parts, footer: { ...parts.footer, ...options } }),
+      ).toThrow(/grid fallback/);
+    }
+  });
+
+  it("projects grid edges from the footer origin and clamps press outsets across rows", () => {
+    const { buttons, frame, parts, root } = menu();
+    const presses = createPressContext(root);
+    presses.add(frame.footer);
+    const project = {
+      x: (x: number) => Math.floor(x * 1.25),
+      y: (y: number) => Math.floor(y * 1.5),
+    };
+    const { frame: placed, units } = frame.layout({ ...context, project }, parts);
+    expect(placed.footer).toMatchObject({ height: 240, width: 585 });
+    const origin = units.footer!;
+    expect(value(buttons[4]!, "--ui-action-x")).toBe(
+      String(project.x(origin.x + 186) - project.x(origin.x)),
+    );
+    expect(value(buttons[0]!, "--ui-action-outset-right")).toBe("10");
+    expect(value(buttons[0]!, "--ui-action-outset-bottom")).toBe("6");
+    expect(value(buttons[2]!, "--ui-action-outset-top")).toBe("6");
+    presses.dispose();
+  });
 });
 
 describe("createModalFrame", () => {
@@ -234,19 +396,6 @@ describe("createModalFrame", () => {
     const { frame, root, stay } = page();
     const neighbor = document.createElement("button");
     root.append(neighbor);
-    const boxAt = (
-      element: HTMLElement,
-      left: number,
-      top: number,
-      width: number,
-      height: number,
-    ) =>
-      vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
-        height,
-        left,
-        top,
-        width,
-      } as DOMRect);
     boxAt(root, 0, 0, 960, 540);
     boxAt(frame.footer.element, 40, 100, 465, 48);
     boxAt(neighbor, 215, 100, 10, 48);

@@ -1,5 +1,9 @@
 import type { ModalInputGate, ModalInputScope } from "../../../../input/index.ts";
-import { type ActionArrangement, arrangeActions } from "../../../../ui/actions/actionGroup.ts";
+import {
+  type ActionArrangement,
+  arrangeActionGrid,
+  arrangeActions,
+} from "../../../../ui/actions/actionGroup.ts";
 import {
   MODAL_FRAME,
   type ModalFrameContext,
@@ -16,6 +20,7 @@ import {
   type ActionGroupView,
   type ArrangeAction,
   createActionGroup,
+  type DomActionGridContext,
   type DomActionGroupContext,
 } from "../controls/actionGroup.ts";
 import { type ActionRoot, actionRootOf } from "../controls/actionRoot.ts";
@@ -109,6 +114,8 @@ export interface ModalFrameParts {
     | {
         readonly actions: readonly ArrangeAction[];
         readonly context?: ModalFooterContext;
+        // Replace the automatic stack with a grid. Only for ordinary rows without edges or a middle.
+        readonly fallbackGrid?: Pick<DomActionGridContext, "columns" | "cellWidth">;
       }
     | { readonly height: number };
   // The title's insets and ink offset, and its height in units where the game owns its content
@@ -246,6 +253,7 @@ export interface ModalFrameView {
     context: DomModalFrameContext,
     parts?: ModalFrameParts,
   ): {
+    // The row or stack arrangement. For a grid, read the reserved box from frame.footer.
     readonly footer?: ActionArrangement<HTMLElement>;
     readonly frame: ModalFrameLayout;
     readonly units: ModalFrameLayout;
@@ -289,23 +297,60 @@ function releaseSlot(slot: HTMLElement): void {
   slot.replaceChildren();
 }
 
-// A kit footer's arrangement in units, placing nothing.
-function arrangeFooter(
-  footer: { readonly actions: readonly ArrangeAction[]; readonly context?: ModalFooterContext },
+// Measure before placing the frame. Use the same layout choice when the footer origin is known.
+function measureFooter(
+  group: ActionGroupView,
   width: number,
-): ActionArrangement<HTMLElement> {
-  const { middle, ...rest } = footer.context ?? {};
-  return arrangeActions(
+  { actions, context, fallbackGrid }: Extract<ModalFrameParts["footer"], { actions: unknown }>,
+): {
+  height: number;
+  place: (
+    position: Pick<DomActionGroupContext, "origin" | "project" | "footerCenterX">,
+  ) => ActionArrangement<HTMLElement> | undefined;
+} {
+  const { middle, ...rest } = context ?? {};
+  if (
+    fallbackGrid !== undefined &&
+    ((rest.axis ?? "auto") !== "auto" ||
+      rest.align === "edges" ||
+      middle !== undefined ||
+      actions.some((action) => action.edge !== undefined))
+  ) {
+    throw new RangeError(
+      "A footer grid fallback requires automatic layout without edges or a middle slot",
+    );
+  }
+  const items = actions.map((action) => ({
+    hidden: action.element.hidden !== false,
+    key: action.element,
+    role: action.role,
+    size: action.size,
+    ...(action.edge === undefined ? {} : { edge: action.edge }),
+    ...(action.locked === undefined ? {} : { locked: action.locked }),
+  }));
+  const arrangement = arrangeActions(
     { ...rest, ...(middle === undefined ? {} : { middle: middle.size }), variant: "footer", width },
-    footer.actions.map((action) => ({
-      hidden: action.element.hidden !== false,
-      key: action.element,
-      role: action.role,
-      size: action.size,
-      ...(action.edge === undefined ? {} : { edge: action.edge }),
-      ...(action.locked === undefined ? {} : { locked: action.locked }),
-    })),
+    items,
   );
+  if (fallbackGrid !== undefined && arrangement.axis === "stack") {
+    const { cellWidth, columns } = fallbackGrid;
+    const grid = { ...rest, columns, ...(cellWidth === undefined ? {} : { cellWidth }), width };
+    return {
+      height: arrangeActionGrid(grid, items).group.height,
+      place(position) {
+        group.arrangeGrid(
+          position.project === undefined ? grid : { ...grid, ...position },
+          actions,
+        );
+        return undefined;
+      },
+    };
+  }
+  return {
+    height: arrangement.group.height,
+    place: (position) =>
+      group.arrange({ ...context, ...position, variant: "footer", width }, actions),
+  };
 }
 
 // Removes the frame's marks from a close control it placed, and takes it out of the card.
@@ -961,7 +1006,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       const bodyInsets = bleed
         ? { left: 0, right: 0 }
         : { left: lead === undefined ? side : (context.gap ?? MODAL_FRAME.gap), right: side };
-      const footerUnits = kit === undefined ? undefined : arrangeFooter(kit, rooms.footer);
+      const footerUnits = kit === undefined ? undefined : measureFooter(group, rooms.footer, kit);
       // The widths and insets first, so the title wraps and the content flows at their rooms.
       if (project === undefined) {
         writeLayoutProperties(
@@ -992,7 +1037,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
         givenTitle ?? (titled ? wholeHeight(title, unit) : 0),
         titleWidth,
         parts.body ?? Math.max(0, wholeHeight(content, unit) - inset),
-        owned?.height ?? footerUnits?.group.height,
+        owned?.height ?? footerUnits?.height,
         lead === undefined ? 0 : (lead.height ?? wholeHeight(lead.content, unit)),
       );
       const frame = placeModalFrame(placedContext, placed);
@@ -1002,18 +1047,9 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
           : placeModalFrame({ ...placedContext, project: { x: (x) => x, y: (y) => y } }, placed);
       // The kit footer on the frame's grid, from the footer room's corner in units.
       const projectedFooter =
-        kit === undefined || project === undefined || units.footer === undefined
+        project === undefined || units.footer === undefined
           ? undefined
-          : group.arrange(
-              {
-                ...kit.context,
-                origin: { x: units.footer.x, y: units.footer.y },
-                project,
-                variant: "footer",
-                width: rooms.footer,
-              },
-              kit.actions,
-            );
+          : footerUnits?.place({ origin: { x: units.footer.x, y: units.footer.y }, project });
       if (close !== undefined && close !== parts.close) {
         releaseClose(close);
       }
@@ -1117,17 +1153,11 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       }
       // Place the unprojected footer after the slot, so its press context reads the new position.
       const footerArrangement =
-        kit === undefined || project !== undefined || frame.footer === undefined
+        project !== undefined || frame.footer === undefined
           ? projectedFooter
-          : group.arrange(
-              {
-                ...kit.context,
-                footerCenterX: frame.card.x + frame.card.width / 2 - frame.footer.x,
-                variant: "footer",
-                width: frame.footer.width,
-              },
-              kit.actions,
-            );
+          : footerUnits?.place({
+              footerCenterX: frame.card.x + frame.card.width / 2 - frame.footer.x,
+            });
       return {
         ...(footerArrangement === undefined ? {} : { footer: footerArrangement }),
         frame,

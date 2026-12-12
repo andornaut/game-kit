@@ -353,7 +353,19 @@ frame.layout(
 const session = frame.open({ close: dismiss, focus: restart.element, input: gate, layer });
 ```
 
-Group dialog-wide actions in one pinned `parts.footer.actions` group. Keep field and item controls beside their content in the scrollable body. Supply face sizes from padded labels and leave the action axis automatic. The group uses one row when the faces and standard gaps fit, with the primary action rightmost in the ordinary footer layout. At narrower widths it stacks the actions. Verify the rendered minimum targets and focus order at both widths. If a single action exceeds the footer width, remeasure its wrapped label or choose a wider card within the viewport.
+Group dialog-wide actions in one pinned `parts.footer.actions` group. Keep field and item controls beside their content in the scrollable body. Supply face sizes from padded labels and leave the action axis automatic. The group uses one row when the faces and standard gaps fit, with the primary action rightmost in the ordinary footer layout. At narrower widths it stacks the actions by default. Verify the rendered minimum targets and focus order at both widths. If a single action exceeds the footer width, remeasure its wrapped label or choose a wider card within the viewport.
+
+When a full stack would leave too little height, set `parts.footer.fallbackGrid` to
+`{ columns: 2, cellWidth: "row-fill" }` alongside `actions`. The automatic row still wins
+when it fits. Otherwise `arrangeActionGrid` lays out the visible actions in screen order,
+primary last, with the same gap and press settings. A single final action is centred.
+The grid can reduce its column count to fit. Check that the header and pinned footer
+still fit together at the narrowest supported width. Only the body scrolls.
+
+Use this option only with the automatic axis, without edge alignment, action edges or a
+middle slot. Keep explicit stacks and pager layouts on their existing paths. Read the
+pinned box from `layout().frame.footer` or its unprojected counterpart `layout().units.footer`.
+The optional `layout().footer` arrangement is present only for a Kit row or stack.
 
 ### Pages, untitled frames and projection
 
