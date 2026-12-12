@@ -18,7 +18,7 @@ export interface RowPlacement {
   };
 }
 
-export interface PlacedRowHooks {
+interface PlacedRowHooks {
   // The row's entry in the list's geometry. Throws RangeError where the row cannot be placed.
   entry(): FormRowsRow;
   // Validates the placement and returns its write, which writes it after the row's own lengths,

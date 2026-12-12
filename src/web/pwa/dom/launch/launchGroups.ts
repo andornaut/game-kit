@@ -58,7 +58,7 @@ export interface GroupedStagingContext extends LaunchGroupsContext {
   reportUpdate(state: UpdateState): void;
 }
 
-export interface PrepareGroupsOptions {
+interface PrepareGroupsOptions {
   // A first install reports zero bytes and rereads the pointer even when nothing is missing, and
   // treats a failed group fetch as a possible redeploy.
   readonly foreground: boolean;

@@ -11,7 +11,7 @@ export interface BuildArchiveIdentity {
 
 export type BuildArchiveFile = readonly [url: string, byteSize: number, contentType: string];
 
-export interface BuildArchiveIndexInput extends BuildArchiveIdentity {
+interface BuildArchiveIndexInput extends BuildArchiveIdentity {
   readonly files: readonly BuildArchiveFile[];
 }
 

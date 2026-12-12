@@ -38,7 +38,7 @@ export class BuildInstallError extends Error {
   }
 }
 
-export interface BuildInstallContext {
+interface BuildInstallContext {
   // The game's cache policy, whose hashedAssetPrefix names the files the HTTP cache may answer.
   readonly policy: BuildPolicy;
   readonly store: BuildStore;
