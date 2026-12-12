@@ -18,7 +18,9 @@ area in the [design index](../design/README.md) or return to the [documentation 
 For new items, include Scope, Criteria, Decisions, References, Verification and Outcome. Link the design and
 related work in References. Summarize each decision and its reason in Decisions.
 Before implementation, name the checks, expected results and evidence in Verification.
-Use the coordinator-installed CLI from the repository root. Validate the index and work files with `coordination-kit work check --root .`.
+Use the coordinator-installed CLI. Set `COORDINATION_KIT_ROOT` to the coordinator
+checkout and pass this repository as `--root` for work commands. Run `work check`
+to validate the index and work files.
 
 - Only `main` edits design index tables and approved scope. Approval commits the work-file stub
   and its index row on `main`, and that commit allocates the ID.
