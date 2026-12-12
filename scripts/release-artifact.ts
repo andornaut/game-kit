@@ -220,7 +220,7 @@ for (const [canonical, legacy] of [
   ['build/precacheList', 'web/pwa/precacheList'],
   ['test/storageFixture', 'testing/storageFixture'],
   ['test/dom/failingLocalStorage', 'testing/dom/failingLocalStorage'],
-  ['test/layoutViews', 'testing/layoutViews'],
+  ['runtime/web/view/layoutViews', 'testing/layoutViews'],
   ['test/phaser/loaderStub', 'testing/phaser/loaderStub'],
   ['test/phaser/sceneStub', 'testing/phaser/sceneStub'],
 ]) {
@@ -254,10 +254,13 @@ assert.throws(() => import.meta.resolve('@andornaut/game-kit/runtime/web/view/fr
   code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
 });
 const { edgeOffsets } = await import('@andornaut/game-kit/runtime/view/playView');
-const { NOTCHED_PHONE } = await import('@andornaut/game-kit/test/layoutViews');
-const runtimeViews = await import('@andornaut/game-kit/runtime/web/view/layoutViews');
-assert.equal(runtimeViews.NOTCHED_PHONE, NOTCHED_PHONE);
-assert.equal(Math.round(runtimeViews.largestLogicalView('landscape', { height: 360, width: 720 }).width), 783);
+assert.throws(() => import.meta.resolve('@andornaut/game-kit/test/layoutViews'), {
+  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
+});
+import { largestLogicalView, layoutViews, NOTCHED_PHONE } from '@andornaut/game-kit/runtime/web/view/layoutViews';
+const base = { height: 360, width: 720 };
+assert.equal(layoutViews('landscape', base)[1], NOTCHED_PHONE.landscape);
+assert.equal(Math.round(largestLogicalView('landscape', base).width), 783);
 assert.deepEqual(edgeOffsets({ ...NOTCHED_PHONE.landscape.insets, right: 0 }), NOTCHED_PHONE.landscape.insets);
 for (const sheet of ['frameTurnLandscapeGame.css', 'frameTurnPortraitGame.css']) {
   assert.ok(import.meta.resolve('@andornaut/game-kit/runtime/web/view/' + sheet).endsWith('/dist/web/view/' + sheet));
@@ -356,6 +359,8 @@ export const manifest: BuildManifest = {
 export function bootWorker(policy: Parameters<typeof runServiceWorker>[0]):void { runServiceWorker(policy); }
 export const familyManifest: BuildManifest = { ...manifest, verifiedJsonBodies: [verifiedFamily] };
 export const fixture = storageFixture();
+import { type LayoutView, layoutViews } from '@andornaut/game-kit/runtime/web/view/layoutViews';
+export const phone: LayoutView = layoutViews('landscape', { height: 360, width: 720 })[1];
 import type { LayoutColumnSizing, LayoutColumnTrack, LayoutNode } from '@andornaut/game-kit/runtime/ui/layoutTree';
 import {
   mountLoadingFailure, type LoadingFailureLayout,

@@ -12,7 +12,7 @@ import { existsSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
-import { NOTCHED_PHONE } from "../../src/testing/layoutViews.ts";
+import { NOTCHED_PHONE } from "../../src/web/view/layoutViews.ts";
 
 const markup = `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

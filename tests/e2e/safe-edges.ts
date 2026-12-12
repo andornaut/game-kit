@@ -12,7 +12,7 @@ import { chromium, type Page } from "playwright-core";
 import { createServer } from "vite";
 
 import type { EdgeBox } from "../../src/rect.ts";
-import { type LayoutView, NOTCHED_PHONE } from "../../src/testing/layoutViews.ts";
+import { type LayoutView, NOTCHED_PHONE } from "../../src/web/view/layoutViews.ts";
 
 const markup = (orientation: "Landscape" | "Portrait") => `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EdgeBox, Rect } from "../rect.ts";
-import { layoutViews, NOTCHED_PHONE } from "../testing/layoutViews.ts";
+import { layoutViews, NOTCHED_PHONE } from "../web/view/layoutViews.ts";
 import {
   edgeOffsets,
   hudRect,

@@ -272,7 +272,6 @@
     "./runtime/web/view/layoutViews": "./src/web/view/layoutViews.ts",
     "./runtime/web/view/phaser/followFrameTurn": "./src/web/view/phaser/followFrameTurn.ts",
     "./test/dom/failingLocalStorage": "./src/testing/dom/failingLocalStorage.ts",
-    "./test/layoutViews": "./src/testing/layoutViews.ts",
     "./test/phaser/loaderStub": "./src/testing/phaser/loaderStub.ts",
     "./test/phaser/sceneStub": "./src/testing/phaser/sceneStub.ts",
     "./test/storageFixture": "./src/testing/storageFixture.ts",

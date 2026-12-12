@@ -64,7 +64,6 @@
     "src/terrain/searchHeap.ts",
     "src/terrain/traversal.ts",
     "src/terrain/traversalStep.ts",
-    "src/testing/layoutViews.ts",
     "src/testing/storageFailures.ts",
     "src/testing/storageFixture.ts",
     "src/text/bitmapFont.ts",

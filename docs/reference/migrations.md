@@ -8,6 +8,8 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 ### Build and test modules
 
+- Import `LayoutView`, `layoutViews` and `NOTCHED_PHONE` from `runtime/web/view/layoutViews`
+  in tests and production. The `test/layoutViews` path is removed.
 - In `build/phaserUses`, use `phaserBuildProblems` to check shipped modules.
   `FLAG_FEATURES`, `flagGatedNames` and `lackingNames` are now private.
 - In `build/groupArchive`, use `Parameters<typeof encodeGroupArchive>[1][number]`
