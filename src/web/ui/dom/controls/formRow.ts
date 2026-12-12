@@ -21,7 +21,7 @@ import { placedBoxes, placedDividers, rowHooks } from "./placedRows.ts";
 // game's two ui-switch frames as --ui-switch-on-image and --ui-switch-off-image) over its state
 // word, or a value. A switch row is role switch with aria-checked; the stack is decorative and
 // the label is the row's name. Rows take the theme's button state slots with a clear idle face,
-// controls.css's one focus fill and no press dip unless the row sets pressDip, which moves its art
+// the keyboard focus ring and no press dip unless the row sets pressDip, which moves its art
 // down while pressed and never while disabled. A one-action row hosts one standard button face
 // (the label, and the icon before it) centred in the whole row, padding included; the row stays
 // the button and its whole press target, and the face dips by the theme's --ui-button-press-dip,

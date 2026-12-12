@@ -91,18 +91,15 @@ describe("closeButton.css", () => {
     expect(css).not.toMatch(/box-shadow|outline:(?!\s*none)/);
   });
 
-  it("fills the face on press, and on focus only under the focus fill, with system colours in forced colours", () => {
-    const focus = new RegExp(
-      String.raw`:where\(\s*\[data-ui-focus-fill\] \.ui-close-button:focus-visible:not\(\[data-ui-pressed\]\)` +
-        String.raw` > \.ui-close-face\s*\) \{([^}]*)\}`,
-    );
-    expect(focus.exec(css)?.[1]).toContain("background-color: var(--ui-colour-button-focus-face");
-    expect(css).not.toMatch(/:where\(\.ui-close-button:focus-visible > \.ui-close-face\) \{/);
+  it("fills the pressed face with theme or system colours", () => {
     const pressed = /\.ui-close-button\[data-ui-pressed\] > \.ui-close-face\) \{([^}]*)\}/.exec(
       css,
     );
     expect(pressed?.[1]?.replace(/\s+/g, " ")).toContain(
       "background-color: var(--ui-colour-button-pressed-face, var(--ui-button-focus-fill, Highlight));",
+    );
+    expect(pressed?.[1]).toContain(
+      "var(--ui-colour-button-pressed-text, var(--ui-button-focus-text, HighlightText))",
     );
     const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
     expect(forced).not.toContain(":focus-visible");
@@ -137,17 +134,13 @@ describe("closeButton.css", () => {
   });
 });
 
-// The focus dim that controls.css gives icon artwork under the focus fill, with the theme, the shared control rules
-// and the close button's rules applied in the kit's import order. happy-dom matches no state
-// selector inside :where(), so the close button's computed face, glyph and ring states, normal
-// and in forced colours, are checked in Chromium (tests/e2e/keyboard-focus-style.ts).
-describe("close button focus dim", () => {
+describe("icon opacity on keyboard focus", () => {
   afterEach(() => {
     document.head.replaceChildren();
     document.body.replaceChildren();
   });
 
-  it("leaves the close glyph opaque on focus where another icon button dims", () => {
+  it("keeps both the close glyph and other icons opaque", () => {
     for (const name of ["../uiTheme.css", "controls.css", "closeButton.css"]) {
       const style = document.createElement("style");
       style.textContent = readFileSync(join(import.meta.dirname, name), "utf8");
@@ -163,11 +156,10 @@ describe("close button focus dim", () => {
     });
     const close = createCloseButton(document, { getAction: () => null, name: "Close", rule });
     const root = document.createElement("div");
-    root.setAttribute("data-ui-focus-fill", "");
     root.append(icon.element, close.element);
     document.body.append(root);
     icon.element.focus();
-    expect(getComputedStyle(slot(icon)).opacity).toBe("0.65");
+    expect(["", "1"]).toContain(getComputedStyle(slot(icon)).opacity);
     close.element.focus();
     expect(close.element.matches(":focus-visible")).toBe(true);
     expect(["", "1"]).toContain(getComputedStyle(slot(close)).opacity);

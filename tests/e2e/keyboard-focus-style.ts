@@ -17,13 +17,12 @@ const markup = `<!doctype html>
 const theme = `
   body { background: #3e352b; color: #f1dba7; padding: 16px; }
   #root { --ui-unit: 1.5; --ui-button-gap: 12px; --ui-button-height: 32; --ui-button-min-width: 72;
-    --ui-button-padding-x: 8; --ui-button-padding-y: 4;
-    --ui-button-focus-fill: #f1dba7; --ui-button-focus-text: #3e352b; }
+    --ui-button-padding-x: 8; --ui-button-padding-y: 4; }
   #root > div:first-child { display: flex; gap: var(--ui-button-gap); }
   .ui-control-button { color: #f1dba7; background: #54442c; border: 3px solid #211b14;
     box-shadow: inset 0 -4px #35291a; --ui-focus-ring-edge: 3px; }
   .ui-control-button:active { box-shadow: inset 0 4px #35291a; }
-  .ui-control-button[aria-pressed=true] { background: #46645b; --ui-button-focus-fill: #a6c9b9; }
+  .ui-control-button[aria-pressed=true] { background: #46645b; }
   .ui-control-button:disabled { opacity: .55; }
   .fixture-face-button { background: transparent; border: 0; padding: 0; }
   #selected svg { display: block; }
@@ -76,15 +75,14 @@ const clipCss = `
   #clipped { display: block; width: 100px; height: 40px; margin: 10px 0; padding: 0; border: 0;
     border-radius: 0; background: #0000ff; color: #0000ff; font-size: 1px; }
 `;
-// A HUD disc and a card skin in a theme root under the focus fill attribute, with distinct button
-// face, text and card slots, beside a card skin outside any theme root.
+// A themed HUD disc and card beside a card outside the theme.
 const themeMarkup = `<!doctype html>
   <link rel="stylesheet" href="/src/web/ui/dom/uiTheme.css?direct">
   <link rel="stylesheet" href="/src/web/ui/dom/controls/controls.css?direct">
   <link rel="stylesheet" href="/src/web/ui/dom/controls/hudDisc.css?direct">
   <link rel="stylesheet" href="/src/web/ui/dom/dialogs/modalFrame.css?direct">
   <link rel="stylesheet" href="/theme-parts.css">
-  <main id="theme-root" data-ui-theme data-ui-focus-fill>
+  <main id="theme-root" data-ui-theme>
     <div id="skin" class="ui-modal-skin"></div>
   </main>
   <div id="bare-skin" class="ui-modal-skin"></div>`;
@@ -394,23 +392,13 @@ try {
     const forcedShared = await control(opener);
     await save(page, "shared-forced-colours");
     await page.emulateMedia({ forcedColors: "none" });
-    // The opt-in focus fill, which a press shows over, and a game's three-band ring.
-    await page
-      .locator("#root")
-      .evaluate((element) => element.setAttribute("data-ui-focus-fill", ""));
-    const filledReturn = await control(opener);
-    await page.keyboard.down("Space");
-    await nextPaint(page);
-    const filledPressed = await control(opener);
-    await page.keyboard.up("Space");
-    await page.keyboard.press("Escape");
+    // A game can set a three-band keyboard ring.
     await page.evaluate(async () => {
       const themePath = "/src/web/ui/dom/uiTheme.ts";
-      const { setFocusFill, setFocusRing } = (await import(
+      const { setFocusRing } = (await import(
         themePath
       )) as typeof import("../../src/web/ui/dom/uiTheme.ts");
       const root = document.querySelector<HTMLElement>("#root")!;
-      setFocusFill(false, root);
       setFocusRing(
         [
           { colour: 0x101010, width: 1 },
@@ -649,7 +637,7 @@ try {
     await nextPaint(page);
     const retryReturn = await control(retry);
     assert(retryReturn.focus && retryReturn.focusVisible);
-    // Focus rings Retry and, without the focus fill, keeps its face.
+    // The ring leaves the updated Retry palette intact.
     assert.equal(retryReturn.background, retryUpdated.background);
     assert.equal(retryReturn.colour, retryUpdated.colour);
     assert(retryReturn.shadow.startsWith(ringOf(plainHighlight, 2)));
@@ -753,8 +741,6 @@ try {
         selected,
         selectedFocused,
         forcedIcon,
-        filledReturn,
-        filledPressed,
         banded,
         disabled,
         pointerCancel,
@@ -793,8 +779,7 @@ try {
       assert.notEqual(entry.geometry[2], 1);
     }
     // Keyboard focus rings Retry outside its edge in the theme's ring colour, Highlight without
-    // one, before its own shadows, and as a Highlight outline in forced colours. Without the
-    // focus fill its face stays.
+    // one, before its own shadows, and as a Highlight outline in forced colours.
     assert.equal(
       fallback.shadow,
       retryPointer.shadow === "none"
@@ -852,24 +837,18 @@ try {
     assert.equal(crashButton.ring, ringOf("rgb(241, 219, 167)", 2));
     assert.equal(crashButton.ringEdge, "-3px");
     assert.equal(crashSummary.ring, crashButton.ring);
-    // Without the focus fill, focus changes no face.
+    // Keyboard focus preserves each face.
     assert.equal(keyboardCancel.background, pointerCancel.background);
     assert.equal(keyboardCancel.faceFill, pointerCancel.faceFill);
     assert.equal(keyboardReturn.background, ordinary.background);
     assert.equal(keyboardReturn.colour, ordinary.colour);
     assert.equal(crashButton.background, crashIdle.background);
     assert.equal(crashButton.colour, crashIdle.colour);
-    // With it, focus fills the face, and a press shows over focus.
-    assert.equal(filledReturn.background, "rgb(241, 219, 167)");
-    assert.equal(filledReturn.colour, "rgb(62, 53, 43)");
-    assert.equal(filledReturn.ring, keyboardReturn.ring);
-    assert(filledPressed.active && filledPressed.focusVisible);
-    assert.equal(filledPressed.background, ordinary.background);
-    assert.equal(filledPressed.colour, ordinary.colour);
+    assert.equal(pressed.background, ordinary.background);
+    assert.equal(pressed.colour, ordinary.colour);
     assert.deepEqual(crashButton.geometry, crashIdle.geometry);
     assert.equal(crashButton.border, crashIdle.border);
     assert.equal(crashButton.shadow, crashIdle.shadow);
-    // Without the focus fill the summary row keeps its face when focused.
     assert.equal(crashSummary.background, "rgba(0, 0, 0, 0)");
     assert.equal(crashSummary.colour, "rgb(241, 219, 167)");
     assert.equal(pointerSummary.background, "rgba(0, 0, 0, 0)");
@@ -1035,11 +1014,12 @@ try {
     const unthemed = await screenStyles(screenSelectors);
     await page.evaluate(async () => {
       const themePath = "/src/web/ui/dom/uiTheme.ts";
-      const { setFocusFill, setTextRoles, setUiColours } = (await import(
+      const { setTextRoles, setUiColours } = (await import(
         themePath
       )) as typeof import("../../src/web/ui/dom/uiTheme.ts");
       const root = document.documentElement;
-      setFocusFill(true, root);
+      // Older markup and palettes must leave focus ring-only, including on inline Retry.
+      root.setAttribute("data-ui-focus-fill", "");
       setTextRoles(
         {
           body: { lineHeight: 20, size: 15, weight: 500 },
@@ -1067,6 +1047,7 @@ try {
       );
     });
     const themed = await screenStyles(screenSelectors);
+    const idleSummary = await screenStyles([".crash-details summary"]);
     // On a touch device the crash screen focuses nothing by default; keys reach Reload from here.
     await page.locator(reloadButton).focus();
     await page.keyboard.press("Shift+Tab");
@@ -1128,18 +1109,9 @@ try {
       "#notice h2": "28px/32px 800 rgb(16, 32, 48) on rgb(224, 240, 255) in rgb(16, 32, 48)",
       "#notice p": "15px/20px 500 rgb(16, 32, 48) on rgb(224, 240, 255) in rgb(16, 32, 48)",
     });
-    // Under the focus fill, the focused summary row, Reload and Retry take the focus slots.
-    assert.match(
-      focusedSummary[".crash-details summary"]!,
-      / rgb\(240, 224, 208\) on rgb\(32, 48, 64\) in /,
-    );
-    assert.deepEqual(focusedReload, {
-      ".crash-panel > .crash-button":
-        "17px/22px 600 rgb(240, 224, 208) on rgb(32, 48, 64) in rgb(33, 27, 20)",
-    });
-    assert.deepEqual(focusedRetry, {
-      "#scaled button": "25.5px/33px 600 rgb(240, 224, 208) on rgb(32, 48, 64) in rgb(64, 80, 96)",
-    });
+    assert.deepEqual(focusedSummary, idleSummary);
+    assert.equal(focusedReload[reloadButton], themed[reloadButton]);
+    assert.equal(focusedRetry["#scaled button"], themed["#scaled button"]);
     assert.deepEqual(pressedReload, {
       ".crash-panel > .crash-button":
         "17px/22px 600 rgb(224, 208, 192) on rgb(48, 64, 80) in rgb(33, 27, 20)",
@@ -1399,10 +1371,8 @@ try {
     console.log(JSON.stringify({ shakes }));
     assert.deepEqual(shakes, ["left -3px", "left -6px"]);
 
-    // A close button changes only its face fill and glyph colour when pressed, and when focused
-    // only under the focus fill. Its glyph stays opaque. Keyboard focus rings the face in the
-    // theme's ring colour (textPrimary here), as a Highlight outline in forced colours; no other
-    // state adds an outline, border or shadow.
+    // A press changes the face and ink. The glyph stays opaque and keyboard focus rings
+    // the face in the theme colour or a Highlight outline in forced colours.
     await page.route(`${origin}close`, (route) =>
       route.fulfill({
         body: closeMarkup,
@@ -1472,20 +1442,19 @@ try {
     const closeStates = async (
       colours: {
         disabled: string;
-        focusFill: string;
-        focusInk: string;
         idleInk: string;
         pressedFill: string;
         pressedInk: string;
         ring: string;
       },
-      focusFill = false,
+      fallback = false,
     ) => {
       await openClose();
-      if (focusFill) {
-        await page
-          .locator("#close-root")
-          .evaluate((element) => element.setAttribute("data-ui-focus-fill", ""));
+      if (fallback) {
+        await page.locator("#close-root").evaluate((element) => {
+          element.style.setProperty("--ui-colour-button-pressed-face", "initial");
+          element.style.setProperty("--ui-colour-button-pressed-text", "initial");
+        });
       }
       const clearFill = "rgba(0, 0, 0, 0)";
       const idle = {
@@ -1500,7 +1469,7 @@ try {
       await page.keyboard.press("Tab");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "close");
       assert.equal(await page.locator("#close").evaluate((e) => e.matches(":focus-visible")), true);
-      const focused = { ...idle, fill: colours.focusFill, ink: colours.focusInk, ...ringed };
+      const focused = { ...idle, ...ringed };
       assert.deepEqual(await closeState(), focused);
       const pressed = { ...idle, fill: colours.pressedFill, ink: colours.pressedInk };
       await closeView("press");
@@ -1514,8 +1483,6 @@ try {
     };
     const closeColours = {
       disabled: "rgb(9, 9, 9)",
-      focusFill: "rgba(0, 0, 0, 0)",
-      focusInk: "rgb(1, 2, 3)",
       idleInk: "rgb(1, 2, 3)",
       pressedFill: "rgb(70, 80, 90)",
       pressedInk: "rgb(100, 110, 120)",
@@ -1523,7 +1490,7 @@ try {
     };
     await closeStates(closeColours);
     await closeStates(
-      { ...closeColours, focusFill: "rgb(10, 20, 30)", focusInk: "rgb(40, 50, 60)" },
+      { ...closeColours, pressedFill: "rgb(10, 20, 30)", pressedInk: "rgb(40, 50, 60)" },
       true,
     );
     await page.emulateMedia({ forcedColors: "active" });
@@ -1534,8 +1501,6 @@ try {
     assert.notEqual(forcedButtonText, forcedButtonFace);
     await closeStates({
       disabled: await systemColour(page, "GrayText"),
-      focusFill: "rgba(0, 0, 0, 0)",
-      focusInk: forcedButtonText,
       idleInk: forcedButtonText,
       pressedFill: forcedButtonText,
       pressedInk: forcedButtonFace,
@@ -1682,10 +1647,8 @@ try {
     await page.emulateMedia({ forcedColors: "none" });
     await decoder.close();
 
-    // In a theme root a HUD disc's face takes no button face fill in any state, nor the focus fill
-    // under its attribute, which also leaves its icon opaque: only the text slots reach its icon's
-    // ink. Forced colours keep the system fills. A Kit card's skin layer takes the cardFace slot
-    // inside its border, and outside a theme root stays clear.
+    // The HUD disc keeps its own fills and opaque icon. Forced colours use system fills.
+    // A card skin takes cardFace inside its border only in a theme root.
     await page.route(`${origin}theme-parts`, (route) =>
       route.fulfill({
         body: themeMarkup,

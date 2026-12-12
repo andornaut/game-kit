@@ -2,9 +2,8 @@
    specificity, so a game's skin class always wins; import it after uiTheme.css. The button's box
    is its face, sized by its placement (a modal frame writes the face rect). Idle, the face is
    clear and the glyph takes --ui-close-ink, else the theme's primary text. Keyboard focus takes
-   controls.css's focus ring around the face, which follows the face's border radius; under the
-   focus fill attribute it also fills the face from the focus slots. A press fills it from the
-   pressed slots, else the theme root's focus fill, else the system highlight, over focus. The
+   controls.css's ring around the face, following its border radius. Press uses the pressed
+   slots, then the theme root's button focus colours, then the system highlight pair. The
    glyph takes the matching text colour at full opacity. No other state adds an outline, border
    or shadow. A disabled glyph takes the disabled text slot. The face never dips. A game sets
    --ui-close-disc (base px, default 0) for a resting disc that size across centred on the face,
@@ -78,13 +77,6 @@
   display: block;
   width: 100%;
   height: 100%;
-}
-
-:where(
-  [data-ui-focus-fill] .ui-close-button:focus-visible:not([data-ui-pressed]) > .ui-close-face
-) {
-  background-color: var(--ui-colour-button-focus-face, var(--ui-button-focus-fill, Highlight));
-  color: var(--ui-colour-button-focus-text, var(--ui-button-focus-text, HighlightText));
 }
 
 :where(.ui-close-button[data-ui-pressed] > .ui-close-face) {

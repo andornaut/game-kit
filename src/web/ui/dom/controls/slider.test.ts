@@ -495,19 +495,12 @@ describe("slider.css", () => {
     );
   });
 
-  it("fills the row for state inside a theme, focus only under the focus fill and never pressed", () => {
+  it("fills the row for idle, pressed and disabled states in a theme", () => {
     const fills = [...css.matchAll(/:where\(\[data-ui-theme\] \.ui-slider-row([^)]*\)?)\)\s*\{/g)]
       .map((match) => match[1])
       .slice(0, 3);
     expect(fills).toEqual(["", "[data-ui-pressed]", '[aria-disabled="true"]']);
-    const focus =
-      /\[data-ui-focus-fill\] \.ui-slider-row:focus-visible:not\(\[data-ui-pressed\]\)\s*\) \{([^}]*)\}/;
-    expect(focus.exec(css)?.[1]).toContain(
-      "background-color: var(--ui-button-focus-fill, Highlight)",
-    );
-    expect(css.indexOf("[data-ui-focus-fill]")).toBeLessThan(
-      css.indexOf("[data-ui-theme] .ui-slider-row[data-ui-pressed])"),
-    );
+    expect(css).not.toContain(":focus-visible");
     const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
     expect(forced).toMatch(
       /\[data-ui-pressed\]\) \{\s*background-color: ButtonText;\s*color: ButtonFace;/,

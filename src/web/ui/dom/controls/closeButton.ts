@@ -3,8 +3,8 @@ import { createControlGlyph } from "./controlGlyph.ts";
 
 // The modal close control (closeButton.css): one standard button (button.ts) named by the game,
 // whose face holds the kit's smooth SVG X (controlGlyph close), or the game's own glyph, in the
-// face's ink. Idle, the face is clear; keyboard focus and a press fill it from the theme's focus
-// and pressed slots, with no outline or ring, and forced colours use the system pair. Its box is
+// face's ink. Keyboard focus rings the clear face. Press uses the theme's pressed colours
+// or their fallbacks. Forced colours use the system pair. Its box is
 // its face, which a modal frame places at the close geometry's face rect and keeps last in focus
 // order.
 
@@ -20,7 +20,7 @@ export interface CloseButtonOptions extends Omit<ButtonOptions, "appearance" | "
   // Classes added to the button and its face: the game's skin.
   readonly className?: string;
   readonly faceClassName?: string;
-  // The face's outline for its focus and press fill. Default round.
+  // The face shape for the focus ring and press fill. Default round.
   readonly shape?: "round" | "square";
 }
 

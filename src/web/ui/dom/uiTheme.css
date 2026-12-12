@@ -59,8 +59,8 @@
   font-weight: var(--ui-text-weight);
 }
 
-/* The theme root feeds its focus slots to controls.css's opt-in focus fill and sets the first
-   band of the keyboard focus ring every kit control draws on :focus-visible: the focusRing slot,
+/* The theme root supplies fallback press colours for Close and sets the first band of the
+   keyboard focus ring every kit control draws on :focus-visible from the focusRing slot,
    else the primary text colour of the surface the control sits on, else Highlight, 2 base px
    wide. setFocusRing writes all three bands on the root or nearer. */
 :where([data-ui-theme]) {

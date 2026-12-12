@@ -42,13 +42,12 @@ styles live directly in `src/web/ui/dom/`. `controls.css` holds button geometry 
   a caller without a projection gets the same styles and layout. Projected press context members
   share the projection's space and are not measured.
 - Colours are role-named slots under a theme root, with system colours in forced-colours mode.
-  Focus, press and selection are fills; `controls.css` owns the one focus fill. Disabled is
+  Keyboard focus draws a ring. Press and selection change the face. Disabled is
   distinct and never dips. Theme rules have zero specificity.
 - Text roles are the kit's four plus any a game names, each the same size, line height and weight
   on the theme root; an element of a game role refers to them, so it needs no game rule.
 - Button frame states are size-independent: a nine-slice frame on any face or layer follows its
-  button's role, selection, press and disabled state from game tokens, and press and focus fill
-  its inside.
+  button's role, selection, press and disabled state from game tokens. A press fills its inside.
 - A standard button's refused state is for an option the player can reach but not take: it stays
   focusable and in the Tab order with no description, and Enter, Space and pointer presses play
   the shared refusal cue or the game's refuse callback, as the pager's do. Its styling hook is
@@ -59,9 +58,8 @@ styles live directly in `src/web/ui/dom/`. `controls.css` holds button geometry 
 - Kit screens outside the UI layer, the crash screen and the loading failure card, take the text
   roles and colour slots from an ancestor such as the document root, each with its own type and
   colours as the fallback. The crash screen does this in CSS alone, so it needs no game code.
-  Its details summary shows focus as a fill, from the focus slots, else its text and backdrop
-  swapped, with no outline. Its details text and face are one slot pair, the panel body's, so a
-  theme never draws them in one colour.
+  Keyboard focus rings the details summary. The details use the panel body's text and face
+  colours together so a theme never draws them in one colour.
 - `.ui-control-row` and `.ui-control-copy` remain for one control beside its copy in flow, with no
   press outsets.
 
@@ -165,7 +163,7 @@ theme slots.
   covers the row with no outsets. This is the smallest shape: per-edge press margins would add a
   second hit area and clamps to a control that is already one press target.
 - A switch row is a switch with its state word below the switch, centred or with its ink's right
-  edge on the switch's. Focus and press are fills; a row dips its art only when it sets a press
+  edge on the switch's. Keyboard focus rings the row. A row dips its art only when it sets a press
   dip in whole units, never while disabled, and a one-action row's face dips by the button press
   dip token.
 - A form row refuses as its button does: a refused value or switch row plays the shared refusal
@@ -209,7 +207,7 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 - The track and thumb are the game's art at their locked sizes, the track a three-slice. The
   track is a whole number of units and the thumb's offset a whole unit, a half rounding right; a
   canvas takes the same geometry through the projection hook.
-- Focus and press fill the row only, focus with the one focus fill, with system fills in forced
+- Keyboard focus rings the row. A press fills it, using system colours in forced
   colours. A refused slider keeps its focus and value and plays the shared refusal cue, restarted
   on each refusal, or the game's refuse callback in its place on every press, drag and step key,
   whose replay and stopping the game owns.

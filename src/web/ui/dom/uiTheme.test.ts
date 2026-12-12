@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import {
   BUTTON_RESET_CLASS,
   colourProperty,
-  FOCUS_FILL_ATTRIBUTE,
   FOCUS_RING_INSET_ATTRIBUTE,
   FOCUS_RING_WIDTH,
   focusRingDepth,
@@ -19,7 +18,6 @@ import {
   UI_COLOUR_ROLES,
 } from "../../../ui/uiTheme.ts";
 import {
-  setFocusFill,
   setFocusRing,
   setFocusRingInset,
   setGameTextRoles,
@@ -131,8 +129,11 @@ describe("uiTheme.css", () => {
     }
   });
 
-  it("feeds the focus slots to the one focus fill and never dips a disabled face", () => {
+  it("keeps the Close press fallback slots and never dips a disabled face", () => {
     expect(css).toContain("--ui-button-focus-fill: var(--ui-colour-button-focus-face, Highlight)");
+    expect(css).toContain(
+      "--ui-button-focus-text: var(--ui-colour-button-focus-text, HighlightText)",
+    );
     expect(css).not.toContain(":focus");
     const disabled = /:disabled[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(disabled).toContain("translate: none");
@@ -146,7 +147,7 @@ describe("uiTheme.css", () => {
   });
 });
 
-describe("setFocusRing and setFocusFill", () => {
+describe("setFocusRing", () => {
   it("writes every band, the rest at width 0, and reports changes", () => {
     const root = document.createElement("div");
     const bands = [
@@ -166,15 +167,6 @@ describe("setFocusRing and setFocusFill", () => {
     expect(root.style.getPropertyValue("--ui-focus-ring-1-width")).toBe("3");
   });
 
-  it("turns the focus fill attribute on and off", () => {
-    const root = document.createElement("div");
-    expect(setFocusFill(true, root)).toBe(true);
-    expect(root.hasAttribute(FOCUS_FILL_ATTRIBUTE)).toBe(true);
-    expect(setFocusFill(true, root)).toBe(false);
-    expect(setFocusFill(false, root)).toBe(true);
-    expect(root.hasAttribute(FOCUS_FILL_ATTRIBUTE)).toBe(false);
-  });
-
   it("turns the inset ring attribute on and off", () => {
     const scroller = document.createElement("div");
     expect(setFocusRingInset(true, scroller)).toBe(true);
@@ -188,7 +180,7 @@ describe("setFocusRing and setFocusFill", () => {
 // Every kit stylesheet under web: an outline or ring means keyboard focus and nothing else. The
 // ring is the shared band shadow on a focused host's ::after, starting outside the host's edge,
 // and forced colours draw its whole depth as a Highlight outline. No pressed, active, held or
-// selected rule draws an outline or ring, and the opt-in focus fill never shows over a press.
+// selected rule draws an outline or ring.
 describe("kit focus rings", () => {
   const web = join(import.meta.dirname, "../..");
   const sheets = (readdirSync(web, { recursive: true }) as string[])
@@ -319,18 +311,12 @@ describe("kit focus rings", () => {
     }
   });
 
-  it("fills a focused face only under the focus fill attribute, never over a press", () => {
+  it("leaves the face unchanged on keyboard focus", () => {
     const fills = rules.filter(
       ({ body, forced, selector }) =>
         !forced && /:focus-visible/.test(selector) && /(^|;)\s*background-color:/.test(body),
     );
-    expect(fills.length).toBeGreaterThan(3);
-    for (const rule of fills) {
-      for (const part of rule.selector.split(/,\s*(?![^()]*\))/)) {
-        expect(part, where(rule)).toContain(`[${FOCUS_FILL_ATTRIBUTE}]`);
-        expect(part, where(rule)).toMatch(/:not\([^)]*(data-ui-pressed|:active)/);
-      }
-    }
+    expect(fills).toEqual([]);
     // Forced colours show focus only as the ring: a host's ::after, or a scroller's own outline
     // (scroller.test.ts).
     for (const rule of rules.filter(({ forced }) => forced)) {

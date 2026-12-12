@@ -49,24 +49,18 @@ describe("buttonFrame.css", () => {
     expect(css).toContain("border-image-slice: var(--ui-button-frame-state-slice) fill;");
   });
 
-  it("fills inside the frame on press, and on focus only under the focus fill and never pressed", () => {
+  it("fills inside the frame only on press", () => {
     const fills = blocks(css.slice(0, forcedAt)).filter(({ body }) =>
       body.includes("background-color"),
     );
     expect(fills.map(({ body }) => /background-color: ([^;]+);/.exec(body)![1])).toEqual([
       "var(--ui-colour-button-pressed-face)",
-      "var(--ui-button-focus-fill, Highlight)",
     ]);
     for (const { body, selector } of fills) {
       expect(selector).toContain("[data-ui-theme]");
+      expect(selector).toContain("[data-ui-pressed]");
       expect(selector).toContain(':not(:disabled, [aria-disabled="true"]');
       expect(body).toContain("border-image-slice: var(--ui-button-frame-state-slice);");
-    }
-    const focus = fills[1]!.selector;
-    for (const part of focus.split(/,\s*(?![^()]*\))/)) {
-      expect(part).toContain("[data-ui-focus-fill]");
-      expect(part).toMatch(/\[data-ui-pressed\],\s*:active\s*\)/);
-      expect(part).toContain(":root:not([data-ui-pointer-modality])");
     }
   });
 

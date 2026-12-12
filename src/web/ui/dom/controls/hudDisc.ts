@@ -18,7 +18,7 @@ export type { HudDiscHitArea } from "../../../../ui/actions/hudDisc.ts";
 // its size token in base px times --ui-unit. Place it, alone or with neighbours, as an action of
 // an action group (actionGroup.ts), which owns its press area and spacing, or where the game puts
 // it, its press area then its box and any hit area (setHudDiscHitArea). The face takes the
-// theme's button slots (uiTheme.css) and controls.css's one focus fill, and optionally the game's
+// theme's button slots (uiTheme.css) and the keyboard focus ring, and optionally the game's
 // art under the icon; state changes only the face fill or image and the icon colour, never the
 // disc's geometry. The icon box holds the game's SVG or art, its ink centred on the face. With
 // pressedStrip the pressed face plays the game's sprite strip once, then holds its last frame.

@@ -121,47 +121,14 @@
   );
 }
 
-/* Inside the theme root, a press fills the frame's inside from the pressed slot, and keyboard
-   focus under the focus fill attribute from controls.css's focus fill: the frame keeps its edges
-   and drops its centre. A press shows over focus. A disabled frame keeps its own centre. */
+/* A pressed frame keeps its edges and fills the centre from the pressed slot.
+   Disabled frames keep their own centre. */
 :where(
   [data-ui-theme] button[data-ui-pressed]:not(:disabled, [aria-disabled="true"]) .ui-button-frame,
   [data-ui-theme] button[data-ui-pressed]:not(:disabled, [aria-disabled="true"]).ui-button-frame
 ) {
   border-image-slice: var(--ui-button-frame-state-slice);
   background-color: var(--ui-colour-button-pressed-face);
-}
-
-:where(
-  :root:not([data-ui-pointer-modality])
-    [data-ui-theme][data-ui-focus-fill]
-    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed], :active)
-    .ui-button-frame,
-  :root:not([data-ui-pointer-modality])
-    [data-ui-theme][data-ui-focus-fill]
-    button:focus-visible:not(
-      :disabled,
-      [aria-disabled="true"],
-      [data-ui-pressed],
-      :active
-    ).ui-button-frame,
-  :root:not([data-ui-pointer-modality])
-    [data-ui-theme]
-    [data-ui-focus-fill]
-    button:focus-visible:not(:disabled, [aria-disabled="true"], [data-ui-pressed], :active)
-    .ui-button-frame,
-  :root:not([data-ui-pointer-modality])
-    [data-ui-theme]
-    [data-ui-focus-fill]
-    button:focus-visible:not(
-      :disabled,
-      [aria-disabled="true"],
-      [data-ui-pressed],
-      :active
-    ).ui-button-frame
-) {
-  border-image-slice: var(--ui-button-frame-state-slice);
-  background-color: var(--ui-button-focus-fill, Highlight);
 }
 
 /* Content the game marks to move with the frame's lip: down --ui-button-frame-pressed-shift base

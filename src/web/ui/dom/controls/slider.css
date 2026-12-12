@@ -7,8 +7,7 @@
    a half rounding right. The game supplies --ui-slider-track-image and --ui-slider-fill-image
    (three-slices, one art pixel per unit, with the row's caps) and --ui-slider-thumb-image, and
    their -disabled-image variants and --ui-slider-thumb-pressed-image. Inside a theme root the row
-   takes the button state slots: a clear idle face, controls.css's focus fill slots and the
-   pressed and disabled slots, filling the row only. */
+   takes the idle, pressed and disabled button slots. */
 
 :where(.ui-slider-row) {
   align-content: start;
@@ -136,20 +135,10 @@
   background-image: var(--ui-slider-thumb-disabled-image, var(--ui-slider-thumb-image, none));
 }
 
-/* Row fills inside a theme root, the last matching state winning: idle, focus (under the focus
-   fill attribute, unless pressed), pressed, then refused. Keyboard focus rings the row with
-   controls.css's focus ring; a press never does. */
+/* The last matching fill wins. Keyboard focus uses the ring in controls.css. */
 :where([data-ui-theme] .ui-slider-row) {
   background-color: var(--ui-colour-button-face);
   color: var(--ui-colour-button-text);
-}
-
-:where(
-  [data-ui-theme][data-ui-focus-fill] .ui-slider-row:focus-visible:not([data-ui-pressed]),
-  [data-ui-theme] [data-ui-focus-fill] .ui-slider-row:focus-visible:not([data-ui-pressed])
-) {
-  background-color: var(--ui-button-focus-fill, Highlight);
-  color: var(--ui-button-focus-text, HighlightText);
 }
 
 :where([data-ui-theme] .ui-slider-row[data-ui-pressed]) {

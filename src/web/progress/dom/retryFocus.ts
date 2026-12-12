@@ -1,10 +1,4 @@
-import {
-  colourProperty,
-  FOCUS_FILL_ATTRIBUTE,
-  focusRingDepth,
-  focusRingShadow,
-  type UiColourRole,
-} from "../../../ui/uiTheme.ts";
+import { colourProperty, focusRingDepth, focusRingShadow } from "../../../ui/uiTheme.ts";
 
 // Keyboard focus draws the theme's focus ring around Retry, in the first band's colour where none
 // is set: the focusRing slot, else textPrimary, else Highlight. A press never draws one.
@@ -53,15 +47,7 @@ export function paintRetryFocus(
     if (forced.matches && !view.CSS.supports("forced-color-adjust", "none")) {
       return;
     }
-    // A press shows over focus. Focus fills the face only under the focus fill attribute.
-    const fill = pressed || button.closest(`[${FOCUS_FILL_ATTRIBUTE}]`) !== null;
-    // The uiTheme focus and pressed slots, where a game sets them. Otherwise reuse the caller's
-    // colour pair swapped, so the cue retains its text-to-face contrast.
-    const [faceSlot, textSlot]: [UiColourRole, UiColourRole] = pressed
-      ? ["buttonPressedFace", "buttonPressedText"]
-      : ["buttonFocusFace", "buttonFocusText"];
-    const slot = (role: UiColourRole, fallback: string) =>
-      `var(${colourProperty(role)}, ${fallback})`;
+    // A press swaps the caller's colours wherever the theme omits a pressed slot.
     const shadow = style.boxShadow;
     // Forced colours: system colours in every painted state, since forced-color-adjust none keeps
     // the author's palette otherwise, with a press swapping them and focus as a Highlight outline.
@@ -79,13 +65,13 @@ export function paintRetryFocus(
           ...(focused
             ? { "box-shadow": shadow === "" || shadow === "none" ? RING : `${RING}, ${shadow}` }
             : {}),
-          ...(fill
+          ...(pressed
             ? {
-                "background-color": slot(faceSlot, style.color),
-                color: slot(textSlot, style.backgroundColor),
+                "background-color": `var(${colourProperty("buttonPressedFace")}, ${style.color})`,
+                color: `var(${colourProperty("buttonPressedText")}, ${style.backgroundColor})`,
+                "text-decoration": "underline",
               }
             : {}),
-          ...(pressed ? { "text-decoration": "underline" } : {}),
         };
     const previous = Object.keys(properties).map((name) => ({
       name,

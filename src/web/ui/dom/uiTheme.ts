@@ -1,6 +1,5 @@
 import {
   colourProperties,
-  FOCUS_FILL_ATTRIBUTE,
   FOCUS_RING_INSET_ATTRIBUTE,
   type FocusRingBand,
   focusRingProperties,
@@ -22,8 +21,7 @@ import { writeLayoutProperties } from "./layoutProperties.ts";
 export const UI_THEME_ATTRIBUTE = "data-ui-theme";
 
 // Writes the given colour slots on root and marks it as the theme root. Slots left out keep their
-// current value. Set the slots on the theme root itself: it bridges the focus slots into
-// controls.css's opt-in focus fill there. Throws, before writing any, on an invalid slot.
+// current value. Throws before writing any property if a slot is invalid.
 export function setUiColours(colours: UiColours, root: HTMLElement): boolean {
   const changed = writeLayoutProperties(colourProperties(colours), root);
   const marked = !root.hasAttribute(UI_THEME_ATTRIBUTE);
@@ -69,16 +67,6 @@ export function setFocusRing(
   root: ElementCSSInlineStyle,
 ): boolean {
   return writeLayoutProperties(focusRingProperties(bands), root);
-}
-
-// Turns the focus fill on or off for root's controls (FOCUS_FILL_ATTRIBUTE), and returns whether
-// it changed.
-export function setFocusFill(enabled: boolean, root: Element): boolean {
-  if (root.hasAttribute(FOCUS_FILL_ATTRIBUTE) === enabled) {
-    return false;
-  }
-  root.toggleAttribute(FOCUS_FILL_ATTRIBUTE, enabled);
-  return true;
 }
 
 // Draws the focus ring of element's controls inside their edges, or outside again

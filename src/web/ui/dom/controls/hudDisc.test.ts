@@ -442,7 +442,7 @@ describe("a HUD disc in a theme root", () => {
     document.head.replaceChildren();
   });
 
-  it("takes no focus fill on the face and keeps its icon opaque where an icon button's dims", () => {
+  it("keeps the idle face and both icons opaque on keyboard focus", () => {
     for (const name of ["../uiTheme.css", "controls.css", "hudDisc.css"]) {
       const style = document.createElement("style");
       style.textContent = readFileSync(join(import.meta.dirname, name), "utf8");
@@ -450,8 +450,6 @@ describe("a HUD disc in a theme root", () => {
     }
     const root = document.createElement("div");
     root.setAttribute("data-ui-theme", "");
-    root.setAttribute("data-ui-focus-fill", "");
-    root.style.setProperty("--ui-button-focus-fill", "rgb(1, 2, 3)");
     document.body.append(root);
     const button = createButton(document, {
       appearance: { face: {} },
@@ -463,12 +461,12 @@ describe("a HUD disc in a theme root", () => {
     root.append(button.element, view.element);
     const icon = (face: HTMLElement) =>
       getComputedStyle(face.querySelector<HTMLElement>(':scope > [aria-hidden="true"]')!).opacity;
+    const idle = getComputedStyle(view.face).backgroundColor;
     button.element.focus();
-    expect(getComputedStyle(button.face).backgroundColor).toBe("rgb(1, 2, 3)");
-    expect(icon(button.face)).toBe("0.65");
+    expect(["", "1"]).toContain(icon(button.face));
     view.element.focus();
     expect(view.element.matches(":focus-visible")).toBe(true);
-    expect(getComputedStyle(view.face).backgroundColor).not.toBe("rgb(1, 2, 3)");
+    expect(getComputedStyle(view.face).backgroundColor).toBe(idle);
     expect(["", "1"]).toContain(icon(view.face));
   });
 });

@@ -1,8 +1,8 @@
 /* Opt-in HUD discs (hudDisc). Every rule matches through :where(), with zero specificity, so a
    game's component class always wins. Lengths are unitless base px at --ui-unit from the disc's
    size token; the icon's default ink comes from the theme's button text slots (uiTheme.css),
-   which puts no fill on the face, and the focus ring from controls.css, whose opt-in focus fill
-   skips the disc. A state changes only the face's fill or image and the icon's colour:
+   which puts no fill on the face, and the focus ring from controls.css. A state changes only
+   the face's fill or image and the icon's colour:
    the disc's box, face and icon box keep their geometry, and the press area is the action
    group's, or for a disc outside a group its box and hit extension. A game sets --ui-hud-disc-edge (base px, default 0) for an edge drawn in every state,
    in the frame slot, and --ui-hud-disc-image and its focus, pressed and disabled variants for art

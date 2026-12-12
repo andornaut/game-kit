@@ -71,8 +71,7 @@
 
 /* Copy takes the button slots and Reload, the primary, the primary slots. Press changes only the
    fill and text colour, and the lip moves. Keyboard focus draws the theme's focus ring outside the
-   border, by default in the screen's text colour, and under the focus fill attribute fills the
-   face from the focus slots, else its face and text swapped, unless pressed. */
+   border, by default in the screen's text colour. */
 .crash-button {
   --crash-action-face: var(--ui-colour-button-face, var(--crash-button-face));
   --crash-action-text: var(--ui-colour-button-text, var(--crash-background));
@@ -144,11 +143,6 @@
   pointer-events: none;
 }
 
-[data-ui-focus-fill] .crash-button:focus-visible:not(:active, [data-ui-pressed]) {
-  background-color: var(--ui-colour-button-focus-face, var(--crash-action-text));
-  color: var(--ui-colour-button-focus-text, var(--crash-action-face));
-}
-
 /* A touch press marks its button data-ui-pressed, since a touch shows no :active before it lifts. */
 .crash-button:is(:active, [data-ui-pressed]) {
   padding: 4px 20px 0;
@@ -180,16 +174,6 @@
   min-height: 44px;
   line-height: 44px;
   cursor: pointer;
-}
-
-/* Under the focus fill attribute keyboard focus fills the summary row, as it does a button, from
-   the focus slots, else the row's own text and backdrop swapped. */
-[data-ui-focus-fill] .crash-details summary:focus-visible:not(:active) {
-  background-color: var(
-    --ui-colour-button-focus-face,
-    var(--ui-colour-text-primary, var(--crash-text))
-  );
-  color: var(--ui-colour-button-focus-text, var(--ui-colour-card-face, var(--crash-background)));
 }
 
 @media (forced-colors: active) {

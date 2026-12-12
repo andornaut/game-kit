@@ -4,7 +4,7 @@
 // without 'unsafe-inline'), in the game's colours, which the screen sets as CSS variables. The
 // stylesheet takes the uiTheme text roles and colour slots set on the document root, else these
 // colours and its own type. It tracks the input modality from install and focuses Reload through
-// focusDefault (web/ui/dom/focusModality), so the focus fill and ring show only after keyboard
+// focusDefault (web/ui/dom/focusModality), so the focus ring shows only after keyboard
 // input and a touch device has nothing focused until a key is pressed. A
 // touch press marks its button data-ui-pressed until the touch lifts, cancels or moves off it,
 // since a touch shows no :active before it lifts.

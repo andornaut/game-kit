@@ -64,7 +64,6 @@ describe("crash.css", () => {
     "var(--ui-colour-button-face, var(--crash-button-face))",
     "var(--ui-colour-button-text, var(--crash-background))",
     "var(--ui-colour-button-pressed-face, var(--crash-action-face))",
-    "var(--ui-colour-button-focus-face, var(--crash-action-text))",
     "var(--ui-colour-button-primary-face, var(--ui-colour-button-face, var(--crash-button-face)))",
   ])("falls back from the slot in %s", (declaration) => {
     expect(flat).toContain(declaration);
@@ -90,9 +89,8 @@ describe("crash.css", () => {
   });
 
   // Keyboard focus rings the buttons and the summary row outside their edge, in the screen's text
-  // colour where no theme sets one, and forced colours as a Highlight outline. The focus fill is
-  // opt-in and never shows over a press, and a press never rings.
-  it("rings keyboard focus, fills it only under the focus fill, and rings no press", () => {
+  // colour where no theme sets one, and forced colours as a Highlight outline.
+  it("rings keyboard focus without filling the face and rings no press", () => {
     const rings = [
       ...flat.matchAll(
         /\.crash-button:focus-visible::after, \.crash-details summary:focus-visible::after \{([^{}]*)\}/g,
@@ -112,19 +110,9 @@ describe("crash.css", () => {
     );
     expect(forced).toContain(`outline: ${focusRingDepth()} solid Highlight;`);
     expect(flat).toContain("--ui-focus-ring-edge: 3px;");
-    const summary =
-      /\[data-ui-focus-fill\] \.crash-details summary:focus-visible:not\(:active\) \{([^{}]*)\}/.exec(
-        flat,
-      );
-    expect(summary?.[1]).toContain(
-      "background-color: var(--ui-colour-button-focus-face, var(--ui-colour-text-primary, var(--crash-text)))",
-    );
-    expect(flat).toContain(
-      "[data-ui-focus-fill] .crash-button:focus-visible:not(:active, [data-ui-pressed]) {",
-    );
     for (const [, selector, body] of flat.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
-      if (/background-color/.test(body ?? "") && /:focus-visible/.test(selector ?? "")) {
-        expect(selector).toContain("[data-ui-focus-fill]");
+      if (/:focus-visible/.test(selector ?? "")) {
+        expect(body).not.toContain("background-color:");
       }
       if (/:active|data-ui-pressed/.test(selector ?? "")) {
         expect(body).not.toMatch(/\boutline:(?! none)|--ui-focus-ring/);

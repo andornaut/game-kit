@@ -4,6 +4,17 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Keyboard focus (unreleased)
+
+Remove calls to `setFocusFill` from `runtime/web/ui/dom/uiTheme` and imports of
+`FOCUS_FILL_ATTRIBUTE` from `runtime/ui/uiTheme`. The Kit ignores `data-ui-focus-fill`.
+Keyboard focus uses the ring without repainting standard faces, dimming icons or
+swapping Retry colours. Keep `setFocusRing` and any HUD disc focus artwork.
+
+The theme still accepts `buttonFocusFace` and `buttonFocusText` as fallback colours
+for a pressed Close button. Set `buttonPressedFace` and `buttonPressedText`
+explicitly before dropping those fallbacks.
+
 ## Hosted dialogue and view lengths in 0.148.0
 
 - `runtime/web/ui/dom/dialoguePanel` removes `createDialoguePanel`, `DialoguePanelOptions`,

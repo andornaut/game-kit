@@ -5,7 +5,8 @@
 import { cssHex } from "../colour.ts";
 
 // Colour slots by role. Button slots cover each face state; press and selection change only the
-// fill and text colour, and keyboard focus adds the focus ring (focusRing) to its fill.
+// fill and text colour. The Close button also accepts buttonFocusFace and buttonFocusText
+// as pressed colour fallbacks. Keyboard focus uses the focus ring.
 export const UI_COLOUR_ROLES = [
   "accent",
   "buttonDisabledFace",
@@ -48,11 +49,6 @@ export interface TextStyle {
 }
 
 export type TextRoles = Readonly<Partial<Record<TextRole, TextStyle>>>;
-
-// The attribute, on the theme root or any nearer ancestor, that opts its controls into the focus
-// fill: keyboard focus then also fills a face from the focus slots, unless it is pressed. Without
-// it focus shows only as the focus ring.
-export const FOCUS_FILL_ATTRIBUTE = "data-ui-focus-fill";
 
 // The attribute, on any ancestor of a control such as a scroller that clips its overflow, that
 // draws the focus ring's bands inside the control's edge instead of outside it, so the clip never
