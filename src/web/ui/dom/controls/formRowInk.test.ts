@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createFormRow, createFormRows } from "./formRow.ts";
-import { measureFormRowPaint } from "./formRowInk.ts";
+import { balanceFormRowLeading, measureFormRowPaint } from "./formRowInk.ts";
+import { placedDividers } from "./placedRows.ts";
 
 const rule = { holdMs: 500, slopPx: 5 };
 const FACE = { ascent: 0.8, descent: 0.2 } as const;
@@ -56,8 +57,7 @@ function measure() {
 }
 
 // A switch row with a two-line note, its text at 10 px on 16 px lines, at 2 CSS px per unit.
-function switchRow() {
-  const rows = createFormRows(document, { columnGap: 8, height: 48 });
+function switchRow(rows = createFormRows(document, { columnGap: 8, height: 48 })) {
   const row = createFormRow(document, {
     getAction: () => null,
     getState: () => ({ checked: true, value: "On" }),
@@ -156,11 +156,11 @@ describe("measureFormRowPaint", () => {
     placeBox(secondGlyph, 158, 4);
     const { context } = measure();
     const plain = { fontFace: FACE, measure: context, unit: 2 };
-    const optIn = { ...plain, balanceLeading: true };
+    const fit = () => balanceFormRowLeading(plain, 25, [row]).paints[0]!;
     const property = "--ui-form-leading-offset-px";
     expect(measureFormRowPaint(plain, row).painted).toEqual({ bottom: 32, top: 0 });
     expect(measureFormRowPaint(plain, row).ink).not.toHaveProperty("leadingOffsetPx");
-    const paint = measureFormRowPaint(optIn, row);
+    const paint = fit();
     // With the second glyph, the leading bounds are [0, 62). The fixed value is
     // [20, 63). Shifting 17 gives [17, 79), which is already the union.
     expect(paint.ink.leadingOffsetPx).toBeCloseTo(17, 5);
@@ -173,17 +173,53 @@ describe("measureFormRowPaint", () => {
       const offset = Math.round(Number(row.element.style.getPropertyValue(property)));
       return { ...unshiftedBox, y: unshiftedBox.y + offset };
     });
-    expect(measureFormRowPaint(optIn, row)).toEqual(paint);
+    expect(fit()).toEqual(paint);
     expect(Number(row.element.style.getPropertyValue(property))).toBeCloseTo(17, 5);
 
     placeBox(row.element, 100, 100);
-    const taller = measureFormRowPaint(optIn, row);
+    const taller = fit();
     expect(taller.ink.leadingOffsetPx).toBeCloseTo(19, 5);
     expect(taller.painted).toEqual({ bottom: 41, top: 9 });
     expect(taller.valueHeight).toBe(25);
     row.setInkSpacing(measureFormRowPaint(plain, row).ink);
     expect(row.element.style.getPropertyValue(property)).toBe("");
     expect(row.element.hasAttribute("data-ui-form-leading-balance")).toBe(false);
+  });
+
+  it("constrains adjacent offsets at final compact placement and protects fixed divider sides", () => {
+    const list = createFormRows(document, { columnGap: 8, height: 48 });
+    const first = switchRow(list);
+    const second = switchRow(list);
+    list.element.setAttribute("data-ui-form-projected", "");
+    list.element.setAttribute("data-ui-form-spacing", "");
+    const { context } = measure();
+    const ink = { fontFace: FACE, measure: context, unit: 1 };
+    // First leading [113,159), value [120,163). Second leading [183,229), value [190,233).
+    placeBox(second.label, 180, 16);
+    placeBox(second.note, 200, 32);
+    placeBox(second.switch!, 190, 32);
+    placeBox(second.state, 220, 16);
+    placeBox(second.value, 190, 50);
+    placeBox(second.element, 170, 80);
+    const fits = (gap: number) => balanceFormRowLeading(ink, gap, [first, second]);
+    const compact = fits(20);
+    expect(compact.requiredClearanceFeasible).toBe(true);
+    // First can only use 8 px of its independent 17 px shift. Its bottom touches
+    // the allowed end edge at 167, with the second leading starting at 187.
+    expect(compact.paints.map(({ ink }) => ink.leadingOffsetPx)).toEqual([8, 4]);
+    const strict = fits(28);
+    expect(strict.requiredClearanceFeasible).toBe(false);
+    expect(strict.paints).toEqual(compact.paints);
+
+    const divider = document.createElement("span");
+    list.element.append(divider);
+    placeBox(divider, 174, 1);
+    placedDividers.set(second.element, divider);
+    const divided = fits(20);
+    expect(divided.requiredClearanceFeasible).toBe(false);
+    // The fixed first value leaves 11 px to the rule. Preserve those 11 and the
+    // second side's full baseline clearance while allowing the second row to balance.
+    expect(divided.paints.map(({ ink }) => ink.leadingOffsetPx)).toEqual([4, 4]);
   });
 
   it("refuses a unit that is not positive", () => {

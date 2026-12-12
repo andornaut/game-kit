@@ -30,6 +30,7 @@ import {
   SWITCH_GLYPH_ATTRIBUTE,
   SWITCH_GLYPH_CLASS,
 } from "./formRow.ts";
+import { placedDividers } from "./placedRows.ts";
 
 // The kit cue's functions, passed through as spies, so a test can prove a row never calls them.
 vi.mock("../refusalCue.ts", async (importOriginal) => {
@@ -175,9 +176,11 @@ describe("createFormRows", () => {
     expect(row.element.hasAttribute("data-ui-form-icon-ink")).toBe(false);
     const divider = rows.element.querySelector(".ui-form-row-divider");
     expect(divider?.getAttribute("aria-hidden")).toBe("true");
+    expect(placedDividers.get(second.element)).toBe(divider);
     second.element.hidden = true;
     rows.place(context, [row, second]);
     expect(rows.element.querySelector(".ui-form-row-divider")).toBeNull();
+    expect(placedDividers.has(second.element)).toBe(false);
     row.dispose();
     second.dispose();
   });

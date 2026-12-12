@@ -12,7 +12,7 @@ import { textRoleClass } from "../../../../ui/uiTheme.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import { type ButtonOptions, type ButtonState, type ButtonView, createButton } from "./button.ts";
-import { placedBoxes, rowHooks } from "./placedRows.ts";
+import { placedBoxes, placedDividers, rowHooks } from "./placedRows.ts";
 
 // The HTML form rows (formRow.css): a list element whose grid columns its rows share, and rows
 // that are each one standard button (button.ts), so the whole row is the press target with the
@@ -149,9 +149,9 @@ export function createFormRows(
           : { lane: { ...(artPixel === undefined ? {} : { artPixel }), project, units: lane } }),
       });
     });
-    const nextDividers = placed.rows.flatMap(({ dividerBefore }) => {
+    const rules = placed.rows.map(({ dividerBefore }) => {
       if (dividerBefore === undefined) {
-        return [];
+        return undefined;
       }
       const divider = document.createElement("span");
       divider.className = "ui-form-row-divider";
@@ -165,23 +165,28 @@ export function createFormRows(
         },
         divider,
       );
-      return [divider];
+      return divider;
     });
     return {
       result: { placed, units },
       write() {
         writeLayoutProperties(tracks, element);
         dividers.forEach((divider) => divider.remove());
-        dividers = nextDividers;
+        dividers = rules.filter((rule) => rule !== undefined);
         element.toggleAttribute(FORM_ROWS_DIVIDERS_ATTRIBUTE, dividers.length > 0);
         element.append(...dividers);
         element.setAttribute(FORM_ROWS_PROJECTED_ATTRIBUTE, "");
         for (const row of rows) {
           placedBoxes.delete(row.element);
+          placedDividers.delete(row.element);
         }
         shown.forEach((row, i) => {
           if (!headings.has(row.element)) {
             placedBoxes.set(row.element, placed.rows[i]!.row);
+          }
+          const divider = rules[i];
+          if (divider !== undefined) {
+            placedDividers.set(row.element, divider);
           }
           row.element.toggleAttribute(
             FORM_ROW_MEASURED_VALUE_ATTRIBUTE,
