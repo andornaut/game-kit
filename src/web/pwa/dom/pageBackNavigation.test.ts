@@ -6,7 +6,6 @@ import {
   currentPageBackNavigation,
   interceptPageBack,
   type PageBackHost,
-  type PlatformBackExit,
   routePageBack,
 } from "./pageBackNavigation.ts";
 
@@ -63,13 +62,11 @@ function transition(type: "pagehide" | "pageshow", persisted: boolean): Event {
 
 function setup(page: FakePage, options: { firefoxAndroidApp?: "guard" | "skip" } = {}) {
   const onBack = vi.fn();
-  const release = vi.fn();
-  const bindExit = vi.fn<(exit: PlatformBackExit) => () => void>(() => release);
   const navigation = createPageBackNavigation(
-    { bindExit, onBack, stateKey: "gameBack", ...options },
+    { onBack, stateKey: "gameBack", ...options },
     page as unknown as PageBackHost,
   );
-  return { bindExit, navigation, onBack, release };
+  return { navigation, onBack };
 }
 
 describe("createPageBackNavigation", () => {
@@ -184,13 +181,11 @@ describe("createPageBackNavigation", () => {
     expect(navigation).not.toBe(relaunched);
   });
 
-  it("binds the guard's departure before enabling it and leaves through it", async () => {
+  it("leaves through the returned guard", async () => {
     const page = new FakePage();
-    const { bindExit, navigation } = setup(page);
-    const exit = bindExit.mock.calls[0]?.[0];
-    expect(exit?.canLeave()).toBe(true);
+    const { navigation } = setup(page);
     expect(navigation.canLeave()).toBe(true);
-    expect(await exit?.leave()).toBe(true);
+    expect(await navigation.leave()).toBe(true);
     expect(page.closed).toBe(true);
   });
 
@@ -226,11 +221,10 @@ describe("createPageBackNavigation", () => {
   it("disposes on a non-persisted pagehide, removing both listeners, and again does nothing", () => {
     const page = new FakePage();
     const removed = vi.spyOn(page, "removeEventListener");
-    const { navigation, release } = setup(page);
+    const { navigation } = setup(page);
     page.dispatchEvent(transition("pagehide", true));
-    expect(release).not.toHaveBeenCalled();
+    expect(page.latest()?.destroyed).toBe(false);
     page.dispatchEvent(transition("pagehide", false));
-    expect(release).toHaveBeenCalledOnce();
     expect(page.latest()?.destroyed).toBe(true);
     expect(removed.mock.calls.map(([type]) => type)).toEqual(
       expect.arrayContaining(["pagehide", "pageshow"]),
@@ -240,7 +234,6 @@ describe("createPageBackNavigation", () => {
     page.dispatchEvent(transition("pageshow", true));
     navigation.setEnabled(true);
     expect(page.watchers).toHaveLength(1);
-    expect(release).toHaveBeenCalledOnce();
     expect(navigation.canLeave()).toBe(false);
   });
 
@@ -248,14 +241,13 @@ describe("createPageBackNavigation", () => {
     const page = new FakePage();
     const first = setup(page);
     const second = setup(page);
-    expect(first.release).toHaveBeenCalledOnce();
     expect(page.watchers[0]?.destroyed).toBe(true);
     expect(page.latest()?.destroyed).toBe(false);
 
     first.navigation.dispose();
-    expect(second.release).not.toHaveBeenCalled();
+    expect(second.navigation.canLeave()).toBe(true);
     page.dispatchEvent(transition("pagehide", false));
-    expect(second.release).toHaveBeenCalledOnce();
+    expect(second.navigation.canLeave()).toBe(false);
   });
 
   it("skips Firefox for Android's installed app only when asked", async () => {
@@ -264,14 +256,12 @@ describe("createPageBackNavigation", () => {
     const skip = setup(skipped, { firefoxAndroidApp: "skip" });
     expect(skipped.order).toContain("media");
     expect({
-      bound: skip.bindExit.mock.calls.length,
       canLeave: skip.navigation.canLeave(),
       exitOffered: skip.navigation.exitOffered,
       guarded: skip.navigation.guarded,
       left: await skip.navigation.leave(),
       listeners: added.mock.calls.length,
     }).toEqual({
-      bound: 0,
       canLeave: false,
       exitOffered: false,
       guarded: false,
@@ -284,7 +274,6 @@ describe("createPageBackNavigation", () => {
     const guardedAdded = vi.spyOn(guarded, "addEventListener");
     const kept = setup(guarded);
     expect(kept.navigation.guarded).toBe(true);
-    expect(kept.bindExit).toHaveBeenCalledOnce();
     expect(guarded.watchers).toHaveLength(0);
     expect(guardedAdded.mock.calls.map(([type]) => type)).toEqual(
       expect.arrayContaining(["pagehide", "pageshow", "pointerup"]),

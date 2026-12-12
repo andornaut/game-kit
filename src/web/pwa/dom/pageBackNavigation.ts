@@ -35,11 +35,6 @@ export type PageBackHost = AppCloseHost &
 
 export interface PageBackNavigationOptions {
   /**
-   * Called once with the guard's departure when the guard is built, before it is enabled. The
-   * function it returns runs first at disposal. Not called where no guard is built.
-   */
-  readonly bindExit?: (exit: PlatformBackExit) => () => void;
-  /**
    * In Firefox for Android's installed app (isFirefoxAndroidApp): "guard" (the default) builds
    * the guard as anywhere else; "skip" builds no guard and adds no listeners, so the browser
    * keeps its own Back. Exit eligibility is read either way.
@@ -135,7 +130,7 @@ const persisted = (event: Event) => (event as Partial<PageTransitionEvent>).pers
 // while setEnabled's last value is true. A non-persisted pagehide disposes it.
 // An earlier live page navigation for the same host and stateKey is disposed first.
 export function createPageBackNavigation(
-  { bindExit, firefoxAndroidApp = "guard", onBack, stateKey }: PageBackNavigationOptions,
+  { firefoxAndroidApp = "guard", onBack, stateKey }: PageBackNavigationOptions,
   host: PageBackHost,
 ): PageBackNavigation {
   let perHost = live.get(host);
@@ -152,7 +147,7 @@ export function createPageBackNavigation(
     firefoxAndroidApp === "skip" &&
     isFirefoxAndroidApp(userAgent, (query) => host.matchMedia(query).matches);
 
-  // Built before any listener of the page navigation's own, and bound before it is enabled.
+  // Build the guard before installing its page lifecycle listeners.
   const guard: BackNavigationGuard | undefined = skip
     ? undefined
     : createBackNavigationGuard(
@@ -165,10 +160,6 @@ export function createPageBackNavigation(
         },
         host,
       );
-  const release =
-    guard === undefined
-      ? undefined
-      : bindExit?.({ canLeave: () => guard.canLeave(), leave: () => guard.leave() });
   let disposed = false;
   let wanted = true;
 
@@ -198,11 +189,7 @@ export function createPageBackNavigation(
       }
       host.removeEventListener("pagehide", onPageHide);
       host.removeEventListener("pageshow", onPageShow);
-      try {
-        release?.();
-      } finally {
-        guard.dispose();
-      }
+      guard.dispose();
     },
     exitOffered,
     guarded: guard !== undefined,
