@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Keyboard focus (unreleased)
+## Keyboard focus in 0.149.0
 
 Remove calls to `setFocusFill` from `runtime/web/ui/dom/uiTheme` and imports of
 `FOCUS_FILL_ATTRIBUTE` from `runtime/ui/uiTheme`. The Kit ignores `data-ui-focus-fill`.
