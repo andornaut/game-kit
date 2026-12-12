@@ -26,7 +26,7 @@ export const PROGRESS_BAR_PROPERTIES = {
 
 // pending: unknown total, the segment travels; determinate: a measured share; complete: full
 // for the full hold, then fading out over the fade, then idle; idle: hidden.
-export type ProgressBarState = "complete" | "determinate" | "idle" | "pending";
+type ProgressBarState = "complete" | "determinate" | "idle" | "pending";
 
 // progressBar.css's animation of a complete bar, which spans the full hold and the fade.
 const COMPLETE_ANIMATION = "progress-bar-complete";
