@@ -353,6 +353,8 @@ frame.layout(
 const session = frame.open({ close: dismiss, focus: restart.element, input: gate, layer });
 ```
 
+Group dialog-wide actions in one pinned `parts.footer.actions` group. Keep field and item controls beside their content in the scrollable body. Supply face sizes from padded labels and leave the action axis automatic. The group uses one row when the faces and standard gaps fit, with the primary action rightmost in the ordinary footer layout. At narrower widths it stacks the actions. Verify the rendered minimum targets and focus order at both widths. If a single action exceeds the footer width, remeasure its wrapped label or choose a wider card within the viewport.
+
 ### Pages, untitled frames and projection
 
 Each addition is opt-in. A frame that uses none of them is placed and opened as before.
