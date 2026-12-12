@@ -6,6 +6,7 @@ import {
   type LoadingAttempt,
   type LoadingAttemptState,
   LoadingCancellationError,
+  requiredAttempt,
   type RequiredLoadingResource,
 } from "./loadingAttempts.ts";
 
@@ -279,6 +280,123 @@ describe("loading cancellation ownership", () => {
     await task;
     expect(attempts.state.kind).toBe("disposed");
     expect(onReady).not.toHaveBeenCalled();
+  });
+});
+
+describe("requiredAttempt", () => {
+  it("reads live state and gates only success until the caller invalidates", async () => {
+    const required = createRequiredLoading();
+    const load = vi.fn().mockRejectedValueOnce(new Error("missing")).mockResolvedValue(undefined);
+    const attempts = createLoadingAttempts({ load, onState: required.invalidate });
+    let visible = false;
+    const ready = vi.fn(() => visible);
+    const item = requiredAttempt({ ready }, attempts);
+    const release = required.observe(item);
+    expect(required.state.kind).toBe("loading");
+    expect(load).not.toHaveBeenCalled();
+    const initial = attempts.start();
+    expect(item.status()).toBe("loading");
+    await initial;
+    expect(required.state.kind).toBe("failed");
+    expect(ready).not.toHaveBeenCalled();
+    const retry = required.retry();
+    expect(required.retry()).toBe(retry);
+    expect(attempts.state.kind).toBe("loading");
+    await attempts.retry();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(requiredAttempt({}, attempts).status()).toBe("ready");
+    expect(required.state.kind).toBe("loading");
+    const enter = vi.fn();
+    required.wait(enter);
+    visible = true;
+    expect(enter).not.toHaveBeenCalled();
+    required.invalidate();
+    await retry;
+    expect(enter).toHaveBeenCalledOnce();
+    release();
+    expect(attempts.state.kind).toBe("ready");
+  });
+
+  it("holds entry through handoff until the first visible frame releases the successor", async () => {
+    const required = createRequiredLoading();
+    const entry = createLoadingAttempts({ load: vi.fn(), onState: required.invalidate });
+    const boot = createLoadingAttempts({ load: vi.fn(), onState: required.invalidate });
+    let handedOff = false;
+    required.observe(requiredAttempt({ ready: () => handedOff }, entry));
+    const enter = vi.fn();
+    required.wait(enter);
+    await entry.start();
+    const release = required.observe(requiredAttempt({ ready: () => false }, boot));
+    handedOff = true;
+    required.invalidate();
+    await boot.start();
+    expect(enter).not.toHaveBeenCalled();
+    release();
+    expect(enter).toHaveBeenCalledOnce();
+    expect(boot.state.kind).toBe("ready");
+  });
+
+  it("keeps disposal explicit and ignores stale completion under either policy", async () => {
+    const work = pending();
+    const ready = vi.fn(() => true);
+    const onState = vi.fn();
+    const attempts = createLoadingAttempts({ load: () => work.promise, onState });
+    const held = requiredAttempt({ ready }, attempts);
+    const released = requiredAttempt({ disposed: "ready", ready }, attempts);
+    const required = createRequiredLoading([released]);
+    const start = attempts.start();
+    await Promise.resolve();
+    attempts.dispose();
+    expect(required.state.kind).toBe("loading");
+    required.invalidate();
+    expect(required.state.kind).toBe("ready");
+    work.resolve();
+    await start;
+    expect(held.status()).toBe("loading");
+    expect(released.status()).toBe("ready");
+    expect(onState).toHaveBeenCalledOnce();
+    expect(ready).not.toHaveBeenCalled();
+  });
+
+  it("forwards a custom navigation promise unchanged and coalesces registry Retry until teardown", async () => {
+    const navigation = pending();
+    const load = vi.fn().mockRejectedValue(new Error("entry"));
+    const attempts = createLoadingAttempts({ load, onState: vi.fn() });
+    await attempts.start();
+    const retry = vi.fn(() => navigation.promise);
+    const item = requiredAttempt({ retry }, attempts);
+    const forward = vi.spyOn(item, "retry");
+    const required = createRequiredLoading([item]);
+    const flight = required.retry();
+    await Promise.resolve();
+    expect(required.retry()).toBe(flight);
+    expect(retry).toHaveBeenCalledOnce();
+    expect(forward.mock.results[0]?.value).toBe(navigation.promise);
+    expect(load).toHaveBeenCalledOnce();
+    required.dispose();
+    await flight;
+    navigation.resolve();
+    await navigation.promise;
+    expect(required.state.kind).toBe("disposed");
+  });
+
+  it("keeps a void recovery pending until explicit invalidation", async () => {
+    const attempts = createLoadingAttempts({
+      load: () => {
+        throw new Error("entry");
+      },
+      onState: vi.fn(),
+    });
+    await attempts.start();
+    const retry = vi.fn<() => void>();
+    const required = createRequiredLoading([requiredAttempt({ retry }, attempts)]);
+    const flight = required.retry();
+    await Promise.resolve();
+    expect(required.retry()).toBe(flight);
+    expect(retry).toHaveBeenCalledOnce();
+    required.invalidate();
+    await flight;
+    expect(required.state.kind).toBe("failed");
   });
 });
 

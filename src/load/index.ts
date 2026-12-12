@@ -5,6 +5,7 @@ export {
   createLoadingAttempts,
   LOADING_FAILURE_TEXT,
   type LoadingAttemptState,
+  requiredAttempt,
   type RequiredLoading,
   type RequiredLoadingResource,
 } from "./loadingAttempts.ts";

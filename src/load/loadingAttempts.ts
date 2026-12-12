@@ -190,6 +190,31 @@ export interface RequiredLoadingResource {
   status(): "failed" | "loading" | "ready";
 }
 
+// A live status adapter. The caller owns observation, invalidation, start and disposal.
+// Preserve a void retry: the registry waits for an explicit change while it still reports failed.
+export function requiredAttempt(
+  options: {
+    readonly disposed?: "loading" | "ready";
+    readonly ready?: () => boolean;
+    readonly retry?: RequiredLoadingResource["retry"];
+  },
+  attempts: LoadingAttempts,
+): RequiredLoadingResource {
+  return {
+    retry: options.retry ?? (() => attempts.retry()),
+    status() {
+      const { kind } = attempts.state;
+      if (kind === "failed") {
+        return "failed";
+      }
+      if (kind === "disposed") {
+        return options.disposed ?? "loading";
+      }
+      return kind === "ready" && (options.ready?.() ?? true) ? "ready" : "loading";
+    },
+  };
+}
+
 export interface RequiredLoading {
   readonly state: LoadingAttemptState;
   dispose(): void;

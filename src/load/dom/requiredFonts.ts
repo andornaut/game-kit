@@ -3,7 +3,7 @@
 // requiredStylesheetFont validates a face that a document stylesheet's @font-face rule declares.
 // Neither has a change signal of its own in RequiredLoadingResource, so each adds onStatus, whose
 // listener the caller points at the registry's invalidate.
-import { createLoadingAttempts, type RequiredLoadingResource } from "../index.ts";
+import { createLoadingAttempts, requiredAttempt, type RequiredLoadingResource } from "../index.ts";
 
 export interface RequiredFont extends RequiredLoadingResource {
   // Calls listener after status() may have changed. The returned function unsubscribes it, after
@@ -286,9 +286,6 @@ export function requiredStylesheetFont(
     },
     retry: () => attempts.retry(),
     start: () => attempts.start(),
-    status() {
-      const { kind } = attempts.state;
-      return kind === "ready" ? "ready" : kind === "failed" ? "failed" : "loading";
-    },
+    status: requiredAttempt({}, attempts).status,
   };
 }
