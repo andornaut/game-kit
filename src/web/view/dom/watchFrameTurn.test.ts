@@ -2,7 +2,30 @@ import { describe, expect, it } from "vitest";
 
 import type { FrameTurn } from "../../../view/pagePoint.ts";
 import { FRAME_TURN_ATTRIBUTE, type GameOrientation, turnedFrameQuery } from "../frameTurn.ts";
-import { type FrameTurnHost, lockGameOrientation, watchFrameTurn } from "./watchFrameTurn.ts";
+import {
+  type FrameTurnHost,
+  lockGameOrientation,
+  readFrameTurn,
+  watchFrameTurn,
+} from "./watchFrameTurn.ts";
+
+describe("readFrameTurn", () => {
+  it.each<[string | null, FrameTurn]>([
+    ["90", 90],
+    ["-90", -90],
+    ["180", 0],
+    [null, 0],
+  ])("reads %s as %s", (value, turn) => {
+    const root = {
+      getAttribute: (name: string) => (name === FRAME_TURN_ATTRIBUTE ? value : null),
+    };
+    expect(readFrameTurn(root)).toBe(turn);
+  });
+
+  it("reads an absent root as unturned", () => {
+    expect(readFrameTurn(undefined)).toBe(0);
+  });
+});
 
 // A window whose media query and screen orientation the test sets, firing change on each.
 function fakeHost(matches: boolean, type: string | undefined) {

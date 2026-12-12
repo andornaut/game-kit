@@ -8,6 +8,10 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 - Removed the unused batch text-fit diagnostics `overflowingTexts` and `fitOverflow`, along with their `TextRole` and `TextOverflow` types. `runtime/text/overflow` still provides `overflowOf` for reporting overflow from measured text.
 
+## Frame-turn reader in 0.136.0
+
+- Use `readFrameTurn(document.documentElement)` from `runtime/web/view/dom/watchFrameTurn` to read the turn marked by the watcher. It returns zero for an absent root or an unrecognised marker.
+
 ## Update offer held until loading finishes in 0.135.0
 
 Adopt 0.134.0 first or in the same commit.

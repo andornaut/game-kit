@@ -9,6 +9,12 @@ import {
   turnedFrameQuery,
 } from "../index.ts";
 
+// Reads the turn that watchFrameTurn marked on the document root.
+export function readFrameTurn(root: Pick<Element, "getAttribute"> | undefined): FrameTurn {
+  const turn = root?.getAttribute(FRAME_TURN_ATTRIBUTE);
+  return turn === "90" ? 90 : turn === "-90" ? -90 : 0;
+}
+
 // The parts of window watchFrameTurn reads, so tests can pass a fake.
 export interface FrameTurnHost {
   readonly document: {
