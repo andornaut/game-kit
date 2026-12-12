@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Air map exports (unreleased)
+## Air map exports in 0.144.0
 
 `runtime/terrain/airMap` removes three functions.
 
