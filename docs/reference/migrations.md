@@ -4,6 +4,19 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Placed switch row balance in 0.141.0
+
+Call `balanceFormRowLeading(context, rowGap, rows)` from
+`runtime/web/ui/dom/formRowInk` after final list placement and any compaction.
+Pass the fitted logical gap and all visible switch rows in order. Apply the
+returned `leadingOffsetPx` alongside each row’s existing ink insets, clearing
+the old offset when omitted. Keep the unshifted paint measurements as layout
+inputs. The offset moves the icon and label group together.
+
+`requiredClearanceFeasible` reports whether measured clearance can meet the
+requested gap and divider clearance at that placement. If false, check the
+layout separately. The solver preserves baseline clearance where feasible.
+
 ## Legacy Back state helpers in 0.140.0
 
 Removed `BACK_GUARD_GESTURES`, `backGuardState` and `isBackGuardState`.
