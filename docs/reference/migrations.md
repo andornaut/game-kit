@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Frame-turn export retirement in 0.137.0
+
+Replace imports from `runtime/web/view/frameTurn` with
+`readFrameTurn(document.documentElement)` from `runtime/web/view/dom/watchFrameTurn`.
+The reader returns the turn marked by the watcher and defaults to zero.
+
 ## Standard control focus in 0.136.0
 
 - The shared standard-control ring is hidden during presses and after pointer or touch input, even if the browser keeps the control focused. The document's modality tracker clears the pointer marker on keyboard input. Focus, activation and restoration continue through the existing controls.

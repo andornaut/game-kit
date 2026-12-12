@@ -43,7 +43,7 @@
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   },
-  "version": "0.136.0",
+  "version": "0.137.0",
   "peerDependencies": {
     "@cloudflare/config": "^1.0.0",
     "@cloudflare/vite-plugin": "^2.0.1",
@@ -268,7 +268,6 @@
     "./runtime/web/ui/dom/viewUnits": "./src/web/ui/dom/viewUnits.ts",
     "./runtime/web/view/dom/frameAxes": "./src/web/view/dom/frameAxes.ts",
     "./runtime/web/view/dom/watchFrameTurn": "./src/web/view/dom/watchFrameTurn.ts",
-    "./runtime/web/view/frameTurn": "./src/web/view/frameTurn.ts",
     "./runtime/web/view/frameTurnLandscapeGame.css": "./src/web/view/frameTurnLandscapeGame.css",
     "./runtime/web/view/frameTurnPortraitGame.css": "./src/web/view/frameTurnPortraitGame.css",
     "./runtime/web/view/graphicsStatus": "./src/web/ui/dom/graphicsStatus.ts",

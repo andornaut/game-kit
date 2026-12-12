@@ -114,7 +114,7 @@ assert.deepEqual(Object.keys(storageModule), ['memoryStorage']);
 import { findTraversal } from '@andornaut/game-kit/runtime/terrain/traversal';
 import { beginCrumblingStep, endCrumblingStep } from '@andornaut/game-kit/runtime/terrain/crumbling';
 import { renderPolicy } from '@andornaut/game-kit/build/securityHeaders';
-import { frameTurnFor } from '@andornaut/game-kit/runtime/web/view/frameTurn';
+import { readFrameTurn } from '@andornaut/game-kit/runtime/web/view/dom/watchFrameTurn';
 import { mountGraphicsStatus, readGraphicsStatus } from '@andornaut/game-kit/runtime/web/view/graphicsStatus';
 assert.equal(typeof mountGraphicsStatus, 'function');
 assert.deepEqual(readGraphicsStatus(null), { acceleration: 'unknown', api: 'unknown' });
@@ -247,7 +247,10 @@ assert.throws(() => import.meta.resolve('@andornaut/game-kit/web/crash/dom/crash
 });
 assert.equal(clamp(0,1,2), 1);
 assert.equal(renderPolicy({'default-src': ["'self'"]}), "default-src 'self'");
-assert.equal(frameTurnFor('landscape', true, 'portrait-secondary'), -90);
+assert.equal(readFrameTurn({ getAttribute: () => '-90' }), -90);
+assert.throws(() => import.meta.resolve('@andornaut/game-kit/runtime/web/view/frameTurn'), {
+  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
+});
 const { edgeOffsets } = await import('@andornaut/game-kit/runtime/view/playView');
 const { NOTCHED_PHONE } = await import('@andornaut/game-kit/test/layoutViews');
 const runtimeViews = await import('@andornaut/game-kit/runtime/web/view/layoutViews');
