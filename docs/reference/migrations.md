@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Legacy Back state helpers in 0.140.0
+
+Removed `BACK_GUARD_GESTURES`, `backGuardState` and `isBackGuardState`.
+Use the page Back controller to own navigation. It manages its own history
+entries and input listeners.
+
 ## Page Back controller in 0.139.0
 
 Replace direct imports from `runtime/web/pwa/dom/backNavigation` with
