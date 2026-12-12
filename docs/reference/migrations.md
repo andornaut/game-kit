@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Close press colours in 0.151.0
+
+Replace `buttonFocusFace` and `buttonFocusText` with `buttonPressedFace` and
+`buttonPressedText` for custom pressed Close colours. The CSS aliases
+`--ui-button-focus-fill` and `--ui-button-focus-text` are removed. Close uses
+`Highlight` and `HighlightText` when explicit pressed colours are absent.
+
 ## Landing page, build and test exports in 0.150.0
 
 ### Build and test modules

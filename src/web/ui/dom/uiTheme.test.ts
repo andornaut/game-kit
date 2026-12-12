@@ -129,11 +129,7 @@ describe("uiTheme.css", () => {
     }
   });
 
-  it("keeps the Close press fallback slots and never dips a disabled face", () => {
-    expect(css).toContain("--ui-button-focus-fill: var(--ui-colour-button-focus-face, Highlight)");
-    expect(css).toContain(
-      "--ui-button-focus-text: var(--ui-colour-button-focus-text, HighlightText)",
-    );
+  it("leaves keyboard focus to the controls and never dips a disabled face", () => {
     expect(css).not.toContain(":focus");
     const disabled = /:disabled[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(disabled).toContain("translate: none");

@@ -96,11 +96,9 @@ describe("closeButton.css", () => {
       css,
     );
     expect(pressed?.[1]?.replace(/\s+/g, " ")).toContain(
-      "background-color: var(--ui-colour-button-pressed-face, var(--ui-button-focus-fill, Highlight));",
+      "background-color: var(--ui-colour-button-pressed-face, Highlight);",
     );
-    expect(pressed?.[1]).toContain(
-      "var(--ui-colour-button-pressed-text, var(--ui-button-focus-text, HighlightText))",
-    );
+    expect(pressed?.[1]).toContain("var(--ui-colour-button-pressed-text, HighlightText)");
     const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
     expect(forced).not.toContain(":focus-visible");
     expect(forced).toMatch(

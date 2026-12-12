@@ -80,8 +80,8 @@
 }
 
 :where(.ui-close-button[data-ui-pressed] > .ui-close-face) {
-  background-color: var(--ui-colour-button-pressed-face, var(--ui-button-focus-fill, Highlight));
-  color: var(--ui-colour-button-pressed-text, var(--ui-button-focus-text, HighlightText));
+  background-color: var(--ui-colour-button-pressed-face, Highlight);
+  color: var(--ui-colour-button-pressed-text, HighlightText);
 }
 
 :where(.ui-close-button:is(:disabled, [aria-disabled="true"]) > .ui-close-face) {

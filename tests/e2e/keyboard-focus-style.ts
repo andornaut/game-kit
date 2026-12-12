@@ -48,7 +48,7 @@ const partsCss = `
     --ui-hud-disc-ring-inset: 3; --ui-hud-disc-rim-colour: #ff00ff;
     --ui-hud-disc-focus-rim-colour: #00ffff; --ui-hud-disc-pressed-rim-colour: #ff8000; }
 `;
-// A close button in a theme root with distinct focus, pressed and disabled slots.
+// A close button in a theme root with distinct pressed and disabled slots.
 const closeMarkup = `<!doctype html>
   <link rel="stylesheet" href="/src/web/ui/dom/uiTheme.css?direct">
   <link rel="stylesheet" href="/src/web/ui/dom/controls/controls.css?direct">
@@ -57,7 +57,6 @@ const closeMarkup = `<!doctype html>
   <main id="close-root" data-ui-theme></main>`;
 const closeCss = `
   #close-root { --ui-colour-text-primary: rgb(1, 2, 3);
-    --ui-colour-button-focus-face: rgb(10, 20, 30); --ui-colour-button-focus-text: rgb(40, 50, 60);
     --ui-colour-button-pressed-face: rgb(70, 80, 90);
     --ui-colour-button-pressed-text: rgb(100, 110, 120);
     --ui-colour-button-disabled-text: rgb(9, 9, 9); padding: 8px; }
@@ -90,7 +89,6 @@ const themeCss = `
   body { margin: 0; background: #000000; }
   #theme-root { padding: 16px; --ui-unit: 2;
     --ui-colour-button-face: rgb(150, 144, 180); --ui-colour-button-text: rgb(24, 20, 37);
-    --ui-colour-button-focus-face: rgb(10, 20, 30); --ui-colour-button-focus-text: rgb(40, 50, 60);
     --ui-colour-button-pressed-face: rgb(70, 80, 90);
     --ui-colour-button-pressed-text: rgb(100, 110, 120);
     --ui-colour-button-disabled-face: rgb(47, 45, 61);
@@ -1032,8 +1030,6 @@ try {
       setUiColours(
         {
           buttonFace: 0x708090,
-          buttonFocusFace: 0x203040,
-          buttonFocusText: 0xf0e0d0,
           buttonPressedFace: 0x304050,
           buttonPressedText: 0xe0d0c0,
           buttonPrimaryFace: 0xa02030,
@@ -1490,7 +1486,11 @@ try {
     };
     await closeStates(closeColours);
     await closeStates(
-      { ...closeColours, pressedFill: "rgb(10, 20, 30)", pressedInk: "rgb(40, 50, 60)" },
+      {
+        ...closeColours,
+        pressedFill: await systemColour(page, "Highlight"),
+        pressedInk: await systemColour(page, "HighlightText"),
+      },
       true,
     );
     await page.emulateMedia({ forcedColors: "active" });

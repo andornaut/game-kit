@@ -5,15 +5,12 @@
 import { cssHex } from "../colour.ts";
 
 // Colour slots by role. Button slots cover each face state; press and selection change only the
-// fill and text colour. The Close button also accepts buttonFocusFace and buttonFocusText
-// as pressed colour fallbacks. Keyboard focus uses the focus ring.
+// fill and text colour. Keyboard focus uses the focus ring.
 export const UI_COLOUR_ROLES = [
   "accent",
   "buttonDisabledFace",
   "buttonDisabledText",
   "buttonFace",
-  "buttonFocusFace",
-  "buttonFocusText",
   "buttonPressedFace",
   "buttonPressedText",
   "buttonPrimaryFace",
