@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Launch defaults in 0.138.0
+
+`createLaunch` defaults to the shared router URL and makes `onUpdateState`
+optional. Existing explicit overrides and observers still work. Code that reads
+a `LaunchOptions` value must handle omitted options. In tests that expect an
+observer, assert it is present before invoking it.
+
 ## Font and layout type names in 0.138.0
 
 GameKit no longer exports `LaidGlyph`, `AtlasGlyph`, `PixelFontRegistration`,
@@ -16,7 +23,6 @@ GameKit no longer exports `LaidGlyph`, `AtlasGlyph`, `PixelFontRegistration`,
 Replace imports from `runtime/web/view/frameTurn` with
 `readFrameTurn(document.documentElement)` from `runtime/web/view/dom/watchFrameTurn`.
 The reader returns the turn marked by the watcher and defaults to zero.
-
 
 ## Standard control focus in 0.136.0
 
