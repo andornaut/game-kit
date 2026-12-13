@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Form, loading and progress types in 0.163.0
+
+Derive form-row presentation from `formRowPresentation` and DOM placement input
+from `FormRowsView["place"]`. Derive the loading-attempt context from
+`createLoadingAttempts` and the markup options and unit from
+`progressBarMarkup`.
+
 ## Form-row types in 0.162.0
 
 Derive heading options and views from `createFormHeading`. Derive gap and target

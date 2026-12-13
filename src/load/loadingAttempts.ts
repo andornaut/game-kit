@@ -23,7 +23,7 @@ export class LoadingCancellationError extends AggregateError {
   }
 }
 
-export interface LoadingAttemptsContext {
+interface LoadingAttemptsContext {
   // Classify required files here and reject when they fail. Own the existing progress bar here.
   readonly load: (attempt: LoadingAttempt) => void | PromiseLike<void>;
   readonly onReady?: () => void | PromiseLike<void>;

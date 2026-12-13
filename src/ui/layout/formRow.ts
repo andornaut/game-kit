@@ -91,7 +91,7 @@ export const FORM_ROW_ATTRIBUTES = {
   state: "data-ui-form-state",
 } as const;
 
-export interface FormRowPresentation {
+interface FormRowPresentation {
   // Attribute values for the list element, by attribute name.
   readonly attributes: Readonly<Record<string, string>>;
   // Custom properties for the list element: unitless base px, or a length for the track.

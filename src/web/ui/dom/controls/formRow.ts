@@ -58,7 +58,7 @@ export const FORM_ROW_PRESS_DIP_ATTRIBUTE = "data-ui-form-press-dip";
 // caller's CSS px, as for arrangeActions, and artPixel, the whole CSS px of one art pixel, which
 // keeps the icons, switches and slider art at their art size from their projected corners. The
 // list element's corner is at the projected origin.
-export interface DomFormRowsContext {
+interface DomFormRowsContext {
   // Measured value stacks can pass fractional vertical edges. Output remains whole pixels.
   readonly project: ActionProjection;
   readonly width: number;

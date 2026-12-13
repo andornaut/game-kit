@@ -295,9 +295,9 @@ export function createDomProgressBar(
 
 // The CSS length one frame unit stands for, for both axes or for each, such as var(--view-unit);
 // omitted, a frame unit is one px.
-export type ProgressBarMarkupUnit = string | { readonly x: string; readonly y: string };
+type ProgressBarMarkupUnit = string | { readonly x: string; readonly y: string };
 
-export interface ProgressBarMarkupOptions extends DomProgressBarOptions {
+interface ProgressBarMarkupOptions extends DomProgressBarOptions {
   // The bar's id, which scopes the CSS: a letter, then letters, digits, - or _.
   readonly id: string;
   // The accessible name, as aria-label or as the ids aria-labelledby lists.
