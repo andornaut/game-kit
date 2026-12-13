@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Map initializers in 0.169.0
+
+`getOrInsertComputed(key, create, store)` passes the key to `create` on a miss.
+Zero-parameter arrow callbacks still work. If an existing initializer observes
+optional or default parameters, rest parameters or `arguments`, wrap it in
+`() => create()` to keep calling it with no arguments.
+
 ## Build implementation exports in 0.169.0
 
 Use `contentHash(bytes)` for the eight-character build hash. `HASH_LENGTH`

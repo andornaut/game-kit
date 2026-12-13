@@ -4,15 +4,15 @@ interface KeyedStore<Key, Value> {
   set(key: Key, value: Value): unknown;
 }
 
-// The value store holds for key, made by create and stored the first time it is asked for.
+// The value store holds for key. On a miss, calls create with key and stores its result.
 export function getOrInsertComputed<Key, Value>(
   key: Key,
-  create: () => Value,
+  create: (key: Key) => Value,
   store: KeyedStore<Key, Value>,
 ): Value {
   let value = store.get(key);
   if (value === undefined) {
-    value = create();
+    value = create(key);
     store.set(key, value);
   }
   return value;
