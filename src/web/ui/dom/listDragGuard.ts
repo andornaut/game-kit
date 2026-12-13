@@ -1,7 +1,7 @@
 import { type OutsidePress, outsidePressMove } from "../../../input/index.ts";
 import { readUnit } from "./viewUnits.ts";
 
-export interface ListDragGuardOptions {
+interface ListDragGuardOptions {
   // A primary press that travels past this many base px, at the list's --ui-unit when it goes
   // down, is a drag.
   readonly tapMaxDistance: number;

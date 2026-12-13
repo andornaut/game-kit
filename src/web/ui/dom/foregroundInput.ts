@@ -53,7 +53,7 @@ export interface ForegroundSurface {
   readonly dismiss?: () => ForegroundAction | null | undefined;
 }
 
-export type ForegroundSemanticKey = Readonly<Pick<KeyboardEvent, "code" | "key" | "shiftKey">>;
+type ForegroundSemanticKey = Readonly<Pick<KeyboardEvent, "code" | "key" | "shiftKey">>;
 
 export interface ForegroundInputOptions {
   // Replaces logical press aliases while keeping native Enter and Space and the navigation map.

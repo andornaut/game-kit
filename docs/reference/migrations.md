@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Input and font type names after 0.174.0
+
+Remove named imports of `ListDragGuardOptions`, `LineType` and
+`ForegroundSemanticKey`. Keep passing the same options to
+`bindListDragGuard`, the same line metrics to `capTop`, and the same
+`classifySemanticKey` callback in `ForegroundInputOptions`. TypeScript
+infers these shapes from their callers.
+
 ## Modal title icons after 0.173.0
 
 Remove `titleIcon` from `createModalFrame` options and remove selectors or

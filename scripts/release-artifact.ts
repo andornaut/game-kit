@@ -323,12 +323,9 @@ export function bindPointerAction(
   binding.cancel();
   return binding;
 }
-import {
-  bindListDragGuard, type ListDragGuardOptions,
-} from '@andornaut/game-kit/runtime/web/input/dom/listDragGuard';
+import { bindListDragGuard } from '@andornaut/game-kit/runtime/web/input/dom/listDragGuard';
 export function guardListDrags(list: HTMLElement): () => void {
-  const options: ListDragGuardOptions = {legacyMs:500,tapMaxDistance:8};
-  return bindListDragGuard(options,list);
+  return bindListDragGuard({legacyMs:500,tapMaxDistance:8},list);
 }
 export function factoryActionPorts(bind: HoldActionBinding): [
   Pick<LoadingFailureContext,'bindHoldAction'>,Pick<CrashScreenOptions,'bindHoldAction'>,

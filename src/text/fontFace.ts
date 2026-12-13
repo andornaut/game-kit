@@ -9,7 +9,7 @@ export interface FontFaceMetrics {
 }
 
 // A line of text's font size and CSS line height, in the caller's units.
-export interface LineType {
+interface LineType {
   readonly lineHeight: number;
   readonly size: number;
 }
