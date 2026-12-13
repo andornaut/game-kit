@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Verified JSON families in 0.167.0
+
+Remove `verifiedJsonBodies` from `precachePlugin` options. Newly produced
+builds use ordinary per-URL JSON entries. Existing manifests and cached
+families remain readable.
+
 ## Phaser loader progress in 0.167.0
 
 Call `waitFor()` without a label and omit the type argument from

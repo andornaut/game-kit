@@ -337,20 +337,13 @@ import type {
   BuildManifest, LaunchProgress, NetworkPlayNotice, UpdateOffer, UpdateState,
 } from '@andornaut/game-kit/runtime/web/pwa/buildContract';
 import { runServiceWorker } from '@andornaut/game-kit/runtime/web/pwa/dom/serviceWorker';
-import type { PrecachePluginOptions } from '@andornaut/game-kit/build/precachePlugin';
 type VerifiedFamily = NonNullable<BuildManifest['verifiedJsonBodies']>[number];
 export const verifiedFamily: VerifiedFamily = {
   byteSize: 2, sha256: '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a',
   urls: ['/left.json', '/right.json'],
 };
-export const bodyOptions: Pick<PrecachePluginOptions, 'verifiedJsonBodies'> = {
-  verifiedJsonBodies: () => [verifiedFamily.urls],
-};
 export const profiledFamily: VerifiedFamily = {
   ...verifiedFamily, responseProfile:'fetch-json-data-v1',
-};
-export const profiledBodyOptions: Pick<PrecachePluginOptions, 'verifiedJsonBodies'> = {
-  verifiedJsonBodies: () => [{urls:profiledFamily.urls,responseProfile:'fetch-json-data-v1'}],
 };
 import { storageFixture } from '@andornaut/game-kit/test/storageFixture';
 export const manifest: BuildManifest = {
@@ -358,6 +351,7 @@ export const manifest: BuildManifest = {
 };
 export function bootWorker(policy: Parameters<typeof runServiceWorker>[0]):void { runServiceWorker(policy); }
 export const familyManifest: BuildManifest = { ...manifest, verifiedJsonBodies: [verifiedFamily] };
+export const profiledManifest: BuildManifest = { ...manifest, verifiedJsonBodies: [profiledFamily] };
 export const fixture = storageFixture();
 import { type LayoutView, layoutViews } from '@andornaut/game-kit/runtime/web/view/layoutViews';
 export const phone: LayoutView = layoutViews('landscape', { height: 360, width: 720 })[1];

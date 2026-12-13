@@ -17,7 +17,6 @@ import {
   MAX_UPDATE_UNITS,
   packContentType,
   soundFormatOf,
-  validateVerifiedJsonBodies,
 } from "../../../web/pwa/index.ts";
 import {
   createBuildManifest,
@@ -58,20 +57,13 @@ export interface PublicDirectory {
   read(url: string): Promise<Uint8Array>;
 }
 
-export type VerifiedJsonFamilySelection =
-  | readonly string[]
-  | {
-      readonly urls: readonly string[];
-      readonly responseProfile: "fetch-json-data-v1";
-    };
-
 export interface PrecachePluginOptions {
   // The full source commit the build is made from (build/buildVersion's BuildMetadata). When
   // set, the build fails unless it matches clean Git source and the app's __BUILD_ID__ define.
   // The manifest records UNKNOWN_BUILD_ID when unset.
   readonly buildId?: string | undefined;
-  // The files the game reads while booting after install, selected from the final discovery
-  // like verifiedJsonBodies. None when unset.
+  // The files the game reads while booting after install, selected from the final discovery.
+  // None when unset.
   readonly boot?: (files: HashedFiles) => readonly string[];
   // Opt in to transport packs with an explicit raw byte ceiling per pack.
   readonly packs?: { readonly maxBytes: number };
@@ -90,9 +82,6 @@ export interface PrecachePluginOptions {
   // GameKit 0.72.0 and earlier read. Set once no live client predates the compressed transport.
   // Requires updateGroup.
   readonly omitDecodedGroupCopies?: true;
-  // Explicit public, URL-independent JSON families selected from final emitted discovery.
-  // The fetch-json-data-v1 profile requires per-file updates.
-  readonly verifiedJsonBodies?: (files: HashedFiles) => readonly VerifiedJsonFamilySelection[];
   // The hashed files beyond what the page links, read once the bundle is written: bundleFile
   // gives a build output file's bytes by its URL. Throws to fail the build.
   hashedFiles?: (bundleFile: (url: string) => Uint8Array | undefined) => HashedFiles;
@@ -203,7 +192,6 @@ function groupedArchives(
 function packFiles(
   maxBytes: number,
   sounds: HashedFiles["sounds"],
-  excluded: ReadonlySet<string>,
   contents: ReadonlyMap<string, Uint8Array>,
   digests: ReadonlyMap<string, string>,
 ): { pack: BuildPack; source: Uint8Array }[] {
@@ -211,7 +199,7 @@ function packFiles(
   const groups = new Map<string, string[]>();
   for (const url of [...contents.keys()].sort()) {
     const size = contents.get(url)!.byteLength;
-    if (size === 0 || size > maxBytes || excluded.has(url) || packContentType(url) === undefined) {
+    if (size === 0 || size > maxBytes || packContentType(url) === undefined) {
       continue;
     }
     // Keep sound alternatives in packs that can be dropped together for another format.
@@ -288,7 +276,6 @@ export function precachePlugin({
   serviceWorkerFileName = DEFAULT_SERVICE_WORKER_FILE_NAME,
   serviceWorkerSource,
   updateGroup,
-  verifiedJsonBodies,
 }: PrecachePluginOptions): Plugin {
   if (packs !== undefined && (!Number.isSafeInteger(packs.maxBytes) || packs.maxBytes < 1)) {
     throw new RangeError("precache: packs.maxBytes must be a positive safe integer");
@@ -593,54 +580,8 @@ export function precachePlugin({
         const byteSizes = new Map([...listed].map(([url, bytes]) => [url, bytes.byteLength]));
         const sha256s = new Map([...listed].map(([url, bytes]) => [url, sha256Hex(bytes)]));
         const bootUrls = [...(boot?.(discovery) ?? [])];
-        const verified =
-          verifiedJsonBodies === undefined
-            ? undefined
-            : validateVerifiedJsonBodies(
-                { byteSizes: Object.fromEntries(byteSizes), urls: [...listed.keys()] },
-                verifiedJsonBodies(discovery).map((selection) => {
-                  const descriptor = Array.isArray(selection)
-                    ? undefined
-                    : (selection as Exclude<VerifiedJsonFamilySelection, readonly string[]>);
-                  if (
-                    descriptor?.responseProfile === "fetch-json-data-v1" &&
-                    updateGroup !== undefined
-                  ) {
-                    throw new Error(
-                      "precache: fetch-json-data-v1 requires per-file updates; remove the profile or archive mode",
-                    );
-                  }
-                  const urls = descriptor?.urls ?? (selection as readonly string[]);
-                  const body = listed.get(urls[0] ?? "");
-                  if (body === undefined) {
-                    throw new Error("precache: missing verified JSON family body");
-                  }
-                  JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
-                  for (const url of urls) {
-                    if (sha256s.get(url) !== sha256s.get(urls[0]!)) {
-                      throw new Error("precache: verified JSON family bodies differ");
-                    }
-                  }
-                  return {
-                    byteSize: body.byteLength,
-                    ...(descriptor === undefined
-                      ? {}
-                      : { responseProfile: descriptor.responseProfile }),
-                    sha256: sha256s.get(urls[0]!)!,
-                    urls,
-                  };
-                }),
-              );
         const packAssets =
-          packs === undefined
-            ? []
-            : packFiles(
-                packs.maxBytes,
-                sounds,
-                new Set(verified?.flatMap((family) => family.urls)),
-                listed,
-                sha256s,
-              );
+          packs === undefined ? [] : packFiles(packs.maxBytes, sounds, listed, sha256s);
         const packIndex = packAssets.map(({ pack }) => pack);
         const recordedBuildId = buildId ?? UNKNOWN_BUILD_ID;
         // Hashed build output contributes its name and size, as its name changes with its content.
@@ -659,7 +600,7 @@ export function precachePlugin({
           ...(packIndex.length === 0 ? {} : { packs: packIndex }),
           sounds,
         });
-        const fingerprint = `${precacheFingerprint(policy, contentHashes, byteSizes, verified)}\n${identity}`;
+        const fingerprint = `${precacheFingerprint(policy, contentHashes, byteSizes)}\n${identity}`;
 
         const createManifest = (): BuildManifest => {
           try {
@@ -674,7 +615,6 @@ export function precachePlugin({
               ...(packIndex.length === 0 ? {} : { packs: packIndex }),
               sounds,
               version: sha256Hex(encoder.encode(fingerprint)).slice(0, 16),
-              ...(verified === undefined ? {} : { verifiedJsonBodies: verified }),
             });
           } catch (error) {
             return this.error(`precache: ${(error as Error).message}`);

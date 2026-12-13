@@ -421,16 +421,18 @@ const reader = createGroupArchiveMemberReader(
 );
 ```
 
-## Verified JSON body reuse
+## Legacy verified JSON body reuse
 
-`build/precachePlugin` accepts optional `verifiedJsonBodies(files)`, selecting explicit URL families from complete final emitted discovery. The URL-array form asserts public, URL-independent UTF-8 JSON with no per-URL response semantics. The plugin parses each body, compares exact final bytes and records each family's full SHA-256, byte size and URLs in the manifest's `verifiedJsonBodies`. Omission selects no families. Family metadata changes the version.
+The page installer and router still read existing manifests with
+`verifiedJsonBodies`. The precache plugin no longer authors JSON families.
+New games that share a JSON body can request it at one canonical URL.
 
-The page installer and the router apply the same response rules (`src/web/pwa/dom/transfer/verifiedJsonSource.ts`). Family requests omit credentials and reject redirects. A network response must be status 200 from the exact requested same-origin URL, with JSON MIME and UTF-8 or no charset. It fails on `clear-site-data`, `content-disposition`, `content-location`, `content-range`, `refresh` or `set-cookie`, a `private` or `no-store` directive, a Vary other than `accept-encoding`, a length that differs from an identity body, an encoding other than identity, gzip, br or deflate, or MIME protection other than `nosniff`. Any other header, such as a CDN's `priority` or `server-timing` or HTTP/1.1 `connection` and `keep-alive`, carries no body semantics and is ignored. A stored entry needs no source URL. Its `x-game-kit-sha256` header, set after verification, and a JSON content type suffice, and any other headers it carries must pass the same checks. The router hashes a stored family body in full before it serves it, and refetches it otherwise. Qualify the deployment's response headers before opting in.
+The page installer and the router apply the same response rules (`src/web/pwa/dom/transfer/verifiedJsonSource.ts`). Family requests omit credentials and reject redirects. A network response must be status 200 from the exact requested same-origin URL, with JSON MIME and UTF-8 or no charset. It fails on `clear-site-data`, `content-disposition`, `content-location`, `content-range`, `refresh` or `set-cookie`, a `private` or `no-store` directive, a Vary other than `accept-encoding`, a length that differs from an identity body, an encoding other than identity, gzip, br or deflate, or MIME protection other than `nosniff`. Any other header, such as a CDN's `priority` or `server-timing` or HTTP/1.1 `connection` and `keep-alive`, carries no body semantics and is ignored. A stored entry needs no source URL. Its `x-game-kit-sha256` header, set after verification, and a JSON content type suffice, and any other headers it carries must pass the same checks. The router hashes a stored family body in full before it serves it, and refetches it otherwise.
 
 ### JSON-data response profile
 
-A family may opt into `{ urls, responseProfile: "fetch-json-data-v1" }` instead of the URL array. Use this only for public JSON interpreted as data without dependencies on its response URL, per-URL headers or relative body URLs. The profile also accepts browser-decoded `zstd`, and its metadata changes the version.
-
-The plugin rejects `fetch-json-data-v1` with `updateGroup`. Use the URL-array form with archives only for families that meet its URL-independent response contract. Switch to per-file updates to keep the profile.
+An existing manifest can declare `responseProfile: "fetch-json-data-v1"`
+for public JSON interpreted as data independently of its response URL,
+per-URL headers and relative body URLs. The profile also accepts browser-decoded `zstd`.
 
 The router answers an exact canonical same-origin GET data request (empty destination, nonnavigation mode, no Range or If-Range header) for a profile URL with the verified body and only `Content-Type: application/json; charset=utf-8` and `X-Content-Type-Options: nosniff`. Navigation and every other request context for a profile URL get that URL's own original response from the network, never the body alias. A profile URL with a query or another noncanonical form is refused. This mechanism provides neither parsed-object caching nor a download-time guarantee.

@@ -203,7 +203,10 @@ async function main(): Promise<number> {
   for (const variant of VARIANTS) {
     // Builds run in turn; each is a whole Vite build.
     // eslint-disable-next-line no-await-in-loop
-    deployments[variant] = await buildDeployment({ outRoot, size: SIZE }, variant);
+    deployments[variant] = await buildDeployment(
+      { legacyVerifiedJson: true, outRoot, size: SIZE },
+      variant,
+    );
   }
   const { a, a2, b, c, d } = deployments;
   const buildMs = Date.now() - started;

@@ -428,7 +428,11 @@ async function unsupportedLaunch(
 export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): Promise<number> {
   const outRoot = join(process.env.TMPDIR ?? "/scratch", `e2e-${mode}`);
   mkdirSync(outRoot, { recursive: true });
-  const build = { outRoot, size: { fileBytes: 2000, files: 40 } };
+  const build = {
+    legacyVerifiedJson: true as const,
+    outRoot,
+    size: { fileBytes: 2000, files: 40 },
+  };
   const archiveOnly = (url: string) => /^\/(?:assets\/[fs]\/|data\/)/.test(url);
   // Sound bodies and URLs stay fixed while the page, code and data change between deployments.
   const transport =

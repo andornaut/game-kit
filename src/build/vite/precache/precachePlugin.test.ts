@@ -109,7 +109,6 @@ interface Build {
   readonly packs?: PrecachePluginOptions["packs"];
   readonly buildId?: string | undefined;
   readonly groupedFirstInstall?: PrecachePluginOptions["groupedFirstInstall"];
-  readonly verifiedJsonBodies?: PrecachePluginOptions["verifiedJsonBodies"];
   readonly lateEmitted?: Readonly<Record<string, string>>;
   // Files a plugin before the precache writes into the build output, by file name.
   readonly emitted?: Readonly<Record<string, string | Uint8Array>>;
@@ -168,7 +167,6 @@ async function precache({
   root = site("icon"),
   unreadable,
   updateGroup,
-  verifiedJsonBodies,
   write = false,
 }: Build): Promise<Built> {
   if (missing !== undefined) {
@@ -203,7 +201,6 @@ async function precache({
         ...(publicFiles === undefined ? {} : { publicFiles }),
         serviceWorkerSource: join(root, "sw.js"),
         ...(updateGroup === undefined ? {} : { updateGroup }),
-        ...(verifiedJsonBodies === undefined ? {} : { verifiedJsonBodies }),
       }),
       { ...emitPlugin(lateEmitted), enforce: "post", name: "late-art-json" },
     ],
@@ -328,8 +325,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
   it("emits deterministic bounded packs while keeping individual files and sound formats", async () => {
     const emitted = {
       "art/a.svg": "<svg>a".repeat(42),
-      "art/family-a.json": '{"a":1}',
-      "art/family-b.json": '{"a":1}',
       "art/one.m4a": "m4a1".repeat(48),
       "art/one.ogg": "ogg1".repeat(48),
       "art/two.m4a": "m4a2".repeat(48),
@@ -343,10 +338,9 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
           "/one": ["/art/one.ogg", "/art/one.m4a"],
           "/two": ["/art/two.ogg", "/art/two.m4a"],
         },
-        urls: ["/art/z.svg", "/art/a.svg", "/art/family-a.json", "/art/family-b.json"],
+        urls: ["/art/z.svg", "/art/a.svg"],
       }),
       root,
-      verifiedJsonBodies: () => [["/art/family-a.json", "/art/family-b.json"]],
     };
     const packed = await precache({ ...options, emitted, packs: { maxBytes: 504 } });
     const reordered = await precache({
@@ -380,8 +374,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
         members.reduce((sum, member) => sum + sizes.get(member)!.byteSize, 0),
       );
       expect(members).toEqual([...members].sort());
-      expect(members).not.toContain("/art/family-a.json");
-      expect(members).not.toContain("/art/family-b.json");
       expect(pack).toEqual(reordered.output.get(url.slice(1)));
     }
     const art = packs.find((pack) => pack.members.includes("/art/a.svg"))!;
@@ -1036,67 +1028,22 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     );
   });
 
-  it("records full identity only for explicitly selected identical final JSON bodies", async () => {
+  it("records identical late-emitted JSON files at their separate URLs", async () => {
     const text = '{"values":[1,2,3]}';
-    const root = site("icon");
-    const emitted = { "a.json": text, "b.json": text };
-    const options = {
+    const { manifest } = await precache({
       hashedFiles: () => ({ sounds: {}, urls: ["/a.json", "/b.json"] }),
-      lateEmitted: emitted,
-      root,
-      verifiedJsonBodies: () => [["/b.json", "/a.json"]],
-    };
-    const { manifest } = await precache(options);
-    expect(manifest.verifiedJsonBodies).toEqual([
-      { byteSize: Buffer.byteLength(text), sha256: sha256(text), urls: ["/a.json", "/b.json"] },
-    ]);
-    expect(fileMap(manifest).get("/b.json")).toEqual({
-      byteSize: Buffer.byteLength(text),
-      sha256: sha256(text),
-      url: "/b.json",
+      lateEmitted: { "a.json": text, "b.json": text },
+      root: site("icon"),
     });
-    const legacy = await precache({ hashedFiles: options.hashedFiles, lateEmitted: emitted, root });
-    expect(legacy.manifest).not.toHaveProperty("verifiedJsonBodies");
-    expect(legacy.manifest.version).not.toBe(manifest.version);
-    await expect(
-      precache({ ...options, lateEmitted: { ...emitted, "b.json": '{"values":[1,2,4]}' } }),
-    ).rejects.toThrow(/bodies differ/);
-  });
-
-  it("emits and fingerprints an explicit data profile from the final discovery", async () => {
-    const root = site("icon");
-    const options = {
-      hashedFiles: () => ({ sounds: {}, urls: ["/a.json", "/b.json"] }),
-      lateEmitted: { "a.json": "{}", "b.json": "{}" },
-      root,
-    };
-    const legacy = await precache({
-      ...options,
-      verifiedJsonBodies: () => [["/a.json", "/b.json"]],
-    });
-    const data = await precache({
-      ...options,
-      verifiedJsonBodies: () => [
-        { responseProfile: "fetch-json-data-v1", urls: ["/a.json", "/b.json"] },
-      ],
-    });
-    expect(data.manifest.verifiedJsonBodies![0]!.responseProfile).toBe("fetch-json-data-v1");
-    expect(data.manifest.version).not.toBe(legacy.manifest.version);
-    expect(data.manifest.files).toEqual(legacy.manifest.files);
-  });
-
-  it("rejects the fetch-json-data-v1 profile with grouped updates", async () => {
-    await expect(
-      precache({
-        updateGroup: () => "all",
-        hashedFiles: () => ({ sounds: {}, urls: ["/a.json", "/b.json"] }),
-        lateEmitted: { "a.json": "{}", "b.json": "{}" },
-        root: site("icon"),
-        verifiedJsonBodies: () => [
-          { responseProfile: "fetch-json-data-v1", urls: ["/a.json", "/b.json"] },
-        ],
-      }),
-    ).rejects.toThrow(/fetch-json-data-v1 requires per-file updates/);
+    expect(manifest).not.toHaveProperty("verifiedJsonBodies");
+    const files = fileMap(manifest);
+    for (const url of ["/a.json", "/b.json"]) {
+      expect(files.get(url)).toEqual({
+        byteSize: Buffer.byteLength(text),
+        sha256: sha256(text),
+        url,
+      });
+    }
   });
 
   it("builds one self-contained classic worker with no manifest written in", async () => {
