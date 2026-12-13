@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Storage fixture options after 0.176.1
+
+Remove named imports of `StorageFailures` from `test/storageFixture` and
+`test/dom/failingLocalStorage`. Both fixtures still infer the same options.
+For an explicit shape, use `NonNullable<Parameters<typeof storageFixture>[0]>`
+or `NonNullable<Parameters<typeof failingLocalStorage>[0]>`.
+
 ## FPS counter copy after 0.175.0
 
 Import `FPS_COUNTER_TEXT` from `runtime/ui/fpsCounter`. Keep importing

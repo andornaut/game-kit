@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { saveStore } from "../save/saveStore.ts";
 import type { SaveFormat } from "../save/versionedSave.ts";
-import { type StorageFailures, storageFixture } from "./storageFixture.ts";
+import { storageFixture } from "./storageFixture.ts";
+
+type StorageFailures = NonNullable<Parameters<typeof storageFixture>[0]>;
 
 const SECURITY = {
   message:

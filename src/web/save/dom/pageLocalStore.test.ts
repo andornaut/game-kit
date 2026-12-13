@@ -1,10 +1,9 @@
 import { expect, it } from "vitest";
 
-import {
-  failingLocalStorage,
-  type StorageFailures,
-} from "../../../testing/dom/failingLocalStorage.ts";
+import { failingLocalStorage } from "../../../testing/dom/failingLocalStorage.ts";
 import { pageLocalStore } from "./pageLocalStore.ts";
+
+type StorageFailures = NonNullable<Parameters<typeof failingLocalStorage>[0]>;
 
 it("reads, writes and removes raw strings in the host's localStorage", () => {
   const storage = failingLocalStorage();

@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { saveStore } from "../../save/saveStore.ts";
 import type { SaveFormat } from "../../save/versionedSave.ts";
 import { localSaveStorage } from "../../web/save/dom/localSaveStorage.ts";
-import { failingLocalStorage, type StorageFailures } from "./failingLocalStorage.ts";
+import { failingLocalStorage } from "./failingLocalStorage.ts";
+
+type StorageFailures = NonNullable<Parameters<typeof failingLocalStorage>[0]>;
 
 const SECURITY = {
   message:
