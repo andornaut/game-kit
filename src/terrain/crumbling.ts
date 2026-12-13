@@ -12,7 +12,7 @@ export interface CrumblingDefinition<SupportId> {
   readonly profile: CrumblingProfile;
 }
 
-export interface StandingContact<SupportId, ActorId> {
+interface StandingContact<SupportId, ActorId> {
   readonly supportId: SupportId;
   readonly actorId: ActorId;
 }
@@ -22,7 +22,7 @@ export type CrumblingPhase =
   | { readonly kind: "warning"; readonly removeAtSeconds: number }
   | { readonly kind: "absent"; readonly restoreAfterSeconds: number };
 
-export interface CrumblingSupport<SupportId> {
+interface CrumblingSupport<SupportId> {
   readonly supportId: SupportId;
   readonly phase: CrumblingPhase;
 }
@@ -34,9 +34,9 @@ export interface CrumblingWorld<SupportId, ActorId> {
   readonly begunAtSeconds: number | null;
 }
 
-export type CrumblingOccupancy = "clear" | "occupied" | "unknown";
+type CrumblingOccupancy = "clear" | "occupied" | "unknown";
 
-export interface CrumblingOccupancyRequest<SupportId, ActorId> {
+interface CrumblingOccupancyRequest<SupportId, ActorId> {
   readonly supportId: SupportId;
   readonly timeSeconds: number;
   readonly volume: Readonly<Rect>;
@@ -46,7 +46,7 @@ export interface CrumblingOccupancyRequest<SupportId, ActorId> {
   };
 }
 
-export interface CrumblingContext<SupportId, ActorId> {
+interface CrumblingContext<SupportId, ActorId> {
   readonly definitions: readonly CrumblingDefinition<SupportId>[];
   // Full collider volume against all bodies, substituting branchActor for its live body.
   readonly occupancy: (
@@ -54,7 +54,7 @@ export interface CrumblingContext<SupportId, ActorId> {
   ) => CrumblingOccupancy;
 }
 
-export interface CrumblingBegin<ActorId> {
+interface CrumblingBegin<ActorId> {
   readonly timeSeconds: number;
   readonly branchActor: {
     readonly actorId: ActorId;
@@ -62,7 +62,7 @@ export interface CrumblingBegin<ActorId> {
   };
 }
 
-export interface CrumblingEnd<SupportId, ActorId> {
+interface CrumblingEnd<SupportId, ActorId> {
   readonly timeSeconds: number;
   readonly standingContacts: readonly StandingContact<SupportId, ActorId>[];
 }

@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  beginCrumblingStep,
-  type CrumblingContext,
-  type CrumblingOccupancy,
-  type CrumblingWorld,
-  endCrumblingStep,
-} from "./crumbling.ts";
+import { beginCrumblingStep, type CrumblingWorld, endCrumblingStep } from "./crumbling.ts";
+
+type Context = Parameters<typeof beginCrumblingStep<object, object>>[0];
 
 const supportId = {};
 const actorId = {};
@@ -20,7 +16,7 @@ const initial: CrumblingWorld<object, object> = {
   standingContacts: [],
   supports: [{ phase: { kind: "intact" }, supportId }],
 };
-function context(occupancy: CrumblingOccupancy = "clear"): CrumblingContext<object, object> {
+function context(occupancy: ReturnType<Context["occupancy"]> = "clear"): Context {
   return {
     definitions: [{ profile: { absentSeconds: 3, warningSeconds: 1 }, supportId, volume }],
     occupancy: () => occupancy,

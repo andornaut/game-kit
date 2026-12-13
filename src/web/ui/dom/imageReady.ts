@@ -32,13 +32,13 @@ interface Retained {
 
 const ignore = () => undefined;
 
-export interface DecodeDeadline {
+interface DecodeDeadline {
   // How long the decode may take, in ms.
   readonly ms: number;
   readonly timers: Pick<Window, "clearTimeout" | "setTimeout">;
 }
 
-export interface DecodeImageContext {
+interface DecodeImageContext {
   // The element decoded into, which the caller owns: a new one, or one already in the page.
   readonly image: HTMLImageElement;
   // Rejects with a DOMException named TimeoutError once the decode has not settled within ms.
@@ -72,7 +72,7 @@ export async function decodeImage(
   }
 }
 
-export interface DecodedImageCache {
+interface DecodedImageCache {
   // Resolves to url's decoded image. Requests for the same URL string share a promise. A failed
   // decode rejects with its original error and the next request retries with a new image.
   (url: string): Promise<HTMLImageElement>;
@@ -142,13 +142,13 @@ export function createImageCache(document: Document): ImageCache {
   };
 }
 
-export interface CssImage {
+interface CssImage {
   readonly url: string;
   // The <img> the url came from, with images: true.
   readonly image?: HTMLImageElement;
 }
 
-export interface CssImageOptions {
+interface CssImageOptions {
   // Reads computed styles. The default is root's window; without getComputedStyle each element's
   // own inline style is read instead.
   readonly view?: Pick<Window, "getComputedStyle">;

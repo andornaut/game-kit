@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Terrain, asset loading and utility scoring types in 0.158.0
+
+Derive crumbling step inputs from `beginCrumblingStep` and `endCrumblingStep`,
+and get support and contact types from `CrumblingWorld`. For image and font
+types, derive options and results from the existing decoder, cache and font
+factories. Use `Parameters<typeof curveValue>[0]` for a score curve and derive
+scoring inputs and reason values from `scoreActions` and `ScoreDecision`.
+
 ## Build implementation types in 0.157.0
 
 Derive a plugin's options from `Parameters<typeof plugin>[0]` using the

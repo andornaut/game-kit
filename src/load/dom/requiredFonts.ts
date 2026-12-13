@@ -5,21 +5,21 @@
 // listener the caller points at the registry's invalidate.
 import { createLoadingAttempts, requiredAttempt, type RequiredLoadingResource } from "../index.ts";
 
-export interface RequiredFont extends RequiredLoadingResource {
+interface RequiredFont extends RequiredLoadingResource {
   // Calls listener after status() may have changed. The returned function unsubscribes it, after
   // which it is never called again.
   onStatus(listener: () => void): () => void;
   retry(): Promise<void>;
 }
 
-export interface FontFaceSource {
+interface FontFaceSource {
   readonly descriptors: FontFaceDescriptors;
   readonly family: string;
   // A CSS src value, such as url("/fonts/body.woff2") format("woff2").
   readonly source: string;
 }
 
-export interface FontFaceContext {
+interface FontFaceContext {
   readonly document: Pick<Document, "fonts">;
   // eager starts an unloaded face loading at once; lazy leaves it for its first use or retry().
   readonly loading: "eager" | "lazy";
@@ -148,7 +148,7 @@ export function requiredFontFace(
   return entry.resource;
 }
 
-export interface StylesheetFontContext {
+interface StylesheetFontContext {
   readonly document: Pick<Document, "fonts" | "styleSheets">;
   // The CSS font-size of the font specification checked through document.fonts, such as 16px.
   readonly size: string;
@@ -157,13 +157,13 @@ export interface StylesheetFontContext {
   readonly timer: Pick<Window, "clearTimeout" | "setTimeout">;
 }
 
-export interface StylesheetFontFace {
+interface StylesheetFontFace {
   readonly family: string;
   // The @font-face rule's font-weight value, such as 400.
   readonly weight: string;
 }
 
-export interface RequiredStylesheetFont extends RequiredFont {
+interface RequiredStylesheetFont extends RequiredFont {
   // Cancels the attempt in flight and its timeout, and unsubscribes every listener.
   dispose(): void;
   // Starts the first attempt. Status is loading until then.

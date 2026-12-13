@@ -10,7 +10,7 @@ import { type Random, randomPick } from "../random.ts";
 // - step: 1 once x reaches `to` (t = 1), otherwise 0.
 // `from` may exceed `to` for a falling range. When from equals to, t is 1 at or past that point
 // (x >= from) and 0 before it, for every kind.
-export interface ScoreCurve {
+interface ScoreCurve {
   readonly from: number;
   readonly kind: "inverse" | "linear" | "smooth" | "step";
   readonly to: number;
@@ -42,16 +42,16 @@ export interface Hysteresis {
   readonly minHoldSeconds: number;
 }
 
-export interface ScoreOptions {
+interface ScoreOptions {
   readonly hysteresis: Hysteresis;
 }
 
-export interface PreviousAction<Action extends string> {
+interface PreviousAction<Action extends string> {
   readonly action: Action;
   readonly heldSeconds: number;
 }
 
-export interface ActionScore<Action extends string> {
+interface ActionScore<Action extends string> {
   readonly action: Action;
   // Including the hysteresis bonus.
   readonly score: number;
@@ -59,7 +59,7 @@ export interface ActionScore<Action extends string> {
 
 // How the action was chosen: kept within its hold, the single best score, the first of
 // exactly equal scores, one draw among scores within epsilon, or none when nothing scored above 0.
-export type ScoreReason = "best" | "draw" | "hold" | "none" | "order";
+type ScoreReason = "best" | "draw" | "hold" | "none" | "order";
 
 export interface ScoreDecision<Action extends string> {
   readonly action: Action | undefined;

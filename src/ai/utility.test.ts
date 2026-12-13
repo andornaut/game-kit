@@ -7,8 +7,9 @@ import {
   type Hysteresis,
   scoreActions,
   type ScoreCandidate,
-  type ScoreCurve,
 } from "./utility.ts";
+
+type ScoreCurve = Parameters<typeof curveValue>[0];
 
 type Input = "near" | "seen";
 type Action = "a" | "b" | "c";
