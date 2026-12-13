@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Precache classification after 0.167.0
+## Precache classification in 0.168.0
 
 Both `updateGroup` and `groupedFirstInstall.archiveOnly` now receive
 `(classification, url)`. For URL-only policy, use `(_classification, url)`
