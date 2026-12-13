@@ -3,13 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Rect } from "../../rect.ts";
 import { sceneStub } from "../../testing/phaser/sceneStub.ts";
-import { type RenderFit, renderFit, topCentredViewport } from "../renderScale.ts";
+import { readCameraFit, type RenderFit, renderFit, topCentredViewport } from "../renderScale.ts";
 import {
   bindCameraViewport,
   fitFollowedCamera,
   followGameCameras,
   gameCamerasFollowed,
-  readCameraFit,
   setCameraView,
 } from "./cameraFit.ts";
 

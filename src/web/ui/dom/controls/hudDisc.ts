@@ -12,8 +12,6 @@ import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
 
-export type { HudDiscHitArea } from "../../../../ui/actions/hudDisc.ts";
-
 // The HTML HUD disc (hudDisc.css): one standard button (button.ts) whose box is the round face, at
 // its size token in base px times --ui-unit. Place it, alone or with neighbours, as an action of
 // an action group (actionGroup.ts), which owns its press area and spacing, or where the game puts

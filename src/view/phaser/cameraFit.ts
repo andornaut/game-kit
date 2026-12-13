@@ -3,8 +3,6 @@ import type { Cameras, Game, Scene } from "phaser";
 import type { Point, Rect } from "../../rect.ts";
 import type { CameraFitScale, RenderFit } from "../index.ts";
 
-export { readCameraFit } from "../index.ts";
-
 type FittedCamera = Pick<
   Cameras.Scene2D.Camera,
   "setOrigin" | "setScroll" | "setViewport" | "setZoom"

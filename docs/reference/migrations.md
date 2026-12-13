@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Camera and HUD import paths after 0.174.0
+
+Import `readCameraFit` from `runtime/view/renderScale` and `HudDiscHitArea`
+from `runtime/ui/hudDisc`. Keep importing the camera binding from
+`runtime/view/phaser/cameraFit` and DOM HUD controls from
+`runtime/web/ui/dom/hudDisc`.
+
 ## Input and font type names after 0.174.0
 
 Remove named imports of `ListDragGuardOptions`, `LineType` and
