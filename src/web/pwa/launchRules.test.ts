@@ -125,7 +125,9 @@ describe("sameDeployedGroups", () => {
     ["version", { version: "v2" }],
     ["build", { buildId: "b2" }],
     ["install mode", { groupedFirstInstall: undefined }],
+    ["missing groups", { groups: undefined }],
     ["group count", { groups: [group("a")] }],
+    ["group size", { groups: [{ ...group("a"), byteSize: 5 }, group("b")] }],
     ["group digest", { groups: [group("a"), group("c")] }],
   ])("rejects a changed %s", (_name, change) => {
     expect(sameDeployedGroups(pointer, { ...pointer, ...change } as unknown as BuildPointer)).toBe(

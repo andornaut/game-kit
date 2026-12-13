@@ -138,16 +138,17 @@ export function sameUpdateState(a: UpdateState, b: UpdateState): boolean {
 /** Whether `deployed` still names the grouped build `pointer` named, group for group. */
 export function sameDeployedGroups(pointer: BuildPointer, deployed: BuildPointer): boolean {
   const { groups = [] } = pointer;
+  const { groups: deployedGroups } = deployed;
   return (
     deployed.version === pointer.version &&
     deployed.buildId === pointer.buildId &&
     deployed.groupedFirstInstall === pointer.groupedFirstInstall &&
-    deployed.groups?.length === groups.length &&
-    groups.every(
-      ({ byteSize, sha256 }, index) =>
-        deployed.groups?.[index]?.byteSize === byteSize &&
-        deployed.groups?.[index]?.sha256 === sha256,
-    )
+    deployedGroups !== undefined &&
+    deployedGroups.length === groups.length &&
+    groups.every(({ byteSize, sha256 }, index) => {
+      const group = deployedGroups[index];
+      return group?.byteSize === byteSize && group?.sha256 === sha256;
+    })
   );
 }
 
