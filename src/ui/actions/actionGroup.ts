@@ -1,3 +1,4 @@
+import { isNonnegativeSafeInteger } from "../../json.ts";
 import type { Point, Rect } from "../../rect.ts";
 import { type ActionProjection, IDENTITY_PROJECTION, projectRect } from "../projection.ts";
 import type { ButtonRole, ButtonSize } from "./buttonLayout.ts";
@@ -156,7 +157,7 @@ export function allocateActionRowWidths(
   const { gap, width } = context;
   const widths = [...minimumWidths];
   for (const length of [width, gap, ...widths]) {
-    if (!Number.isSafeInteger(length) || length < 0) {
+    if (!isNonnegativeSafeInteger(length)) {
       throw new RangeError("Action row lengths must be nonnegative safe integers");
     }
   }

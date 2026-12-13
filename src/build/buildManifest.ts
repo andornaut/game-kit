@@ -2,7 +2,7 @@
 // and the page installer and router read (buildContract). Validation returns a frozen copy built
 // only from the checked fields, and throws TypeError for a wrong shape or type and RangeError for
 // a wrong value.
-import { isRecord } from "../json.ts";
+import { isNonnegativeSafeInteger, isRecord } from "../json.ts";
 import {
   BUILD_ARCHIVE_PART_BYTES,
   type BuildArchiveReference,
@@ -123,7 +123,7 @@ function file(value: unknown): BuildFile {
   if (typeof byteSize !== "number") {
     throw new TypeError(`Byte size of ${url} must be a number`);
   }
-  if (!Number.isSafeInteger(byteSize) || byteSize < 0) {
+  if (!isNonnegativeSafeInteger(byteSize)) {
     throw new RangeError(`Byte size of ${url} must be a nonnegative safe integer`);
   }
   return Object.freeze({ byteSize, sha256, url });

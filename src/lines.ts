@@ -2,6 +2,8 @@
 // may use. A table mirrors its text's shape: a list of names for a line, a nested table for a
 // group of lines. A line a table leaves out may use no names.
 
+import { isNonnegativeSafeInteger } from "./json.ts";
+
 export interface FieldTable {
   readonly [key: string]: FieldTable | readonly string[];
 }
@@ -75,7 +77,7 @@ export function signedText(amount: number, magnitude: string): string {
 }
 
 function assertWholeCount(count: number): void {
-  if (!Number.isSafeInteger(count) || count < 0) {
+  if (!isNonnegativeSafeInteger(count)) {
     throw new RangeError(`Count ${count} is not a whole number from 0 to 2^53 - 1`);
   }
 }

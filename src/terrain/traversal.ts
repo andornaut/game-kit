@@ -1,3 +1,4 @@
+import { isNonnegativeSafeInteger } from "../json.ts";
 import { insideWithin, overlapsWithin, type Rect } from "../rect.ts";
 import {
   box,
@@ -126,9 +127,7 @@ function findKernel<Id>(
   validate(context, request.start, request.timeSeconds);
   if (
     !validRect(request.goal) ||
-    ![request.horizonSteps, request.maxStates, request.maxSteps].every(
-      (n) => Number.isSafeInteger(n) && n >= 0,
-    ) ||
+    ![request.horizonSteps, request.maxStates, request.maxSteps].every(isNonnegativeSafeInteger) ||
     request.maxStates < 1 ||
     !Number.isFinite(request.timeSeconds + request.horizonSteps * context.dtSeconds)
   ) {

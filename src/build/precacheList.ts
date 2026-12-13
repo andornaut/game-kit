@@ -1,3 +1,4 @@
+import { isNonnegativeSafeInteger } from "../json.ts";
 import {
   type CachePolicy,
   isHashedAssetUrl,
@@ -51,7 +52,7 @@ export function precacheFingerprint(
         return entry;
       }
       const size = byteSizes.get(url);
-      if (size === undefined || !Number.isSafeInteger(size) || size < 0) {
+      if (!isNonnegativeSafeInteger(size)) {
         throw new RangeError(`Precache byte size for ${url} must be a nonnegative safe integer`);
       }
       return `${entry} ${size}`;
