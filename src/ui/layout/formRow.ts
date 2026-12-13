@@ -489,12 +489,12 @@ export function formRowsGeometry(
 }
 
 // A row in a gap fit: its height and painted bounds as formRowsGeometry takes them.
-export interface FormRowGapRow {
+interface FormRowGapRow {
   readonly height: number;
   readonly painted?: FormRowPaintedBounds;
 }
 
-export interface FormRowGapContext {
+interface FormRowGapContext {
   // The height every stack must fit, in units: the form's room without scrolling.
   readonly room: number;
   // The gap to keep where it fits. Default FORM_ROW_SPACING.rowGap.
@@ -571,7 +571,7 @@ export function fitFormRowGap(
   return Math.max(minimum, gap);
 }
 
-export interface FormRowTargetsContext {
+interface FormRowTargetsContext {
   // The visible clearance between adjacent rows' painted fields, in whole units.
   readonly gap: number;
   // The least height of each row's press target, in whole units.
@@ -627,7 +627,7 @@ export function formRowTargets(
   return { extent: hitTop, fits, gap, rows };
 }
 
-export interface FitFormRowTargetsContext {
+interface FitFormRowTargetsContext {
   // The height the list must fit without scrolling.
   readonly room: number;
   readonly minimumTarget: number;

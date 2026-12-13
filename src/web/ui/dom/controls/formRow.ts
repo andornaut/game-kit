@@ -424,7 +424,7 @@ export const FORM_HEADING_CLASS = "ui-form-heading";
 // Section headings in form lists, which take no presses.
 const headings = new WeakSet<HTMLElement>();
 
-export interface FormHeadingOptions {
+interface FormHeadingOptions {
   // Player text: the section's name.
   readonly text: string;
   // The heading level. Default 3.
@@ -432,7 +432,7 @@ export interface FormHeadingOptions {
   readonly className?: string;
 }
 
-export interface FormHeadingView {
+interface FormHeadingView {
   readonly element: HTMLHeadingElement;
   setText(text: string): void;
 }

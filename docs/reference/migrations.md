@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Form-row types in 0.162.0
+
+Derive heading options and views from `createFormHeading`. Derive gap and target
+inputs from `fitFormRowGap`, `formRowTargets` and `fitFormRowTargets`. Use
+`Parameters<typeof fitFormRowGap>[1][number][number]` for the row shape.
+
 ## Frame, input and presentation helpers in 0.160.0
 
 Use `gateFrame` to apply the draw cadence and `outsidePressDown` to admit an
