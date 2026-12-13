@@ -49,7 +49,7 @@ export interface MapJumpScript {
 }
 
 // Move -1, 0 and +1 with jump held, plus the apex air-stop for each direction.
-export const DEFAULT_JUMP_SCRIPTS: readonly MapJumpScript[] = [
+const DEFAULT_JUMP_SCRIPTS: readonly MapJumpScript[] = [
   { hold: { jump: true, move: -1 } },
   { hold: { jump: true, move: 0 } },
   { hold: { jump: true, move: 1 } },

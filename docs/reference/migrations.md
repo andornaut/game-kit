@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Default jump scripts after 0.178.0
+
+Omit `jumps` from movement-map options to use the built-in jump scripts.
+Read the resolved scripts from `map.options.jumps` when inspecting an
+existing map. The standalone `DEFAULT_JUMP_SCRIPTS` export is private.
+
 ## Build and storage type names after 0.178.0
 
 Remove named imports of `GameViteOptions`, `StorageManagerLike`, and

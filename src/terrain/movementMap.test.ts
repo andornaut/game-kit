@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Point, Rect } from "../rect.ts";
 import {
   buildMovementMap,
-  DEFAULT_JUMP_SCRIPTS,
   type EdgeId,
   locate,
   type MapArea,
@@ -393,7 +392,7 @@ describe("movement map determinism and work", () => {
     expect(flat.edges).toEqual([]);
     expect(flat.work.steps).toBe(0);
     const map = buildMovementMap(options, profile, area([...layouts.wall]));
-    const scripts = DEFAULT_JUMP_SCRIPTS.length;
+    const scripts = map.options.jumps.length;
     const bound = map.nodes.reduce((sum, n) => {
       const launches = 2 + Math.floor((n.right - n.left) / options.launchStride);
       const runs = 6 + launches * scripts * (1 + map.nodes.length * (scripts + 2));
