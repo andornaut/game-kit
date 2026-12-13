@@ -11,7 +11,7 @@ export type Easing =
 
 // Coordinates use the caller's units, independently on each axis.
 // Start and duration use the same progress unit, such as seconds or road scroll.
-export interface Segment {
+interface Segment {
   readonly duration: number;
   readonly easing: Easing;
   readonly from: Point;

@@ -4,6 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Hash and motion type names in 0.156.0
+
+Use `ReturnType<typeof fnv1a64Hasher>` for the streaming hasher type and
+`Parameters<typeof segmentAt>[0]` for a motion segment.
+
 ## Hosted dialogue exports in 0.155.0
 
 Derive options from `Parameters<typeof createHostedDialoguePanel>[0]` and layout

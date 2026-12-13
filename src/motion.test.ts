@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { easeProgress, progressAt, type Segment, segmentAt } from "./motion.ts";
+import { easeProgress, progressAt, segmentAt } from "./motion.ts";
 
 describe("progressAt", () => {
   it.each([
@@ -97,7 +97,7 @@ describe("easeProgress", () => {
 });
 
 describe("segmentAt", () => {
-  const segment: Segment = Object.freeze({
+  const segment: Parameters<typeof segmentAt>[0] = Object.freeze({
     duration: 4,
     easing: "linear",
     from: Object.freeze({ x: -2, y: 9 }),
@@ -124,7 +124,7 @@ describe("segmentAt", () => {
   });
 
   it("reverses a curved segment without changing its geometric path", () => {
-    const curved: Segment = { ...segment, easing: "sineInOut" };
+    const curved: Parameters<typeof segmentAt>[0] = { ...segment, easing: "sineInOut" };
     const reversed = { ...curved, from: curved.to, to: curved.from };
     for (const position of [3, 3.5, 4, 5, 6.5, 7]) {
       const forward = segmentAt(curved, position);

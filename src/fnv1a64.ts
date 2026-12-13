@@ -1,6 +1,6 @@
 // FNV-1a 64 over bytes, fed one at a time or as text's UTF-8 bytes. The 64-bit state is kept as
 // two 32-bit halves; the prime is 2^40 + 0x1b3, and each product is exact.
-export interface Fnv1a64Hasher {
+interface Fnv1a64Hasher {
   // The hash of every byte fed so far, as 16 lowercase hex digits. Feeding may continue.
   readonly digest: () => string;
   // Mixes in one byte, an integer from 0 to 255.
