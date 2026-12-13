@@ -58,16 +58,20 @@ export function switchStatusCanvas(
 ) {
   const document = row.ownerDocument;
   const view = document.defaultView!;
+  const colours = view.matchMedia?.("(forced-colors: active)");
+  const fonts = document.fonts;
   const canvas = document.createElement("canvas");
   const scratch = document.createElement("canvas");
   canvas.className = "ui-form-switch-status-canvas";
   canvas.setAttribute("aria-hidden", "true");
-  canvas.hidden = true;
+  fallback();
   stack.dataset.uiFormSwitchCanvas = "";
   stack.append(canvas);
 
   function fallback(): void {
     canvas.hidden = true;
+    // Game styles can set display on every canvas, overriding the browser’s hidden rule.
+    canvas.style.display = "none";
     state.removeAttribute("data-ui-form-status-painted");
   }
 
@@ -104,7 +108,7 @@ export function switchStatusCanvas(
       checked: row.getAttribute("aria-checked") === "true",
       devicePixelRatio: ratio,
       disabled: row.disabled || row.getAttribute("aria-disabled") === "true",
-      forcedColors: colours.matches,
+      forcedColors: colours?.matches === true,
       trackEnd,
       trackInlineEnd: (origin.x + trackBox.x + trackBox.width) * ratio,
       trackInlineStart: (origin.x + trackBox.x) * ratio,
@@ -129,7 +133,7 @@ export function switchStatusCanvas(
           ? "0px"
           : `${Number.parseFloat(style.letterSpacing) * ratio}px`;
     };
-    if (!document.fonts.check(font, text)) {
+    if (fonts?.check?.(font, text) === false) {
       return false;
     }
     setFont();
@@ -197,6 +201,7 @@ export function switchStatusCanvas(
     canvas.style.width = `${backingWidth / ratio}px`;
     canvas.style.height = `${backingHeight / ratio}px`;
     canvas.hidden = false;
+    canvas.style.removeProperty("display");
     const box = frameBox(axes, canvas);
     const near = (css: number, device: number) => Math.abs(css * ratio - device) < 0.125;
     if (
@@ -248,11 +253,10 @@ export function switchStatusCanvas(
   sizes.observe(row);
   sizes.observe(state);
   sizes.observe(track);
-  const colours = view.matchMedia("(forced-colors: active)");
-  colours.addEventListener("change", schedule);
+  colours?.addEventListener?.("change", schedule);
   view.addEventListener("resize", schedule);
   view.visualViewport?.addEventListener("resize", schedule);
-  document.fonts.addEventListener("loadingdone", schedule);
+  fonts?.addEventListener?.("loadingdone", schedule);
   canvas.addEventListener("contextlost", fallback);
   canvas.addEventListener("contextrestored", schedule);
   schedule();
@@ -261,10 +265,10 @@ export function switchStatusCanvas(
       changes.disconnect();
       sizes.disconnect();
       view.cancelAnimationFrame(pending);
-      colours.removeEventListener("change", schedule);
+      colours?.removeEventListener?.("change", schedule);
       view.removeEventListener("resize", schedule);
       view.visualViewport?.removeEventListener("resize", schedule);
-      document.fonts.removeEventListener("loadingdone", schedule);
+      fonts?.removeEventListener?.("loadingdone", schedule);
       canvas.removeEventListener("contextlost", fallback);
       canvas.removeEventListener("contextrestored", schedule);
       fallback();

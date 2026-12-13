@@ -40,6 +40,7 @@ try {
           body { margin:0; width:450px; height:450px; transform-origin:center;
                  transform:rotate(${turn}deg); color:#000; background:#fff; }
           main { position:absolute; width:260px; left:70px; --ui-unit:${unit}; }
+          main canvas { display:block; }
           .ui-form-row-state { font: ${16 * unit}px/${20 * unit}px sans-serif; }
           .ui-switch:not([data-ui-switch-glyph]) { background: #000; forced-color-adjust:none; }
           .ui-form-row:focus-visible { outline:2px solid currentColor; }
@@ -129,6 +130,8 @@ try {
               throw new Error("Missing edge must keep native text visible");
             }
           });
+          const statusCanvas = page.locator(".ui-form-switch-status-canvas");
+          assert.equal(await statusCanvas.boundingBox(), null);
           const original = await button.boundingBox();
           const scan = async (part: "track" | "state") => {
             const png = (await page.screenshot({ scale: "device" })).toString("base64");
@@ -186,6 +189,7 @@ try {
             ),
             JSON.stringify({ key, phase, ratio, turn }),
           );
+          assert(await statusCanvas.boundingBox());
           const { box, first } = await scan("state");
           console.log(
             JSON.stringify({
