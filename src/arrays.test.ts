@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { partitionPoint, removeItem } from "./arrays.ts";
+import { partitionPoint, removeItem, uniqueBy } from "./arrays.ts";
 
 describe("partitionPoint", () => {
   it.each([
@@ -25,5 +25,32 @@ describe("removeItem", () => {
     const items = [1, 2, 3, 2, 4];
     removeItem(2, items);
     expect(items).toEqual([1, 3, 2, 4]);
+  });
+});
+
+describe("uniqueBy", () => {
+  it("keeps the first original item for each exact key in input order", () => {
+    const first = { id: "x", value: 1 };
+    const second = { id: "y", value: 2 };
+    const duplicate = { id: "x", value: 3 };
+    const distinct = { id: "X", value: 4 };
+    const items = Object.freeze([first, second, duplicate, distinct]);
+    const key = vi.fn((item: (typeof items)[number]) => item.id);
+
+    const result = uniqueBy(key, items);
+
+    expect(result).toEqual([first, second, distinct]);
+    expect(result[0]).toBe(first);
+    expect(result).not.toBe(items);
+    expect(key.mock.calls).toEqual([[first], [second], [duplicate], [distinct]]);
+  });
+
+  it("returns a fresh empty array without calling the key function", () => {
+    const items: readonly string[] = [];
+    const key = vi.fn((item: string) => item);
+    const result = uniqueBy(key, items);
+    expect(result).toEqual([]);
+    expect(result).not.toBe(items);
+    expect(key).not.toHaveBeenCalled();
   });
 });
