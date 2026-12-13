@@ -4,6 +4,15 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Movement-map track climbs after 0.177.0
+
+Remove `trackStart` from movement-map build options and remove
+`"track-climb"` comparisons from edge filters. Keep filtering `"climb"`
+where ordinary climbs are disallowed. Maps built without `trackStart`
+keep their routes and canonical hashes. A build that opted in loses
+those rise-and-drop edges and can produce different routes, edge IDs
+and hashes.
+
 ## Storage fixture options after 0.176.1
 
 Remove named imports of `StorageFailures` from `test/storageFixture` and

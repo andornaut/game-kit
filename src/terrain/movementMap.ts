@@ -76,9 +76,6 @@ export interface MapBuildOptions<Id> {
   readonly step?: MapStep<Id>;
   // Builds only the part of the map inside this rect; see `buildMovementMap`.
   readonly window?: Readonly<Rect>;
-  // Enables `track-climb` edges for a profile with `climb`, from the launch points it accepts
-  // (hitbox-left x on the node); `() => true` accepts every valid start.
-  readonly trackStart?: (x: number, node: MapNode<Id>) => boolean;
 }
 
 // A closed range of hitbox-left x positions.
@@ -99,7 +96,7 @@ export interface MapNode<Id> {
   readonly deps: readonly Id[];
 }
 
-export type MapEdgeKind = "climb" | "drop" | "jump" | "track-climb" | "walk" | "wall-top";
+export type MapEdgeKind = "climb" | "drop" | "jump" | "walk" | "wall-top";
 
 export interface MapEdge<Id> {
   readonly id: EdgeId;
@@ -108,8 +105,7 @@ export interface MapEdge<Id> {
   readonly kind: MapEdgeKind;
   readonly launch: MapRange;
   readonly land: MapRange;
-  // Kernel witness, proven from each sampled launch point; empty for climbs. A track climb's
-  // witness is its drop, from the launch hitbox raised by the climb height.
+  // Kernel witness, proven from each sampled launch point; empty for climbs.
   readonly commands: readonly TraversalCommand[];
   readonly seconds: number;
   readonly sweep: Readonly<Rect>;
@@ -121,7 +117,7 @@ export interface MapEdge<Id> {
 export interface MovementMap<Id> {
   readonly edges: readonly MapEdge<Id>[];
   readonly nodes: readonly MapNode<Id>[];
-  readonly options: Omit<MapBuildOptions<Id>, "jumps" | "step" | "trackStart"> & {
+  readonly options: Omit<MapBuildOptions<Id>, "jumps" | "step"> & {
     readonly jumps: readonly MapJumpScript[];
   };
   readonly outgoing: readonly (readonly EdgeId[])[];
@@ -577,11 +573,6 @@ interface Trace<Id> {
  * no node it may use lies within the remaining ticks' reach at `walkSpeed` and `maxFallSpeed`,
  * unless its trace must still find a wall-top stop there. These cuts drop only legs whose edges the
  * kernel cannot prove.
- *
- * With `trackStart` and `profile.climb`, each launch point `trackStart` accepts gets a
- * `track-climb` edge when one step from the launch hitbox rises it `climb.height` without meeting a
- * ceiling, solid or blocked sweep, and a drop with move released from that height lands on another
- * node. It takes `climb.height / climb.speed` seconds plus the drop's ticks.
  *
  * A `window` clips each span to the hitbox-left range whose hitbox lies inside it, drops spans left
  * empty, and keeps the edges whose merged sweep lies inside it within epsilon, so paths never leave
@@ -1175,60 +1166,6 @@ export function buildMovementMap<Id>(
         }
       }
     }
-    // Track climbs: rise the climb height through a column the step proves clear, then drop.
-    if (profile.climb && options.trackStart && profile.climb.height > e) {
-      const { height: climbHeight, speed } = profile.climb;
-      const accept = options.trackStart;
-      for (const x of xs) {
-        if (!accept(x, from)) {
-          continue;
-        }
-        // One kernel tick whose velocity, after gravity, carries the hitbox up the climb height;
-        // a ceiling zeroes the vertical speed, and a solid or blocked sweep fails the step.
-        const start = standing(x);
-        const rise = step(
-          base,
-          { jump: false, move: 0, timeSeconds: 0 },
-          { ...start, grounded: false, vy: -climbHeight / dt - profile.gravity * dt },
-        );
-        if (
-          rise.status !== "ok" ||
-          rise.state.grounded ||
-          rise.state.vy >= 0 ||
-          Math.abs(start.y - rise.state.y - climbHeight) > e
-        ) {
-          continue;
-        }
-        const top: TraversalState<Id> = {
-          fallFromY: from.y - climbHeight,
-          grounded: false,
-          vy: 0,
-          x: start.x,
-          y: start.y - climbHeight,
-        };
-        const fall = run(base, "drop", from, top, 0, () => ({ jump: false, move: 0 }), {
-          reach: { moves: 0 },
-          resume: { airborne: true, begin: 0, commands: [], sweep: undefined },
-        });
-        if (!fall) {
-          continue;
-        }
-        let sweep = union(hitbox(x, from.y), hitbox(x, from.y - climbHeight));
-        if (fall.sweep) {
-          sweep = union(sweep, fall.sweep);
-        }
-        candidates.push({
-          commands: fall.commands,
-          from: from.id,
-          kind: "track-climb",
-          land: fall.state.x + body.offset.x,
-          launch: x,
-          seconds: climbHeight / speed + fall.commands.length * dt,
-          sweep,
-          to: fall.to.id,
-        });
-      }
-    }
   }
   const groups = new Map<string, Candidate[]>();
   for (const c of candidates) {
@@ -1595,7 +1532,7 @@ const scriptText = (script: MapJumpScript) =>
 // round-trip form, caller ids (support ids and deps) as depKey values, deps joined by "," in the
 // area's order, and commands one character each (l, s or r for move -1, 0 or 1, upper case when
 // jump is true). A jump script is <lead>/<hold>/<afterApex or ->/<jumpSpeed or ->; scripts and
-// ranges are joined by ",". The caller's step and trackStart are not part of the form.
+// ranges are joined by ",". The caller's step is not part of the form.
 //   movement-map 1
 //   options <dtSeconds> <epsilon> <horizonSteps> <launchStride> <maxCollisionSteps> <scripts>
 //   window <x>,<y>,<width>,<height>                         (only when built with a window)

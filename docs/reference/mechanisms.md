@@ -43,10 +43,10 @@ Hooks return `TraversalAvailability<World>`. Unknown geometry, occupancy or acto
 
 ### Movement and air maps
 
-| Module                | Builds                                                                                                                                                                                       | Queries                                                                                                     |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `terrain/movementMap` | `buildMovementMap(options, profile, area)` builds ground spans and `walk`, `jump`, `drop`, `wall-top`, `climb` and `track-climb` edges witnessed by the kernel. Dijkstra queries use seconds | `locate`, `pathTo`, `nearestReachable`, `pathOrNearest`, `reachableSet`, `sinks`, `mapCanonical`, `mapHash` |
-| `terrain/airMap`      | `buildAirMap(options, profile, area)` builds a flyer cell grid with `fly` edges and perch `land`/`lift` edges. A\* queries include an axis-change penalty                                    | `locateAir`, `airPath`, `reachableAir`, `sinksAir`                                                          |
+| Module                | Builds                                                                                                                                                                        | Queries                                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `terrain/movementMap` | `buildMovementMap(options, profile, area)` builds ground spans and `walk`, `jump`, `drop`, `wall-top` and `climb` edges witnessed by the kernel. Dijkstra queries use seconds | `locate`, `pathTo`, `nearestReachable`, `pathOrNearest`, `reachableSet`, `sinks`, `mapCanonical`, `mapHash` |
+| `terrain/airMap`      | `buildAirMap(options, profile, area)` builds a flyer cell grid with `fly` edges and perch `land`/`lift` edges. A\* queries include an axis-change penalty                     | `locateAir`, `airPath`, `reachableAir`, `sinksAir`                                                          |
 
 See `buildMovementMap` and `buildAirMap` for node and edge construction and window clipping. Both maps follow the same caller contracts.
 
