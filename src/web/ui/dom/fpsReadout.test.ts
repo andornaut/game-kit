@@ -1,13 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 
-import { FPS_COUNTER_TEXT as PURE_FPS_COUNTER_TEXT } from "../../../ui/fpsCounter.ts";
-import {
-  FPS_COUNTER_TEXT,
-  FPS_READOUT_CLASS,
-  type FpsReadoutTheme,
-  mountFpsReadout,
-} from "./fpsReadout.ts";
+import { FPS_READOUT_CLASS, type FpsReadoutTheme, mountFpsReadout } from "./fpsReadout.ts";
 
 const theme: FpsReadoutTheme = {
   fontFamily: '"Silkscreen", monospace',
@@ -155,8 +149,4 @@ it("discards a sample that disposes the readout", () => {
   expect(sample).toHaveBeenCalledOnce();
   expect(element.hidden).toBe(true);
   expect(element.textContent).toBe("");
-});
-
-it("re-exports the pure FPS counter words", () => {
-  expect(FPS_COUNTER_TEXT).toBe(PURE_FPS_COUNTER_TEXT);
 });

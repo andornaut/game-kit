@@ -794,7 +794,7 @@ const readout = mountFpsReadout(
 readout.setVisible(settings.fpsCounter);
 ```
 
-`FPS_COUNTER_TEXT` from the pure `@andornaut/game-kit/runtime/ui/fpsCounter` is the Settings toggle's shared copy: `label` ("FPS counter") and `note` ("Shows FPS in the bottom right."), the help text below the label. A game's settings model and layout import it there, outside its DOM layers. `fpsReadout` re-exports the same object.
+`FPS_COUNTER_TEXT` from the pure `@andornaut/game-kit/runtime/ui/fpsCounter` is the Settings toggle's shared copy: `label` ("FPS counter") and `note` ("Shows FPS in the bottom right."), the help text below the label. A game's settings model and layout import it there, outside its DOM layers.
 
 ## Safe-area edges
 

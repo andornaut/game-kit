@@ -6,9 +6,6 @@ import {
 } from "../../../ui/uiTheme.ts";
 import { writeLayoutProperties } from "./layoutProperties.ts";
 
-// The shared Settings words live in the pure ui/fpsCounter, for callers without the DOM.
-export { FPS_COUNTER_TEXT } from "../../../ui/fpsCounter.ts";
-
 // The readout's class. ui.css fixes it at the window's bottom-right corner, 8 CSS px in from the
 // screen's safe-area edges, above every layer of the page, and lets presses through.
 export const FPS_READOUT_CLASS = "ui-fps-readout";

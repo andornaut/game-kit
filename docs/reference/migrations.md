@@ -4,6 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## FPS counter copy after 0.175.0
+
+Import `FPS_COUNTER_TEXT` from `runtime/ui/fpsCounter`. Keep importing
+`mountFpsReadout` from `runtime/web/ui/dom/fpsReadout`.
+
 ## Camera and HUD import paths after 0.174.0
 
 Import `readCameraFit` from `runtime/view/renderScale` and `HudDiscHitArea`

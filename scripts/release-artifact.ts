@@ -121,9 +121,7 @@ import { mountGraphicsStatus, readGraphicsStatus } from '@andornaut/game-kit/run
 assert.equal(typeof mountGraphicsStatus, 'function');
 assert.deepEqual(readGraphicsStatus(null), { acceleration: 'unknown', api: 'unknown' });
 import { FPS_COUNTER_TEXT } from '@andornaut/game-kit/runtime/ui/fpsCounter';
-import { FPS_COUNTER_TEXT as DOM_FPS_COUNTER_TEXT } from '@andornaut/game-kit/runtime/web/ui/dom/fpsReadout';
-assert.equal(FPS_COUNTER_TEXT.label, 'FPS counter');
-assert.equal(DOM_FPS_COUNTER_TEXT, FPS_COUNTER_TEXT);
+assert.deepEqual(FPS_COUNTER_TEXT, {label:'FPS counter',note:'Shows FPS in the bottom right.'});
 import { buildLabel } from '@andornaut/game-kit/runtime/web/buildLabel';
 import { isBuildId, shortCommit, UNKNOWN_COMMIT } from '@andornaut/game-kit/build/buildVersion';
 import { replacePhaserFlags } from '@andornaut/game-kit/build/phaserBuild';
@@ -842,7 +840,25 @@ writeFileSync(
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { mountLoadingFailure } from '@andornaut/game-kit/runtime/web/progress/dom/loadingFailure';
+import * as fpsReadout from '@andornaut/game-kit/runtime/web/ui/dom/fpsReadout';
 const window = new Window();
+assert.equal('FPS_COUNTER_TEXT' in fpsReadout, false);
+const fps = fpsReadout.mountFpsReadout({
+  intervalMs:500,sample:()=>59.8,
+  theme:{fontFamily:'monospace',label:{lineHeight:16,size:12,weight:400},panel:0,text:0xffffff},
+},window.document);
+const fpsElement = window.document.querySelector('.ui-fps-readout');
+try {
+  assert.equal(fpsElement.previousElementSibling,window.document.body);
+  assert.equal(fpsElement.getAttribute('aria-hidden'),'true');
+  assert.equal(fpsElement.hidden,true);
+  fps.setVisible(true);
+  assert.equal(fpsElement.hidden,false);
+  assert.equal(fpsElement.textContent,'60');
+} finally {
+  fps.dispose();
+}
+assert.equal(fpsElement.isConnected,false);
 const frame = window.document.createElement('div');
 frame.style.width = '360px';
 frame.style.height = '560px';
