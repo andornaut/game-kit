@@ -18,13 +18,15 @@ try {
   const origin = server.resolvedUrls!.local[0]!;
   const browser = await chromium.launch({ args: ["--disable-dev-shm-usage"], channel: "chromium" });
   try {
-    for (const [ratio, turn, unit, forced, art] of [
-      [1, 0, 1, false, false],
-      [1.25, 0, 1, false, false],
-      [3, 0, 67 / 60, false, false],
-      [3, 0, 67 / 60, true, false],
-      [2, 90, 13 / 12, false, true],
-      [2, -90, 8 / 9, true, true],
+    for (const [ratio, turn, unit, forced, art, layoutScale] of [
+      [1, 0, 1, false, false, 1],
+      [1.25, 0, 1, false, false, 1],
+      [3, 0, 67 / 60, false, false, 1],
+      [3, 0, 67 / 60, true, false, 1],
+      [2, 90, 13 / 12, false, true, 1],
+      [2, -90, 8 / 9, true, true, 1],
+      [2.625, 0, 1.0916666666666666, false, true, 8 / 21],
+      [3, -90, 1.1, false, true, 1 / 3],
     ] as const) {
       const page = await browser.newPage({
         deviceScaleFactor: ratio,
@@ -39,7 +41,8 @@ try {
           <style>
           body { margin:0; width:450px; height:450px; transform-origin:center;
                  transform:rotate(${turn}deg); color:#000; background:#fff; }
-          main { position:absolute; width:260px; left:70px; --ui-unit:${unit}; }
+          main { position:absolute; width:260px; left:70px; --ui-unit:${unit};
+                 transform-origin:0 0; transform:scale(${layoutScale}); }
           main canvas { display:block; }
           .ui-form-row { --ui-switch-track:#384b5a; --ui-switch-track-on:#1b6536; }
           .ui-form-row-state { font: ${16 * unit}px/${20 * unit}px sans-serif; }
@@ -50,7 +53,7 @@ try {
       );
       await page.goto(origin);
       const row = await page.evaluateHandle(
-        async ({ art, forced, turn, unit }) => {
+        async ({ art, forced, layoutScale, turn, unit }) => {
           const path = "/src/web/ui/dom/controls/formRow.ts";
           const { createFormRow, createFormRows, createSwitchGlyph } = (await import(
             path
@@ -71,9 +74,13 @@ try {
           let paper: string | undefined;
           const list = createFormRows(document, {
             columnGap: 8,
-            height: 80,
+            height: layoutScale === 1 ? 80 : 160,
             switch: { height: 16, width: 32 },
-            value: { gap: 8, state: turn === 90 ? "end" : "center", track: 48 },
+            value: {
+              gap: 8,
+              state: turn === 90 || layoutScale !== 1 ? "end" : "center",
+              track: 48,
+            },
           });
           const activate = () => {
             checked = !checked;
@@ -106,6 +113,15 @@ try {
                 : {}),
             },
           });
+          if (layoutScale !== 1) {
+            // A transparent text carrier can sit beyond the row without moving the switch.
+            Object.assign(row.state.style, {
+              left: "calc(100% + 16px)",
+              opacity: "0",
+              position: "absolute",
+              top: "0px",
+            });
+          }
           if (art) {
             row.element.style.setProperty("--ui-switch-off-image", `url("${urls[0]}")`);
             row.element.style.setProperty("--ui-switch-on-image", `url("${urls[1]}")`);
@@ -134,7 +150,7 @@ try {
             },
           };
         },
-        { art, forced, turn, unit },
+        { art, forced, layoutScale, turn, unit },
       );
       const button = page.getByRole("switch", { name: "Sound" });
       const canvas = page.locator(".ui-form-switch-status-canvas");
@@ -174,7 +190,7 @@ try {
             setPaper("#fff");
             return row.refreshSwitchStatusCanvas!();
           });
-          assert(painted, JSON.stringify({ art, forced, key, phase, ratio, turn }));
+          assert(painted, JSON.stringify({ art, forced, key, layoutScale, phase, ratio, turn }));
           assert.deepEqual(await button.boundingBox(), before);
           assert(
             await button.evaluate((el) => {
@@ -242,11 +258,13 @@ try {
             { art, checked: key === "Space", png, ratio, turn },
           );
           assert(trackColour, "The paired track keeps its selected art colour");
-          console.log(JSON.stringify({ art, forced, gap, key, phase, ratio, turn, unit }));
+          console.log(
+            JSON.stringify({ art, forced, gap, key, layoutScale, phase, ratio, turn, unit }),
+          );
           assert.equal(
             gap,
             Math.round(8 * unit * ratio),
-            JSON.stringify({ art, forced, key, phase, ratio, turn }),
+            JSON.stringify({ art, forced, key, layoutScale, phase, ratio, turn }),
           );
         }
       }

@@ -1,5 +1,5 @@
 import { opaqueBoundsOfRgba } from "../../../../opaqueBounds.ts";
-import { FORM_ROW_SPACING } from "../../../../ui/layout/formRow.ts";
+import { FORM_ROW_ATTRIBUTES, FORM_ROW_SPACING } from "../../../../ui/layout/formRow.ts";
 import { frameGridOrigin } from "../../../../view/index.ts";
 import { frameBox, readFrameAxes } from "../../../view/dom/index.ts";
 import { readUnit } from "../viewUnits.ts";
@@ -234,14 +234,20 @@ export function switchStatusCanvas(
     const align = style.textAlign;
     const anchor = (origin.x + stateBox.x) * ratio;
     const space = stateBox.width * ratio - w;
-    const alignedX = Math.round(
-      anchor +
-        (align === "center"
-          ? space / 2
-          : align === "right" || (align === "end" && !rtl) || (align === "start" && rtl)
-            ? space
-            : 0),
-    );
+    // End-placed form rows align the word's ink with the switch's ink. The native
+    // word box can include a bearing or be a transparent carrier for a game's text.
+    const endPlaced =
+      row.closest(".ui-form-rows")?.getAttribute(FORM_ROW_ATTRIBUTES.state) === "end";
+    const alignedX = endPlaced
+      ? trackLeft + trackInk.right - w
+      : Math.round(
+          anchor +
+            (align === "center"
+              ? space / 2
+              : align === "right" || (align === "end" && !rtl) || (align === "start" && rtl)
+                ? space
+                : 0),
+        );
     const y =
       trackTop +
       trackContrast.bottom +
@@ -273,21 +279,42 @@ export function switchStatusCanvas(
     }
     canvas.width = backingWidth;
     canvas.height = backingHeight;
-    canvas.style.left = `${backingX / ratio - origin.x - stackBox.x}px`;
-    canvas.style.top = `${backingY / ratio - origin.y - stackBox.y}px`;
-    canvas.style.width = `${backingWidth / ratio}px`;
-    canvas.style.height = `${backingHeight / ratio}px`;
+    const leftCss = backingX / ratio - origin.x - stackBox.x;
+    const topCss = backingY / ratio - origin.y - stackBox.y;
+    const placeBacking = (scale: number) => {
+      canvas.style.left = `${leftCss / scale}px`;
+      canvas.style.top = `${topCss / scale}px`;
+      canvas.style.width = `${backingWidth / ratio / scale}px`;
+      canvas.style.height = `${backingHeight / ratio / scale}px`;
+    };
+    placeBacking(1);
     canvas.hidden = false;
     canvas.style.removeProperty("display");
-    const box = frameBox(axes, canvas);
+    let box = frameBox(axes, canvas);
     const near = (css: number, device: number) => Math.abs(css * ratio - device) < 0.125;
-    if (
-      !near(origin.x + box.x, backingX) ||
-      !near(origin.y + box.y, backingY) ||
-      !near(box.width, backingWidth) ||
-      !near(box.height, backingHeight)
-    ) {
-      return false;
+    const aligned = () =>
+      near(origin.x + box.x, backingX) &&
+      near(origin.y + box.y, backingY) &&
+      near(box.width, backingWidth) &&
+      near(box.height, backingHeight);
+    if (!aligned()) {
+      // A uniformly scaled ancestor scales local insets and dimensions together.
+      // Verify that mapping before inverting it, then recheck all four device quantities.
+      const scale = (box.width * ratio) / backingWidth;
+      if (
+        canvas.offsetParent !== stack ||
+        !(scale > 0 && Number.isFinite(scale)) ||
+        !near(box.height, backingHeight * scale) ||
+        !near(box.x - stackBox.x, leftCss * ratio * scale) ||
+        !near(box.y - stackBox.y, topCss * ratio * scale)
+      ) {
+        return false;
+      }
+      placeBacking(scale);
+      box = frameBox(axes, canvas);
+      if (!aligned()) {
+        return false;
+      }
     }
     output.drawImage(trackRaster, trackLeft - backingX, trackTop - backingY);
     output.drawImage(scratch, ink.left, ink.top, w, h, x - backingX, y - backingY, w, h);
