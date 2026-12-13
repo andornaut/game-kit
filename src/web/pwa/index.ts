@@ -88,6 +88,13 @@ export {
   updateCheckWait,
 } from "./launchRules.ts";
 export {
+  MAX_PLAY_HEADERS_BYTES,
+  parsePlayHeaders,
+  PLAY_HEADERS_PREFIX,
+  playHeadersUrl,
+  type PlayResponseHeaders,
+} from "./playResponseHeaders.ts";
+export {
   intervalElapsed,
   PIN_PRUNE_MS,
   pinnedClient,

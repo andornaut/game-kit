@@ -20,9 +20,14 @@ import {
   type BuildPolicy,
   cacheKeyFor,
   intervalElapsed,
+  MAX_PLAY_HEADERS_BYTES,
+  parsePlayHeaders,
   PIN_PRUNE_MS,
   pinnedClient,
   pinRecordPath,
+  PLAY_HEADERS_PREFIX,
+  playHeadersUrl,
+  type PlayResponseHeaders,
   RECORD_CONTENT_TYPE,
   recordsCacheName,
   type RouterBuild,
@@ -91,6 +96,39 @@ export { PIN_PRUNE_MS } from "../../index.ts";
 interface RoutedArchive {
   readonly files: ReadonlyMap<string, BuildGroupFile>;
   readonly grouped?: true;
+  readonly playHeaders?: PlayResponseHeaders;
+}
+
+// Older archives lack the reserved member. New records and their exact page slice are verified
+// before the selected archive can be served or promoted.
+async function groupedPlayHeaders(
+  files: ReadonlyMap<string, BuildGroupFile>,
+): Promise<PlayResponseHeaders | undefined> {
+  const records = [...files].filter(([url]) => url.startsWith(PLAY_HEADERS_PREFIX));
+  if (records.length === 0) {
+    return undefined;
+  }
+  const [url, { blob, byteSize, offset }] = records[0]!;
+  if (records.length !== 1 || byteSize > MAX_PLAY_HEADERS_BYTES) {
+    throw new TypeError("Invalid grouped Play response header member");
+  }
+  const bytes = await blob.slice(offset, offset + byteSize).arrayBuffer();
+  if (url !== playHeadersUrl(await sha256Hex(bytes))) {
+    throw new TypeError("Grouped Play response header member digest differs");
+  }
+  const headers = parsePlayHeaders(JSON.parse(new TextDecoder().decode(bytes)));
+  const page = files.get(headers.path);
+  if (
+    headers.path !== cacheKeyFor(headers.path) ||
+    page === undefined ||
+    page.contentType !== "text/html; charset=utf-8" ||
+    (await sha256Hex(
+      await page.blob.slice(page.offset, page.offset + page.byteSize).arrayBuffer(),
+    )) !== headers.pageSha256
+  ) {
+    throw new TypeError("Grouped Play response headers do not match a document");
+  }
+  return headers;
 }
 
 const JSON_HEADERS = {
@@ -132,14 +170,18 @@ export function runServiceWorker(policy: BuildPolicy): void {
 
   const readArchivedFiles = async (version: string): Promise<RoutedArchive | undefined> => {
     groupStore ??= createBuildGroupStore({ caches, origin: worker.location.origin, policy });
-    const grouped = await groupStore.read(version);
+    const grouped = await groupStore.read(
+      version,
+      async (blob, digest) => (await sha256Hex(await blob.arrayBuffer())) === digest,
+    );
     if (grouped.kind === "unavailable") {
       builds.delete(version);
       throw new TypeError(`Build groups unavailable for ${version}`);
     }
     if (grouped.kind === "ready") {
       builds.delete(version);
-      return { files: grouped.files, grouped: true };
+      const playHeaders = await groupedPlayHeaders(grouped.files);
+      return { files: grouped.files, grouped: true, ...(playHeaders ? { playHeaders } : {}) };
     }
     archiveStore ??= createBuildArchiveStore({ caches, origin: worker.location.origin, policy });
     const stored = await archiveStore.read(version);
@@ -466,11 +508,15 @@ export function runServiceWorker(policy: BuildPolicy): void {
     }
     if (entry !== undefined) {
       const { blob, byteSize, contentType, offset } = entry;
+      const headers = archive?.playHeaders;
       return new Response(blob.slice(offset, offset + byteSize, contentType), {
         headers: {
           "content-length": String(byteSize),
           "content-type": contentType,
           "x-content-type-options": "nosniff",
+          ...(navigation && headers?.path === path
+            ? { "cache-control": headers.cacheControl, "content-security-policy": headers.csp }
+            : {}),
         },
       });
     }

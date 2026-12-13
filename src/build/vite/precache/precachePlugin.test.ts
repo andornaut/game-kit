@@ -30,6 +30,7 @@ import {
   parseBuildPointer,
 } from "../../../web/pwa/buildRecords.ts";
 import type { CachePolicy } from "../../../web/pwa/cachePolicy.ts";
+import { PLAY_HEADERS_PREFIX, playHeadersUrl } from "../../../web/pwa/playResponseHeaders.ts";
 import {
   UNKNOWN_BUILD_ID,
   validateBuildManifest,
@@ -42,6 +43,7 @@ import {
   staticBundleDependencies,
 } from "../../precacheGraph.ts";
 import { gitBuildMetadata, gitHead } from "../gitHead.ts";
+import { securityHeadersPlugin } from "../securityHeadersPlugin.ts";
 import { archiveFiles } from "./buildArchiveFiles.ts";
 import { assertClassicWorker } from "./classicWorker.ts";
 import { precachePlugin, type PrecachePluginOptions } from "./precachePlugin.ts";
@@ -105,9 +107,13 @@ function site(icon: string): string {
 
 interface Build {
   readonly boot?: PrecachePluginOptions["boot"];
+  readonly pageHtmlFile?: string;
   readonly packs?: PrecachePluginOptions["packs"];
   readonly buildId?: string | undefined;
   readonly groupedFirstInstall?: PrecachePluginOptions["groupedFirstInstall"];
+  readonly beforeSecurityHeaders?: Plugin;
+  readonly securityHeadersFirst?: boolean;
+  readonly securityHeaders?: Parameters<typeof securityHeadersPlugin>[0];
   readonly lateEmitted?: Readonly<Record<string, string>>;
   // Files a plugin before the precache writes into the build output, by file name.
   readonly emitted?: Readonly<Record<string, string | Uint8Array>>;
@@ -151,6 +157,7 @@ function fileMap(manifest: BuildManifest) {
 
 // Builds the site in memory and returns the emitted pointer and manifest, validated.
 async function precache({
+  beforeSecurityHeaders,
   boot,
   buildId,
   copyPublicDir,
@@ -161,9 +168,12 @@ async function precache({
   missing,
   omitDecodedGroupCopies,
   packs,
+  pageHtmlFile = "index.html",
   publicDirectory = {},
   publicFiles,
   root = site("icon"),
+  securityHeaders,
+  securityHeadersFirst,
   unreadable,
   updateGroup,
   write = false,
@@ -179,8 +189,16 @@ async function precache({
     rmSync(join(root, "public", unreadable));
     mkdirSync(join(root, "public", unreadable));
   }
+  const security = securityHeaders === undefined ? [] : [securityHeadersPlugin(securityHeaders)];
   const result = await build({
-    build: { minify: false, write, ...(copyPublicDir === undefined ? {} : { copyPublicDir }) },
+    build: {
+      minify: false,
+      write,
+      ...(pageHtmlFile === "index.html"
+        ? {}
+        : { rolldownOptions: { input: join(root, pageHtmlFile) } }),
+      ...(copyPublicDir === undefined ? {} : { copyPublicDir }),
+    },
     configFile: false,
     define: {
       __BUILD_ID__: JSON.stringify(gitBuildMetadata(root, process.env).buildId) ?? "undefined",
@@ -188,13 +206,14 @@ async function precache({
     logLevel: "silent",
     plugins: [
       emitPlugin(emitted),
+      ...(securityHeadersFirst ? security : []),
       precachePlugin({
         ...(boot === undefined ? {} : { boot }),
         buildId,
         ...(groupedFirstInstall === undefined ? {} : { groupedFirstInstall }),
         ...(hashedFiles === undefined ? {} : { hashedFiles }),
         ...(omitDecodedGroupCopies === undefined ? {} : { omitDecodedGroupCopies }),
-        pageHtmlFile: "index.html",
+        pageHtmlFile,
         ...(packs === undefined ? {} : { packs }),
         policy: POLICY,
         ...(publicFiles === undefined ? {} : { publicFiles }),
@@ -202,6 +221,8 @@ async function precache({
         ...(updateGroup === undefined ? {} : { updateGroup }),
       }),
       { ...emitPlugin(lateEmitted), enforce: "post", name: "late-art-json" },
+      ...(beforeSecurityHeaders === undefined ? [] : [beforeSecurityHeaders]),
+      ...(securityHeadersFirst ? [] : security),
     ],
     root,
   });
@@ -303,6 +324,166 @@ describe("bundleRoots", () => {
 });
 
 describe("precachePlugin", { timeout: 60_000 }, () => {
+  function documentHeaders(
+    cacheControl: string,
+    path = "/play/",
+  ): NonNullable<Build["securityHeaders"]> {
+    return {
+      fileRules: [{ comment: "Play cache", path, headers: [["Cache-Control", cacheControl]] }],
+      heading: "fixture",
+      pageRules: [{ comment: "Play CSP", path: "/*", directives: {} }],
+    };
+  }
+
+  it.each([true, false])(
+    "binds the matching edge policy to archived HTML with inline blocks %s",
+    async (inline) => {
+      const root = site("icon");
+      const pageHtmlFile = "play/index.html";
+      mkdirSync(join(root, "play"));
+      const script = "window.headerFixture = 1;";
+      const style = "p { color: red; }";
+      writeFileSync(
+        join(root, pageHtmlFile),
+        inline
+          ? INDEX.replace("</head>", `<script>${script}</script><style>${style}</style></head>`)
+          : INDEX,
+      );
+      const options: Build = {
+        root,
+        pageHtmlFile,
+        groupedFirstInstall: { deferDynamicImports: true },
+        updateGroup: (_context, url) => {
+          expect(url.startsWith(PLAY_HEADERS_PREFIX)).toBe(false);
+          return url === "/play/" ? "play" : "rest";
+        },
+      };
+      const a = await precache({ ...options, securityHeaders: documentHeaders("no-cache") });
+      const b = await precache({ ...options, securityHeaders: documentHeaders("no-store") });
+      expect(a.output.get(pageHtmlFile)).toEqual(b.output.get(pageHtmlFile));
+      expect(a.pointer.version).not.toBe(b.pointer.version);
+      expect(a.pointer.groups?.length).toBe(2);
+      expect(
+        a.pointer.groups?.filter((group) =>
+          b.pointer.groups?.some((other) => other.sha256 === group.sha256),
+        ),
+      ).toHaveLength(1);
+
+      const expectedHash = (text: string) =>
+        `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
+      for (const [built, cacheControl] of [
+        [a, "no-cache"],
+        [b, "no-store"],
+      ] as const) {
+        const edge = built.output.get("_headers")!.toString();
+        const csp = /^ {2}Content-Security-Policy: (.+)$/m.exec(edge)![1]!;
+        expect(csp.includes(expectedHash(script))).toBe(inline);
+        expect(csp.includes(expectedHash(style))).toBe(inline);
+        if (!inline) {
+          expect(csp).not.toContain("sha256-");
+        }
+        expect(edge).toContain(`  Cache-Control: ${cacheControl}`);
+        const member = built.manifest.files.find(({ url }) => url.startsWith(PLAY_HEADERS_PREFIX))!;
+        expect(member.url).toBe(playHeadersUrl(member.sha256));
+        expect(built.output.has(member.url.slice(1))).toBe(false);
+        const group = built.pointer.groups!.find((candidate) => {
+          const bytes = gunzipSync(built.output.get(buildGroupUrl(candidate).slice(1))!);
+          return parseBuildArchiveIndex(
+            { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY },
+            bytes.length,
+            bytes,
+          ).files.some(({ url }) => url === member.url);
+        })!;
+        const bytes = gunzipSync(built.output.get(buildGroupUrl(group).slice(1))!);
+        const index = parseBuildArchiveIndex(
+          { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY },
+          bytes.length,
+          bytes,
+        );
+        const html = index.files.find(({ url }) => url === "/play/")!;
+        const archivedHtml = bytes.subarray(html.offset, html.offset + html.byteSize);
+        expect(archivedHtml).toEqual(built.output.get(pageHtmlFile));
+        const entry = index.files.find(({ url }) => url === member.url)!;
+        const payload = bytes.subarray(entry.offset, entry.offset + entry.byteSize);
+        expect(sha256(payload)).toBe(member.sha256);
+        expect(JSON.parse(payload.toString())).toEqual({
+          cacheControl,
+          csp,
+          path: "/play/",
+          pageSha256: sha256(archivedHtml),
+        });
+      }
+    },
+  );
+
+  it("rejects overlapping CSP selectors on grouped Play", async () => {
+    const securityHeaders = documentHeaders("no-cache", "/");
+    await expect(
+      precache({
+        groupedFirstInstall: { deferDynamicImports: true },
+        updateGroup: () => "play",
+        securityHeaders: {
+          ...securityHeaders,
+          fileRules: [
+            ...securityHeaders.fileRules,
+            {
+              comment: "Overlapping policy",
+              path: "/*",
+              headers: [["content-security-policy", "default-src 'none'"]],
+            },
+          ],
+        },
+      }),
+    ).rejects.toThrow(/Grouped Play path \/ matches multiple .*security-policy/i);
+  });
+
+  it("requires precache before security headers for a grouped Play build", async () => {
+    await expect(
+      precache({
+        groupedFirstInstall: { deferDynamicImports: true },
+        updateGroup: () => "play",
+        securityHeaders: documentHeaders("no-cache", "/"),
+        securityHeadersFirst: true,
+      }),
+    ).rejects.toThrow(
+      "Grouped Play response headers require precachePlugin before securityHeadersPlugin",
+    );
+  });
+
+  it("rejects late Play mutations that would invalidate the archived policy", async () => {
+    await expect(
+      precache({
+        groupedFirstInstall: { deferDynamicImports: true },
+        updateGroup: () => "play",
+        securityHeaders: documentHeaders("no-cache", "/"),
+        beforeSecurityHeaders: {
+          name: "late-play-change",
+          enforce: "post",
+          generateBundle: {
+            order: "post",
+            handler(_options, bundle) {
+              const html = bundle["index.html"];
+              if (html?.type === "asset") {
+                html.source = `${String(html.source)}<style>p{color:blue}</style>`;
+              }
+            },
+          },
+        },
+      }),
+    ).rejects.toThrow("Play policy changed after precache");
+  });
+
+  it.each(["emitted", "publicDirectory"] as const)(
+    "reserves the policy prefix in %s without a policy",
+    async (source) => {
+      await expect(
+        precache({
+          [source]: { [`${PLAY_HEADERS_PREFIX.slice(1)}game.json`]: "{}" },
+        }),
+      ).rejects.toThrow("Play response headers use a reserved URL prefix");
+    },
+  );
+
   it("emits the pointer and the immutable manifest named by the version", async () => {
     const { manifest, output, pointer } = await precache({});
     expect(pointer).toEqual({

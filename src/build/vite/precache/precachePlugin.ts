@@ -16,6 +16,8 @@ import {
   isHashedAssetUrl,
   MAX_UPDATE_UNITS,
   packContentType,
+  PLAY_HEADERS_PREFIX,
+  playHeadersUrl,
   soundFormatOf,
 } from "../../../web/pwa/index.ts";
 import {
@@ -36,6 +38,12 @@ import {
 import { precacheFingerprint, webManifestIconUrls } from "../../precacheList.ts";
 import { contentHash } from "../contentHash.ts";
 import { gitBuildMetadata } from "../gitHead.ts";
+import {
+  emittedSecurityHeaders,
+  expectedPlayHeaders,
+  playHeaderPolicy,
+  securityHeaderRules,
+} from "../playHeaderPolicy.ts";
 import { archiveGroup, deterministicGzip, sha256Hex } from "./buildArchiveFiles.ts";
 import { classicWorker } from "./classicWorker.ts";
 
@@ -146,11 +154,15 @@ function groupedArchives(
   updateGroup: NonNullable<PrecachePluginOptions["updateGroup"]>,
   alternatives: ReadonlySet<string>,
   listed: ReadonlyMap<string, Uint8Array>,
+  playHeaders?: { readonly path: string; readonly url: string },
 ): ReturnType<typeof archiveGroup>[] {
   // Iterating sorted map keys also gives each group unique member URLs in order.
   // Keyed by the name, then a space and the sound format. Names contain no space.
   const groups = new Map<string, { soundFormat?: string; urls: string[] }>();
   for (const url of [...listed.keys()].sort()) {
+    if (url === playHeaders?.url) {
+      continue;
+    }
     const id = updateGroup(classification, url);
     if (typeof id !== "string" || !id || /[^A-Za-z0-9._:-]/.test(id)) {
       throw new TypeError(
@@ -165,6 +177,9 @@ function groupedArchives(
       urls: [],
     };
     group.urls.push(url);
+    if (url === playHeaders?.path) {
+      group.urls.push(playHeaders.url);
+    }
     groups.set(key, group);
   }
   if (groups.size > MAX_UPDATE_UNITS) {
@@ -176,7 +191,7 @@ function groupedArchives(
   return [...groups.keys()].sort().map((key) => {
     const { soundFormat, urls } = groups.get(key)!;
     try {
-      return archiveGroup({ soundFormat }, listed, urls);
+      return archiveGroup({ soundFormat }, listed, urls.sort());
     } catch (error) {
       throw new TypeError(`update group ${JSON.stringify(key)}: ${(error as Error).message}`, {
         cause: error,
@@ -485,6 +500,24 @@ export function precachePlugin({
           ...contents,
           ...soundUrls.map((url) => [cacheKeyFor(url), requiredBundleBytes(url)] as const),
         ]);
+        if (
+          [...listed.keys(), ...Object.keys(bundle).map((name) => `/${name}`)].some((path) =>
+            path.startsWith(PLAY_HEADERS_PREFIX),
+          )
+        ) {
+          this.error("precache: Play response headers use a reserved URL prefix");
+        }
+        if (publicDir && config.build.copyPublicDir) {
+          const paths = await this.fs.readdir(publicDir).catch((error: unknown) => {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+              return [];
+            }
+            throw error;
+          });
+          if (paths.some((name) => `/${name}`.startsWith(PLAY_HEADERS_PREFIX))) {
+            this.error("precache: Play response headers use a reserved URL prefix in publicDir");
+          }
+        }
         if (updateGroup === undefined && listed.size > MAX_UPDATE_UNITS) {
           this.error(
             `precache: specific-file updates list ${listed.size} files. Reduce the list to ` +
@@ -507,6 +540,24 @@ export function precachePlugin({
         if (buildId !== undefined) {
           checkIdentity();
         }
+        let playHeaders: { path: string; url: string } | undefined;
+        const readRules = securityHeaderRules.get(config);
+        if (groupedFirstInstall !== undefined && readRules !== undefined) {
+          if (emittedSecurityHeaders.delete(this.environment)) {
+            this.error(
+              "Grouped Play response headers require precachePlugin before securityHeadersPlugin",
+            );
+          }
+          const rules = await readRules(this, bundle);
+          const record = playHeaderPolicy(rules, pageHtmlFile, pageHtml);
+          expectedPlayHeaders.set(this.environment, { fileName: pageHtmlFile, policy: record });
+          if (record !== undefined) {
+            const bytes = encoder.encode(record);
+            const url = playHeadersUrl(sha256Hex(bytes));
+            playHeaders = { path: cacheKeyFor(`/${pageHtmlFile}`), url };
+            listed.set(url, bytes);
+          }
+        }
         let grouped: ReturnType<typeof groupedArchives> | undefined;
         if (updateGroup !== undefined) {
           try {
@@ -515,6 +566,7 @@ export function precachePlugin({
               updateGroup,
               new Set(Object.values(sounds).flat()),
               listed,
+              playHeaders,
             );
           } catch (error) {
             this.error(`precache: ${(error as Error).message}`);
@@ -554,6 +606,9 @@ export function precachePlugin({
           );
 
           for (const url of [...listed.keys()].sort()) {
+            if (url === playHeaders?.url) {
+              continue;
+            }
             if (
               !deferredUrls.has(url) &&
               groupedFirstInstall.archiveOnly?.(classification!, url) !== true

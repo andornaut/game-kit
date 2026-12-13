@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { Plugin } from "vite";
+import type { Plugin, Rolldown } from "vite";
 
 import { mapLimit, READ_LIMIT } from "../../mapLimit.ts";
 import {
@@ -20,6 +20,13 @@ import {
   unhashedAssets,
   VITE_HASHED_NAME,
 } from "../securityHeaders.ts";
+import {
+  emittedSecurityHeaders,
+  expectedPlayHeaders,
+  playHeaderPolicy,
+  type SecurityHeaderContext,
+  securityHeaderRules,
+} from "./playHeaderPolicy.ts";
 
 interface SecurityHeadersOptions {
   // Every page's policy before its rule's sources and hashes are added. GAME_BASE_DIRECTIVES
@@ -59,58 +66,78 @@ export function securityHeadersPlugin(options: SecurityHeadersOptions): Plugin {
   const base = options.base ?? GAME_BASE_DIRECTIVES;
   const hashedAssetPath = options.hashedAssetPath ?? HASHED_ASSET_PATH;
   const hashedName = options.hashedName ?? VITE_HASHED_NAME;
+  const readPages = async (context: SecurityHeaderContext, bundle: Rolldown.OutputBundle) => {
+    const { publicDir } = context.environment.config;
+    const decoder = new TextDecoder();
+    const readPublic = async (path: string): Promise<string> =>
+      decoder.decode(await context.fs.readFile(`${publicDir}/${path}`));
+
+    // The public directory's HTML files, depth first in directory order, listing one
+    // directory at a time.
+    const publicHtml = async (dir: string): Promise<string[]> => {
+      const entries = await context.fs.readdir(`${publicDir}/${dir}`, { withFileTypes: true });
+      const found: string[] = [];
+      for (const entry of entries) {
+        const path = dir === "" ? entry.name : `${dir}/${entry.name}`;
+        if (entry.isDirectory()) {
+          // eslint-disable-next-line no-await-in-loop
+          found.push(...(await publicHtml(path)));
+        } else if (entry.isFile() && path.endsWith(".html")) {
+          found.push(path);
+        }
+      }
+      return found;
+    };
+
+    // Vite resolves a disabled public directory to "", and keeps the path of a missing one.
+    const publicFiles =
+      publicDir === ""
+        ? []
+        : await publicHtml("").catch((error: unknown) => {
+            if ((error as { code?: unknown } | undefined)?.code === "ENOENT") {
+              return [];
+            }
+            throw error;
+          });
+    return [
+      ...Object.values(bundle).flatMap((file) =>
+        file.type === "asset" && file.fileName.endsWith(".html") && typeof file.source === "string"
+          ? [{ fileName: file.fileName, html: file.source }]
+          : [],
+      ),
+      ...(await mapLimit(
+        READ_LIMIT,
+        async (fileName) => ({ fileName, html: await readPublic(fileName) }),
+        publicFiles,
+      )),
+    ] satisfies HtmlPage[];
+  };
+  const resolveRules = (pages: readonly HtmlPage[]) => {
+    const needs = new Map<string, PageNeeds>(
+      pages.map(({ fileName, html }) => {
+        const { scripts, styles } = inlineBlocks(html);
+        const pageNeeds: PageNeeds = {
+          scriptHashes: scripts.map(cspHash),
+          styleHashes: styles.map(cspHash),
+        };
+        return [servedPath(fileName), pageNeeds] as const;
+      }),
+    );
+
+    return [...options.fileRules, ...pageRules(base, options.pageRules, needs)];
+  };
   return {
     apply: "build",
+    configResolved(config) {
+      securityHeaderRules.set(config, async (context, bundle) =>
+        resolveRules(await readPages(context, bundle)),
+      );
+    },
+
     enforce: "post",
     generateBundle: {
       async handler(_options, bundle) {
-        const { publicDir } = this.environment.config;
-        const decoder = new TextDecoder();
-        const readPublic = async (path: string): Promise<string> =>
-          decoder.decode(await this.fs.readFile(`${publicDir}/${path}`));
-
-        // The public directory's HTML files, depth first in directory order, listing one
-        // directory at a time.
-        const publicHtml = async (dir: string): Promise<string[]> => {
-          const entries = await this.fs.readdir(`${publicDir}/${dir}`, { withFileTypes: true });
-          const found: string[] = [];
-          for (const entry of entries) {
-            const path = dir === "" ? entry.name : `${dir}/${entry.name}`;
-            if (entry.isDirectory()) {
-              // eslint-disable-next-line no-await-in-loop
-              found.push(...(await publicHtml(path)));
-            } else if (entry.isFile() && path.endsWith(".html")) {
-              found.push(path);
-            }
-          }
-          return found;
-        };
-
-        // Vite resolves a disabled public directory to "", and keeps the path of a missing one.
-        const publicFiles =
-          publicDir === ""
-            ? []
-            : await publicHtml("").catch((error: unknown) => {
-                if ((error as { code?: unknown } | undefined)?.code === "ENOENT") {
-                  return [];
-                }
-                throw error;
-              });
-        const pages: HtmlPage[] = [
-          ...Object.values(bundle).flatMap((file) =>
-            file.type === "asset" &&
-            file.fileName.endsWith(".html") &&
-            typeof file.source === "string"
-              ? [{ fileName: file.fileName, html: file.source }]
-              : [],
-          ),
-          ...(await mapLimit(
-            READ_LIMIT,
-            async (fileName) => ({ fileName, html: await readPublic(fileName) }),
-            publicFiles,
-          )),
-        ];
-
+        const pages = await readPages(this, bundle);
         for (const page of pages) {
           const problem = options.checkPage?.(page);
           if (problem !== undefined) {
@@ -131,26 +158,28 @@ export function securityHeadersPlugin(options: SecurityHeadersOptions): Plugin {
           );
         }
 
-        const needs = new Map<string, PageNeeds>(
-          pages.map(({ fileName, html }) => {
-            const { scripts, styles } = inlineBlocks(html);
-            const pageNeeds: PageNeeds = {
-              scriptHashes: scripts.map(cspHash),
-              styleHashes: styles.map(cspHash),
-            };
-            return [servedPath(fileName), pageNeeds] as const;
-          }),
-        );
-
-        let rules: HeadersRule[] = [];
+        let rules: HeadersRule[];
         try {
-          rules = pageRules(base, options.pageRules, needs);
+          rules = resolveRules(pages);
         } catch (error) {
           this.error(`security headers: ${(error as Error).message}`);
         }
+        const expected = expectedPlayHeaders.get(this.environment);
+        if (expected !== undefined) {
+          expectedPlayHeaders.delete(this.environment);
+          const page = bundle[expected.fileName];
+          if (
+            page?.type !== "asset" ||
+            playHeaderPolicy(rules, expected.fileName, page.source) !== expected.policy
+          ) {
+            this.error("security headers: Play policy changed after precache");
+          }
+        } else {
+          emittedSecurityHeaders.add(this.environment);
+        }
         this.emitFile({
           fileName: HEADERS_FILE_NAME,
-          source: headersFile(options.heading, [...options.fileRules, ...rules]),
+          source: headersFile(options.heading, rules),
           type: "asset",
         });
       },

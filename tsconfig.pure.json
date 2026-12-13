@@ -112,6 +112,7 @@
     "src/web/pwa/index.ts",
     "src/web/pwa/installState.ts",
     "src/web/pwa/installSteps.ts",
+    "src/web/pwa/playResponseHeaders.ts",
     "src/web/pwa/launchRules.ts",
     "src/web/pwa/routerRules.ts",
     "src/web/pwa/updateOfferText.ts",

@@ -58,6 +58,7 @@ Chibi and Archie use an ungrouped precache. Defects 1, 7 and 10 (group store and
 ### Components
 
 - `build/precachePlugin` records hash and size for every URL. It emits `/.game-kit/manifest-<version>.json`, a pointer at `/.game-kit/build.json` with `schema`, `version`, `buildId` and `manifest`, and optional packs. `build/securityHeaders`' `TRANSPORT_FILE_RULES` serve the pointer with `Cache-Control: no-store` and every digest-named transport file as immutable. The worker reads installed build metadata from storage.
+- For grouped first install with the shared security headers plugin, the Play group carries a digest-named policy member containing the exact generated CSP and Cache-Control for the archived document. The router verifies the member and document digests once per retained archive and applies those headers to that document’s navigation. Earlier caches without a policy member retain offline navigation after verifying their HTML groups against the stored pointer. Place `precachePlugin` before `securityHeadersPlugin` and assign each Play policy header through a single matching selector. The `/_game-kit-play-headers-` prefix is reserved.
 - `dom/storage/buildStore` owns the cache layout, records and reclamation.
 - `dom/transfer/buildInstaller` fetches, verifies, stores and resumes builds.
 - `dom/launch/launch` runs the loader, update discovery and in-session Update now. See the migration table for the APIs it replaced.

@@ -14,6 +14,7 @@ import {
   GROUP_ARCHIVE_IDENTITY,
   isBuildVersion,
   parseBuildPointer,
+  PLAY_HEADERS_PREFIX,
   RECORD_CONTENT_TYPE,
   recordsCacheName,
   soundFormatOf,
@@ -49,6 +50,8 @@ export interface ActiveGroupFormat {
   ): Promise<void>;
 }
 
+type VerifyLegacyHtmlGroup = (blob: Blob, digest: string) => Promise<boolean>;
+
 export interface BuildGroupStore {
   reuse(pointer: BuildPointer, group: BuildArchiveReference): Promise<boolean>;
   // The downloader verifies the full SHA-256 before passing the group here.
@@ -62,7 +65,7 @@ export interface BuildGroupStore {
   seal(pointer: BuildPointer, signal?: AbortSignal): Promise<void>;
   complete(version: string, expected?: BuildPointer): Promise<boolean>;
   // Only an absent marker yields "unknown". Marker I/O errors propagate.
-  read(version: string): Promise<BuildGroupRead>;
+  read(version: string, verifyLegacyHtmlGroup?: VerifyLegacyHtmlGroup): Promise<BuildGroupRead>;
 }
 
 interface CodecAwareGroupStore extends BuildGroupStore {
@@ -249,9 +252,13 @@ export function createBuildGroupStore({
     signal?.throwIfAborted();
   };
 
-  const readFiles = async (pointer: GroupedPointer) => {
+  const readFiles = async (
+    pointer: GroupedPointer,
+    verifyLegacyHtmlGroup?: VerifyLegacyHtmlGroup,
+  ) => {
     const cacheName = buildCacheName(policy, pointer.version);
     const files = new Map<string, BuildGroupFile>();
+    const htmlGroups: { readonly blob: Blob; readonly sha256: string }[] = [];
     for (const group of pointer.groups) {
       // Materialize and validate one group at a time.
       // eslint-disable-next-line no-await-in-loop
@@ -259,11 +266,30 @@ export function createBuildGroupStore({
       if (stored === undefined) {
         return undefined;
       }
+      if (
+        verifyLegacyHtmlGroup !== undefined &&
+        stored.index.files.some(({ contentType }) => contentType === "text/html; charset=utf-8")
+      ) {
+        htmlGroups.push({ blob: stored.blob, sha256: group.sha256 });
+      }
       for (const { byteSize, contentType, offset, url } of stored.index.files) {
         if (files.has(url)) {
           return undefined;
         }
         files.set(url, { blob: stored.blob, byteSize, contentType, offset });
+      }
+    }
+    // The Play policy shares its HTML group. Before treating an absent member as legacy,
+    // verify each HTML group against the sealed pointer, not just its cached digest header.
+    if (
+      verifyLegacyHtmlGroup !== undefined &&
+      ![...files.keys()].some((url) => url.startsWith(PLAY_HEADERS_PREFIX))
+    ) {
+      for (const group of htmlGroups) {
+        // eslint-disable-next-line no-await-in-loop
+        if (!(await verifyLegacyHtmlGroup(group.blob, group.sha256))) {
+          return undefined;
+        }
       }
     }
     return files;
@@ -343,12 +369,15 @@ export function createBuildGroupStore({
       });
     },
 
-    async read(version) {
+    async read(version, verifyLegacyHtmlGroup) {
       const marker = await readMarker(version);
       if (marker.kind === "unknown") {
         return { kind: "unknown" };
       }
-      const files = marker.kind === "known" ? await readFiles(marker.pointer) : undefined;
+      const files =
+        marker.kind === "known"
+          ? await readFiles(marker.pointer, verifyLegacyHtmlGroup)
+          : undefined;
       return files === undefined ? { kind: "unavailable" } : { files, kind: "ready" };
     },
     async readSound(version, path) {

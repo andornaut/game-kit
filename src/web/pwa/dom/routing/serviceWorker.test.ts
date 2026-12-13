@@ -16,6 +16,7 @@ import {
   recordsCacheName,
 } from "../../buildContract.ts";
 import { installedManifest, installedPointer } from "../../buildRecords.ts";
+import { playHeadersUrl } from "../../playResponseHeaders.ts";
 import type { VerifiedJsonBody } from "../../verifiedJsonBody.ts";
 import {
   type GroupedInstallContext,
@@ -317,12 +318,19 @@ function groupOf(
   body: string,
   identity: string = GROUP_ARCHIVE_IDENTITY,
 ) {
+  return groupMembers([[url, contentType, body]], identity);
+}
+
+function groupMembers(
+  members: readonly (readonly [url: string, contentType: string, body: string])[],
+  identity = GROUP_ARCHIVE_IDENTITY,
+) {
   const prefix = encodeBuildArchiveIndex({
     buildId: identity,
-    files: [[url, Buffer.byteLength(body), contentType]],
+    files: members.map(([url, type, text]) => [url, Buffer.byteLength(text), type]),
     version: identity,
   });
-  const bytes = Buffer.concat([prefix, Buffer.from(body)]);
+  const bytes = Buffer.concat([prefix, ...members.map(([, , text]) => Buffer.from(text))]);
   return {
     blob: new Blob([bytes]),
     reference: {
@@ -344,6 +352,127 @@ function groupedBuild(version: string, ...groups: ReturnType<typeof groupOf>[]):
 }
 
 const groupRecord = (version: string) => `/.game-kit/group-record-${version}.json`;
+
+describe("grouped Play response policy", () => {
+  const MIME = "text/html; charset=utf-8";
+  const JSON_TYPE_NAME = "application/json";
+
+  function documentGroup(path: string, body: string, csp: string, pageSha256 = sha256(body)) {
+    const policy = JSON.stringify({ path, pageSha256, csp, cacheControl: "no-cache" });
+    return groupMembers([
+      [path, MIME, body],
+      [playHeadersUrl(sha256(policy)), JSON_TYPE_NAME, policy],
+    ]);
+  }
+
+  async function seal(
+    worker: ReturnType<typeof startWorker>,
+    version: string,
+    group: ReturnType<typeof groupOf>,
+  ) {
+    const store = createBuildGroupStore({
+      caches: worker.storage as unknown as CacheStorage,
+      origin: ORIGIN,
+      policy: POLICY,
+    });
+    const pointer = groupedBuild(version, group);
+    await store.put(pointer, group.reference, group.blob);
+    await store.seal(pointer);
+  }
+
+  it("serves a canonical alternate Play path online and offline with the pinned policy", async () => {
+    const server = new FakeServer({ "/game": "unmatched path" });
+    const worker = startWorker(server);
+    const a = "script-src 'self'";
+    const b = "script-src 'none'";
+    await seal(worker, "v1", documentGroup("/game/", "<p>A</p>", a));
+    await seal(worker, "v2", documentGroup("/game/", "<p>B</p>", b));
+    await worker.setRecord(ACTIVE, "v1");
+    const digest = vi.spyOn(crypto.subtle, "digest");
+    const expectPage = async (response: Response, csp: string, text: string) => {
+      expect(response.headers.get("content-security-policy")).toBe(csp);
+      expect(response.headers.get("cache-control")).toBe("no-cache");
+      expect(await response.text()).toBe(text);
+    };
+    await expectPage((await worker.navigate("/game/index.html?launch=1", "old"))!, a, "<p>A</p>");
+    await expectPage((await worker.navigate("/game/", "old"))!, a, "<p>A</p>");
+    expect(digest).toHaveBeenCalledTimes(2);
+    const unmatched = (await worker.navigate("/game", "alias"))!;
+    expect(unmatched.headers.get("content-security-policy")).toBeNull();
+    expect(await unmatched.text()).toBe("unmatched path");
+    expect(server.fetched).toEqual(["/game"]);
+    server.offline = true;
+    await worker.setRecord(STAGED, "v2");
+    await expectPage((await worker.navigate("/game/", "new"))!, b, "<p>B</p>");
+    expect(await worker.readRecord(ACTIVE)).toBe("v2");
+    await expectPage((await worker.navigate("/game/index.html", "old"))!, a, "<p>A</p>");
+    expect(digest).toHaveBeenCalledTimes(4);
+    const restarted = startWorker(server, worker.storage);
+    await expectPage((await restarted.navigate("/game/", "new"))!, b, "<p>B</p>");
+    expect(digest).toHaveBeenCalledTimes(6);
+    expect(server.fetched).toEqual(["/game"]);
+  });
+
+  it("keeps an earlier sealed document playable offline when the policy member is legitimately absent", async () => {
+    const server = new FakeServer({});
+    server.offline = true;
+    const worker = startWorker(server);
+    await seal(worker, "v1", groupOf("/play/", MIME, "<p>legacy</p>"));
+    await worker.setRecord(ACTIVE, "v1");
+    const digest = vi.spyOn(crypto.subtle, "digest");
+    const response = (await worker.navigate("/play/index.html"))!;
+    expect(response.headers.get("content-security-policy")).toBeNull();
+    expect(response.headers.get("cache-control")).toBeNull();
+    expect(await response.text()).toBe("<p>legacy</p>");
+    expect(await (await worker.navigate("/play/"))!.text()).toBe("<p>legacy</p>");
+    expect(digest).toHaveBeenCalledOnce();
+    expect(server.fetched).toEqual([]);
+  });
+
+  it("rejects a removed policy member even with a valid-looking cached size and digest header", async () => {
+    const worker = startWorker(new FakeServer(V1));
+    const protectedGroup = documentGroup("/play/", "<p>protected</p>", "script-src 'self'");
+    await seal(worker, "v1", protectedGroup);
+    await worker.setRecord(ACTIVE, "v1");
+    const cache = await worker.storage.open(buildCacheName(POLICY, "v1"));
+    const path = buildArchivePartUrl(protectedGroup.reference, 0);
+    const stored = (await cache.match(path))!;
+    const withoutPolicy = (padding: number) =>
+      groupMembers([
+        ["/play/", MIME, "<p>protected</p>"],
+        ["/padding", "text/plain", "x".repeat(padding)],
+      ]).blob;
+    let padding = protectedGroup.reference.byteSize - withoutPolicy(0).size;
+    padding += protectedGroup.reference.byteSize - withoutPolicy(padding).size;
+    const replacement = withoutPolicy(padding);
+    expect(replacement.size).toBe(protectedGroup.reference.byteSize);
+    await cache.put(path, new Response(replacement, { headers: stored.headers }));
+    await expect(worker.navigate("/play/index.html")).rejects.toThrow("Build groups unavailable");
+    await cache.delete(path);
+    await expect(worker.navigate("/play/")).rejects.toThrow("Build groups unavailable");
+    expect(worker.fetches).not.toHaveBeenCalled();
+  });
+
+  it("rejects mismatched document policy before promoting a staged group", async () => {
+    const worker = startWorker(new FakeServer(V1));
+    await seal(worker, "v1", groupOf("/play/", MIME, "<p>legacy</p>"));
+    await seal(
+      worker,
+      "v2",
+      documentGroup("/play/", "<p>wrong</p>", "script-src 'self'", sha256("elsewhere")),
+    );
+    await worker.setRecord(ACTIVE, "v1");
+    await worker.setRecord(STAGED, "v2");
+    expect(await (await worker.navigate("/play/"))!.text()).toBe("<p>legacy</p>");
+    expect(await worker.readRecord(ACTIVE)).toBe("v1");
+    expect(await worker.readRecord(STAGED)).toBe("v2");
+    await worker.setRecord(pinKey("bad"), "v2");
+    await expect(worker.navigate("/play/index.html", "bad")).rejects.toThrow(
+      "do not match a document",
+    );
+    expect(worker.fetches).not.toHaveBeenCalled();
+  });
+});
 
 describe("group storage and routing", () => {
   it("reuses exact whole groups within the game's caches and reclaims an old marker and cache", async () => {
