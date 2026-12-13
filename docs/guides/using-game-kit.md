@@ -18,7 +18,27 @@ Choose a version from [GitHub releases](https://github.com/andornaut/game-kit/re
 
 A game's `tsconfig.json` extends `@andornaut/game-kit/build/tsconfig.game.json` for the shared compiler options and keeps only `types` and `include`. See [TypeScript preset](../design/build.md#typescript-preset).
 
-Pure imports need no runtime peers. Phaser, TypeScript, Vite, Vitest and `eslint-plugin-import-x` are optional peers. `@cloudflare/vite-plugin` and `@cloudflare/config` are required peers, which every game installs as exact-pinned devDependencies. A game's `eslint.config.mjs` imports `IMPORT_X` and `boundaryConfigs` from `@andornaut/game-kit/build/eslintBoundaries.mjs`, which uses the game's `eslint-plugin-import-x`; see [modules and environments](development.md#modules-and-environments). The `phaser/` adapters use the game's `phaser` and `build/phaserUses` uses `typescript`. Vite plugins and `build/gameConfig` use `vite`. `build/gameConfig` also uses `@cloudflare/vite-plugin` and `@cloudflare/config` to build every game from its `cloudflare.config.ts`; see [Cloudflare build](../design/build.md#cloudflare-build). The `build/gameConfig` declaration also references `vitest/config`. Every `phaser/` adapter may import Phaser at runtime, so a game test that mocks it with `vi.mock("phaser")` needs the kit inlined. `gameViteConfig` sets `test.server.deps.inline: ["@andornaut/game-kit"]`; a game with its own Vitest config sets it itself.
+Pure imports use no runtime peers. The package requires `@cloudflare/config`
+and `@cloudflare/vite-plugin`. Each game pins both as development dependencies.
+Install the optional peers used by your imports.
+
+| Import or feature                                                  | Optional peer            |
+| ------------------------------------------------------------------ | ------------------------ |
+| `runtime/phaser/*`                                                 | `phaser`                 |
+| `build/phaserUses`                                                 | `typescript`             |
+| Vite plugins and `build/gameConfig`                                | `vite`                   |
+| `build/gameConfig` declaration                                     | `vitest`                 |
+| `IMPORT_X` and `boundaryConfigs` from `build/eslintBoundaries.mjs` | `eslint-plugin-import-x` |
+
+`build/gameConfig` reads the game's `cloudflare.config.ts` for the
+[Cloudflare build](../design/build.md#cloudflare-build). See
+[modules and environments](development.md#modules-and-environments) for
+the ESLint boundary configuration.
+
+When tests mock Phaser with `vi.mock("phaser")`, inline Game Kit so Vitest
+can apply the mock to imports in its Phaser adapters. `gameViteConfig` sets
+`test.server.deps.inline: ["@andornaut/game-kit"]`. Add that setting if you
+use a separate Vitest config.
 
 ## Graphics status
 

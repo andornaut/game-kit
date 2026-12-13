@@ -97,7 +97,7 @@ listeners. `onResumeError` receives only the first rejected or thrown resume.
 
 `build/precachePlugin` builds the worker entry through Vite's isolated worker pipeline as one self-contained classic script, which embeds no manifest. Shared page modules cannot split it into ESM chunks, and the build rejects worker imports or additional emitted files. Games keep classic registration through `createLaunch`.
 
-The plugin also writes the build's manifest at `/.game-kit/manifest-<version>.json` (`buildContract`'s `buildManifestUrl`) and the pointer at `/.game-kit/build.json` (`BUILD_POINTER_URL`). The manifest lists every file the complete build needs offline under the URL the page requests, with its full SHA-256 and exact byte size, including the page, the build output it loads, the public files it links, the web app manifest's icons and the files `hashedFiles` names, every sound alternative included. Each alternative's URL extension names its format, and the page installs only the alternatives in its `soundFormat`. It also records each sound's alternatives, the `boot` files the game reads after install and any verified JSON families. The version changes with any listed file's content and with the build ID, sounds or boot files. The pointer names the version, its build ID and its manifest URL. `build/buildManifest` constructs and strictly validates both. The page and the router read them with checks that ignore fields a later kit version adds.
+The plugin also writes the build's manifest at `/.game-kit/manifest-<version>.json` (`buildContract`'s `buildManifestUrl`) and the pointer at `/.game-kit/build.json` (`BUILD_POINTER_URL`). The manifest lists every file the complete build needs offline under the URL the page requests, with its full SHA-256 and exact byte size, including the page, the build output it loads, the public files it links, the web app manifest's icons and the files `hashedFiles` names, every sound alternative included. Each alternative's URL extension names its format, and the page installs only the alternatives in its `soundFormat`. It also records each sound's alternatives, the `boot` files the game reads after install. Hashed assets contribute their URL and byte size to the version fingerprint. Other files also contribute a content hash. The fingerprint includes the build ID, sounds and boot files. The pointer names the version, its build ID and its manifest URL. `build/buildManifest` constructs and strictly validates both. The page and the router read them with checks that ignore fields a later kit version adds.
 
 Pass `build/securityHeaders`' `GAME_FILE_RULES`, which include `TRANSPORT_FILE_RULES`, as `securityHeadersPlugin`'s `fileRules`, adding `BITMAP_FONT_RULE` when the game ships `.fnt` descriptors, and delete game rules for the same paths. Two file rules that set one header on the same path fail the build, since Cloudflare would join them into one header. Each transport path derives from `buildContract`. The plugin's `base` and `hashedAssetPath` default to `GAME_BASE_DIRECTIVES` and `/assets/*`, so a game calls it directly with its `heading`, `pageRules` (for example `PLAY_PAGE_RULE` and a home page rule with `CLOUDFLARE_ANALYTICS_DIRECTIVES`) and any `checkPage`. See [game security preset](../design/build.md#game-security-preset).
 
@@ -142,8 +142,8 @@ Create the page's Back owner with
 from `@andornaut/game-kit/runtime/web/pwa/dom/pageBackNavigation`. It selects the
 close watcher with `backCloseWatcher` from the window's `CloseWatcher`, reads
 `canExitApp` once before the guard exists and keeps it as `exitOffered` for the
-page's life, builds one `createBackNavigationGuard` with the window's `history`
-as history, timer and event target, and enables it. It returns `{ exitOffered,
+page's life, builds one `createBackNavigationGuard` using `window.history` for history
+and `window` for timers and events, and enables it. It returns `{ exitOffered,
 guarded, canLeave, leave, setEnabled, dispose }`. `canLeave()` and `leave()` are
 the guard's. A persisted `pageshow` enables the guard again while the last
 `setEnabled` value is true (true from creation), so Back is owned again after a
@@ -359,7 +359,7 @@ Sound alternatives form their own group per format under the name
 `soundFormat`. A grouped first install or update downloads only the groups
 without a format and those in `createLaunch`'s `soundFormat` (`buildRecords`'
 `installedPointer`), and verifies the stored groups against
-`installedManifest(soundFormat)` before activation or staging, so the device
+the internal `installedManifest(soundFormat, manifest)` before activation or staging, so the device
 downloads no other format's sound bytes. An `undefined` sound format installs
 every group. Grouped staging reads the build manifest for this check. Groups
 an earlier kit built without format tags still install in full.
