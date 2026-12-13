@@ -14,13 +14,13 @@ export interface LoadingFailureLayout {
   readonly paddingPx: number;
 }
 
-export interface LoadingFailureTextStyle {
+interface LoadingFailureTextStyle {
   readonly sizePx: number;
   readonly weight: number;
   readonly lineHeight: number;
 }
 
-export interface LoadingFailureActionTextStyle extends LoadingFailureTextStyle {
+interface LoadingFailureActionTextStyle extends LoadingFailureTextStyle {
   readonly synthesis?: "none" | "weight";
 }
 

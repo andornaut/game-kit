@@ -364,7 +364,6 @@ export const phone: LayoutView = layoutViews('landscape', { height: 360, width: 
 import type { LayoutColumnSizing, LayoutColumnTrack, LayoutNode } from '@andornaut/game-kit/runtime/ui/layoutTree';
 import {
   mountLoadingFailure, type LoadingFailureLayout,
-  type LoadingFailureActionTextStyle,
   type LoadingFailurePresentation, type LoadingFailurePresentationView,
 } from '@andornaut/game-kit/runtime/web/progress/dom/loadingFailure';
 import {
@@ -398,7 +397,7 @@ export function configuredFailure(
   view.setPresentation(presentation);
   return view;
 }
-export const failureAction: LoadingFailureActionTextStyle = {
+export const failureAction: LoadingFailurePresentation['text']['action'] = {
   sizePx:18,weight:700,lineHeight:1.2,synthesis:'weight',
 };
 export function actionSynthesisFailure(

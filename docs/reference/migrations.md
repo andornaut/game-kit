@@ -4,6 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Loading failure text style names in 0.154.0
+
+Use `LoadingFailurePresentation["text"]["body"]` for title or body text style
+and `LoadingFailurePresentation["text"]["action"]` for Retry text style.
+
 ## Graphics diagnostics type names in 0.153.0
 
 Derive `GraphicsStatus` and `GraphicsStatusView` from the return types of
