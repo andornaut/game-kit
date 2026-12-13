@@ -9,7 +9,7 @@ import {
 } from "../web/pwa/index.ts";
 
 // Rendered in this order.
-export const DIRECTIVE_NAMES = [
+const DIRECTIVE_NAMES = [
   "default-src",
   "script-src",
   "style-src",

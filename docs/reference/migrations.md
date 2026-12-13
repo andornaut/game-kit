@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Internal defaults and lookups in 0.165.0
+
+The security directive order, default public-file scan options, installed
+display query and navigation mode list are internal constants. Existing
+configuration options and exported type shapes are unchanged.
+
 ## Progress markup units in 0.165.0
 
 Pass `unit: { x, y }` to `progressBarMarkup` when the markup uses scaled

@@ -21,7 +21,7 @@ interface PublicFilesPluginOptions {
 }
 
 // Every root-relative URL opening a quoted string or url() in a page, stylesheet or script.
-export const DEFAULT_PUBLIC_FILES_SCAN: PublicFilesScan = {
+const DEFAULT_PUBLIC_FILES_SCAN: PublicFilesScan = {
   files: /\.(?:css|html|js)$/,
   urls: quotedRootRelativeUrls,
 };

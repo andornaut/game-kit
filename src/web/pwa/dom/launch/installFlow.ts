@@ -45,7 +45,7 @@ export interface InstallFlow {
 }
 
 // The display modes a web app manifest asks for to run as an app.
-export const INSTALLED_DISPLAY_QUERY = "(display-mode: fullscreen), (display-mode: standalone)";
+const INSTALLED_DISPLAY_QUERY = "(display-mode: fullscreen), (display-mode: standalone)";
 
 // Whether the page runs as the installed app now, read as watchInstall reads it.
 export function pageRunsAsApp(host: Pick<InstallHost, "matchMedia" | "navigator">): boolean {

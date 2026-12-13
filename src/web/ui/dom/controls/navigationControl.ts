@@ -14,7 +14,7 @@ import {
 // current one shows (navigationControl.css), so a mode change never replaces an element a press
 // is on.
 
-export const NAVIGATION_MODES = ["exit", "menu", "pause"] as const;
+const NAVIGATION_MODES = ["exit", "menu", "pause"] as const;
 export type NavigationMode = (typeof NAVIGATION_MODES)[number];
 
 // The current mode, on the control's element.
