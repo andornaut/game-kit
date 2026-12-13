@@ -40,7 +40,7 @@ export interface SliderContext {
   readonly artPixel?: number;
 }
 
-export interface SliderLane {
+interface SliderLane {
   readonly height: number;
   // The track's and the thumb's tops in the lane.
   readonly thumbTop: number;

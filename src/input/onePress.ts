@@ -1,6 +1,6 @@
 export type PointerPhase = "cancel" | "down" | "move" | "up";
 
-export interface OnePressStep {
+interface OnePressStep {
   // Whether the scene handles the event.
   handle: boolean;
   // The pointer the scene follows next.

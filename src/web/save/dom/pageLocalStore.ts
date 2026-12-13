@@ -4,7 +4,7 @@ import { createSessionStore, type SessionStorageLike, type SessionStore } from "
 export type { SessionStore } from "../index.ts";
 
 // The part of a window the store reads.
-export interface LocalStorageHost {
+interface LocalStorageHost {
   readonly localStorage: SessionStorageLike;
 }
 

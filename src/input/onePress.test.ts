@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { followOnePress, type OnePressStep, type PointerPhase } from "./onePress.ts";
+import { followOnePress, type PointerPhase } from "./onePress.ts";
+
+type OnePressStep = ReturnType<typeof followOnePress>;
 
 describe("followOnePress", () => {
   it("follows the first pointer down until it lifts, ignoring a second finger", () => {

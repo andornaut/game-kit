@@ -129,7 +129,7 @@ export interface ModalFrameRooms {
   readonly title: number;
 }
 
-export interface PlacedModalClose {
+interface PlacedModalClose {
   readonly face: Rect;
   // The press target's reach past the face on each side, nonnegative.
   readonly outset: ActionOutset;

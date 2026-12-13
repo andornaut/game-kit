@@ -17,13 +17,13 @@ import {
 // placement and its own text; every length is a whole game unit (base px at --ui-unit).
 
 // Row content alignment down the row: top-aligned with the given offsets, or centred.
-export type FormRowAlign = "center" | "start";
+type FormRowAlign = "center" | "start";
 
 // The state word under the switch: centred under it, or its ink's right edge on the switch's right
 // edge (the word's box moved right by its right side bearing).
-export type FormStatePlacement = "center" | "end";
+type FormStatePlacement = "center" | "end";
 
-export interface FormRowSides {
+interface FormRowSides {
   readonly bottom: number;
   readonly left: number;
   readonly right: number;

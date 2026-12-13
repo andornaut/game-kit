@@ -26,7 +26,7 @@ const DIRECTIVE_NAMES = [
   "frame-ancestors",
 ] as const;
 
-export type DirectiveName = (typeof DIRECTIVE_NAMES)[number];
+type DirectiveName = (typeof DIRECTIVE_NAMES)[number];
 
 export type Directives = Readonly<Partial<Record<DirectiveName, readonly string[]>>>;
 

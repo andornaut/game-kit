@@ -1,6 +1,6 @@
 // A device switch setting as Web Storage holds it: "on" or "off".
 
-export type StoredSwitch = "off" | "on";
+type StoredSwitch = "off" | "on";
 
 // The switch a stored value holds: true for exactly "on", false for exactly "off", and undefined
 // for anything else, null (nothing stored) included, so the caller's default applies.

@@ -82,7 +82,7 @@ export interface LaunchContainer extends EventTarget {
   register(url: string, options: { scope: string; updateViaCache: "none" }): Promise<unknown>;
 }
 
-export interface LaunchTimers {
+interface LaunchTimers {
   now(): number;
   setTimeout(callback: () => void, ms: number): unknown;
   clearTimeout(id: unknown): void;
@@ -90,7 +90,7 @@ export interface LaunchTimers {
 
 export type SessionLike = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
-export interface LaunchStorage {
+interface LaunchStorage {
   // navigator.storage, which the installer asks for persistence and a quota estimate.
   readonly manager: Pick<StorageManager, "estimate" | "persist"> | undefined;
   // The tab's sessionStorage, used for reload guards and progress carry.

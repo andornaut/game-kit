@@ -124,7 +124,7 @@ export interface PlacedAction<K, T = never> {
   readonly text?: T;
 }
 
-export interface HiddenAction<K> {
+interface HiddenAction<K> {
   readonly hidden: true;
   readonly key: K;
   readonly role: ButtonRole;
@@ -642,7 +642,7 @@ export function pressedAction<K, T>(
 // Press areas clamp toward every neighbour along and between rows by the rule separatePressAreas
 // applies between groups.
 
-export type ActionCellWidth = "content" | "fill" | "row-fill";
+type ActionCellWidth = "content" | "fill" | "row-fill";
 
 export interface ActionGridContext<K = unknown, T = never> {
   // The room across, in whole units.

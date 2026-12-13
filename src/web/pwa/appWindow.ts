@@ -26,7 +26,7 @@ export function runsInAppWindow(host: AppWindowHost): boolean {
 // The platform an installed app runs on, as far as closing its window goes. ios covers iPadOS,
 // which names itself a Mac (isIosDevice). androidChromium is Chrome alone: Samsung Internet and
 // Edge name Chrome in their user agents too. desktopChromium is Chrome and Edge.
-export type AppPlatform =
+type AppPlatform =
   | "androidChromium"
   | "androidEdge"
   | "androidFirefox"

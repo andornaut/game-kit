@@ -4,6 +4,32 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Layout and input type names after 0.178.0
+
+Use the supported types or function results below for explicit annotations.
+
+- `FormRowAlign` and `FormRowSides` come from `FormRowLayout["align"]` and
+  `FormRowLayout["padding"]`. Use `NonNullable<FormRowLayout["value"]>["state"]`
+  for `FormStatePlacement`.
+- Use the return types of `followOnePress` and `sliderLane` for `OnePressStep`
+  and `SliderLane`. Use `ModalFrameLayout["close"]` for `PlacedModalClose`.
+- Narrow `ActionArrangement<K>["actions"][number]` by `hidden` for
+  `HiddenAction`. Use `ActionGridContext["cellWidth"]` for `ActionCellWidth`.
+
+Use `NonNullable` on optional properties when defining a required value.
+
+## Build and browser helper types after 0.178.0
+
+Remove named imports of `DirectiveName`, `AppPlatform`, `MediaQueryLike`,
+`LaunchTimers`, `LaunchStorage`, `InstallStepsEntry`, `LocalStorageHost`, and
+`StoredSwitch`. Explicit annotations can use the following types.
+
+- `keyof Directives` and `keyof typeof APP_WINDOW_CLOSES`
+- `ReturnType<InstallHost["matchMedia"]>`
+- `LaunchPage["timers"]` and `LaunchPage["storage"]`
+- `InstallStepsText[keyof InstallStepsText]`
+- `Parameters<typeof pageLocalStore>[0]` and `ReturnType<typeof encodeSwitch>`
+
 ## Default jump scripts after 0.178.0
 
 Omit `jumps` from movement-map options to use the built-in jump scripts.

@@ -3,7 +3,7 @@
 // build step can write the markup into a page and a game script can show the words.
 import type { InstallStepsKind } from "./installState.ts";
 
-export interface InstallStepsEntry {
+interface InstallStepsEntry {
   readonly steps: string;
   readonly title: string;
 }

@@ -14,7 +14,7 @@ export interface InstallPromptEvent extends Event {
   readonly userChoice: Promise<{ readonly outcome: "accepted" | "dismissed" }>;
 }
 
-export interface MediaQueryLike {
+interface MediaQueryLike {
   addEventListener?(type: "change", listener: () => void): void;
   readonly matches: boolean;
 }
