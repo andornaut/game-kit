@@ -21,8 +21,6 @@ import {
   MODAL_LEAD_CLASS,
   MODAL_SKIN_CLASS,
   MODAL_START_CLASS,
-  MODAL_TITLE_ICON_CLASS,
-  MODAL_TITLE_TEXT_CLASS,
   type ModalFrameView,
 } from "./modalFrame.ts";
 import { createModalLayer } from "./modalLayer.ts";
@@ -313,8 +311,13 @@ describe("createModalFrame", () => {
       MODAL_FOOTER_CLASS,
     ]);
     expect([...frame.element.children]).toEqual([frame.backdrop, frame.card]);
+    const title = frame.title;
+    expect(title.tagName).toBe("H2");
     frame.setTitle("Leave now");
-    expect(frame.title.textContent).toBe("Leave now");
+    expect(frame.header.firstElementChild).toBe(title);
+    expect(title.textContent).toBe("Leave now");
+    expect(title.children).toHaveLength(0);
+    expect(frame.card.getAttribute("aria-labelledby")).toBe(title.id);
     expect(() => createModalFrame(document, { id: "1 bad", title: "x" })).toThrow(RangeError);
     expect(
       createModalFrame(document, {
@@ -1704,30 +1707,12 @@ describe("frames without start content", () => {
   });
 });
 
-describe("a title icon, header end content, a lead column and a bleeding body", () => {
+describe("header end content, a lead column and a bleeding body", () => {
   const twoActions = (parts: ReturnType<typeof page>) => ({
     actions: [
       { element: parts.stay, role: "secondary", size: { height: 48, width: 80 } },
       { element: parts.leave, role: "primary", size: { height: 48, width: 90 } },
     ] as const,
-  });
-
-  it("puts a decorative icon before the title's text, which setTitle keeps", () => {
-    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    const frame = createModalFrame(document, { id: "item", title: "Laser", titleIcon: icon });
-    const [slot, text] = [...frame.title.children] as HTMLElement[];
-    expect(slot?.className).toBe(MODAL_TITLE_ICON_CLASS);
-    expect(slot?.getAttribute("aria-hidden")).toBe("true");
-    expect([...slot!.childNodes]).toEqual([icon]);
-    expect(text?.className).toBe(MODAL_TITLE_TEXT_CLASS);
-    expect(frame.title.textContent).toBe("Laser");
-    expect(frame.title.hasAttribute("data-ui-modal-title-icon")).toBe(true);
-    frame.setTitle("Laser II");
-    expect([...frame.title.children]).toEqual([slot, text]);
-    expect(frame.title.textContent).toBe("Laser II");
-    expect(() =>
-      createModalFrame(document, { id: "bare", label: "Item", titleIcon: icon }),
-    ).toThrow(RangeError);
   });
 
   it("places end content the gap before the close, with the close still last", () => {

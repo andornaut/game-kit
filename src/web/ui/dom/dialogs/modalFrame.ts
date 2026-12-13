@@ -50,8 +50,6 @@ const MODAL_CARD_CLASS = "ui-modal-card";
 export const MODAL_SKIN_CLASS = "ui-modal-skin";
 export const MODAL_HEADER_CLASS = "ui-modal-header";
 const MODAL_TITLE_CLASS = "ui-modal-title";
-export const MODAL_TITLE_ICON_CLASS = "ui-modal-title-icon";
-export const MODAL_TITLE_TEXT_CLASS = "ui-modal-title-text";
 export const MODAL_START_CLASS = "ui-modal-start";
 export const MODAL_END_CLASS = "ui-modal-end";
 export const MODAL_LEAD_CLASS = "ui-modal-lead";
@@ -77,9 +75,6 @@ export interface ModalFrameOptions {
   readonly cardClassName?: string;
   readonly skinClassName?: string;
   readonly titleClassName?: string;
-  // Decorative art before the title's text, such as an item's icon, in the title's first slot,
-  // hidden from assistive technology so the dialog's name stays the text. Titled frames only.
-  readonly titleIcon?: Element;
   // "viewport" fixes the backdrop over the whole viewport, letterbox bars included, in place of
   // the frame root's box or a placed context.backdrop: the fixed containing block, which a turned
   // page's transformed ancestor supplies. "frame" (the default) keeps it to the frame.
@@ -392,9 +387,6 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
   if (titled === (options.label !== undefined) || options.label?.trim() === "") {
     throw new RangeError("A modal frame takes a title or, without one, a nonempty label");
   }
-  if (!titled && options.titleIcon !== undefined) {
-    throw new RangeError("A modal frame without a title takes no title icon");
-  }
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string) => {
     const created = document.createElement(tag);
     created.className = className;
@@ -419,23 +411,13 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
   const header = element("div", MODAL_HEADER_CLASS);
   const title = element("h2", `${MODAL_TITLE_CLASS} ${textRoleClass("heading")}`);
   addClasses(title, options.titleClassName);
-  // With an icon the text has its own slot after it, so setTitle keeps the icon.
-  let titleText: HTMLElement = title;
   if (options.title === undefined) {
     card.setAttribute("aria-label", options.label!);
     title.hidden = true;
   } else {
     card.setAttribute("aria-labelledby", `${options.id}-title`);
     title.id = `${options.id}-title`;
-    if (options.titleIcon !== undefined) {
-      const icon = element("span", MODAL_TITLE_ICON_CLASS);
-      icon.setAttribute("aria-hidden", "true");
-      icon.append(options.titleIcon);
-      titleText = element("span", MODAL_TITLE_TEXT_CLASS);
-      title.setAttribute("data-ui-modal-title-icon", "");
-      title.append(icon, titleText);
-    }
-    titleText.textContent = options.title;
+    title.textContent = options.title;
   }
   header.append(title);
   const startSlot = element("div", MODAL_START_CLASS);
@@ -1178,7 +1160,7 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       if (!titled) {
         throw new Error("A modal frame without a title has none to set");
       }
-      titleText.textContent = text;
+      title.textContent = text;
     },
     skin,
     startSlot,

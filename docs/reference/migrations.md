@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Modal title icons after 0.173.0
+
+Remove `titleIcon` from `createModalFrame` options and remove selectors or
+styles for its former title icon and text slots. Use the existing header start
+slot for separate decorative content. Read the heading through `frame.title`
+or `.ui-modal-title`. Ordinary titles keep their heading and labelled-by link
+when `setTitle` changes their text.
+
 ## Phaser analyzer and animation types in 0.172.0
 
 Use `phaserBuildProblems` and `shippedModules` from `build/phaserUses` for

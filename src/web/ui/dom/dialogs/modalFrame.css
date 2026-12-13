@@ -121,29 +121,6 @@
   overflow-wrap: break-word;
 }
 
-/* A title with a leading icon: the icon and the text centred as one group across the title box,
-   --ui-modal-title-icon-gap base px apart (8 by default), the icon at its own size and the text
-   wrapping in the rest. */
-:where(.ui-modal-title[data-ui-modal-title-icon]) {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: calc(var(--ui-modal-title-icon-gap, 8) * var(--ui-modal-length));
-}
-
-:where(.ui-modal-title-icon) {
-  display: flex;
-  flex: none;
-}
-
-:where(.ui-modal-title-icon > *) {
-  display: block;
-}
-
-:where(.ui-modal-title-text) {
-  min-width: 0;
-}
-
 /* The start slot: the game's start content at its placed size, the padding in from the card's
    start edge and centred down the header. It clips its content to that box without becoming a
    scroll container, so focus never scrolls it, and takes its content's max-content size while
