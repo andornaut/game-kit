@@ -57,8 +57,8 @@ export function switchStatusCanvas(
   stack.append(canvas);
 
   function fallback(): void {
-    canvas.hidden = true;
-    // Game styles can set display on every canvas, overriding the browser’s hidden rule.
+    // This decorative canvas does not affect row layout. Changing its hidden attribute
+    // would cause the form refit observer to schedule another paint.
     canvas.style.display = "none";
     state.removeAttribute("data-ui-form-status-painted");
     track.removeAttribute("data-ui-form-track-painted");
@@ -288,7 +288,6 @@ export function switchStatusCanvas(
       canvas.style.height = `${backingHeight / ratio / scale}px`;
     };
     placeBacking(1);
-    canvas.hidden = false;
     canvas.style.removeProperty("display");
     let box = frameBox(axes, canvas);
     const near = (css: number, device: number) => Math.abs(css * ratio - device) < 0.125;

@@ -145,6 +145,11 @@ try {
             async probeLayoutTiming() {
               const main = document.querySelector("main")!;
               const canvas = row.element.querySelector("canvas")!;
+              let hiddenChanges = 0;
+              const visibility = new MutationObserver((records) => {
+                hiddenChanges += records.length;
+              });
+              visibility.observe(canvas, { attributeFilter: ["hidden"] });
               const identity = (edge: number) => edge;
               const place = () =>
                 list.place({ project: { x: identity, y: identity }, width: 220 }, [row]);
@@ -169,7 +174,7 @@ try {
                 await Promise.resolve();
                 if (
                   paints !== before + 1 ||
-                  canvas.hidden ||
+                  getComputedStyle(canvas).display === "none" ||
                   canvas.getBoundingClientRect().left !== canvasLeft + 4
                 ) {
                   throw new Error(
@@ -201,12 +206,27 @@ try {
               if (paints !== settled) {
                 throw new Error("Canvas updates kept scheduling after layout settled");
               }
+              paper = "transparent";
+              place();
+              await Promise.resolve();
+              if (
+                getComputedStyle(canvas).display !== "none" ||
+                getComputedStyle(row.state).visibility !== "visible" ||
+                getComputedStyle(row.switch!).opacity !== "1"
+              ) {
+                throw new Error("Invalid placement must restore native switch paint");
+              }
+              if (hiddenChanges + visibility.takeRecords().length !== 0) {
+                throw new Error("Decorative canvas visibility must not trigger hidden refits");
+              }
+              visibility.disconnect();
+              const beforeDispose = paints;
               // Disposal invalidates a pending placement microtask as well as any frame.
               place();
               row.dispose();
               await Promise.resolve();
               await nextFrame();
-              if (paints !== settled || canvas.isConnected) {
+              if (paints !== beforeDispose || canvas.isConnected) {
                 throw new Error("Disposed row painted a pending placement");
               }
             },
