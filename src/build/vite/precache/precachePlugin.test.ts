@@ -421,10 +421,10 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     it("lists every file of a directory for grouped archive-only installs", async () => {
       const { manifest, output } = await precache({
         copyPublicDir: false,
-        groupedFirstInstall: { archiveOnly: (url) => url.startsWith("/art/") },
+        groupedFirstInstall: { archiveOnly: (_classification, url) => url.startsWith("/art/") },
         publicDirectory,
         publicFiles: ({ files }) => files("/art"),
-        updateGroup: (url) => (url.startsWith("/art/") ? "art" : "shell"),
+        updateGroup: (_classification, url) => (url.startsWith("/art/") ? "art" : "shell"),
       });
       const art = manifest.files.flatMap(({ url }) => (url.startsWith("/art/") ? [url] : []));
       expect(art.sort()).toEqual(Object.keys(publicDirectory).map((path) => `/${path}`));
@@ -536,7 +536,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       emitted,
       hashedFiles: () => ({ sounds: {}, urls: ["/art/z.svg", "/art/body.fnt", "/art/a.svg"] }),
       packs: { maxBytes: 1024 },
-      updateGroup: (url) => (url.startsWith("/art/") ? "a-art" : "Z-core"),
+      updateGroup: (_classification, url) => (url.startsWith("/art/") ? "a-art" : "Z-core"),
     };
     const initial = await precache({ ...options, ...firstSite });
     const next = await precache({
@@ -581,7 +581,8 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     const regrouped = await precache({
       ...options,
       ...nextSite,
-      updateGroup: (url) => (url.startsWith("/art/") || url === "/icon.png" ? "a-art" : "Z-core"),
+      updateGroup: (_classification, url) =>
+        url.startsWith("/art/") || url === "/icon.png" ? "a-art" : "Z-core",
     });
     expect(regrouped.pointer.version).not.toBe(next.pointer.version);
     expect(regrouped.manifest.files).toEqual(next.manifest.files);
@@ -600,7 +601,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
         sounds: { "/art/hit": ["/art/hit.ogg", "/art/hit.m4a"], "/art/hum": ["/art/hum.ogg"] },
         urls: ["/art/sprite.png"],
       }),
-      updateGroup: (url) => (url.startsWith("/art/") ? "art" : "core"),
+      updateGroup: (_classification, url) => (url.startsWith("/art/") ? "art" : "core"),
     };
     const { output, pointer } = await precache(options);
     const identity = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
@@ -633,7 +634,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       emitted: { "art/level.json": JSON.stringify({ tiles: "grass ".repeat(2000) }) },
       hashedFiles: () => ({ sounds: {}, urls: ["/art/level.json"] }),
       root: site("icon"),
-      updateGroup: (url) => (url.startsWith("/art/") ? "art" : "core"),
+      updateGroup: (_classification, url) => (url.startsWith("/art/") ? "art" : "core"),
     };
     const first = await precache(options);
     for (const group of first.pointer.groups!) {
@@ -661,10 +662,10 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
   it("omits only the decoded group copies when asked, keeping pointer and manifest", async () => {
     const options: Build = {
       emitted: { "art/level.json": JSON.stringify({ tiles: "grass ".repeat(2000) }) },
-      groupedFirstInstall: { archiveOnly: (url) => url === "/art/level.json" },
+      groupedFirstInstall: { archiveOnly: (_classification, url) => url === "/art/level.json" },
       hashedFiles: () => ({ sounds: {}, urls: ["/art/level.json"] }),
       root: site("icon"),
-      updateGroup: (url) => (url.startsWith("/art/") ? "art" : "core"),
+      updateGroup: (_classification, url) => (url.startsWith("/art/") ? "art" : "core"),
     };
     const kept = await precache(options);
     const omitted = await precache({ ...options, omitDecodedGroupCopies: true });
@@ -696,12 +697,16 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       emitted: { "art/archive.png": "archive only", "art/direct.png": "also loose" },
       hashedFiles: () => ({ sounds: {}, urls: ["/art/archive.png", "/art/direct.png"] }),
       root,
-      updateGroup: (url) => (url.startsWith("/art/") ? "art" : "boot"),
+      updateGroup: (_classification, url) => (url.startsWith("/art/") ? "art" : "boot"),
     };
     const archiveOnly = (url: string) =>
       url === "/art/archive.png" || /^\/assets\/lazy-.*\.js$/.test(url);
     const plain = await precache(options);
-    const cold = await precache({ ...options, groupedFirstInstall: { archiveOnly }, write: true });
+    const cold = await precache({
+      ...options,
+      groupedFirstInstall: { archiveOnly: (_classification, url) => archiveOnly(url) },
+      write: true,
+    });
     expect(plain.pointer).not.toHaveProperty("groupedFirstInstall");
     expect(cold.pointer).toMatchObject({ groupedFirstInstall: true, groups: plain.pointer.groups });
     expect(cold.pointer.version).not.toBe(plain.pointer.version);
@@ -745,7 +750,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     const moreDirect = await precache({
       ...options,
       groupedFirstInstall: {
-        archiveOnly: (url) => url !== "/art/archive.png" && archiveOnly(url),
+        archiveOnly: (_classification, url) => url !== "/art/archive.png" && archiveOnly(url),
       },
     });
     expect(moreDirect.pointer).toMatchObject({
@@ -777,20 +782,32 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       emitted: { "art/archive.png": "archive only" },
       hashedFiles: () => ({ sounds: {}, urls: ["/art/archive.png"] }),
       root,
-      updateGroup: (url) => (url.startsWith("/art/") ? "art" : "boot"),
+      updateGroup: (_classification, url) =>
+        /^\/assets\/lazy-.*\.js$/.test(url) ? "game" : art(url) ? "art" : "boot",
     };
     const explicit = await precache({
       ...options,
       groupedFirstInstall: {
-        archiveOnly: (url) => art(url) || /^\/assets\/lazy-.*\.js$/.test(url),
+        archiveOnly: (_classification, url) => art(url) || /^\/assets\/lazy-.*\.js$/.test(url),
       },
     });
     const derived = await precache({
       ...options,
-      groupedFirstInstall: { archiveOnly: art, deferDynamicImports: true },
+      groupedFirstInstall: {
+        archiveOnly: ({ isEmittedOutsideStaticClosure }, url) => {
+          expect(isEmittedOutsideStaticClosure("/icon.png")).toBe(false);
+          expect(isEmittedOutsideStaticClosure("/art/archive.png?raw")).toBe(false);
+          return art(url) && isEmittedOutsideStaticClosure(url);
+        },
+        deferDynamicImports: true,
+      },
+      updateGroup: ({ isDynamicOnly }, url) => {
+        expect(isDynamicOnly("/art/archive.png")).toBe(false);
+        return isDynamicOnly(url) ? "game" : art(url) ? "art" : "boot";
+      },
     });
     expect(derived.pointer).toEqual(explicit.pointer);
-    expect([...derived.output.keys()].sort()).toEqual([...explicit.output.keys()].sort());
+    expect(derived.output).toEqual(explicit.output);
     const lazy = derived.manifest.files.filter(({ url }) => /^\/assets\/lazy-/.test(url));
     expect(lazy).toHaveLength(1);
     expect(derived.output.has(lazy[0]!.url.slice(1))).toBe(false);
@@ -809,6 +826,19 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     expect(codeOnly.output.has(direct[0]!.url.slice(1))).toBe(true);
   });
 
+  it("keeps manifest icons direct even when they fall outside the plain static closure", async () => {
+    await expect(
+      precache({
+        emitted: { "icon.png": "emitted icon" },
+        groupedFirstInstall: {
+          archiveOnly: ({ isEmittedOutsideStaticClosure }, url) =>
+            url === "/icon.png" && isEmittedOutsideStaticClosure(url),
+        },
+        updateGroup: () => "boot",
+      }),
+    ).rejects.toThrow("groupedFirstInstall must serve bootstrap URL /icon.png directly");
+  });
+
   it("archives a lazily imported stylesheet with its url() art", async () => {
     const root = site("icon");
     writeFileSync(join(root, "main.js"), 'globalThis.loadGame = () => import("./lazy.js");');
@@ -817,12 +847,12 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     const build = await precache({
       emitted: { "art/lazy.png": "lazy art" },
       groupedFirstInstall: {
-        archiveOnly: (url) => url.startsWith("/art/"),
+        archiveOnly: (_classification, url) => url.startsWith("/art/"),
         deferDynamicImports: true,
       },
       hashedFiles: () => ({ sounds: {}, urls: ["/art/lazy.png"] }),
       root,
-      updateGroup: (url) => (url.startsWith("/art/") ? "art" : "boot"),
+      updateGroup: (_classification, url) => (url.startsWith("/art/") ? "art" : "boot"),
     });
     const css = build.manifest.files.filter(({ url }) => url.endsWith(".css"));
     expect(css).toHaveLength(1);
@@ -837,7 +867,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     await expect(
       precache({
         emitted: { "art/backdrop.png": "backdrop" },
-        groupedFirstInstall: { archiveOnly: (url) => url === "/art/backdrop.png" },
+        groupedFirstInstall: { archiveOnly: (_classification, url) => url === "/art/backdrop.png" },
         hashedFiles: () => ({ sounds: {}, urls: ["/art/backdrop.png"] }),
         root,
         updateGroup: () => "group",
@@ -853,7 +883,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
           "art/site.css": "body { background: url(/art/backdrop.png); }",
           "gallery/index.html": '<link rel="stylesheet" href="/art/site.css">',
         },
-        groupedFirstInstall: { archiveOnly: (url) => url === "/art/backdrop.png" },
+        groupedFirstInstall: { archiveOnly: (_classification, url) => url === "/art/backdrop.png" },
         hashedFiles: () => ({ sounds: {}, urls: ["/art/backdrop.png"] }),
         updateGroup: () => "group",
       }),
@@ -880,7 +910,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       expect(target).toBeDefined();
       await expect(
         precache({
-          groupedFirstInstall: { archiveOnly: (url) => url === target },
+          groupedFirstInstall: { archiveOnly: (_classification, url) => url === target },
           ...(protectedFile === "/sw.js"
             ? { hashedFiles: () => ({ sounds: {}, urls: ["/sw.js"] }) }
             : {}),
@@ -898,7 +928,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
           "art/gallery.png": "gallery image",
           "gallery/index.html": '<img src="/art/gallery.png">',
         },
-        groupedFirstInstall: { archiveOnly: (url) => url === "/art/gallery.png" },
+        groupedFirstInstall: { archiveOnly: (_classification, url) => url === "/art/gallery.png" },
         hashedFiles: () => ({ sounds: {}, urls: ["/art/gallery.png"] }),
         updateGroup: () => "group",
       }),
@@ -911,7 +941,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     await expect(
       precache({
         emitted: { "shadow.png": "bundle copy" },
-        groupedFirstInstall: { archiveOnly: (url) => url === "/shadow.png" },
+        groupedFirstInstall: { archiveOnly: (_classification, url) => url === "/shadow.png" },
         hashedFiles: () => ({ sounds: {}, urls: ["/shadow.png"] }),
         root,
         updateGroup: () => "group",
@@ -924,7 +954,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     async (mode) => {
       const build = (extra: number) => {
         const names = Array.from({ length: extra }, (_, index) => `art/file-${index}.bin`);
-        const updateGroup = (url: string) =>
+        const updateGroup: NonNullable<Build["updateGroup"]> = (_classification, url) =>
           url === "/" ? "home" : url.slice(1).replaceAll("/", ":");
         return precache({
           emitted: Object.fromEntries(names.map((name) => [name, "x"])),
@@ -949,7 +979,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       precache({
         emitted: { "art/large.bin": new Uint8Array(BUILD_ARCHIVE_PART_BYTES) },
         hashedFiles: () => ({ sounds: {}, urls: ["/art/large.bin"] }),
-        updateGroup: (url) => (url === "/art/large.bin" ? "large" : "other"),
+        updateGroup: (_classification, url) => (url === "/art/large.bin" ? "large" : "other"),
       }),
     ).rejects.toThrow(/update group "large".*including its index.*Split the group/);
   });

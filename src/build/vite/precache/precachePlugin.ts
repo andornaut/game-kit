@@ -57,6 +57,13 @@ export interface PublicDirectory {
   read(url: string): Promise<Uint8Array>;
 }
 
+interface PrecacheClassification {
+  // Exact root-relative URL of a file reached only by dynamic imports from bundleRoots.
+  readonly isDynamicOnly: (url: string) => boolean;
+  // Exact root-relative URL of an emitted file outside the static closure of bundleRoots.
+  readonly isEmittedOutsideStaticClosure: (url: string) => boolean;
+}
+
 export interface PrecachePluginOptions {
   // The full source commit the build is made from (build/buildVersion's BuildMetadata). When
   // set, the build fails unless it matches clean Git source and the app's __BUILD_ID__ define.
@@ -69,13 +76,19 @@ export interface PrecachePluginOptions {
   readonly packs?: { readonly maxBytes: number };
   // Assign each canonical offline URL to a stable update group. Sound alternatives of each format
   // form their own group under that name, tagged with the format.
-  readonly updateGroup?: (url: string) => string;
+  readonly updateGroup?: (
+    classification: Pick<PrecacheClassification, "isDynamicOnly">,
+    url: string,
+  ) => string;
   // Install from the prebuilt groups and omit selected logical URLs from the loose output: each
   // listed URL archiveOnly selects and, with deferDynamicImports, each listed bundle file the
   // site reaches only through a dynamic import (deferredBundleFiles from bundleRoots). Needs at
   // least one of the two.
   readonly groupedFirstInstall?: {
-    readonly archiveOnly?: (url: string) => boolean;
+    readonly archiveOnly?: (
+      classification: Pick<PrecacheClassification, "isEmittedOutsideStaticClosure">,
+      url: string,
+    ) => boolean;
     readonly deferDynamicImports?: true;
   };
   // Omit the decoded archive-<sha256>-0.bin copy of each compressed group, which only pages on
@@ -144,9 +157,32 @@ export function bundleRoots(bundle: Readonly<Record<string, BundleOutputFile>>):
   return [...roots].sort();
 }
 
+// Capture the plain graph at entry to the final handler, before discovery and pruning.
+function classifyBundle(
+  bundle: Readonly<Record<string, BundleOutputFile>>,
+): PrecacheClassification {
+  const roots = bundleRoots(bundle);
+  const direct = new Set(staticBundleDependencies(bundle, roots));
+  const dynamicOnly = new Set(
+    bundleDependencies(bundle, roots)
+      .filter((fileName) => !direct.has(fileName))
+      .map((fileName) => `/${fileName}`),
+  );
+  const emittedOutsideStaticClosure = new Set(
+    Object.keys(bundle)
+      .filter((fileName) => !direct.has(fileName))
+      .map((fileName) => `/${fileName}`),
+  );
+  return {
+    isDynamicOnly: (url) => dynamicOnly.has(url),
+    isEmittedOutsideStaticClosure: (url) => emittedOutsideStaticClosure.has(url),
+  };
+}
+
 // Sound alternatives split from their named group by format, so a device downloads only its own
 // format's sound bytes (buildRecords' installedPointer).
 function groupedArchives(
+  classification: Pick<PrecacheClassification, "isDynamicOnly">,
   updateGroup: NonNullable<PrecachePluginOptions["updateGroup"]>,
   alternatives: ReadonlySet<string>,
   listed: ReadonlyMap<string, Uint8Array>,
@@ -155,7 +191,7 @@ function groupedArchives(
   // Keyed by the name, then a space and the sound format. Names contain no space.
   const groups = new Map<string, { soundFormat?: string; urls: string[] }>();
   for (const url of [...listed.keys()].sort()) {
-    const id = updateGroup(url);
+    const id = updateGroup(classification, url);
     if (typeof id !== "string" || !id || /[^A-Za-z0-9._:-]/.test(id)) {
       throw new TypeError(
         `updateGroup(${JSON.stringify(url)}) must return a nonempty group identifier ` +
@@ -393,6 +429,7 @@ export function precachePlugin({
     enforce: "post",
     generateBundle: {
       async handler(_options, bundle) {
+        const classification = updateGroup === undefined ? undefined : classifyBundle(bundle);
         const { publicDir } = this.environment.config;
         const encoder = new TextEncoder();
         const decoder = new TextDecoder();
@@ -511,7 +548,12 @@ export function precachePlugin({
         let grouped: ReturnType<typeof groupedArchives> | undefined;
         if (updateGroup !== undefined) {
           try {
-            grouped = groupedArchives(updateGroup, new Set(Object.values(sounds).flat()), listed);
+            grouped = groupedArchives(
+              classification!,
+              updateGroup,
+              new Set(Object.values(sounds).flat()),
+              listed,
+            );
           } catch (error) {
             this.error(`precache: ${(error as Error).message}`);
           }
@@ -545,7 +587,10 @@ export function precachePlugin({
           );
 
           for (const url of [...listed.keys()].sort()) {
-            if (!deferredUrls.has(url) && groupedFirstInstall.archiveOnly?.(url) !== true) {
+            if (
+              !deferredUrls.has(url) &&
+              groupedFirstInstall.archiveOnly?.(classification!, url) !== true
+            ) {
               continue;
             }
             if (directUrls.has(url)) {

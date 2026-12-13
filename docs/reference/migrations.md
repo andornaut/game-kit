@@ -4,6 +4,28 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Precache classification after 0.167.0
+
+Both `updateGroup` and `groupedFirstInstall.archiveOnly` now receive
+`(classification, url)`. For URL-only policy, use `(_classification, url)`
+or wrap a named callback as `(_classification, url) => classify(url)`.
+
+Remove preliminary bundle hooks that only collected these memberships:
+
+- Archie can use `({ isEmittedOutsideStaticClosure }, url) =>
+url.startsWith("/assets/art/") && isEmittedOutsideStaticClosure(url)` for
+  `archiveOnly`. This includes runtime-loaded emitted art outside the import graph.
+  Keep `deferDynamicImports: true` and adapt the existing update group callback.
+- Chibi can take `{ isDynamicOnly }` in `updateGroup` and use `isDynamicOnly(url)`
+  after the Phaser prefix check and before the archive-only art check. Adapt the
+  URL-only art function with `(_classification, url) => archiveOnly(url)`.
+- Ada can ignore the classification argument in both callbacks and keep its
+  existing URL policies.
+
+Both predicates use exact root-relative output filenames and the plain
+`bundleRoots` graph at entry to the final precache hook. The grouped install
+safety checks still use their expanded roots, including web manifest icons.
+
 ## Verified JSON families in 0.167.0
 
 Remove `verifiedJsonBodies` from `precachePlugin` options. Newly produced

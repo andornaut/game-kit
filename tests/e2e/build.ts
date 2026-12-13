@@ -165,7 +165,7 @@ export async function buildDeployment(
     readonly groupedFirstInstall?: PrecachePluginOptions["groupedFirstInstall"];
     readonly outRoot: string;
     readonly size: FixtureSize;
-    readonly updateGroup?: (url: string) => string;
+    readonly updateGroup?: PrecachePluginOptions["updateGroup"];
     readonly legacyArchive?: true;
     readonly legacyVerifiedJson?: true;
   },

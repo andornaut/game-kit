@@ -435,13 +435,13 @@ export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): 
   };
   const archiveOnly = (url: string) => /^\/(?:assets\/[fs]\/|data\/)/.test(url);
   // Sound bodies and URLs stay fixed while the page, code and data change between deployments.
-  const transport =
+  const transport: Partial<Parameters<typeof buildDeployment>[0]> =
     mode === "grouped"
       ? {
           // Compressible assets show the group transport's compression.
           compressible: true as const,
-          groupedFirstInstall: { archiveOnly },
-          updateGroup: (url: string) => (url.startsWith("/assets/s/") ? "audio" : "game"),
+          groupedFirstInstall: { archiveOnly: (_classification, url) => archiveOnly(url) },
+          updateGroup: (_classification, url) => (url.startsWith("/assets/s/") ? "audio" : "game"),
         }
       : { legacyArchive: true as const };
   const baseline = await buildDeployment(
