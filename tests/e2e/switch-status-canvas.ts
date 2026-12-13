@@ -22,6 +22,7 @@ try {
       [1, 0, 1, false],
       [3, 0, 67 / 60, false],
       [1.25, 0, 1, false],
+      [2, 0, 1, true],
       [2, 90, 13 / 12, false],
       [2, -90, 8 / 9, true],
     ] as const) {
@@ -48,13 +49,13 @@ try {
       );
       await page.goto(origin);
       const row = await page.evaluateHandle(
-        async ({ ratio, turn, unit }) => {
+        async ({ forced, ratio, turn, unit }) => {
           const path = "/src/web/ui/dom/controls/formRow.ts";
-          const { createFormRow, createFormRows, createSwitchGlyph } = (await import(
-            path
-          )) as typeof import("../../src/web/ui/dom/controls/formRow.ts");
+          const { createFormRow, createFormRows, createSwitchGlyph, pixelAlignedSwitchTrackEnd } =
+            (await import(path)) as typeof import("../../src/web/ui/dom/controls/formRow.ts");
           let checked = false;
           let edge: number | undefined;
+          let useAlignedEdge = false;
           const list = createFormRows(document, {
             columnGap: 8,
             height: 80,
@@ -71,8 +72,21 @@ try {
             label: "Sound",
             rule: { holdMs: 500, slopPx: 5 },
             switch: true,
-            ...(ratio === 3 ? { switchGlyph: createSwitchGlyph(document) } : {}),
-            switchStatusCanvas: { trackPaintEnd: () => edge },
+            ...(ratio === 3 || (turn === 0 && forced)
+              ? { switchGlyph: createSwitchGlyph(document) }
+              : {}),
+            switchStatusCanvas: {
+              trackPaintEnd(context) {
+                if (
+                  context.checked !== checked ||
+                  context.forcedColors !== forced ||
+                  context.disabled
+                ) {
+                  throw new Error("Unexpected switch paint context");
+                }
+                return useAlignedEdge ? pixelAlignedSwitchTrackEnd(context) : edge;
+              },
+            },
           });
           list.element.append(row.element);
           document.querySelector("main")!.append(list.element);
@@ -82,12 +96,13 @@ try {
           }
           return {
             row,
-            setEdge: (next?: number) => {
+            setEdge: (next?: number, aligned = false) => {
               edge = next;
+              useAlignedEdge = aligned;
             },
           };
         },
-        { ratio, turn, unit },
+        { forced, ratio, turn, unit },
       );
       const button = page.getByRole("switch", { name: "Sound" });
       await page.keyboard.press("Tab");
@@ -160,11 +175,15 @@ try {
           };
           const { last } = await scan("track");
           assert(Number.isFinite(last));
+          const runtimeEdge = turn === 0 && forced && phase === 0;
           assert(
-            await row.evaluate(({ row, setEdge }, edge) => {
-              setEdge(edge);
-              return row.refreshSwitchStatusCanvas!();
-            }, last),
+            await row.evaluate(
+              ({ row, setEdge }, { edge, runtimeEdge }) => {
+                setEdge(runtimeEdge ? undefined : edge, runtimeEdge);
+                return row.refreshSwitchStatusCanvas!();
+              },
+              { edge: last, runtimeEdge },
+            ),
             JSON.stringify({ key, phase, ratio, turn }),
           );
           const { box, first } = await scan("state");
@@ -178,6 +197,7 @@ try {
               last,
               phase,
               ratio,
+              runtimeEdge,
               turn,
               unit,
             }),

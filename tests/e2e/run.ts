@@ -539,7 +539,7 @@ async function main(): Promise<number> {
 
 const run =
   ARCHIVE_MODE === undefined
-    ? main()
+    ? (LONG ? Promise.resolve() : import("./switch-status-canvas.ts")).then(main)
     : import("./wholeBuild.ts").then(({ runWholeBuildAcceptance }) =>
         runWholeBuildAcceptance(ARCHIVE_MODE),
       );

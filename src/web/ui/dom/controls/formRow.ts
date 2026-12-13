@@ -15,7 +15,11 @@ import { type ButtonOptions, type ButtonState, type ButtonView, createButton } f
 import { placedBoxes, placedDividers, rowHooks } from "./placedRows.ts";
 import { switchStatusCanvas, type SwitchStatusCanvasOptions } from "./switchStatusCanvas.ts";
 
-export type { SwitchStatusCanvasOptions } from "./switchStatusCanvas.ts";
+export {
+  pixelAlignedSwitchTrackEnd,
+  type SwitchStatusCanvasOptions,
+  type SwitchTrackPaintContext,
+} from "./switchStatusCanvas.ts";
 
 // The HTML form rows (formRow.css): a list element whose grid columns its rows share, and rows
 // that are each one standard button (button.ts), so the whole row is the press target with the

@@ -1,18 +1,52 @@
+import { opaqueBoundsOfRgba } from "../../../../opaqueBounds.ts";
 import { FORM_ROW_SPACING } from "../../../../ui/layout/formRow.ts";
 import { frameGridOrigin } from "../../../../view/index.ts";
 import { frameBox, readFrameAxes } from "../../../view/dom/index.ts";
 import { readUnit } from "../viewUnits.ts";
 
+export interface SwitchTrackPaintContext {
+  readonly checked: boolean;
+  readonly devicePixelRatio: number;
+  readonly disabled: boolean;
+  readonly forcedColors: boolean;
+  // Fractional edges on the signed device grid in frame axes.
+  readonly trackEnd: number;
+  readonly trackInlineEnd: number;
+  readonly trackInlineStart: number;
+  readonly trackStart: number;
+}
+
 export interface SwitchStatusCanvasOptions {
-  // Return the trailing edge of the last painted track pixel in frame block coordinates
-  // on the signed device grid (page y, -page x at 90°, page x at -90°).
-  // The art owner supplies this measurement for its current track and rasterisation.
-  readonly trackPaintEnd: (context: {
-    readonly checked: boolean;
-    readonly devicePixelRatio: number;
-    readonly trackStart: number;
-    readonly trackEnd: number;
-  }) => number | undefined;
+  // The edge just after the last painted track pixel, on the signed device block grid.
+  readonly trackPaintEnd: (context: SwitchTrackPaintContext) => number | undefined;
+}
+
+// For aspect-preserved art on a device-aligned track. The default footprint is the stock
+// glyph's opaque track in both states and colour modes. Custom art supplies its own footprint.
+export function pixelAlignedSwitchTrackEnd(
+  { trackEnd, trackInlineEnd, trackInlineStart, trackStart }: SwitchTrackPaintContext,
+  { bottom, height, width } = { bottom: 16, height: 16, width: 32 },
+): number | undefined {
+  if (![trackStart, trackEnd, trackInlineStart, trackInlineEnd].every(Number.isSafeInteger)) {
+    return undefined;
+  }
+  const blockSize = trackEnd - trackStart;
+  const inlineSize = trackInlineEnd - trackInlineStart;
+  if (
+    blockSize <= 0 ||
+    inlineSize <= 0 ||
+    bottom <= 0 ||
+    bottom > height ||
+    blockSize * width !== inlineSize * height
+  ) {
+    return undefined;
+  }
+  const scale = blockSize / height;
+  return bottom === height
+    ? trackEnd
+    : Number.isInteger(scale)
+      ? trackStart + bottom * scale
+      : undefined;
 }
 
 export function switchStatusCanvas(
@@ -69,7 +103,11 @@ export function switchStatusCanvas(
     const edge = options.trackPaintEnd({
       checked: row.getAttribute("aria-checked") === "true",
       devicePixelRatio: ratio,
+      disabled: row.disabled || row.getAttribute("aria-disabled") === "true",
+      forcedColors: colours.matches,
       trackEnd,
+      trackInlineEnd: (origin.x + trackBox.x + trackBox.width) * ratio,
+      trackInlineStart: (origin.x + trackBox.x) * ratio,
       trackStart,
     });
     if (edge === undefined || !Number.isSafeInteger(edge) || edge <= trackStart) {
@@ -114,26 +152,12 @@ export function switchStatusCanvas(
     setFont();
     context.fillStyle = style.color;
     context.fillText(text, left, baseline);
-    const pixels = context.getImageData(0, 0, width, height).data;
-    let x0 = width;
-    let x1 = 0;
-    let y0 = height;
-    let y1 = 0;
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        if (pixels[(y * width + x) * 4 + 3] !== 0) {
-          x0 = Math.min(x0, x);
-          x1 = Math.max(x1, x + 1);
-          y0 = Math.min(y0, y);
-          y1 = Math.max(y1, y + 1);
-        }
-      }
-    }
-    if (x1 <= x0 || y1 <= y0) {
+    const ink = opaqueBoundsOfRgba(width, height, context.getImageData(0, 0, width, height).data);
+    if (ink === undefined) {
       return false;
     }
-    const w = x1 - x0;
-    const h = y1 - y0;
+    const w = ink.right - ink.left;
+    const h = ink.bottom - ink.top;
     const rtl = style.direction === "rtl";
     const align = style.textAlign;
     const anchor = (origin.x + stateBox.x) * ratio;
@@ -183,7 +207,7 @@ export function switchStatusCanvas(
     ) {
       return false;
     }
-    output.drawImage(scratch, x0, y0, w, h, x - backingX, y - backingY, w, h);
+    output.drawImage(scratch, ink.left, ink.top, w, h, x - backingX, y - backingY, w, h);
     state.setAttribute("data-ui-form-status-painted", "");
     return true;
   }
