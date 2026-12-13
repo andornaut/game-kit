@@ -13,6 +13,9 @@ import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import { type ButtonOptions, type ButtonState, type ButtonView, createButton } from "./button.ts";
 import { placedBoxes, placedDividers, rowHooks } from "./placedRows.ts";
+import { switchStatusCanvas, type SwitchStatusCanvasOptions } from "./switchStatusCanvas.ts";
+
+export type { SwitchStatusCanvasOptions } from "./switchStatusCanvas.ts";
 
 // The HTML form rows (formRow.css): a list element whose grid columns its rows share, and rows
 // that are each one standard button (button.ts), so the whole row is the press target with the
@@ -362,6 +365,8 @@ export interface FormRowOptions extends Omit<ButtonOptions, "appearance" | "cont
   // the game's own, holding a [data-ui-switch-state="off"] and a [data-ui-switch-state="on"]
   // part; the row shows the part for its state. Decorative. Switch rows only.
   readonly switchGlyph?: Element;
+  // Opt in to painted Canvas status, with native text as the layout and rendering fallback.
+  readonly switchStatusCanvas?: SwitchStatusCanvasOptions;
   // Makes the row a one-action row: the label (and the icon before it) on one standard button
   // face of this whole-unit size, in the game's className and role, centred in the whole row, its
   // padding included. It takes no switch, note or value.
@@ -401,6 +406,8 @@ export interface FormRowView {
   readonly switch?: HTMLElement;
   // The face, on a one-action row.
   readonly face?: HTMLElement;
+  // Repaint after the final game fit or a position-only, font or theme change.
+  refreshSwitchStatusCanvas?(): boolean;
   setLabel(label: string): void;
   setNote(note: FormRowNote | undefined): void;
   // Corrects optical spacing inside a stack with explicit spacing. Omit to clear.
@@ -526,11 +533,15 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     note: noteText,
     pressDip,
     switchGlyph,
+    switchStatusCanvas: canvasOptions,
     valueOffset,
     ...button
   } = options;
   if (switchGlyph !== undefined && options.switch !== true) {
     throw new RangeError("Only a switch row takes a switch glyph");
+  }
+  if (canvasOptions !== undefined && options.switch !== true) {
+    throw new RangeError("Only a switch row takes a Canvas status");
   }
   if (pressDip !== undefined) {
     checkWhole("pressDip", pressDip);
@@ -664,6 +675,10 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     describe(view.element, valueShown);
   };
   setNote(noteText);
+  const canvasStatus =
+    canvasOptions === undefined || track === undefined
+      ? undefined
+      : switchStatusCanvas(canvasOptions, view.element, value, track, state);
   rowHooks.set(view.element, {
     entry: () => ({
       switch: track !== undefined,
@@ -671,16 +686,26 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
       ...(pressDip === undefined ? {} : { pressDip }),
       ...(valueOffset === undefined ? {} : { valueOffset }),
     }),
-    place: (placement) => () => writeLayoutProperties(placement.properties, view.element),
+    place: (placement) => () => {
+      writeLayoutProperties(placement.properties, view.element);
+      canvasStatus?.schedule();
+    },
   });
   return {
-    dispose: () => view.dispose(),
+    dispose: () => {
+      canvasStatus?.dispose();
+      view.dispose();
+    },
     element: view.element,
     foregroundAction: view.foregroundAction,
     holdAction: () => view.holdAction(),
     label: labelSlot,
     note,
-    refresh: () => view.refresh(),
+    refresh: () => {
+      view.refresh();
+      canvasStatus?.schedule();
+    },
+    ...(canvasStatus === undefined ? {} : { refreshSwitchStatusCanvas: canvasStatus.refresh }),
     setInkSpacing(spacing) {
       const { controlStateInsetPx, iconTopPx, labelNoteInsetPx, leadingOffsetPx } = spacing ?? {};
       const properties = {
@@ -709,6 +734,7 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
         "data-ui-form-leading-balance",
         leadingOffsetPx !== undefined && leadingOffsetPx !== 0,
       );
+      canvasStatus?.schedule();
     },
     setLabel(next) {
       view.setContent({ kind: "text", label: next });

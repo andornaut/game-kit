@@ -447,3 +447,17 @@
   inset-block-start: calc(var(--ui-form-leading-offset-px) * 1px);
   pointer-events: none;
 }
+
+:where(.ui-form-row-value[data-ui-form-switch-canvas]) {
+  position: relative;
+}
+
+:where(.ui-form-switch-status-canvas) {
+  position: absolute;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+:where(.ui-form-row-state[data-ui-form-status-painted]) {
+  visibility: hidden;
+}
