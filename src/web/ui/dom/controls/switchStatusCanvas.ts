@@ -27,11 +27,18 @@ export function pixelAlignedSwitchTrackEnd(
   { trackEnd, trackInlineEnd, trackInlineStart, trackStart }: SwitchTrackPaintContext,
   { bottom, height, width } = { bottom: 16, height: 16, width: 32 },
 ): number | undefined {
-  if (![trackStart, trackEnd, trackInlineStart, trackInlineEnd].every(Number.isSafeInteger)) {
+  // Projected DOM coordinates can differ from a device grid line by float rounding.
+  const onGrid = (coordinate: number) => {
+    const pixel = Math.round(coordinate);
+    return Number.isSafeInteger(pixel) && Math.abs(coordinate - pixel) <= 0.0001;
+  };
+  if (![trackStart, trackEnd, trackInlineStart, trackInlineEnd].every(onGrid)) {
     return undefined;
   }
-  const blockSize = trackEnd - trackStart;
-  const inlineSize = trackInlineEnd - trackInlineStart;
+  const start = Math.round(trackStart);
+  const end = Math.round(trackEnd);
+  const blockSize = end - start;
+  const inlineSize = Math.round(trackInlineEnd) - Math.round(trackInlineStart);
   if (
     blockSize <= 0 ||
     inlineSize <= 0 ||
@@ -42,11 +49,7 @@ export function pixelAlignedSwitchTrackEnd(
     return undefined;
   }
   const scale = blockSize / height;
-  return bottom === height
-    ? trackEnd
-    : Number.isInteger(scale)
-      ? trackStart + bottom * scale
-      : undefined;
+  return bottom === height ? end : Number.isInteger(scale) ? start + bottom * scale : undefined;
 }
 
 export function switchStatusCanvas(

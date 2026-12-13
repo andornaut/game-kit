@@ -26,6 +26,7 @@ import {
   FORM_ROW_VALUE_CLASS,
   FORM_ROWS_CLASS,
   type FormRowState,
+  pixelAlignedSwitchTrackEnd,
   SWITCH_CLASS,
   SWITCH_GLYPH_ATTRIBUTE,
   SWITCH_GLYPH_CLASS,
@@ -41,6 +42,30 @@ vi.mock("../refusalCue.ts", async (importOriginal) => {
     refusing: vi.fn(original.refusing),
     stopRefusal: vi.fn(original.stopRefusal),
   };
+});
+
+describe("pixelAlignedSwitchTrackEnd", () => {
+  const track = {
+    checked: false,
+    devicePixelRatio: 2.625,
+    disabled: false,
+    forcedColors: false,
+    trackStart: 250.00000762939453,
+    trackEnd: 282.0000057220459,
+    trackInlineStart: 882,
+    trackInlineEnd: 945.9999961853027,
+  };
+
+  it("accepts the device-grid edge despite fractional multiplication noise", () => {
+    expect(pixelAlignedSwitchTrackEnd(track)).toBe(282);
+    expect(pixelAlignedSwitchTrackEnd(track, { bottom: 15, height: 16, width: 32 })).toBe(280);
+  });
+
+  it("rejects a genuinely fractional track origin", () => {
+    expect(
+      pixelAlignedSwitchTrackEnd({ ...track, trackStart: 250.0625, trackEnd: 282.0625 }),
+    ).toBeUndefined();
+  });
 });
 
 const rule = { holdMs: 500, slopPx: 5 };
