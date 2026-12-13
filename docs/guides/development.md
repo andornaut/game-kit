@@ -163,6 +163,12 @@ Use `--game archie` with `GAME_KIT_ARCHIE_CACHE` for Archie. A single-game run o
 
 Use the existing work or release operation ID and its owner. The script prints the path to `receipt.json` under the transaction directory. The receipt records ownership, exact consumer and kit revisions, tarball SHA256, source fingerprints and each selected result. Raw logs, build files and snapshots expire with the container. Combine the receipt with Ada's separately qualified revision and result. In the release record, link the compact checks, exact CI and published artifact.
 
+When receiving a consumer receipt, match its operation, owner, Kit commit,
+archive SHA256, and consumer revisions to the release being qualified. Verify
+the required results and matching before and after source fingerprints. Retain
+the compact receipt in durable evidence and use it for the same check before
+publication and work closure. A receipt for one consumer covers only that consumer.
+
 Once the archive is public, verify that the consumer can resolve the published URL and digest and use that reference in the handoff. Download it into scratch only for checks that need a local file. Close the temporary artifact link and remove its materialized files after the last consumer finishes. Keep exact revisions and compact results with the canonical source and immutable release links.
 
 Tag a release only after every required workflow is green for that `main` commit and the artifact passes the consumer proof. Tags and release assets are never moved.

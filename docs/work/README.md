@@ -21,7 +21,9 @@ state root. Browse by area in the [design index](../design/README.md) or return 
 
 For new items, include Scope, Criteria, Decisions, References, Verification and Outcome. Link the design and
 related work in References. Summarize each decision and its reason in Decisions.
-Before implementation, name the checks, expected results and evidence in Verification.
+At intake, confirm the work ID, owner, approval and shipment boundary against the
+current work record. Before implementation, name the checks, expected results and
+evidence in Verification.
 Use the coordinator-installed CLI. Set `COORDINATION_KIT_ROOT` to the coordinator
 checkout and pass this repository as `--root` for work commands. Run `work check`
 to validate the index and work files.
@@ -29,10 +31,13 @@ to validate the index and work files.
 - Only `main` edits design index tables and approved scope. Approval commits the work-file stub
   and its index row on `main`, and that commit allocates the ID.
 - Workers edit only their own work file and the design prose that ships with their feature.
-- Close source work after required checks pass on published `main`. For release or deployment
-  work, verify the approved release or deployment. Track game adoption separately from kit publication.
-  The owner records the shipped revision, result and applicable check and delivery links in
-  Outcome, sets `status: done` on `main`, then runs `coordination-kit work finish <id> --root .`.
+- Before closing, match the exact shipped revision and required checks against the
+  evidence for the approved boundary. For source work, verify that revision on
+  published `main`. For release or deployment work, verify the corresponding
+  release or deploy receipt. Track game adoption separately from Kit publication.
+  Preserve the receipts and use `work evidence` to link them to the work item.
+  Record the revision and outcome, set `status: done` on `main`, then run
+  `coordination-kit work finish <id> --root .`.
 - A changed or reverted decision is a new work item with `supersedes`. A finished item's outcome
   is never rewritten.
 - Work files are public: no session IDs, hostnames, local home-directory paths or quoted
