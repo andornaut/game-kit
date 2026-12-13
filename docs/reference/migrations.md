@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Graphics diagnostics type names
+## Graphics diagnostics type names in 0.153.0
 
 Derive `GraphicsStatus` and `GraphicsStatusView` from the return types of
 `readGraphicsStatus` and `mountGraphicsStatus`. Derive `GraphicsCopyAction` and
