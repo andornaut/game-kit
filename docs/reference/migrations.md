@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Pager and layout type names
+## Pager and layout type names in 0.152.0
 
 Use `Parameters<PagerView["arrange"]>[0]` for pager arrangement options.
 Use `LayoutComponentPorts<Schema>[Key]` for a component port in a layout schema.
