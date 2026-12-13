@@ -6,10 +6,7 @@ import { bindHoldAction, createActionRoot } from "./controls/actionRoot.ts";
 import {
   formatGraphicsDiagnostics,
   GRAPHICS_STATUS_CLASSES,
-  type GraphicsCopyAction,
-  type GraphicsCopyControl,
   type GraphicsStatusOptions,
-  type GraphicsStatusView,
   mountGraphicsStatus,
   readGraphicsStatus,
 } from "./graphicsStatus.ts";
@@ -88,7 +85,7 @@ it("refreshes the shared row and delegates exactly one copy to the supplied acti
   const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
   const dispose = vi.fn();
   const element = document.createElement("button");
-  const createCopyAction = vi.fn<(action: GraphicsCopyAction) => GraphicsCopyControl>(() => ({
+  const createCopyAction = vi.fn<NonNullable<GraphicsStatusOptions["createCopyAction"]>>(() => ({
     dispose,
     element,
   }));
@@ -261,7 +258,7 @@ it("puts the build label first, then the status and the underlined copy action",
   const own = mountGraphicsStatus({ bindHoldAction, build: label, getContext: () => null }, parent);
   const none = mountGraphicsStatus({ bindHoldAction, getContext: () => null }, parent);
   try {
-    const row = (view: GraphicsStatusView) => [
+    const row = (view: ReturnType<typeof mountGraphicsStatus>) => [
       ...view.element.querySelector(`.${GRAPHICS_STATUS_CLASSES.row}`)!.children,
     ];
     expect(row(text)).toEqual([text.build, text.summary, text.copy]);

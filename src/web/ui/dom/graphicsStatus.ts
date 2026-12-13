@@ -5,7 +5,7 @@ import { createNativeButton } from "./nativeButton.ts";
 export type GraphicsContext =
   CanvasRenderingContext2D | WebGLRenderingContext | WebGL2RenderingContext;
 
-export interface GraphicsStatus {
+interface GraphicsStatus {
   api: "canvas2d" | "unknown" | "webgl" | "webgl2";
   acceleration: "hardware" | "software" | "unknown";
 }
@@ -89,12 +89,12 @@ export function formatGraphicsDiagnostics(context: GraphicsContext | null | unde
   return lines.join("\n");
 }
 
-export interface GraphicsCopyAction {
+interface GraphicsCopyAction {
   readonly label: string;
   activate(): void;
 }
 
-export interface GraphicsCopyControl {
+interface GraphicsCopyControl {
   readonly element: HTMLElement;
   dispose(): void;
 }
@@ -130,7 +130,7 @@ export type GraphicsStatusOptions = GraphicsStatusParts &
       }
   );
 
-export interface GraphicsStatusView {
+interface GraphicsStatusView {
   readonly element: HTMLDivElement;
   // The parts in reading order, for the game's layout and placement. The status owns them.
   readonly build: HTMLElement | undefined;
