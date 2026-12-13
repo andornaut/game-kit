@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Switch status placement in 0.166.0
+
+Canvas switch status refreshes after synchronous form-row placement and
+ink-spacing writes finish. Keep the ordinary layout calls together so their
+writes share one paint. The explicit refresh remains available for caller
+writes that the row does not observe.
+
 ## Internal defaults and lookups in 0.165.0
 
 The security directive order, default public-file scan options, installed

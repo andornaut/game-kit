@@ -40,7 +40,7 @@ export function switchStatusCanvas(
     typeof host.requestAnimationFrame !== "function" ||
     typeof host.cancelAnimationFrame !== "function"
   ) {
-    return { dispose() {}, refresh: () => false, schedule() {} };
+    return { dispose() {}, refresh: () => false, schedule() {}, scheduleLayout() {} };
   }
   const view = host;
   const colours = view.matchMedia?.("(forced-colors: active)");
@@ -326,6 +326,10 @@ export function switchStatusCanvas(
     );
   }
 
+  let pending = 0;
+  let layoutDirty = false;
+  let layoutQueued = false;
+
   function refresh(): boolean {
     if (disposed) {
       return false;
@@ -333,6 +337,7 @@ export function switchStatusCanvas(
     fallback();
     try {
       if (paint()) {
+        layoutDirty = false;
         return true;
       }
     } catch {
@@ -342,7 +347,6 @@ export function switchStatusCanvas(
     return false;
   }
 
-  let pending = 0;
   function schedule(): void {
     if (!disposed && pending === 0) {
       pending = view.requestAnimationFrame(() => {
@@ -351,6 +355,27 @@ export function switchStatusCanvas(
       });
     }
   }
+  // Placement and ink-spacing writes are synchronous, including inside refit callbacks.
+  // Paint after that batch returns, with the frame retry still available on a failed paint.
+  function scheduleLayout(): void {
+    if (disposed) {
+      return;
+    }
+    layoutDirty = true;
+    if (!layoutQueued) {
+      layoutQueued = true;
+      queueMicrotask(() => {
+        layoutQueued = false;
+        if (!disposed && layoutDirty) {
+          layoutDirty = false;
+          if (!refresh()) {
+            schedule();
+          }
+        }
+      });
+    }
+  }
+
   function watchImage(next: HTMLImageElement | undefined): void {
     if (image !== next) {
       image?.removeEventListener("load", schedule);
@@ -414,5 +439,6 @@ export function switchStatusCanvas(
     },
     refresh,
     schedule,
+    scheduleLayout,
   };
 }

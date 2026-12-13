@@ -700,7 +700,7 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     }),
     place: (placement) => () => {
       writeLayoutProperties(placement.properties, view.element);
-      canvasStatus?.schedule();
+      canvasStatus?.scheduleLayout();
     },
   });
   return {
@@ -746,7 +746,7 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
         "data-ui-form-leading-balance",
         leadingOffsetPx !== undefined && leadingOffsetPx !== 0,
       );
-      canvasStatus?.schedule();
+      canvasStatus?.scheduleLayout();
     },
     setLabel(next) {
       view.setContent({ kind: "text", label: next });

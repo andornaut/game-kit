@@ -72,6 +72,7 @@ try {
           let checked = false;
           let disabled = false;
           let paper: string | undefined;
+          let paints = 0;
           const list = createFormRows(document, {
             columnGap: 8,
             height: layoutScale === 1 ? 80 : 160,
@@ -100,6 +101,7 @@ try {
             ...(art ? {} : { switchGlyph: createSwitchGlyph(document) }),
             switchStatusCanvas: {
               backdrop(state) {
+                paints++;
                 if (state.checked !== checked || state.forcedColors !== forced) {
                   throw new Error("Unexpected switch paint state");
                 }
@@ -139,6 +141,74 @@ try {
             loadArt() {
               off.src = urls[0]!;
               on.src = urls[1]!;
+            },
+            async probeLayoutTiming() {
+              const main = document.querySelector("main")!;
+              const canvas = row.element.querySelector("canvas")!;
+              const identity = (edge: number) => edge;
+              const place = () =>
+                list.place({ project: { x: identity, y: identity }, width: 220 }, [row]);
+              place();
+              if (!row.refreshSwitchStatusCanvas!()) {
+                throw new Error("Initial placed switch did not paint");
+              }
+              const batch = async (name: string, explicit = false) => {
+                const before = paints;
+                const canvasLeft = canvas.getBoundingClientRect().left;
+                place();
+                row.setInkSpacing({ controlStateInsetPx: 1 });
+                main.style.left = `${Number.parseFloat(getComputedStyle(main).left) + 4}px`;
+                place();
+                row.setInkSpacing({ controlStateInsetPx: 0 });
+                if (paints !== before) {
+                  throw new Error(`${name} painted during a synchronous layout batch`);
+                }
+                if (explicit && !row.refreshSwitchStatusCanvas!()) {
+                  throw new Error("Explicit placement refresh failed");
+                }
+                await Promise.resolve();
+                if (
+                  paints !== before + 1 ||
+                  canvas.hidden ||
+                  canvas.getBoundingClientRect().left !== canvasLeft + 4
+                ) {
+                  throw new Error(
+                    `${name} did not paint the final placement once at its microtask checkpoint`,
+                  );
+                }
+              };
+              await batch("task");
+              await new Promise<void>((resolve, reject) => {
+                requestAnimationFrame(() => void batch("animation callback").then(resolve, reject));
+              });
+              await new Promise<void>((resolve, reject) => {
+                const resize = new ResizeObserver(() => {
+                  resize.disconnect();
+                  void batch("ResizeObserver").then(resolve, reject);
+                });
+                resize.observe(main);
+              });
+              await batch("explicit refresh", true);
+              const nextFrame = () =>
+                new Promise<void>((resolve) => {
+                  requestAnimationFrame(() => resolve());
+                });
+              await nextFrame();
+              await nextFrame();
+              const settled = paints;
+              await nextFrame();
+              await nextFrame();
+              if (paints !== settled) {
+                throw new Error("Canvas updates kept scheduling after layout settled");
+              }
+              // Disposal invalidates a pending placement microtask as well as any frame.
+              place();
+              row.dispose();
+              await Promise.resolve();
+              await nextFrame();
+              if (paints !== settled || canvas.isConnected) {
+                throw new Error("Disposed row painted a pending placement");
+              }
             },
             row,
             setDisabled(value: boolean) {
@@ -295,6 +365,13 @@ try {
       if (art) {
         await row.evaluate(({ breakArt }) => breakArt());
         await canvas.waitFor({ state: "hidden" });
+      }
+      if (ratio === 1) {
+        await row.evaluate(({ probeLayoutTiming }) => probeLayoutTiming());
+        console.log("PASS placement coalesces from a task, animation callback and ResizeObserver");
+        assert.equal(await canvas.count(), 0);
+        await page.close();
+        continue;
       }
       await row.evaluate(({ row, setPaper }) => {
         setPaper("transparent");
