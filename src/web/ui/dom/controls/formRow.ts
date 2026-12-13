@@ -38,7 +38,7 @@ export const FORM_ROW_ICON_CLASS = "ui-form-row-icon";
 export const FORM_ROW_TEXT_CLASS = "ui-form-row-text";
 export const FORM_ROW_LABEL_CLASS = "ui-form-row-label";
 export const FORM_ROW_NOTE_CLASS = "ui-form-row-note";
-export const FORM_ROW_NOTE_LINE_CLASS = "ui-form-row-note-line";
+const FORM_ROW_NOTE_LINE_CLASS = "ui-form-row-note-line";
 export const FORM_ROW_VALUE_CLASS = "ui-form-row-value";
 export const FORM_ROW_STATE_CLASS = "ui-form-row-state";
 export const SWITCH_CLASS = "ui-switch";
@@ -419,7 +419,7 @@ export interface FormRowView {
   dispose(): void;
 }
 
-export const FORM_HEADING_CLASS = "ui-form-heading";
+const FORM_HEADING_CLASS = "ui-form-heading";
 
 // Section headings in form lists, which take no presses.
 const headings = new WeakSet<HTMLElement>();

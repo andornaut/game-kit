@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## DOM control constants in 0.164.0
+
+Fourteen implementation constants for glyphs, form notes and headings, HUD
+disc size, pager parts, slider parts and modal elements are now private. The
+rendered class names and attributes still work in existing stylesheet selectors.
+
 ## Form, loading and progress types in 0.163.0
 
 Derive form-row presentation from `formRowPresentation` and DOM placement input

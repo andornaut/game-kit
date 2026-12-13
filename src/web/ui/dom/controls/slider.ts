@@ -45,10 +45,10 @@ import { rowHooks, type RowPlacement } from "./placedRows.ts";
 
 export const SLIDER_CLASS = "ui-slider-row";
 export const SLIDER_LANE_CLASS = "ui-slider-lane";
-export const SLIDER_TRACK_CLASS = "ui-slider-track";
-export const SLIDER_EMPTY_CLASS = "ui-slider-empty";
-export const SLIDER_FILL_CLASS = "ui-slider-fill";
-export const SLIDER_THUMB_CLASS = "ui-slider-thumb";
+const SLIDER_TRACK_CLASS = "ui-slider-track";
+const SLIDER_EMPTY_CLASS = "ui-slider-empty";
+const SLIDER_FILL_CLASS = "ui-slider-fill";
+const SLIDER_THUMB_CLASS = "ui-slider-thumb";
 
 export interface SliderState {
   // The current step, a whole number from 0 to steps.

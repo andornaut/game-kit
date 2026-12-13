@@ -27,7 +27,7 @@ export const HUD_DISC_CLASS = "ui-hud-disc";
 export const HUD_DISC_FACE_CLASS = "ui-hud-disc-face";
 export const HUD_DISC_ICON_CLASS = "ui-hud-disc-icon";
 export const HUD_DISC_ART_CLASS = "ui-hud-disc-art";
-export const HUD_DISC_SIZE_ATTRIBUTE = "data-ui-hud-disc-size";
+const HUD_DISC_SIZE_ATTRIBUTE = "data-ui-hud-disc-size";
 export const HUD_DISC_PRESSED_STRIP_ATTRIBUTE = "data-ui-hud-disc-pressed-strip";
 // Marks a disc bindHudDiscHeld holds: hudDisc.css takes the browser's pans and zooms off it.
 export const HUD_DISC_HELD_ATTRIBUTE = "data-ui-hud-disc-held";

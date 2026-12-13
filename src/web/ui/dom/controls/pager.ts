@@ -32,8 +32,8 @@ import {
 
 export const PAGER_CLASS = "ui-pager";
 export const PAGER_COUNT_CLASS = "ui-pager-count";
-export const PAGER_COUNT_TEXT_CLASS = "ui-pager-count-text";
-export const PAGER_DOTS_CLASS = "ui-pager-dots";
+const PAGER_COUNT_TEXT_CLASS = "ui-pager-count-text";
+const PAGER_DOTS_CLASS = "ui-pager-dots";
 export const PAGER_DOT_CLASS = "ui-pager-dot";
 export const PAGER_CURRENT_ATTRIBUTE = "data-ui-current";
 

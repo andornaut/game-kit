@@ -4,7 +4,7 @@
 
 export type ControlGlyph = "close" | "exit" | "menu" | "pause" | "sound-off" | "sound-on";
 
-export const CONTROL_GLYPH_CLASS = "ui-control-glyph";
+const CONTROL_GLYPH_CLASS = "ui-control-glyph";
 
 interface GlyphPath {
   readonly d: string;
