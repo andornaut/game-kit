@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +38,7 @@ import {
 import { CI_COMMIT_VARIABLE } from "../../buildVersion.ts";
 import { deferredBundleFiles, staticBundleDependencies } from "../../precacheList.ts";
 import { gitBuildMetadata, gitHead } from "../gitHead.ts";
+import { archiveFiles } from "./buildArchiveFiles.ts";
 import { assertClassicWorker } from "./classicWorker.ts";
 import {
   type BundleOutputFile,
@@ -124,7 +125,6 @@ interface Build {
   // A public file to replace with a directory, which the build cannot read.
   readonly unreadable?: string;
   readonly updateGroup?: PrecachePluginOptions["updateGroup"];
-  readonly wholeBuild?: PrecachePluginOptions["wholeBuild"];
   readonly write?: boolean;
   // An existing site to build again, as Vite's output names depend on the root.
   readonly root?: string;
@@ -169,7 +169,6 @@ async function precache({
   unreadable,
   updateGroup,
   verifiedJsonBodies,
-  wholeBuild,
   write = false,
 }: Build): Promise<Built> {
   if (missing !== undefined) {
@@ -205,7 +204,6 @@ async function precache({
         serviceWorkerSource: join(root, "sw.js"),
         ...(updateGroup === undefined ? {} : { updateGroup }),
         ...(verifiedJsonBodies === undefined ? {} : { verifiedJsonBodies }),
-        ...(wholeBuild === undefined ? {} : { wholeBuild }),
       }),
       { ...emitPlugin(lateEmitted), enforce: "post", name: "late-art-json" },
     ],
@@ -460,7 +458,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     });
   });
 
-  it("emits bounded parts of one verified archive covering every legacy manifest file", async () => {
+  it("encodes bounded legacy archive parts covering every manifest file", async () => {
     const root = site("icon");
     writeFileSync(
       join(root, "index.html"),
@@ -492,22 +490,20 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       packs: { maxBytes: 1024 },
       root,
     };
-    const legacy = await precache(options);
-    const { manifest, output, pointer } = await precache({ ...options, wholeBuild: true });
-    expect(legacy.pointer).not.toHaveProperty("archive");
-    expect(pointer.version).not.toBe(legacy.pointer.version);
-    expect(manifest).toEqual({ ...legacy.manifest, version: pointer.version });
+    const { manifest, output, pointer } = await precache(options);
+    expect(pointer).not.toHaveProperty("archive");
     expect(manifest.packs?.length).toBeGreaterThan(0);
-    const { archive } = pointer;
-    expect(archive).toBeDefined();
-    const partNames = [0, 1].map((index) => buildArchivePartUrl(archive!, index).slice(1));
-    expect(
-      [...output.keys()].filter((name) => name.startsWith(".game-kit/archive-")).sort(),
-    ).toEqual(partNames);
-    const parts = partNames.map((name) => output.get(name)!);
+    const urls = manifest.files.map(({ url }) => url);
+    const listed = new Map(
+      urls.map((url) => {
+        const fileName = (url.endsWith("/") ? `${url}index.html` : url).slice(1);
+        return [url, output.get(fileName) ?? readFileSync(join(root, "public", fileName))];
+      }),
+    );
+    const { archive, parts } = archiveFiles(manifest, listed, urls);
     expect(parts.map((part) => part.byteLength)).toEqual([
       BUILD_ARCHIVE_PART_BYTES,
-      archive!.byteSize - BUILD_ARCHIVE_PART_BYTES,
+      archive.byteSize - BUILD_ARCHIVE_PART_BYTES,
     ]);
     const bytes = Buffer.concat(parts);
     expect(archive).toEqual({ byteSize: bytes.byteLength, schema: 1, sha256: sha256(bytes) });
@@ -528,7 +524,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     });
     const script = index.files.find(({ url }) => url.endsWith(".js"))!;
     expect(script.contentType).toBe("text/javascript; charset=utf-8");
-    expect(output.get(script.url.slice(1))).toEqual(legacy.output.get(script.url.slice(1)));
     const files = fileMap(manifest);
     for (const { byteSize, offset, url } of index.files) {
       expect({ byteSize, sha256: sha256(bytes.subarray(offset, offset + byteSize)), url }).toEqual(
@@ -1090,22 +1085,19 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     expect(data.manifest.files).toEqual(legacy.manifest.files);
   });
 
-  it.each([{ updateGroup: () => "all" }, { wholeBuild: true }] as const)(
-    "rejects the fetch-json-data-v1 profile in archive mode %o",
-    async (archive) => {
-      await expect(
-        precache({
-          ...archive,
-          hashedFiles: () => ({ sounds: {}, urls: ["/a.json", "/b.json"] }),
-          lateEmitted: { "a.json": "{}", "b.json": "{}" },
-          root: site("icon"),
-          verifiedJsonBodies: () => [
-            { responseProfile: "fetch-json-data-v1", urls: ["/a.json", "/b.json"] },
-          ],
-        }),
-      ).rejects.toThrow(/fetch-json-data-v1 requires per-file updates/);
-    },
-  );
+  it("rejects the fetch-json-data-v1 profile with grouped updates", async () => {
+    await expect(
+      precache({
+        updateGroup: () => "all",
+        hashedFiles: () => ({ sounds: {}, urls: ["/a.json", "/b.json"] }),
+        lateEmitted: { "a.json": "{}", "b.json": "{}" },
+        root: site("icon"),
+        verifiedJsonBodies: () => [
+          { responseProfile: "fetch-json-data-v1", urls: ["/a.json", "/b.json"] },
+        ],
+      }),
+    ).rejects.toThrow(/fetch-json-data-v1 requires per-file updates/);
+  });
 
   it("builds one self-contained classic worker with no manifest written in", async () => {
     const root = site("icon");
@@ -1285,17 +1277,15 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       { groupedFirstInstall: { archiveOnly: () => false } },
       "precache: groupedFirstInstall requires updateGroup",
     ],
-    ...([{ packs: { maxBytes: 1024 } }, { wholeBuild: true }] as const).map(
-      (options): [string, Build, string] => [
-        `grouped first install with ${Object.keys(options)[0]}`,
-        {
-          ...options,
-          groupedFirstInstall: { archiveOnly: () => false },
-          updateGroup: () => "group",
-        },
-        "precache: groupedFirstInstall cannot be combined with packs or wholeBuild",
-      ],
-    ),
+    [
+      "grouped first install with packs",
+      {
+        packs: { maxBytes: 1024 },
+        groupedFirstInstall: { archiveOnly: () => false },
+        updateGroup: () => "group",
+      },
+      "precache: groupedFirstInstall cannot be combined with packs",
+    ],
     [
       "grouped first install that selects nothing",
       { groupedFirstInstall: {}, updateGroup: () => "group" },
@@ -1307,27 +1297,22 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       "precache: omitDecodedGroupCopies requires updateGroup",
     ],
     [
-      "grouped and whole-build modes together",
-      { updateGroup: () => "all", wholeBuild: true },
-      "precache: choose updateGroup or wholeBuild",
-    ],
-    [
       "an archive file with an unknown media type",
       {
         emitted: { "art/a.unknown": "art" },
         hashedFiles: () => ({ sounds: {}, urls: ["/art/a.unknown"] }),
-        wholeBuild: true,
+        updateGroup: () => "all",
       },
-      "precache: Unknown build archive content type for /art/a.unknown",
+      'precache: update group "all": Unknown build archive content type for /art/a.unknown',
     ],
     [
       "a noncanonical archive URL",
       {
         emitted: { "art/%61.png": "art" },
         hashedFiles: () => ({ sounds: {}, urls: ["/art/%61.png"] }),
-        wholeBuild: true,
+        updateGroup: () => "all",
       },
-      "precache: Invalid or duplicate build archive path",
+      'precache: update group "all": Invalid or duplicate build archive path',
     ],
   ])("fails the build for %s", async (_, options, message) => {
     await expect(precache(options)).rejects.toThrow(message);

@@ -37,7 +37,7 @@ import {
 } from "../../precacheList.ts";
 import { contentHash } from "../contentHash.ts";
 import { gitBuildMetadata } from "../gitHead.ts";
-import { archiveFiles, archiveGroup, deterministicGzip, sha256Hex } from "./buildArchiveFiles.ts";
+import { archiveGroup, deterministicGzip, sha256Hex } from "./buildArchiveFiles.ts";
 import { classicWorker } from "./classicWorker.ts";
 
 // Hashed files the page loads at runtime rather than links, such as a game's art: the URLs to
@@ -75,8 +75,6 @@ export interface PrecachePluginOptions {
   readonly boot?: (files: HashedFiles) => readonly string[];
   // Opt in to transport packs with an explicit raw byte ceiling per pack.
   readonly packs?: { readonly maxBytes: number };
-  // Emit a whole-build archive alongside the current first-install files and manifest.
-  readonly wholeBuild?: true;
   // Assign each canonical offline URL to a stable update group. Sound alternatives of each format
   // form their own group under that name, tagged with the format.
   readonly updateGroup?: (url: string) => string;
@@ -291,7 +289,6 @@ export function precachePlugin({
   serviceWorkerSource,
   updateGroup,
   verifiedJsonBodies,
-  wholeBuild,
 }: PrecachePluginOptions): Plugin {
   if (packs !== undefined && (!Number.isSafeInteger(packs.maxBytes) || packs.maxBytes < 1)) {
     throw new RangeError("precache: packs.maxBytes must be a positive safe integer");
@@ -300,10 +297,8 @@ export function precachePlugin({
     if (updateGroup === undefined) {
       throw new TypeError("precache: groupedFirstInstall requires updateGroup");
     }
-    if (packs !== undefined || wholeBuild === true) {
-      throw new TypeError(
-        "precache: groupedFirstInstall cannot be combined with packs or wholeBuild",
-      );
+    if (packs !== undefined) {
+      throw new TypeError("precache: groupedFirstInstall cannot be combined with packs");
     }
     if (
       groupedFirstInstall.archiveOnly === undefined &&
@@ -311,9 +306,6 @@ export function precachePlugin({
     ) {
       throw new TypeError("precache: groupedFirstInstall needs archiveOnly or deferDynamicImports");
     }
-  }
-  if (updateGroup !== undefined && wholeBuild === true) {
-    throw new TypeError("precache: choose updateGroup or wholeBuild");
   }
   if (omitDecodedGroupCopies === true && updateGroup === undefined) {
     throw new TypeError("precache: omitDecodedGroupCopies requires updateGroup");
@@ -507,7 +499,7 @@ export function precachePlugin({
           ...contents,
           ...soundUrls.map((url) => [cacheKeyFor(url), requiredBundleBytes(url)] as const),
         ]);
-        if (updateGroup === undefined && wholeBuild !== true && listed.size > MAX_UPDATE_UNITS) {
+        if (updateGroup === undefined && listed.size > MAX_UPDATE_UNITS) {
           this.error(
             `precache: specific-file updates list ${listed.size} files. Reduce the list to ` +
               `${MAX_UPDATE_UNITS} files or provide updateGroup`,
@@ -612,7 +604,7 @@ export function precachePlugin({
                     : (selection as Exclude<VerifiedJsonFamilySelection, readonly string[]>);
                   if (
                     descriptor?.responseProfile === "fetch-json-data-v1" &&
-                    (updateGroup !== undefined || wholeBuild === true)
+                    updateGroup !== undefined
                   ) {
                     throw new Error(
                       "precache: fetch-json-data-v1 requires per-file updates; remove the profile or archive mode",
@@ -666,7 +658,6 @@ export function precachePlugin({
           ...(groupIdentities === undefined ? {} : { groups: groupIdentities }),
           ...(packIndex.length === 0 ? {} : { packs: packIndex }),
           sounds,
-          ...(wholeBuild === true ? { wholeBuild } : {}),
         });
         const fingerprint = `${precacheFingerprint(policy, contentHashes, byteSizes, verified)}\n${identity}`;
 
@@ -690,25 +681,7 @@ export function precachePlugin({
           }
         };
         const manifest = createManifest();
-        let archive: ReturnType<typeof archiveFiles> | undefined;
-        if (wholeBuild === true) {
-          try {
-            archive = archiveFiles(
-              manifest,
-              listed,
-              manifest.files.map(({ url }) => url),
-            );
-          } catch (error) {
-            this.error(`precache: ${(error as Error).message}`);
-          }
-        }
-        const updateAssets = [
-          ...(archive?.parts.map((source, index) => ({
-            fileName: buildArchivePartUrl(archive.archive, index).slice(1),
-            source,
-            type: "asset" as const,
-          })) ?? []),
-        ];
+        const updateAssets: { fileName: string; source: Uint8Array; type: "asset" }[] = [];
         if (grouped !== undefined) {
           for (const { archive, decoded, encoded } of grouped) {
             updateAssets.push({
@@ -763,7 +736,6 @@ export function precachePlugin({
         try {
           pointer = validateBuildPointer({
             ...createBuildPointer(manifest),
-            ...(archive === undefined ? {} : { archive: archive.archive }),
             ...(groupedFirstInstall === undefined ? {} : { groupedFirstInstall: true }),
             ...(groups === undefined ? {} : { groups }),
           });

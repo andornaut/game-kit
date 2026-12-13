@@ -2,19 +2,21 @@
 // in VARIANTS changes a known set of files from the one before it, so the runner can predict
 // which files an update fetches.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build, type Plugin } from "vite";
 
 import { validateBuildManifest, validateBuildPointer } from "../../src/build/buildManifest.ts";
+import { archiveFiles } from "../../src/build/vite/precache/buildArchiveFiles.ts";
 import {
   precachePlugin,
   type PrecachePluginOptions,
 } from "../../src/build/vite/precache/precachePlugin.ts";
 import {
   BUILD_POINTER_URL,
+  buildArchivePartUrl,
   type BuildManifest,
   type BuildPointer,
 } from "../../src/web/pwa/buildContract.ts";
@@ -163,7 +165,7 @@ export async function buildDeployment(
     readonly outRoot: string;
     readonly size: FixtureSize;
     readonly updateGroup?: (url: string) => string;
-    readonly wholeBuild?: true;
+    readonly legacyArchive?: true;
   },
   variant: Variant,
 ): Promise<Deployment> {
@@ -203,11 +205,29 @@ export async function buildDeployment(
         serviceWorkerSource: join(FIXTURE, "sw.ts"),
         ...(context.updateGroup === undefined ? {} : { updateGroup: context.updateGroup }),
         verifiedJsonBodies: () => [SHARED_JSON],
-        ...(context.wholeBuild === true ? { wholeBuild: true } : {}),
       }),
     ],
     publicDir: false,
     root: FIXTURE,
   });
+  if (context.legacyArchive === true) {
+    emitLegacyArchive(readDeployment(variant, directory));
+  }
   return readDeployment(variant, directory);
+}
+
+// Give the browser a historical whole-archive deployment while exercising today's readers.
+function emitLegacyArchive({ directory, manifest, pointer }: Deployment): void {
+  const urls = manifest.files.map(({ url }) => url);
+  const listed = new Map(
+    urls.map((url) => [
+      url,
+      readFileSync(join(directory, url.endsWith("/") ? `${url}index.html` : url)),
+    ]),
+  );
+  const { archive, parts } = archiveFiles(manifest, listed, urls);
+  parts.forEach((part, index) => {
+    writeFileSync(join(directory, buildArchivePartUrl(archive, index)), part);
+  });
+  writeFileSync(join(directory, BUILD_POINTER_URL), JSON.stringify({ ...pointer, archive }));
 }

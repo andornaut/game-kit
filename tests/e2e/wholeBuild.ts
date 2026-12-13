@@ -439,7 +439,7 @@ export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): 
           groupedFirstInstall: { archiveOnly },
           updateGroup: (url: string) => (url.startsWith("/assets/s/") ? "audio" : "game"),
         }
-      : { wholeBuild: true as const };
+      : { legacyArchive: true as const };
   const baseline = await buildDeployment(
     mode === "grouped" ? { ...build, ...transport } : build,
     "a",

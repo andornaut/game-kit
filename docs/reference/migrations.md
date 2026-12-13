@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Whole-build archive production in 0.167.0
+
+Remove `wholeBuild: true` from `precachePlugin`. Use `updateGroup` for
+static update groups or omit both options for per-file updates. Previously
+produced whole-build archives and stored builds remain readable.
+
 ## Switch status placement in 0.166.0
 
 Canvas switch status refreshes after synchronous form-row placement and

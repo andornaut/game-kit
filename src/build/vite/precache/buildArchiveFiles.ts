@@ -1,5 +1,4 @@
-// Archive layout and deterministic gzip shared by precachePlugin's whole-build and group output
-// and the public group archive encoder (groupArchive).
+// Archive layout and deterministic gzip for grouped build output and the public group encoder.
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 

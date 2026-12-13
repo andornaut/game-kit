@@ -306,12 +306,10 @@ followUpdateOffer(
 );
 ```
 
-## Optional whole-build updates
+## Legacy whole-build archives
 
-Set `wholeBuild: true` in `precachePlugin` to download a complete archive when
-the build version changes. Use it for games where copying thousands of cached
-files costs more than downloading the build again. Omit the option for
-ordinary delta staging.
+The runtime still accepts an existing whole-build archive pointer and serves
+stored archive builds. New builds use per-file or grouped updates.
 
 The pointer identifies one archive by size and SHA-256. Parts are capped at
 24 MiB to fit static hosting limits. The updater verifies the complete archive
@@ -377,8 +375,7 @@ without unavailable sounds. The old groups stay stored until build reclamation.
 The build rejects more than 100 groups in grouped mode, counting each sound
 format's group separately, or more than 100 listed files in specific-file
 mode. This counts update units. First-install packs, and other website output
-have their own layout. The `wholeBuild: true` transport is separate from
-`updateGroup`.
+have their own layout.
 
 ## Serving group archive members at the origin
 
@@ -434,6 +431,6 @@ The page installer and the router apply the same response rules (`src/web/pwa/do
 
 A family may opt into `{ urls, responseProfile: "fetch-json-data-v1" }` instead of the URL array. Use this only for public JSON interpreted as data without dependencies on its response URL, per-URL headers or relative body URLs. The profile also accepts browser-decoded `zstd`, and its metadata changes the version.
 
-The plugin rejects `fetch-json-data-v1` with `updateGroup` or `wholeBuild`. Use the URL-array form with archives only for families that meet its URL-independent response contract. Switch to per-file updates to keep the profile.
+The plugin rejects `fetch-json-data-v1` with `updateGroup`. Use the URL-array form with archives only for families that meet its URL-independent response contract. Switch to per-file updates to keep the profile.
 
 The router answers an exact canonical same-origin GET data request (empty destination, nonnavigation mode, no Range or If-Range header) for a profile URL with the verified body and only `Content-Type: application/json; charset=utf-8` and `X-Content-Type-Options: nosniff`. Navigation and every other request context for a profile URL get that URL's own original response from the network, never the body alias. A profile URL with a query or another noncanonical form is refused. This mechanism provides neither parsed-object caching nor a download-time guarantee.
