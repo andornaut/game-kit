@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Phaser loader progress in 0.167.0
+
+Call `waitFor()` without a label and omit the type argument from
+`watchLoader` and `LoaderWatch`. The wait trigger still selects the current
+or next run for progress reporting. The unused `waited()` accessor is gone.
+
 ## Whole-build archive production in 0.167.0
 
 Remove `wholeBuild: true` from `precachePlugin`. Use `updateGroup` for

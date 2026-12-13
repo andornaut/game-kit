@@ -114,7 +114,7 @@ function setup(retryMode?: (failure: LoadFailure) => "automatic" | "manual") {
   const seen: ProgressSnapshot[] = [];
   progress.subscribe((snapshot) => seen.push(snapshot));
   const begin = vi.spyOn(progress, "begin");
-  const watch = watchLoader<"boot" | "level">(
+  const watch = watchLoader(
     {
       console: { warn },
       progress,
@@ -157,7 +157,7 @@ describe("watchLoader", () => {
     const other = loader.add("json", "other", "other.json");
     const first = [...loader.list][0] as unknown as Loader.File;
     expect(first).toBeInstanceOf(XMLFile);
-    watch.waitFor("boot");
+    watch.waitFor();
     loader.start();
     loader.settle(first as unknown as StubFile, true);
     expect(Object.hasOwn(first, "onProcessError")).toBe(true);
@@ -487,7 +487,7 @@ describe("watchLoader", () => {
   });
 
   it("settles retry on disposal and ignores stale timers and all later retry calls", async () => {
-    const { clock, loader, watch } = setup(({ key }) =>
+    const { begin, clock, loader, watch } = setup(({ key }) =>
       key === "required" ? "manual" : "automatic",
     );
     let stale: (() => void) | undefined;
@@ -508,13 +508,13 @@ describe("watchLoader", () => {
     stale?.();
     const select = vi.fn(() => true);
     await watch.retryFailures(select);
-    watch.waitFor("boot");
+    watch.waitFor();
     watch.dispose();
     expect(select).not.toHaveBeenCalled();
+    expect(begin).not.toHaveBeenCalled();
     expect(loader.starts).toBe(starts);
     expect(loader.keys()).toEqual(keys);
     expect(watch.failures()).toEqual([]);
-    expect(watch.waited()).toBeUndefined();
     expect(clock.pending()).toEqual([]);
   });
 
@@ -586,8 +586,7 @@ describe("watchLoader", () => {
 
   it("measures the next run from 0 after waitFor, never moving back, and finishes at 1", () => {
     const { loader, seen, values, watch } = setup();
-    watch.waitFor("boot");
-    expect(watch.waited()).toBe("boot");
+    watch.waitFor();
     const a = loader.add("json", "a", "a.json");
     const b = loader.add("json", "b", "b.json");
     loader.start();
@@ -602,7 +601,6 @@ describe("watchLoader", () => {
     const rounded = values().map((value) => (value === undefined ? value : value.toFixed(3)));
     expect(rounded).toEqual([undefined, "0.000", "0.500", "0.667", "0.833", "1.000"]);
     expect(seen.at(-1)).toEqual({ active: false, value: undefined });
-    expect(watch.waited()).toBeUndefined();
   });
 
   it("joins a run under way from its share so far", () => {
@@ -612,26 +610,37 @@ describe("watchLoader", () => {
     loader.start();
     loader.settle(a, true);
     expect(begin).not.toHaveBeenCalled();
-    watch.waitFor("level");
-    expect(watch.waited()).toBe("level");
+    watch.waitFor();
     expect(values().at(-1)).toBe(0.5);
     loader.finish();
     expect(values().at(-1)).toBe(1);
   });
 
-  it("keeps a measured run's label and lets a later mark replace an earlier one", () => {
-    const { loader, watch } = setup();
-    watch.waitFor("level");
-    watch.waitFor("boot");
-    loader.add("json", "a", "a.json");
+  it("coalesces repeated marks and keeps the active progress operation", () => {
+    const { begin, loader, values, watch } = setup();
+    watch.waitFor();
+    watch.waitFor();
+    expect(begin).not.toHaveBeenCalled();
+    const first = loader.add("json", "a", "a.json");
+    loader.add("json", "b", "b.json");
     loader.start();
-    watch.waitFor("level");
-    expect(watch.waited()).toBe("boot");
+    loader.settle(first, true);
+    expect(values().at(-1)).toBe(0.5);
+    watch.waitFor();
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(values().at(-1)).toBe(0.5);
+    loader.finish();
+    expect(values().at(-1)).toBe(1);
+
+    loader.add("json", "later", "later.json");
+    loader.start();
+    loader.finish();
+    expect(begin).toHaveBeenCalledTimes(1);
   });
 
   it("begins and ends an empty marked run at once, leaving no mark for the next", () => {
     const { begin, loader, seen, watch } = setup();
-    watch.waitFor("boot");
+    watch.waitFor();
     loader.start();
     expect(seen.slice(1)).toEqual([
       { active: true, value: undefined },
@@ -639,7 +648,6 @@ describe("watchLoader", () => {
       { active: true, value: 1 },
       { active: false, value: undefined },
     ]);
-    expect(watch.waited()).toBeUndefined();
     loader.add("json", "later", "later.json");
     loader.start();
     loader.finish();
@@ -659,7 +667,7 @@ describe("watchLoader", () => {
     const { begin, clock, loader, warn, watch } = setup();
     loader.path = "art/";
     loader.prefix = "game.";
-    watch.waitFor("boot");
+    watch.waitFor();
     loader.svg("ship", "ship.svg", { scale: 2 });
     loader.add("json", "ok", "ok.json");
     loader.start();
@@ -799,7 +807,7 @@ describe("watchLoader", () => {
     const { begin, clock, loader, values, warn, watch } = setup();
     loader.path = "art/";
     loader.prefix = "ui.";
-    watch.waitFor("boot");
+    watch.waitFor();
     call(loader);
     const [first] = [...loader.list];
     loader.start();
@@ -888,7 +896,7 @@ describe("watchLoader", () => {
       { console, progress, timer: fakeTimer().timer },
       scene as unknown as Scene,
     );
-    watch.waitFor("boot");
+    watch.waitFor();
     scene.load.add("json", "a", "a.json");
     scene.load.start();
     scene.load.finish();
@@ -933,7 +941,7 @@ describe("watchLoader", () => {
     loader.add("json", "a", "a.json");
     loader.start();
     loader.finish(["a"]);
-    watch.waitFor("level");
+    watch.waitFor();
     loader.add("json", "b", "b.json");
     loader.start();
     events.emit(Scenes.Events.SHUTDOWN);
@@ -942,7 +950,7 @@ describe("watchLoader", () => {
     for (const event of Object.values(Loader.Events)) {
       expect(loader.listenerCount(event as string)).toBe(0);
     }
-    watch.waitFor("boot");
+    watch.waitFor();
     loader.finish();
     loader.start();
     expect(begin).toHaveBeenCalledTimes(1);

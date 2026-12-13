@@ -38,7 +38,7 @@ export interface LoadFailure {
   readonly url: string;
 }
 
-export interface LoaderWatch<Label extends string> {
+export interface LoaderWatch {
   // Clears the scene's loader's listeners, restores its multi-file methods, cancels any retry
   // round and finishes a measured run.
   dispose(): void;
@@ -50,11 +50,9 @@ export interface LoaderWatch<Label extends string> {
   // Neither spends an automatic round.
   retryFailures(select: (failure: LoadFailure) => boolean): Promise<void>;
   // Marks a load the player waits for, which reports to the progress state: the loader's run
-  // under way, from its share so far, or else its next run, from 0. A run already measured keeps
-  // its label; a later mark before a run starts replaces an earlier one.
-  waitFor(label: Label): void;
-  // The label of the measured run under way, or else of the mark waiting for the next run.
-  waited(): Label | undefined;
+  // under way, from its share so far, or else its next run, from 0. Repeated calls for the same
+  // run keep the existing mark or progress operation.
+  waitFor(): void;
 }
 
 interface Run {
@@ -170,7 +168,7 @@ const fileId = (type: string, key: string) => `${type}\u0000${key}`;
 // - Standalone XML captures its original base URL and resolved XHR settings at ADD. XML queued
 //   before the watch has no captured context and is not retried.
 // Scene shutdown or destroy disposes the watch.
-export function watchLoader<Label extends string = string>(
+export function watchLoader(
   context: {
     readonly console: Pick<Console, "warn">;
     readonly progress: { begin(): ProgressHandle };
@@ -180,7 +178,7 @@ export function watchLoader<Label extends string = string>(
     readonly timer: Timer;
   },
   scene: Pick<Scene, "events" | "load">,
-): LoaderWatch<Label> {
+): LoaderWatch {
   const { console, progress, timer } = context;
   const loader = scene.load;
   const methods = loader as unknown as Record<string, unknown>;
@@ -200,8 +198,8 @@ export function watchLoader<Label extends string = string>(
   // The multi-file load whose loader method is running, which its files' ADD events join.
   let queuing: MultiLoad | undefined;
   let run: Run | undefined;
-  let measured: { handle: ProgressHandle; label: Label } | undefined;
-  let marked: Label | undefined;
+  let measured: { handle: ProgressHandle } | undefined;
+  let marked = false;
   let round: unknown;
   let roundPending = false;
 
@@ -216,8 +214,8 @@ export function watchLoader<Label extends string = string>(
 
   const share = () => (run === undefined ? 0 : run.share(run.done, run.total));
   const report = () => measured?.handle.progress(share());
-  const measure = (label: Label) => {
-    measured = { handle: progress.begin(), label };
+  const measure = () => {
+    measured = { handle: progress.begin() };
     report();
   };
 
@@ -409,10 +407,9 @@ export function watchLoader<Label extends string = string>(
       return;
     }
     run = { done: 0, share: createFileShare(), total: loader.list.size };
-    if (marked !== undefined) {
-      const label = marked;
-      marked = undefined;
-      measure(label);
+    if (marked) {
+      marked = false;
+      measure();
     }
   };
   const onLoad = (file: Loader.File) => {
@@ -565,7 +562,7 @@ export function watchLoader<Label extends string = string>(
     }
     const ending = measured;
     measured = undefined;
-    marked = undefined;
+    marked = false;
     run = undefined;
     queuing = undefined;
     multiLoads = new WeakMap();
@@ -631,16 +628,15 @@ export function watchLoader<Label extends string = string>(
       }
       return pending;
     },
-    waitFor(label) {
+    waitFor() {
       if (disposed || measured !== undefined) {
         return;
       }
       if (run === undefined) {
-        marked = label;
+        marked = true;
       } else {
-        measure(label);
+        measure();
       }
     },
-    waited: () => measured?.label ?? marked,
   };
 }
