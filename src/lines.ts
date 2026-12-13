@@ -14,11 +14,11 @@ export function placeholders(line: string): string[] {
 }
 
 // A line's text runs and {name} tokens in order. source is the token as written, braces included.
-export type LinePart =
+type LinePart =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "name"; readonly name: string; readonly source: string };
 
-export interface LinePartsOptions {
+interface LinePartsOptions {
   // "any" (the default) takes every brace pair around one or more characters other than braces as
   // a name, so a malformed name such as {two words} still reaches the caller to reject. "word"
   // takes only word characters, as placeholders and fillNames do, and leaves any other braces in
@@ -92,7 +92,7 @@ export function groupedCount(count: number): string {
 // count under decimalsBelow of the unit shows one decimal place (none when omitted or 0). A
 // count over most whole units moves on to the next unit, and the last unit shows at most most;
 // with most omitted the unit never moves on.
-export interface CompactUnit {
+interface CompactUnit {
   readonly decimalsBelow?: number;
   readonly most?: number;
   readonly size: number;

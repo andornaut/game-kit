@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Achievement, line and save types in 0.159.0
+
+Derive the award result from `Awaited<ReturnType<typeof manager.award>>` on your
+achievement manager. Derive a preview from `previewAchievements`, a save load result
+from `loadSave`, and line parts and parser options from `lineParts`. Use
+`CompactCountOptions["units"][number]` for a compact count unit.
+
 ## Terrain, asset loading and utility scoring types in 0.158.0
 
 Derive crumbling step inputs from `beginCrumblingStep` and `endCrumblingStep`,

@@ -240,7 +240,7 @@ export function earnedFormat<Id extends string>(
 
 // The ids an award added, in award order, and the status of the write that stored them:
 // undefined when nothing was added, so nothing was written.
-export interface AwardResult<Id> {
+interface AwardResult<Id> {
   readonly added: readonly Id[];
   readonly save: StoreSaveResult | undefined;
 }

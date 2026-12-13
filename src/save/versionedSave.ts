@@ -32,7 +32,7 @@ export interface SaveFormat<Doc> {
 // a backup; its save is fresh. "newer" has a finite numeric header above this format, even if
 // fractional or unsafe as an integer. Its fresh save is only a placeholder: callers must block
 // play and leave the stored save untouched until a compatible version can load it.
-export type LoadResult<Doc> =
+type LoadResult<Doc> =
   | { raw: string; reason: string; save: Doc; status: "corrupt" }
   | { reason: string; save: Doc; status: "newer" }
   | { save: Doc; status: "loaded" | "new" };

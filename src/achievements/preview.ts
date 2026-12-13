@@ -13,7 +13,7 @@ export interface AchievementPreview<Id> {
 export const NOTHING_PREVIEWED: AchievementPreview<never> = { key: undefined, shown: [] };
 
 // The ids this look newly previews, and the preview to pass to the next look.
-export interface PreviewLook<Id> {
+interface PreviewLook<Id> {
   readonly earned: readonly Id[];
   readonly preview: AchievementPreview<Id>;
 }
