@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Phaser analyzer and animation types after 0.171.0
+## Phaser analyzer and animation types in 0.172.0
 
 Use `phaserBuildProblems` and `shippedModules` from `build/phaserUses` for
 reduced Phaser build checks. The named `flagBlocks` and `phaserUses` parsers
