@@ -119,8 +119,11 @@ the band. The theme still supplies stroke width and colour through `setPageDivid
 ## Switch, form rows, pager and HUD disc
 
 Use `FORM_ROW_SPACING` for the shared form spacing. It prefers 25 logical px between
-painted groups and 8 logical px for each visible label-to-note and control-to-state gap.
-For compact fit, reduce `rowGap` uniformly across the form while keeping the paired gap.
+painted groups. For compact fit, reduce `rowGap` uniformly across the form.
+Target 8 logical px of visible clearance from label to note. Art may approve small
+native text rendering differences when captures confirm readability, alignment and fit.
+Keep 8 logical px from control to state. For painted switch-to-state spacing, round
+the scaled gap to the nearest device pixel.
 Keep fitted form controls at least `FORM_ROW_MIN_TARGET_CSS_PX` (24 CSS px) in both
 dimensions and retain larger targets when they fit. A caller with measured text or bitmap ink can pass
 the CSS pixel insets to `FormRowView.setInkSpacing` after fitting the font. This keeps the
