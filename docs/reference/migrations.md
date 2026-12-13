@@ -4,6 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Save count validation in 0.171.0
+
+Use `isNonnegativeSafeInteger` from `runtime/json` for nonnegative
+safe-integer counts. Keep field-specific bounds and diagnostics.
+
 ## Map initializers in 0.170.0
 
 `getOrInsertComputed(key, create, store)` passes the key to `create` on a miss.
