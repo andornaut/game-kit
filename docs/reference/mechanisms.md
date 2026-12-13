@@ -129,3 +129,10 @@ when the root or a recognised value is absent.
 `readFrameInsets(document)` from `runtime/web/view/dom/frameAxes` reads the frame's safe-area
 insets in CSS px from the turned-frame stylesheets' `--inset-*` properties.
 `followFrameInsets(document, listener)` follows them. See [Safe-area edges](ui-controls.md#safe-area-edges).
+
+## Versioned saves
+
+A `SaveFormat` passed to `runtime/save/versionedSave` or `runtime/save/saveStore` can omit
+`migrations` when it has none. Older saves without a complete migration path load as corrupt.
+`saveStore` backs up their original text before a later save can replace it. A newer save is
+protected from writes.

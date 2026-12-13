@@ -10,7 +10,6 @@ const FORMAT: SaveFormat<number> = {
     typeof coins === "number" ? { ok: true, value: coins } : { ok: false, reason: "no coins" },
   encode: (coins) => (coins >= 0 ? { ok: true, value: { coins } } : { ok: false, reason: "debt" }),
   fresh: () => 0,
-  migrations: {},
   version: 1,
 };
 const KEYS = { backup: "game:save-backup", save: "game:save" };
@@ -229,6 +228,22 @@ describe("saveStore", () => {
     expect(entries.get(KEYS.backup)).toBe(backup);
     expect((await store.save(5)).status).toBe(written);
     expect(entries.get(KEYS.save)).toBe(written === "saved" ? STORED : raw);
+  });
+
+  it("backs up an older save when the format omits migrations", async () => {
+    const raw = JSON.stringify({ coins: 3, version: 0 });
+    const entries = new Map([[KEYS.save, raw]]);
+    const store = saveStore(memoryStorage(entries), KEYS, FORMAT);
+    expect(await store.load()).toEqual({
+      reason: "the save is from version 0, older than this game",
+      save: 0,
+      status: "corrupt",
+    });
+    expect(entries.get(KEYS.save)).toBe(raw);
+    expect(entries.get(KEYS.backup)).toBe(raw);
+    expect(await store.save(5)).toEqual({ status: "saved" });
+    expect(entries.get(KEYS.save)).toBe(STORED);
+    expect(entries.get(KEYS.backup)).toBe(raw);
   });
 
   describe("when storage throws", () => {

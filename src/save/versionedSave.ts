@@ -16,8 +16,9 @@ export interface StoredObject {
 export interface SaveFormat<Doc> {
   readonly version: number;
   // migrations[n] turns a save stored at version n into one at version n + 1; the store then
-  // sets its version. A save older than the oldest migration loads as corrupt.
-  readonly migrations: Readonly<Record<number, (save: StoredObject) => StoredObject>>;
+  // sets its version. Omit the table when there are no migrations. An older save without a
+  // complete migration path loads as corrupt.
+  readonly migrations?: Readonly<Record<number, (save: StoredObject) => StoredObject>>;
   // A new player's save, also returned as a placeholder when one cannot be loaded.
   fresh(): Doc;
   // A stored save at the current version, validated and made ready for play, or why it cannot
@@ -51,7 +52,7 @@ function migrated<Doc>(
 ): Checked<StoredObject> {
   let current = save;
   for (let version = from; version < format.version; version += 1) {
-    const migration = format.migrations[version];
+    const migration = format.migrations?.[version];
     if (migration === undefined) {
       return { ok: false, reason: `the save is from version ${from}, older than this game` };
     }
