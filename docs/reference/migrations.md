@@ -12,6 +12,12 @@ slot for separate decorative content. Read the heading through `frame.title`
 or `.ui-modal-title`. Ordinary titles keep their heading and labelled-by link
 when `setTitle` changes their text.
 
+## Movement query diagnostics after 0.173.0
+
+Pass a `MapMask` to movement queries and remove the `onWork` callback and
+imports of `MapQueryContext` or `MapQueryWork`. Query results and canonical
+map hashes keep the same format.
+
 ## Phaser analyzer and animation types in 0.172.0
 
 Use `phaserBuildProblems` and `shippedModules` from `build/phaserUses` for
