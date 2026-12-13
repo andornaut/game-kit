@@ -79,7 +79,7 @@ export interface MapBuildOptions<Id> {
 }
 
 // A closed range of hitbox-left x positions.
-export interface MapRange {
+interface MapRange {
   readonly left: number;
   readonly right: number;
 }

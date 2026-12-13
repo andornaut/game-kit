@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Terrain type names after 0.177.0
+
+Remove named imports of `MapRange` and `TraversalWork`. For explicit
+annotations, derive the range from `MapEdge<Id>["launch"]` and the
+work counters from `TraversalResult<Id>["work"]`.
+
 ## Movement-map track climbs after 0.177.0
 
 Remove `trackStart` from movement-map build options and remove

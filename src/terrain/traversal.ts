@@ -42,7 +42,7 @@ export interface TraversalRequest<Id> extends TraversalBudget {
   readonly goal: Readonly<Rect>;
   readonly preferredInputs?: readonly TraversalCommand[];
 }
-export interface TraversalWork {
+interface TraversalWork {
   readonly states: number;
   readonly steps: number;
 }
