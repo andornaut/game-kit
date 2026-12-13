@@ -5,13 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
-import {
-  createHostedDialoguePanel,
-  DIALOGUE_CHOICE_STACK_CLASS,
-  DIALOGUE_PAGING_CLASS,
-  DIALOGUE_PANEL_CLASS,
-  DIALOGUE_REGION_ATTRIBUTE,
-} from "./dialoguePanel.ts";
+import { createHostedDialoguePanel, DIALOGUE_CHOICE_STACK_CLASS } from "./dialoguePanel.ts";
 
 // Gives element a layout box of size while it is shown. A hidden element has none, as in a
 // browser, so it measures empty.
@@ -133,9 +127,9 @@ describe("createHostedDialoguePanel", () => {
     const choice = document.createElement("button");
     view.choices.append(choice);
     expect(host.lastElementChild).toBe(view.element);
-    expect(view.element.className).toBe(DIALOGUE_PANEL_CLASS);
+    expect(view.element.className).toBe("ui-dialogue-panel");
     expect([...view.element.children]).toEqual([view.lead, view.choices, view.paging.element]);
-    expect(view.paging.element.classList.contains(DIALOGUE_PAGING_CLASS)).toBe(true);
+    expect(view.paging.element.classList.contains("ui-dialogue-paging")).toBe(true);
     expect([...view.lead.children]).toEqual([view.portrait, view.speaker, view.words]);
     expect(view.words.getAttribute("aria-live")).toBe("polite");
     expect(view.portrait.getAttribute("aria-hidden")).toBe("true");
@@ -212,8 +206,8 @@ describe("createHostedDialoguePanel", () => {
 
   it("marks the panel, or the game's region, for the modal card's keyboard-only focus ring", () => {
     const { host, view } = hosted();
-    expect(view.element.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(true);
-    expect(host.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(false);
+    expect(view.element.hasAttribute("data-ui-dialogue-region")).toBe(true);
+    expect(host.hasAttribute("data-ui-dialogue-region")).toBe(false);
     const region = document.createElement("section");
     const regionHost = document.createElement("div");
     region.append(regionHost);
@@ -226,16 +220,16 @@ describe("createHostedDialoguePanel", () => {
       { next: next!, previous: previous!, region },
       regionHost,
     );
-    expect(region.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(true);
-    expect(regioned.element.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(false);
+    expect(region.hasAttribute("data-ui-dialogue-region")).toBe(true);
+    expect(regioned.element.hasAttribute("data-ui-dialogue-region")).toBe(false);
     regioned.dispose();
-    expect(region.hasAttribute(DIALOGUE_REGION_ATTRIBUTE)).toBe(false);
+    expect(region.hasAttribute("data-ui-dialogue-region")).toBe(false);
     // The region shares the modal card's rules: no ring without a key, the inset ring with one.
     const css = readFileSync(join(import.meta.dirname, "modalFrame.css"), "utf8").replace(
       /\s+/g,
       " ",
     );
-    const mark = `[${DIALOGUE_REGION_ATTRIBUTE}]`;
+    const mark = "[data-ui-dialogue-region]";
     expect(css).toContain(
       `:where( .ui-modal-card:focus:not(:focus-visible), ${mark}:focus:not(:focus-visible) ) { outline: none; }`,
     );

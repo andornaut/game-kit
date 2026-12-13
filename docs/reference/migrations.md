@@ -4,6 +4,16 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Hosted dialogue exports in 0.155.0
+
+Derive options from `Parameters<typeof createHostedDialoguePanel>[0]` and layout
+context from `Parameters<HostedDialoguePanelView["layout"]>[0]`. Derive speaker
+options and choice context from the corresponding option properties. Use
+`HostedDialoguePanelView` for access to the panel parts.
+
+Use the emitted `ui-dialogue-*` classes and `data-ui-dialogue-region` attribute
+as CSS selectors. `DIALOGUE_CHOICE_STACK_CLASS` remains available.
+
 ## Loading failure text style names in 0.154.0
 
 Use `LoadingFailurePresentation["text"]["body"]` for title or body text style

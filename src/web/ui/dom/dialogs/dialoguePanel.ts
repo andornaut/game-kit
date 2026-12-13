@@ -18,31 +18,31 @@ import { writeLayoutProperties } from "../layoutProperties.ts";
 import { layoutRoom } from "../layoutSize.ts";
 import { readUnit } from "../viewUnits.ts";
 
-export const DIALOGUE_PORTRAIT_CLASS = "ui-dialogue-portrait";
-export const DIALOGUE_SPEAKER_CLASS = "ui-dialogue-speaker";
-export const DIALOGUE_WORDS_CLASS = "ui-dialogue-words";
-export const DIALOGUE_LEAD_CLASS = "ui-dialogue-lead";
-export const DIALOGUE_CHOICES_CLASS = "ui-dialogue-choices";
-export const DIALOGUE_PANEL_CLASS = "ui-dialogue-panel";
-export const DIALOGUE_PAGING_CLASS = "ui-dialogue-paging";
+const DIALOGUE_PORTRAIT_CLASS = "ui-dialogue-portrait";
+const DIALOGUE_SPEAKER_CLASS = "ui-dialogue-speaker";
+const DIALOGUE_WORDS_CLASS = "ui-dialogue-words";
+const DIALOGUE_LEAD_CLASS = "ui-dialogue-lead";
+const DIALOGUE_CHOICES_CLASS = "ui-dialogue-choices";
+const DIALOGUE_PANEL_CLASS = "ui-dialogue-panel";
+const DIALOGUE_PAGING_CLASS = "ui-dialogue-paging";
 export const DIALOGUE_CHOICE_STACK_CLASS = "ui-dialogue-choice-stack";
 // Marks a hosted panel's focus region: a key's focus on it draws the modal card's inset focus ring
 // (modalFrame.css), and a pointer's or a script's focus after a press draws none.
-export const DIALOGUE_REGION_ATTRIBUTE = "data-ui-dialogue-region";
+const DIALOGUE_REGION_ATTRIBUTE = "data-ui-dialogue-region";
 // The lead column's side the portrait takes: the start edge or the end edge.
 export type DialogueSide = "end" | "start";
 
 // The speaker's name as a heading: role heading at aria-level, a whole level from 1 to 6, such as
 // 2 for the name that heads a conversation region under the page's title. Unset, the name is a
 // paragraph.
-export interface DialogueSpeakerOptions {
+interface DialogueSpeakerOptions {
   readonly level?: number;
 }
 
 // The choice stack's gap and press areas. It is always a content-sized stack.
-export type DialogueChoiceContext = Pick<DomActionGroupContext, "gap" | "press" | "pressOverlap">;
+type DialogueChoiceContext = Pick<DomActionGroupContext, "gap" | "press" | "pressOverlap">;
 
-export interface DialogueParts {
+interface DialogueParts {
   // The lead column's content: the portrait, the speaker's name and the words, in that order.
   readonly lead: HTMLElement;
   readonly portrait: HTMLElement;
@@ -215,7 +215,7 @@ function pagingActions(
   ]);
 }
 
-export interface HostedDialoguePanelOptions {
+interface HostedDialoguePanelOptions {
   // The game's Previous (secondary) and Next (primary) buttons. The host places any Skip.
   readonly previous: HTMLElement;
   readonly next: HTMLElement;
@@ -232,7 +232,7 @@ export interface HostedDialoguePanelOptions {
 }
 
 // The hosted panel's room, in whole units at the host's --ui-unit.
-export interface HostedDialogueContext {
+interface HostedDialogueContext {
   // The panel's width: the host's content room across, such as a card's body width.
   readonly width: number;
   // The lead column's width.
