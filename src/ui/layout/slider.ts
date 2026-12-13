@@ -74,7 +74,7 @@ function whole(name: string, value: number | undefined, least: number): void {
 
 // Validates the art. Throws RangeError on a size that is not a whole positive unit, or on caps
 // wider than the thumb: the fill is at least the thumb wide, so it must hold both caps.
-export function checkSliderArt(art: SliderArt): void {
+function checkSliderArt(art: SliderArt): void {
   whole("thumb.width", art.thumb.width, 1);
   whole("thumb.height", art.thumb.height, 1);
   whole("track.height", art.track.height, 1);

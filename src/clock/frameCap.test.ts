@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type FrameGate, framesPerDraw, gateFrame, MENU_FPS, OPEN_GATE } from "./frameCap.ts";
+import { type FrameGate, gateFrame, MENU_FPS, OPEN_GATE } from "./frameCap.ts";
 
 const hz = (rate: number) => 1000 / rate;
 
@@ -18,19 +18,21 @@ function run(capFps: number | undefined, frameMs: number, count: number) {
   return drawn;
 }
 
-describe("framesPerDraw", () => {
+describe("draw cadence", () => {
   it.each([
     [90, 1],
     [144, 2],
     [240, 4],
   ])("draws a %i Hz display's every %i frames under a cap of 60", (rate, frames) => {
-    expect(framesPerDraw(MENU_FPS, hz(rate))).toBe(frames);
-    expect(framesPerDraw(MENU_FPS, hz(rate) * 0.98)).toBe(frames);
-    expect(framesPerDraw(MENU_FPS, hz(rate) * 1.02)).toBe(frames);
+    for (const adjustment of [1, 0.98, 1.02]) {
+      const frameMs = hz(rate) * adjustment;
+      expect(run(MENU_FPS, frameMs, frames - 1)).toEqual([]);
+      expect(run(MENU_FPS, frameMs, frames)).toEqual([Math.round(frameMs * frames * 10) / 10]);
+    }
   });
 
   it("never skips on a display slower than the cap", () => {
-    expect(framesPerDraw(MENU_FPS, hz(30))).toBe(1);
+    expect(run(MENU_FPS, hz(30), 2)).toEqual([33.3, 33.3]);
   });
 });
 

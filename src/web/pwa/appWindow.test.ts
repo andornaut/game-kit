@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  appCannotClose,
-  type AppPlatform,
-  appPlatform,
-  canExitApp,
-  runsInAppWindow,
-} from "./appWindow.ts";
+import { appCannotClose, canExitApp, runsInAppWindow } from "./appWindow.ts";
 import { INSTALLED_APP_DISPLAY_QUERY } from "./backNavigation.ts";
 
 const AGENTS = {
@@ -23,22 +17,24 @@ const AGENTS = {
   mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Safari/605.1.15",
 };
 
-describe("appPlatform", () => {
-  it.each<[string, number, AppPlatform]>([
-    [AGENTS.androidChrome, 5, "androidChromium"],
-    [AGENTS.androidEdge, 5, "androidEdge"],
-    [AGENTS.androidFirefox, 5, "androidFirefox"],
-    [AGENTS.androidOpera, 5, "other"],
-    [AGENTS.androidSamsung, 5, "androidSamsung"],
-    [AGENTS.desktopChrome, 0, "desktopChromium"],
-    [AGENTS.desktopEdge, 0, "desktopChromium"],
-    [AGENTS.desktopFirefox, 0, "other"],
-    [AGENTS.desktopOpera, 0, "other"],
-    [AGENTS.iphone, 5, "ios"],
-    [AGENTS.mac, 5, "ios"],
-    [AGENTS.mac, 0, "macSafari"],
-  ])("names %s with %i touch points %s", (userAgent, touchPoints, platform) => {
-    expect(appPlatform(userAgent, touchPoints)).toBe(platform);
+describe("supported installed window closing", () => {
+  it.each<[string, number, boolean]>([
+    [AGENTS.androidChrome, 5, true],
+    [AGENTS.androidEdge, 5, false],
+    [AGENTS.androidFirefox, 5, false],
+    [AGENTS.androidOpera, 5, false],
+    [AGENTS.androidSamsung, 5, false],
+    [AGENTS.desktopChrome, 0, true],
+    [AGENTS.desktopEdge, 0, true],
+    [AGENTS.desktopFirefox, 0, false],
+    [AGENTS.desktopOpera, 0, false],
+    [AGENTS.iphone, 5, false],
+    [AGENTS.mac, 5, false],
+    [AGENTS.mac, 0, false],
+  ])("offers Exit for %s with %i touch points: %s", (userAgent, maxTouchPoints, offered) => {
+    const app = host(userAgent, true);
+    app.navigator.maxTouchPoints = maxTouchPoints;
+    expect(canExitApp(() => ({}), app)).toBe(offered);
   });
 });
 

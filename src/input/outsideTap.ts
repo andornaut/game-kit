@@ -17,7 +17,7 @@ export interface OutsidePress {
   readonly tapping: boolean;
 }
 
-export function isOutside(area: OutsideArea, point: Point): boolean {
+function isOutside(area: OutsideArea, point: Point): boolean {
   return (
     containsPoint(area.bounds, point.x, point.y) &&
     !area.covered.some((rect) => containsPoint(rect, point.x, point.y))

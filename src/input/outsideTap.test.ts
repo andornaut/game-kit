@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { Point } from "../rect.ts";
 import {
-  isOutside,
   type OutsideArea,
   outsidePressDown,
   outsidePressMove,
@@ -19,7 +18,7 @@ const AREA: OutsideArea = {
 };
 const TAP_MAX = 10;
 
-describe("isOutside", () => {
+describe("outsidePressDown", () => {
   it.each<[string, Point, boolean]>([
     ["the screen just left of the panel", { x: 29, y: 50 }, true],
     ["the top bar beside its button", { x: 5, y: 5 }, true],
@@ -27,7 +26,9 @@ describe("isOutside", () => {
     ["the button", { x: 90, y: 10 }, false],
     ["past the bounds", { x: 50, y: 100 }, false],
   ])("%s", (_, point, outside) => {
-    expect(isOutside(AREA, point)).toBe(outside);
+    expect(outsidePressDown(AREA, point)).toEqual(
+      outside ? { start: point, tapping: true } : undefined,
+    );
   });
 });
 

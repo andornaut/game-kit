@@ -80,7 +80,7 @@ function originOf(report: CrashReport): string {
   return URL_IN_STACK.exec(report.stack ?? "")?.[0] ?? "";
 }
 
-export function isCrash(report: CrashReport): boolean {
+function isCrash(report: CrashReport): boolean {
   if (EXTENSION_URL.test(originOf(report))) {
     return false;
   }

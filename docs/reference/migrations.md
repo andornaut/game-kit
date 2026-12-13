@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Frame, input and presentation helpers in 0.160.0
+
+Use `gateFrame` to apply the draw cadence and `outsidePressDown` to admit an
+outside press. Use `arrangePager` and `pagerSize` for pager geometry and
+`sliderPresentation` or `sliderGeometry` for slider art validation. Use
+`crashGate` for crash admission and `appCannotClose` or `canExitApp` for
+installed app window behavior.
+
 ## Achievement, line and save types in 0.159.0
 
 Derive the award result from `Awaited<ReturnType<typeof manager.award>>` on your

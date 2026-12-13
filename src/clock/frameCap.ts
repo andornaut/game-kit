@@ -11,7 +11,7 @@ export const MENU_FPS = 60;
 // count steps up 0.6 of a frame past each whole number of display frames per capped frame (96,
 // 156 and 216 Hz for a cap of 60), at least 5% from each of those refresh rates, so frame time
 // jitter never flips it and the drawn frames stay evenly spaced.
-export function framesPerDraw(capFps: number, frameMs: number): number {
+function framesPerDraw(capFps: number, frameMs: number): number {
   return Math.max(1, Math.round(1000 / capFps / frameMs - 0.1));
 }
 

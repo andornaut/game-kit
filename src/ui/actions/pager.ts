@@ -71,7 +71,7 @@ export function pagerState(page: number, pages: number): PagerState {
 
 // The items an action group arranges for a pager, in visual order. A DOM pager passes the same
 // three to its action group, so its geometry equals arrangePager's.
-export function pagerItems(sizes: PagerSizes) {
+function pagerItems(sizes: PagerSizes) {
   return [
     { key: "previous", role: "secondary", size: sizes.previous },
     { key: "count", role: "secondary", size: sizes.count },

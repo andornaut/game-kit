@@ -36,7 +36,7 @@ export type AppPlatform =
   | "macSafari"
   | "other";
 
-export function appPlatform(userAgent: string, maxTouchPoints: number): AppPlatform {
+function appPlatform(userAgent: string, maxTouchPoints: number): AppPlatform {
   if (isIosDevice(userAgent, maxTouchPoints)) {
     return "ios";
   }

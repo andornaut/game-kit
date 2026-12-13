@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  checkSliderArt,
   checkSliderStep,
   type SliderArt,
   sliderGeometry,
@@ -144,15 +143,17 @@ describe("sliderLane and sliderGeometry", () => {
   });
 });
 
-describe("checkSliderArt and checkSliderStep", () => {
+describe("slider art and step validation", () => {
   it("rejects lengths off whole units and caps wider than the thumb", () => {
-    expect(() => checkSliderArt(ART)).not.toThrow();
-    expect(() => checkSliderArt({ ...ART, thumb: { height: 16, width: 0 } })).toThrow(RangeError);
-    expect(() => checkSliderArt({ ...ART, thumb: { height: 16.5, width: 10 } })).toThrow(
+    expect(() => sliderPresentation({ art: ART })).not.toThrow();
+    expect(() => sliderPresentation({ art: { ...ART, thumb: { height: 16, width: 0 } } })).toThrow(
       RangeError,
     );
     expect(() =>
-      checkSliderArt({ ...ART, track: { caps: { left: 6, right: 5 }, height: 10 } }),
+      sliderPresentation({ art: { ...ART, thumb: { height: 16.5, width: 10 } } }),
+    ).toThrow(RangeError);
+    expect(() =>
+      sliderPresentation({ art: { ...ART, track: { caps: { left: 6, right: 5 }, height: 10 } } }),
     ).toThrow(RangeError);
     expect(() => checkSliderStep(20, -1)).toThrow(RangeError);
     expect(() => checkSliderStep(20, 20)).not.toThrow();

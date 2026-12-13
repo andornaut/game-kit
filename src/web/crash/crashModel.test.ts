@@ -4,7 +4,6 @@ import {
   crashGate,
   type CrashReport,
   crashView,
-  isCrash,
   reportFromErrorEvent,
   reportFromRejection,
 } from "./crashModel.ts";
@@ -69,7 +68,7 @@ describe("reportFromRejection", () => {
   });
 });
 
-describe("isCrash", () => {
+describe("crash admission", () => {
   it.each<[string, CrashReport, boolean]>([
     ["an error thrown by the game's own script", crash, true],
     ["a Chrome extension's error", from(EXTENSION), false],
@@ -92,7 +91,7 @@ describe("isCrash", () => {
       false,
     ],
   ])("classifies %s", (_, report, expected) => {
-    expect(isCrash(report)).toBe(expected);
+    expect(crashGate()(report)).toBe(expected);
   });
 });
 
