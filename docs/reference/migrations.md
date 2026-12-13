@@ -4,6 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Build and storage type names after 0.178.0
+
+Remove named imports of `GameViteOptions`, `StorageManagerLike`, and
+`StoragePersistence`. Use `Parameters<typeof gameViteConfig<Modules>>[0]`
+for build options, `NonNullable<Parameters<typeof requestPersistentStorage>[1]>`
+for a storage manager, and `Awaited<ReturnType<typeof requestPersistentStorage>>`
+for the request result.
+
 ## Terrain type names after 0.177.0
 
 Remove named imports of `MapRange` and `TraversalWork`. For explicit

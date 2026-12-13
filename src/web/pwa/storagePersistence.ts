@@ -5,10 +5,10 @@
 
 // persisted: the browser keeps the storage. bestEffort: it may evict it. browserTab: not
 // installed, so not asked. unsupported: the browser has no StorageManager.persist.
-export type StoragePersistence = "bestEffort" | "browserTab" | "persisted" | "unsupported";
+type StoragePersistence = "bestEffort" | "browserTab" | "persisted" | "unsupported";
 
 // The parts of navigator.storage this uses, so tests can pass a fake.
-export interface StorageManagerLike {
+interface StorageManagerLike {
   persist?(): Promise<boolean>;
   persisted?(): Promise<boolean>;
 }

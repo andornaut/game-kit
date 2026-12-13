@@ -35,7 +35,7 @@ export interface ChunkGroup {
   readonly test: (id: string) => boolean;
 }
 
-export interface GameViteOptions<Modules> {
+interface GameViteOptions<Modules> {
   // The game's own chunk groups, after the kit's Phaser group, so a module both accept stays in
   // the Phaser chunk. None when unset.
   readonly chunkGroups?: readonly ChunkGroup[];

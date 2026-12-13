@@ -1,10 +1,9 @@
 import { expect, it } from "vitest";
 
-import {
-  requestPersistentStorage,
-  type StorageManagerLike,
-  type StoragePersistence,
-} from "./storagePersistence.ts";
+import { requestPersistentStorage } from "./storagePersistence.ts";
+
+type StorageManagerLike = NonNullable<Parameters<typeof requestPersistentStorage>[1]>;
+type StoragePersistence = Awaited<ReturnType<typeof requestPersistentStorage>>;
 
 // A storage manager answering persisted() and persist() with a value or a rejection, counting
 // persist() calls; missing omits persist.
