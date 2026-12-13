@@ -9,6 +9,7 @@ import {
   isHexColour,
   isNonEmptyString,
   isNonnegative,
+  isNonnegativeSafeInteger,
   isPositive,
   isRecord,
   readPoint,
@@ -97,6 +98,34 @@ describe("number and text guards", () => {
     expect([-Number.MIN_VALUE, -0, 0].map(isNonnegative)).toEqual([false, true, true]);
     expect([-0.001, 0, 1, 1.001].map(isFraction)).toEqual([false, true, true, false]);
     expect([[], {}, null].map(isRecord)).toEqual([false, true, false]);
+  });
+});
+
+describe("isNonnegativeSafeInteger", () => {
+  it("preserves the save counter domain after parsing JSON", () => {
+    const counts: unknown[] = JSON.parse(
+      '[0, -0, 1, 9007199254740991, 9007199254740992, -1, 0.5, "1", null, true, 1e400]',
+    );
+    expect(Object.is(counts[1], -0)).toBe(true);
+    expect(counts.map(isNonnegativeSafeInteger)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("rejects nonfinite numbers and leaves fractional durations valid", () => {
+    expect([NaN, Infinity, -Infinity, undefined].some(isNonnegativeSafeInteger)).toBe(false);
+    expect(isNonnegative(0.5)).toBe(true);
+    expect(isNonnegativeSafeInteger(0.5)).toBe(false);
   });
 });
 

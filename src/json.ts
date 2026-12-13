@@ -27,6 +27,11 @@ export function isNonnegative(value: unknown): value is number {
   return isFiniteNumber(value) && value >= 0;
 }
 
+// A safe integer of 0 or more, -0 included.
+export function isNonnegativeSafeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 // A number from 0 to 1, both included.
 export function isFraction(value: unknown): value is number {
   return isFiniteNumber(value) && value >= 0 && value <= 1;
