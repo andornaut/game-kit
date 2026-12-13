@@ -178,7 +178,7 @@ describe("progressBarMarkup in a caller unit", () => {
       id: "boot-progress",
       style: adaStyle,
       timing: adaTiming,
-      unit: "var(--boot-unit)",
+      unit: { x: "var(--boot-unit)", y: "var(--boot-unit)" },
     });
 
     expect(css).toContain(

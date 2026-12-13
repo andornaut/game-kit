@@ -293,9 +293,9 @@ export function createDomProgressBar(
   };
 }
 
-// The CSS length one frame unit stands for, for both axes or for each, such as var(--view-unit);
+// The CSS length one frame unit stands for along each axis, such as var(--view-unit);
 // omitted, a frame unit is one px.
-type ProgressBarMarkupUnit = string | { readonly x: string; readonly y: string };
+type ProgressBarMarkupUnit = { readonly x: string; readonly y: string };
 
 interface ProgressBarMarkupOptions extends DomProgressBarOptions {
   // The bar's id, which scopes the CSS: a letter, then letters, digits, - or _.
@@ -342,15 +342,13 @@ export function progressBarMarkup(options: ProgressBarMarkupOptions): {
   if (!ID.test(id)) {
     throw new RangeError(`Progress bar id must be a letter, then letters, digits, - or _: ${id}`);
   }
-  const unitX = typeof unit === "string" ? unit : unit?.x;
-  const unitY = typeof unit === "string" ? unit : unit?.y;
   const length = (value: number, perUnit: string | undefined) =>
     perUnit === undefined ? `${value}px` : `calc(${value} * ${perUnit})`;
   const box = (rect: Rect, origin: Point) => ({
-    height: length(rect.height, unitY),
-    left: length(rect.x - origin.x, unitX),
-    top: length(rect.y - origin.y, unitY),
-    width: length(rect.width, unitX),
+    height: length(rect.height, unit?.y),
+    left: length(rect.x - origin.x, unit?.x),
+    top: length(rect.y - origin.y, unit?.y),
+    width: length(rect.width, unit?.x),
   });
   const layout = progressBarLayout(style, frame, 1);
   const bar = `#${id}`;

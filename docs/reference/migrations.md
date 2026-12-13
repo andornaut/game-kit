@@ -4,6 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Progress markup units in 0.165.0
+
+Pass `unit: { x, y }` to `progressBarMarkup` when the markup uses scaled
+coordinates. Use the same CSS length on both axes to replace a string unit.
+
 ## DOM control constants in 0.164.0
 
 Fourteen implementation constants for glyphs, form notes and headings, HUD
