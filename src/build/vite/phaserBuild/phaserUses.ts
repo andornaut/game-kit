@@ -16,7 +16,7 @@ import {
 import { phaserSourceDir } from "./phaserSource.ts";
 
 // What a game's code may reach that the build's Phaser lacks, by how the code reaches it.
-export interface LackingNames {
+interface LackingNames {
   // Game object factories and creators, reached as this.add.<name> and this.make.<name>.
   readonly factories: ReadonlySet<string>;
   // Game object classes, reached as GameObjects.<name>.

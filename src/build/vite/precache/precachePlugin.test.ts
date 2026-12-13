@@ -40,12 +40,7 @@ import { deferredBundleFiles, staticBundleDependencies } from "../../precacheLis
 import { gitBuildMetadata, gitHead } from "../gitHead.ts";
 import { archiveFiles } from "./buildArchiveFiles.ts";
 import { assertClassicWorker } from "./classicWorker.ts";
-import {
-  type BundleOutputFile,
-  bundleRoots,
-  precachePlugin,
-  type PrecachePluginOptions,
-} from "./precachePlugin.ts";
+import { bundleRoots, precachePlugin, type PrecachePluginOptions } from "./precachePlugin.ts";
 
 const POLICY: CachePolicy = {
   cacheNamePrefix: "game-",
@@ -227,7 +222,7 @@ async function precache({
 
 describe("bundleRoots", () => {
   it("roots every entry, page and file a page links, without query or fragment", () => {
-    const bundle: Record<string, BundleOutputFile> = {
+    const bundle: Parameters<typeof bundleRoots>[0] = {
       "assets/backdrop.png": { source: new Uint8Array([1]), type: "asset" },
       "assets/game.js": { type: "chunk" },
       "assets/home.js": { isEntry: true, type: "chunk" },
@@ -264,7 +259,7 @@ describe("bundleRoots", () => {
   });
 
   it("defers a stylesheet only a dynamic import reaches with its url() files", () => {
-    const bundle: Record<string, BundleOutputFile> = {
+    const bundle: Parameters<typeof bundleRoots>[0] = {
       "art/shared.png": { source: "s", type: "asset" },
       "art/x.png": { source: "x", type: "asset" },
       "assets/boot.css": { source: "a{background:url(/art/shared.png)}", type: "asset" },

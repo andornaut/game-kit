@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { PhaserBuild } from "../../phaserBuild.ts";
-import { flagBlocks, type LackingNames, phaserBuildProblems, phaserUses } from "./phaserUses.ts";
+import { flagBlocks, phaserBuildProblems, phaserUses } from "./phaserUses.ts";
 
 describe("phaserUses", () => {
-  const names: LackingNames = {
+  const names: Parameters<typeof phaserUses>[0] = {
     factories: new Set(["tilemap"]),
     gameObjects: new Set(["Shader"]),
     imports: new Set(["Physics", "Math", "CANVAS"]),

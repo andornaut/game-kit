@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { VITE_HASHED_NAME } from "../securityHeaders.ts";
-import { contentHash, HASH_LENGTH } from "./contentHash.ts";
+import { contentHash } from "./contentHash.ts";
 
 describe("contentHash", () => {
   it.each([
@@ -12,7 +12,7 @@ describe("contentHash", () => {
     ["bytes whose hash uses URL-safe characters", new Uint8Array([0xfb, 0xff])],
   ])("is the start of the SHA-256 of %s in URL-safe base64", (_, bytes) => {
     const sha = createHash("sha256").update(bytes).digest("base64url");
-    expect(contentHash(bytes)).toBe(sha.slice(0, HASH_LENGTH));
+    expect(contentHash(bytes)).toBe(sha.slice(0, 8));
     expect(`atlas-${contentHash(bytes)}.webp`).toMatch(VITE_HASHED_NAME);
   });
 

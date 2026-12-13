@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Build implementation exports after 0.168.0
+
+Use `contentHash(bytes)` for the eight-character build hash. `HASH_LENGTH`
+is now internal. Remove named type imports of `LackingNames`,
+`BundleOutputFile` and `PublicDirectory`. Their structures are still inferred
+from `phaserUses`, `bundleRoots` and the `precachePlugin` publicFiles callback.
+
 ## Precache classification in 0.168.0
 
 Both `updateGroup` and `groupedFirstInstall.archiveOnly` now receive

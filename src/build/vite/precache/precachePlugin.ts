@@ -49,7 +49,7 @@ export interface HashedFiles {
 }
 
 // The public directory as precachePlugin's publicFiles reads it, by root-relative URL.
-export interface PublicDirectory {
+interface PublicDirectory {
   // Every file under a directory, such as "/art", as root-relative URLs in sorted order. A
   // missing directory has none.
   files(directory: string): Promise<string[]>;
@@ -120,7 +120,7 @@ export interface PrecachePluginOptions {
 
 // A build output file as bundleRoots reads it: a chunk, which may be an entry, or an asset with
 // its source. A Rollup or Vite output bundle's files fit as they are.
-export interface BundleOutputFile extends BundleFile {
+interface BundleOutputFile extends BundleFile {
   isEntry?: boolean;
 }
 
