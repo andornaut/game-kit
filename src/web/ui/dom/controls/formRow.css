@@ -461,3 +461,7 @@
 :where(.ui-form-row-state[data-ui-form-status-painted]) {
   visibility: hidden;
 }
+
+:where(.ui-switch[data-ui-form-track-painted]) {
+  opacity: 0;
+}

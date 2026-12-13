@@ -3,53 +3,23 @@ import { FORM_ROW_SPACING } from "../../../../ui/layout/formRow.ts";
 import { frameGridOrigin } from "../../../../view/index.ts";
 import { frameBox, readFrameAxes } from "../../../view/dom/index.ts";
 import { readUnit } from "../viewUnits.ts";
+import { canvasColour, contrastBounds, paintStockSwitch } from "./switchTrackCanvas.ts";
 
-export interface SwitchTrackPaintContext {
+interface SwitchStatusPaintState {
   readonly checked: boolean;
-  readonly devicePixelRatio: number;
   readonly disabled: boolean;
+  readonly focused: boolean;
   readonly forcedColors: boolean;
-  // Fractional edges on the signed device grid in frame axes.
-  readonly trackEnd: number;
-  readonly trackInlineEnd: number;
-  readonly trackInlineStart: number;
-  readonly trackStart: number;
+  readonly pressed: boolean;
 }
 
 export interface SwitchStatusCanvasOptions {
-  // The edge just after the last painted track pixel, on the signed device block grid.
-  readonly trackPaintEnd: (context: SwitchTrackPaintContext) => number | undefined;
-}
-
-// For aspect-preserved art on a device-aligned track. The default footprint is the stock
-// glyph's opaque track in both states and colour modes. Custom art supplies its own footprint.
-export function pixelAlignedSwitchTrackEnd(
-  { trackEnd, trackInlineEnd, trackInlineStart, trackStart }: SwitchTrackPaintContext,
-  { bottom, height, width } = { bottom: 16, height: 16, width: 32 },
-): number | undefined {
-  // Projected DOM coordinates can differ from a device grid line by float rounding.
-  const onGrid = (coordinate: number) => {
-    const pixel = Math.round(coordinate);
-    return Number.isSafeInteger(pixel) && Math.abs(coordinate - pixel) <= 0.0001;
-  };
-  if (![trackStart, trackEnd, trackInlineStart, trackInlineEnd].every(onGrid)) {
-    return undefined;
-  }
-  const start = Math.round(trackStart);
-  const end = Math.round(trackEnd);
-  const blockSize = end - start;
-  const inlineSize = Math.round(trackInlineEnd) - Math.round(trackInlineStart);
-  if (
-    blockSize <= 0 ||
-    inlineSize <= 0 ||
-    bottom <= 0 ||
-    bottom > height ||
-    blockSize * width !== inlineSize * height
-  ) {
-    return undefined;
-  }
-  const scale = blockSize / height;
-  return bottom === height ? end : Number.isInteger(scale) ? start + bottom * scale : undefined;
+  // The opaque effective colour behind both parts. Omit the colour for a backdrop whose
+  // contrast cannot be represented by one colour.
+  readonly backdrop: (state: SwitchStatusPaintState) => string | undefined;
+  // For art-backed tracks, the displayed variant sized to fill the existing track box.
+  // Leave out this callback for the Kit's stock glyph.
+  readonly trackImage?: (state: SwitchStatusPaintState) => HTMLImageElement | undefined;
 }
 
 export function switchStatusCanvas(
@@ -58,6 +28,7 @@ export function switchStatusCanvas(
   stack: HTMLElement,
   track: HTMLElement,
   state: HTMLElement,
+  stockGlyph: SVGSVGElement | undefined,
 ) {
   const document = row.ownerDocument;
   const host = document.defaultView;
@@ -76,6 +47,9 @@ export function switchStatusCanvas(
   const fonts = document.fonts;
   const canvas = document.createElement("canvas");
   const scratch = document.createElement("canvas");
+  const trackRaster = document.createElement("canvas");
+  let image: HTMLImageElement | undefined;
+  let disposed = false;
   canvas.className = "ui-form-switch-status-canvas";
   canvas.setAttribute("aria-hidden", "true");
   fallback();
@@ -87,6 +61,7 @@ export function switchStatusCanvas(
     // Game styles can set display on every canvas, overriding the browser’s hidden rule.
     canvas.style.display = "none";
     state.removeAttribute("data-ui-form-status-painted");
+    track.removeAttribute("data-ui-form-track-painted");
   }
 
   function paint(): boolean {
@@ -113,27 +88,102 @@ export function switchStatusCanvas(
     const stateBox = frameBox(axes, state);
     const rowBox = frameBox(axes, row);
     const trackBox = frameBox(axes, track);
-    const trackStart = (origin.y + trackBox.y) * ratio;
-    const trackEnd = (origin.y + trackBox.y + trackBox.height) * ratio;
-    if (!(trackBox.height > 0 && stateBox.width > 0 && stateBox.height > 0 && ratio > 0)) {
+    if (!(
+      trackBox.height > 0 &&
+      trackBox.width > 0 &&
+      stateBox.width > 0 &&
+      stateBox.height > 0 &&
+      Number.isFinite(ratio) &&
+      ratio > 0
+    )) {
       return false;
     }
-    const edge = options.trackPaintEnd({
+    const appearance = {
       checked: row.getAttribute("aria-checked") === "true",
-      devicePixelRatio: ratio,
       disabled: row.disabled || row.getAttribute("aria-disabled") === "true",
+      focused: row.matches(":focus"),
       forcedColors: colours?.matches === true,
-      trackEnd,
-      trackInlineEnd: (origin.x + trackBox.x + trackBox.width) * ratio,
-      trackInlineStart: (origin.x + trackBox.x) * ratio,
-      trackStart,
-    });
-    if (edge === undefined || !Number.isSafeInteger(edge) || edge <= trackStart) {
-      return false;
-    }
+      pressed: row.hasAttribute("data-ui-pressed") || row.matches(":active"),
+    };
+    const backdrop = options.backdrop(appearance);
+    const currentImage = options.trackImage?.(appearance);
+    watchImage(currentImage);
     const context = scratch.getContext("2d", { willReadFrequently: true });
     const output = canvas.getContext("2d");
-    if (context === null || output === null || context.isContextLost() || output.isContextLost()) {
+    const raster = trackRaster.getContext("2d", { willReadFrequently: true });
+    if (
+      backdrop === undefined ||
+      context === null ||
+      output === null ||
+      raster === null ||
+      context.isContextLost() ||
+      output.isContextLost() ||
+      raster.isContextLost()
+    ) {
+      return false;
+    }
+    // Resolve the supplied backdrop in the same colour space as the two rasters.
+    scratch.width = scratch.height = 1;
+    if (!canvasColour(context, backdrop)) {
+      return false;
+    }
+    context.fillRect(0, 0, 1, 1);
+    const paper = context.getImageData(0, 0, 1, 1).data;
+    if (paper[3] !== 255) {
+      return false;
+    }
+
+    const trackStyle = view.getComputedStyle(track);
+    if (
+      trackStyle.visibility !== "visible" ||
+      trackStyle.display === "none" ||
+      trackStyle.opacity !== "1" ||
+      trackStyle.filter !== "none" ||
+      trackStyle.maskImage !== "none" ||
+      trackStyle.clipPath !== "none" ||
+      trackStyle.transform !== "none"
+    ) {
+      return false;
+    }
+    const trackX = (origin.x + trackBox.x) * ratio;
+    const trackY = (origin.y + trackBox.y) * ratio;
+    const trackLeft = Math.floor(trackX);
+    const trackTop = Math.floor(trackY);
+    const trackWidth = trackBox.width * ratio;
+    const trackHeight = trackBox.height * ratio;
+    const rasterWidth = Math.ceil(trackX - trackLeft + trackWidth);
+    const rasterHeight = Math.ceil(trackY - trackTop + trackHeight);
+    if (rasterWidth * rasterHeight > 1_048_576) {
+      return false;
+    }
+    trackRaster.width = rasterWidth;
+    trackRaster.height = rasterHeight;
+    const trackPixels = {
+      height: trackHeight,
+      width: trackWidth,
+      x: trackX - trackLeft,
+      y: trackY - trackTop,
+    };
+    if (options.trackImage !== undefined) {
+      if (currentImage === undefined || !currentImage.complete || currentImage.naturalWidth === 0) {
+        return false;
+      }
+      raster.imageSmoothingEnabled = !["pixelated", "crisp-edges"].includes(
+        trackStyle.imageRendering,
+      );
+      raster.drawImage(currentImage, trackPixels.x, trackPixels.y, trackWidth, trackHeight);
+    } else if (
+      stockGlyph === undefined ||
+      trackStyle.backgroundImage !== "none" ||
+      !trackStyle.backgroundColor.endsWith(", 0)") ||
+      !paintStockSwitch(raster, view, trackPixels, appearance.checked, stockGlyph)
+    ) {
+      return false;
+    }
+    const trackPaint = raster.getImageData(0, 0, trackRaster.width, trackRaster.height);
+    const trackInk = opaqueBoundsOfRgba(trackPaint.width, trackPaint.height, trackPaint.data);
+    const trackContrast = contrastBounds(paper, trackPaint);
+    if (trackInk === undefined || trackContrast === undefined) {
       return false;
     }
     const fontSize = Number.parseFloat(style.fontSize) * ratio;
@@ -168,10 +218,14 @@ export function switchStatusCanvas(
     scratch.width = width;
     scratch.height = height;
     setFont();
-    context.fillStyle = style.color;
+    if (!canvasColour(context, style.color)) {
+      return false;
+    }
     context.fillText(text, left, baseline);
-    const ink = opaqueBoundsOfRgba(width, height, context.getImageData(0, 0, width, height).data);
-    if (ink === undefined) {
+    const statePaint = context.getImageData(0, 0, width, height);
+    const ink = opaqueBoundsOfRgba(width, height, statePaint.data);
+    const stateContrast = contrastBounds(paper, statePaint);
+    if (ink === undefined || stateContrast === undefined) {
       return false;
     }
     const w = ink.right - ink.left;
@@ -188,7 +242,11 @@ export function switchStatusCanvas(
             ? space
             : 0),
     );
-    const y = edge + Math.round(FORM_ROW_SPACING.pairGap * readUnit(row) * ratio);
+    const y =
+      trackTop +
+      trackContrast.bottom +
+      Math.round(FORM_ROW_SPACING.pairGap * readUnit(row) * ratio) -
+      (stateContrast.top - ink.top);
     const minX = Math.ceil((origin.x + rowBox.x) * ratio);
     const maxX = Math.floor((origin.x + rowBox.x + rowBox.width) * ratio) - w;
     const x = Math.min(Math.max(alignedX, minX), maxX);
@@ -204,10 +262,15 @@ export function switchStatusCanvas(
     // Align the backing box to both grids where they share an edge. Place ink within it.
     const cssStep = [1, 2, 3, 4, 5, 8, 16].find((step) => Number.isInteger(step * ratio));
     const backingStep = cssStep === undefined ? 1 : cssStep * ratio;
-    const backingX = Math.floor(x / backingStep) * backingStep;
-    const backingY = Math.floor(y / backingStep) * backingStep;
-    const backingWidth = Math.ceil((x - backingX + w) / backingStep) * backingStep;
-    const backingHeight = Math.ceil((y - backingY + h) / backingStep) * backingStep;
+    const backingX = Math.floor(Math.min(x, trackLeft + trackInk.left) / backingStep) * backingStep;
+    const backingY = Math.floor(Math.min(y, trackTop + trackInk.top) / backingStep) * backingStep;
+    const right = Math.max(x + w, trackLeft + trackInk.right);
+    const bottom = Math.max(y + h, trackTop + trackInk.bottom);
+    const backingWidth = Math.ceil((right - backingX) / backingStep) * backingStep;
+    const backingHeight = Math.ceil((bottom - backingY) / backingStep) * backingStep;
+    if (backingWidth * backingHeight > 1_048_576) {
+      return false;
+    }
     canvas.width = backingWidth;
     canvas.height = backingHeight;
     canvas.style.left = `${backingX / ratio - origin.x - stackBox.x}px`;
@@ -226,12 +289,20 @@ export function switchStatusCanvas(
     ) {
       return false;
     }
+    output.drawImage(trackRaster, trackLeft - backingX, trackTop - backingY);
     output.drawImage(scratch, ink.left, ink.top, w, h, x - backingX, y - backingY, w, h);
+    track.setAttribute("data-ui-form-track-painted", "");
     state.setAttribute("data-ui-form-status-painted", "");
-    return true;
+    return (
+      view.getComputedStyle(track).opacity === "0" &&
+      view.getComputedStyle(state).visibility === "hidden"
+    );
   }
 
   function refresh(): boolean {
+    if (disposed) {
+      return false;
+    }
     fallback();
     try {
       if (paint()) {
@@ -246,12 +317,32 @@ export function switchStatusCanvas(
 
   let pending = 0;
   function schedule(): void {
-    if (pending === 0) {
+    if (!disposed && pending === 0) {
       pending = view.requestAnimationFrame(() => {
         pending = 0;
         refresh();
       });
     }
+  }
+  function watchImage(next: HTMLImageElement | undefined): void {
+    if (image !== next) {
+      image?.removeEventListener("load", schedule);
+      image?.removeEventListener("error", schedule);
+      image = next;
+      image?.addEventListener("load", schedule);
+      image?.addEventListener("error", schedule);
+    }
+  }
+  const rowEvents = [
+    "focusin",
+    "focusout",
+    "pointerenter",
+    "pointerleave",
+    "pointerdown",
+    "pointerup",
+  ] as const;
+  for (const event of rowEvents) {
+    row.addEventListener(event, schedule);
   }
   const changes = new view.MutationObserver(schedule);
   changes.observe(row, {
@@ -276,6 +367,11 @@ export function switchStatusCanvas(
   schedule();
   return {
     dispose() {
+      disposed = true;
+      watchImage(undefined);
+      for (const event of rowEvents) {
+        row.removeEventListener(event, schedule);
+      }
       changes.disconnect();
       sizes.disconnect();
       view.cancelAnimationFrame(pending);

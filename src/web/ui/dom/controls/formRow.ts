@@ -15,11 +15,7 @@ import { type ButtonOptions, type ButtonState, type ButtonView, createButton } f
 import { placedBoxes, placedDividers, rowHooks } from "./placedRows.ts";
 import { switchStatusCanvas, type SwitchStatusCanvasOptions } from "./switchStatusCanvas.ts";
 
-export {
-  pixelAlignedSwitchTrackEnd,
-  type SwitchStatusCanvasOptions,
-  type SwitchTrackPaintContext,
-} from "./switchStatusCanvas.ts";
+export type { SwitchStatusCanvasOptions } from "./switchStatusCanvas.ts";
 
 // The HTML form rows (formRow.css): a list element whose grid columns its rows share, and rows
 // that are each one standard button (button.ts), so the whole row is the press target with the
@@ -369,7 +365,7 @@ export interface FormRowOptions extends Omit<ButtonOptions, "appearance" | "cont
   // the game's own, holding a [data-ui-switch-state="off"] and a [data-ui-switch-state="on"]
   // part; the row shows the part for its state. Decorative. Switch rows only.
   readonly switchGlyph?: Element;
-  // Opt in to painted Canvas status, with native text as the layout and rendering fallback.
+  // Opt in to a Canvas track and status, with native text as the layout and rendering fallback.
   readonly switchStatusCanvas?: SwitchStatusCanvasOptions;
   // Makes the row a one-action row: the label (and the icon before it) on one standard button
   // face of this whole-unit size, in the game's className and role, centred in the whole row, its
@@ -483,6 +479,8 @@ function span(document: Document, className: string): HTMLElement {
 // The kit switch glyph in a 32 by 16 unit box: a rounded track with a round knob at its start when
 // off and at its end when on, each state its own [data-ui-switch-state] part. formRow.css fills
 // the track from --ui-switch-track (on: --ui-switch-track-on) and the knob from --ui-switch-knob.
+const stockSwitchGlyphs = new WeakSet<Element>();
+
 export function createSwitchGlyph(document: Document): SVGSVGElement {
   const svg = "http://www.w3.org/2000/svg";
   const node = (tag: string, attributes: Readonly<Record<string, string>>) => {
@@ -509,6 +507,7 @@ export function createSwitchGlyph(document: Document): SVGSVGElement {
     );
     glyph.append(part);
   }
+  stockSwitchGlyphs.add(glyph);
   return glyph;
 }
 
@@ -682,7 +681,16 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
   const canvasStatus =
     canvasOptions === undefined || track === undefined
       ? undefined
-      : switchStatusCanvas(canvasOptions, view.element, value, track, state);
+      : switchStatusCanvas(
+          canvasOptions,
+          view.element,
+          value,
+          track,
+          state,
+          switchGlyph !== undefined && stockSwitchGlyphs.has(switchGlyph)
+            ? (switchGlyph as SVGSVGElement)
+            : undefined,
+        );
   rowHooks.set(view.element, {
     entry: () => ({
       switch: track !== undefined,

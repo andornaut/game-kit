@@ -1,5 +1,5 @@
 // Run in the stock Playwright container.
-// Each capture depends on the previous interaction with the same switch.
+// Each capture depends on the preceding interaction with the same switch.
 /* eslint-disable no-await-in-loop */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -18,13 +18,13 @@ try {
   const origin = server.resolvedUrls!.local[0]!;
   const browser = await chromium.launch({ args: ["--disable-dev-shm-usage"], channel: "chromium" });
   try {
-    for (const [ratio, turn, unit, forced] of [
-      [1, 0, 1, false],
-      [3, 0, 67 / 60, false],
-      [1.25, 0, 1, false],
-      [2, 0, 1, true],
-      [2, 90, 13 / 12, false],
-      [2, -90, 8 / 9, true],
+    for (const [ratio, turn, unit, forced, art] of [
+      [1, 0, 1, false, false],
+      [1.25, 0, 1, false, false],
+      [3, 0, 67 / 60, false, false],
+      [3, 0, 67 / 60, true, false],
+      [2, 90, 13 / 12, false, true],
+      [2, -90, 8 / 9, true, true],
     ] as const) {
       const page = await browser.newPage({
         deviceScaleFactor: ratio,
@@ -41,8 +41,8 @@ try {
                  transform:rotate(${turn}deg); color:#000; background:#fff; }
           main { position:absolute; width:260px; left:70px; --ui-unit:${unit}; }
           main canvas { display:block; }
+          .ui-form-row { --ui-switch-track:#384b5a; --ui-switch-track-on:#1b6536; }
           .ui-form-row-state { font: ${16 * unit}px/${20 * unit}px sans-serif; }
-          .ui-switch:not([data-ui-switch-glyph]) { background: #000; forced-color-adjust:none; }
           .ui-form-row:focus-visible { outline:2px solid currentColor; }
           </style><main></main>`,
           contentType: "text/html",
@@ -50,13 +50,25 @@ try {
       );
       await page.goto(origin);
       const row = await page.evaluateHandle(
-        async ({ forced, ratio, turn, unit }) => {
+        async ({ art, forced, turn, unit }) => {
           const path = "/src/web/ui/dom/controls/formRow.ts";
-          const { createFormRow, createFormRows, createSwitchGlyph, pixelAlignedSwitchTrackEnd } =
-            (await import(path)) as typeof import("../../src/web/ui/dom/controls/formRow.ts");
+          const { createFormRow, createFormRows, createSwitchGlyph } = (await import(
+            path
+          )) as typeof import("../../src/web/ui/dom/controls/formRow.ts");
+          const off = new Image();
+          const on = new Image();
+          const urls = [off, on].map(
+            (_, i) =>
+              `data:image/svg+xml,${encodeURIComponent(
+                `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16">
+              <rect x="0.5" y="0.5" width="31" height="14" rx="7" fill="${i ? "#074a5d" : "#252836"}"/>
+              <circle cx="${i ? 23 : 9}" cy="7.5" r="5" fill="#d9d9d9"/>
+              </svg>`,
+              )}`,
+          );
           let checked = false;
-          let edge: number | undefined;
-          let useAlignedEdge = false;
+          let disabled = false;
+          let paper: string | undefined;
           const list = createFormRows(document, {
             columnGap: 8,
             height: 80,
@@ -69,26 +81,35 @@ try {
           };
           const row = createFormRow(document, {
             getAction: () => ({ activate }),
-            getState: () => ({ checked, value: checked ? "On" : "Off" }),
+            getState: () => ({
+              checked,
+              ...(disabled ? { availability: { kind: "disabled" as const } } : {}),
+              value: checked ? "On" : "Off",
+            }),
             label: "Sound",
+            pressDip: 1,
             rule: { holdMs: 500, slopPx: 5 },
             switch: true,
-            ...(ratio === 3 || (turn === 0 && forced)
-              ? { switchGlyph: createSwitchGlyph(document) }
-              : {}),
+            ...(art ? {} : { switchGlyph: createSwitchGlyph(document) }),
             switchStatusCanvas: {
-              trackPaintEnd(context) {
-                if (
-                  context.checked !== checked ||
-                  context.forcedColors !== forced ||
-                  context.disabled
-                ) {
-                  throw new Error("Unexpected switch paint context");
+              backdrop(state) {
+                if (state.checked !== checked || state.forcedColors !== forced) {
+                  throw new Error("Unexpected switch paint state");
                 }
-                return useAlignedEdge ? pixelAlignedSwitchTrackEnd(context) : edge;
+                row.element.toggleAttribute("data-fixture-pressed", state.pressed);
+                row.element.toggleAttribute("data-fixture-focused", state.focused);
+                row.element.toggleAttribute("data-fixture-disabled", state.disabled);
+                return paper;
               },
+              ...(art
+                ? { trackImage: (state: { checked: boolean }) => (state.checked ? on : off) }
+                : {}),
             },
           });
+          if (art) {
+            row.element.style.setProperty("--ui-switch-off-image", `url("${urls[0]}")`);
+            row.element.style.setProperty("--ui-switch-on-image", `url("${urls[1]}")`);
+          }
           list.element.append(row.element);
           document.querySelector("main")!.append(list.element);
           if (turn === 90) {
@@ -96,122 +117,65 @@ try {
             list.place({ project: { x: project, y: project }, width: 220 }, [row]);
           }
           return {
+            breakArt() {
+              on.src = "data:image/svg+xml,invalid";
+            },
+            loadArt() {
+              off.src = urls[0]!;
+              on.src = urls[1]!;
+            },
             row,
-            setEdge: (next?: number, aligned = false) => {
-              edge = next;
-              useAlignedEdge = aligned;
+            setDisabled(value: boolean) {
+              disabled = value;
+              row.refresh();
+            },
+            setPaper(value: string | undefined) {
+              paper = value;
             },
           };
         },
-        { forced, ratio, turn, unit },
+        { art, forced, turn, unit },
       );
       const button = page.getByRole("switch", { name: "Sound" });
+      const canvas = page.locator(".ui-form-switch-status-canvas");
       await page.keyboard.press("Tab");
       assert(await button.evaluate((el) => el.matches(":focus-visible")));
       await button.blur();
+      const initialBox = await button.boundingBox();
+      assert.equal(await canvas.boundingBox(), null);
+
+      if (art) {
+        assert.equal(
+          await row.evaluate(({ row, setPaper }) => {
+            setPaper("#fff");
+            return row.refreshSwitchStatusCanvas!();
+          }),
+          false,
+        );
+        assert.equal(await canvas.boundingBox(), null);
+        await row.evaluate(({ loadArt }) => loadArt());
+        await canvas.waitFor({ state: "visible" });
+      }
+
       for (const phase of [0, 0.25, 0.5, 0.75]) {
-        await page.locator("main").evaluate((el, top) => {
-          el.style.top = `${80 + top}px`;
-          el.style.left = `${70 + top}px`;
+        await page.locator("main").evaluate((el, position) => {
+          el.style.top = `${80 + position}px`;
+          el.style.left = `${70 + position}px`;
           el.querySelector<HTMLElement>(".ui-form-row-state")!.style.fontWeight =
-            top > 0 ? "700" : "400";
+            position > 0 ? "700" : "400";
         }, phase / ratio);
         for (const key of ["Space", "Enter"]) {
           await button.focus();
           await page.keyboard.press(key);
           assert.equal(await button.getAttribute("aria-checked"), String(key === "Space"));
           await button.blur();
-          await row.evaluate(({ row, setEdge }) => {
-            setEdge();
-            if (
-              row.refreshSwitchStatusCanvas!() ||
-              getComputedStyle(row.state).visibility !== "visible"
-            ) {
-              throw new Error("Missing edge must keep native text visible");
-            }
+          const before = await button.boundingBox();
+          const painted = await row.evaluate(({ row, setPaper }) => {
+            setPaper("#fff");
+            return row.refreshSwitchStatusCanvas!();
           });
-          const statusCanvas = page.locator(".ui-form-switch-status-canvas");
-          assert.equal(await statusCanvas.boundingBox(), null);
-          const original = await button.boundingBox();
-          const scan = async (part: "track" | "state") => {
-            const png = (await page.screenshot({ scale: "device" })).toString("base64");
-            return page.evaluate(
-              async ({ part, png, ratio, turn }) => {
-                const image = new Image();
-                image.src = `data:image/png;base64,${png}`;
-                await image.decode();
-                const canvas = document.createElement("canvas");
-                canvas.width = image.width;
-                canvas.height = image.height;
-                const context = canvas.getContext("2d")!;
-                context.drawImage(image, 0, 0);
-                const data = context.getImageData(0, 0, image.width, image.height).data;
-                const track = document.querySelector(".ui-switch")!.getBoundingClientRect();
-                const status = document
-                  .querySelector(".ui-form-switch-status-canvas")!
-                  .getBoundingClientRect();
-                const box = part === "track" ? track : status;
-                let first = Infinity;
-                let last = -Infinity;
-                for (
-                  let y = Math.floor((box.top - 1) * ratio);
-                  y < Math.ceil((box.bottom + 1) * ratio);
-                  y++
-                ) {
-                  for (
-                    let x = Math.floor((box.left - 1) * ratio);
-                    x < Math.ceil((box.right + 1) * ratio);
-                    x++
-                  ) {
-                    if (data[(y * image.width + x) * 4]! >= 255) {
-                      continue;
-                    }
-                    const block = turn === 90 ? -x - 1 : turn === -90 ? x : y;
-                    first = Math.min(first, block);
-                    last = Math.max(last, block + 1);
-                  }
-                }
-                return { box: box.toJSON(), first, last };
-              },
-              { part, png, ratio, turn },
-            );
-          };
-          const { last } = await scan("track");
-          assert(Number.isFinite(last));
-          const runtimeEdge = turn === 0 && forced && phase === 0;
-          assert(
-            await row.evaluate(
-              ({ row, setEdge }, { edge, runtimeEdge }) => {
-                setEdge(runtimeEdge ? undefined : edge, runtimeEdge);
-                return row.refreshSwitchStatusCanvas!();
-              },
-              { edge: last, runtimeEdge },
-            ),
-            JSON.stringify({ key, phase, ratio, turn }),
-          );
-          assert(await statusCanvas.boundingBox());
-          const { box, first } = await scan("state");
-          console.log(
-            JSON.stringify({
-              box,
-              first,
-              forced,
-              gap: first - last,
-              key,
-              last,
-              phase,
-              ratio,
-              runtimeEdge,
-              turn,
-              unit,
-            }),
-          );
-          assert.equal(
-            first - last,
-            Math.round(8 * unit * ratio),
-            JSON.stringify({ key, phase, ratio, turn }),
-          );
-          assert.deepEqual(await button.boundingBox(), original);
+          assert(painted, JSON.stringify({ art, forced, key, phase, ratio, turn }));
+          assert.deepEqual(await button.boundingBox(), before);
           assert(
             await button.evaluate((el) => {
               const rect = el.getBoundingClientRect();
@@ -220,25 +184,116 @@ try {
               );
             }),
           );
+          const png = (await page.screenshot({ scale: "device" })).toString("base64");
+          const { gap, trackColour } = await page.evaluate(
+            async ({ art, checked, png, ratio, turn }) => {
+              const image = new Image();
+              image.src = `data:image/png;base64,${png}`;
+              await image.decode();
+              const raster = document.createElement("canvas");
+              raster.width = image.width;
+              raster.height = image.height;
+              const context = raster.getContext("2d")!;
+              context.drawImage(image, 0, 0);
+              const data = context.getImageData(0, 0, image.width, image.height).data;
+              const track = document.querySelector(".ui-switch")!.getBoundingClientRect();
+              const box = document
+                .querySelector(".ui-form-switch-status-canvas")!
+                .getBoundingClientRect();
+              const trailing =
+                turn === 90 ? -track.left : turn === -90 ? track.right : track.bottom;
+              const split = Math.round(trailing * ratio) + 3;
+              const fill = art
+                ? checked
+                  ? "#074a5d"
+                  : "#252836"
+                : getComputedStyle(
+                    document.querySelector(
+                      `[data-ui-switch-state="${checked ? "on" : "off"}"] rect`,
+                    )!,
+                  ).fill;
+              context.fillStyle = "#fff";
+              context.fillRect(0, 0, 1, 1);
+              context.fillStyle = fill;
+              context.fillRect(0, 0, 1, 1);
+              const expected = context.getImageData(0, 0, 1, 1).data.subarray(0, 3);
+              let end = -Infinity;
+              let start = Infinity;
+              let trackColour = false;
+              for (let y = Math.floor(box.top * ratio); y < Math.ceil(box.bottom * ratio); y++) {
+                for (let x = Math.floor(box.left * ratio); x < Math.ceil(box.right * ratio); x++) {
+                  const i = (y * image.width + x) * 4;
+                  if (Math.min(data[i]!, data[i + 1]!, data[i + 2]!) >= 239) {
+                    continue;
+                  }
+                  const block = turn === 90 ? -x - 1 : turn === -90 ? x : y;
+                  if (block < split) {
+                    end = Math.max(end, block + 1);
+                    trackColour ||= expected.every(
+                      (channel, index) => Math.abs(data[i + index]! - channel) <= 1,
+                    );
+                  } else {
+                    start = Math.min(start, block);
+                  }
+                }
+              }
+              return { gap: start - end, trackColour };
+            },
+            { art, checked: key === "Space", png, ratio, turn },
+          );
+          assert(trackColour, "The paired track keeps its selected art colour");
+          console.log(JSON.stringify({ art, forced, gap, key, phase, ratio, turn, unit }));
+          assert.equal(
+            gap,
+            Math.round(8 * unit * ratio),
+            JSON.stringify({ art, forced, key, phase, ratio, turn }),
+          );
         }
       }
+
+      await button.focus();
+      await row.evaluate(({ row }) => {
+        row.setPressed(true);
+        if (!row.refreshSwitchStatusCanvas!()) {
+          throw new Error("Pressed switch fell back");
+        }
+      });
+      assert.equal(await button.getAttribute("data-fixture-pressed"), "");
+      assert.equal(await button.getAttribute("data-fixture-focused"), "");
+      await row.evaluate(({ row }) => row.setPressed(false));
       await button.click({ position: { x: 2, y: 2 } });
       assert.equal(await button.getAttribute("aria-checked"), "true");
-      await row.evaluate(({ row, setEdge }) => {
-        setEdge(Number.MAX_SAFE_INTEGER);
+
+      await row.evaluate(({ row, setDisabled }) => {
+        setDisabled(true);
+        if (
+          !row.refreshSwitchStatusCanvas!() ||
+          !row.element.hasAttribute("data-fixture-disabled")
+        ) {
+          throw new Error("Disabled appearance did not refresh");
+        }
+        setDisabled(false);
+      });
+      if (art) {
+        await row.evaluate(({ breakArt }) => breakArt());
+        await canvas.waitFor({ state: "hidden" });
+      }
+      await row.evaluate(({ row, setPaper }) => {
+        setPaper("transparent");
         if (
           row.refreshSwitchStatusCanvas!() ||
-          getComputedStyle(row.state).visibility !== "visible"
+          getComputedStyle(row.state).visibility !== "visible" ||
+          getComputedStyle(row.switch!).opacity !== "1"
         ) {
-          throw new Error("Out-of-row paint must keep native text visible");
+          throw new Error("An unknown backdrop must restore both native paints");
         }
         row.dispose();
+        if (row.refreshSwitchStatusCanvas!()) {
+          throw new Error("Disposed switch repainted");
+        }
       });
-      assert.equal(await page.locator(".ui-form-switch-status-canvas").count(), 0);
-      assert.equal(
-        await page.locator(".ui-form-row-state").evaluate((el) => getComputedStyle(el).visibility),
-        "visible",
-      );
+      assert.equal(await canvas.count(), 0);
+      assert(initialBox);
       await page.close();
     }
   } finally {

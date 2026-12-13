@@ -66,6 +66,7 @@
     "src/web/ui/dom/controls/scroller.ts",
     "src/web/ui/dom/controls/slider.ts",
     "src/web/ui/dom/controls/switchStatusCanvas.ts",
+    "src/web/ui/dom/controls/switchTrackCanvas.ts",
     "src/web/ui/dom/dialogs/dialoguePanel.ts",
     "src/web/ui/dom/dialogs/modalCard.ts",
     "src/web/ui/dom/dialogs/modalFrame.ts",
