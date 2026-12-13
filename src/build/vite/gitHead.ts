@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { type BuildMetadata, buildMetadata } from "../buildVersion.ts";
 
 // The repository's HEAD and whether its source tree differs from it.
-export interface GitSourceState {
+interface GitSourceState {
   // Whether tracked files differ from HEAD or nonignored untracked files exist. True when git
   // status cannot be read.
   readonly dirty: boolean;

@@ -8,7 +8,7 @@ import { contentHash } from "./contentHash.ts";
 // generatedStylesheetTransformPlugin fills a stylesheet the page links with values from a module,
 // and generatedStylesheetLinkPlugin emits a fixed stylesheet and links it from the page's head.
 
-export interface GeneratedStylesheetSourceOptions {
+interface GeneratedStylesheetSourceOptions {
   // The named export the source module provides.
   readonly exportName: string;
   // The TypeScript module evaluated in a module runner of its own, as an absolute path.
@@ -19,20 +19,20 @@ export interface GeneratedStylesheetSourceOptions {
   readonly stubStylesheetImports?: boolean;
 }
 
-export interface GeneratedStylesheetModuleOptions extends GeneratedStylesheetSourceOptions {
+interface GeneratedStylesheetModuleOptions extends GeneratedStylesheetSourceOptions {
   // The virtual module id the game imports, ending in .css so Vite's CSS pipeline takes it, e.g.
   // "virtual:game-ui.css".
   readonly id: string;
 }
 
-export interface GeneratedStylesheetTransformOptions extends GeneratedStylesheetSourceOptions {
+interface GeneratedStylesheetTransformOptions extends GeneratedStylesheetSourceOptions {
   // Each var(--<prefix>-<name>) in the stylesheet is replaced by the export's value for name.
   readonly prefix: string;
   // The stylesheet the page links, as an absolute path.
   readonly stylesheet: string;
 }
 
-export interface GeneratedStylesheetLinkOptions {
+interface GeneratedStylesheetLinkOptions {
   // The stylesheet's text, computed once when the Vite config loads.
   readonly css: string;
   // Text a page holds when it needs the stylesheet, e.g. "%GAME_LOADING%".

@@ -21,7 +21,7 @@ import {
   VITE_HASHED_NAME,
 } from "../securityHeaders.ts";
 
-export interface SecurityHeadersOptions {
+interface SecurityHeadersOptions {
   // Every page's policy before its rule's sources and hashes are added. GAME_BASE_DIRECTIVES
   // when unset.
   readonly base?: Directives;

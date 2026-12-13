@@ -5,7 +5,7 @@ import { hashIcons, pageIconUrls } from "../hashedIcons.ts";
 import { webManifestIconUrls } from "../precacheList.ts";
 import { contentHash } from "./contentHash.ts";
 
-export interface HashedIconsPluginOptions {
+interface HashedIconsPluginOptions {
   // The icons to hash, as root-relative URLs of files in the public directory, e.g.
   // "/icons/icon-192.png": every icon the web app manifest names and every favicon and
   // apple-touch-icon a built page links.

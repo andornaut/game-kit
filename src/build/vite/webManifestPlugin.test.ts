@@ -7,11 +7,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { contentHash } from "./contentHash.ts";
 import { hashedIconsPlugin } from "./hashedIconsPlugin.ts";
-import {
-  DEFAULT_WEB_MANIFEST_TOKEN,
-  webManifestPlugin,
-  type WebManifestPluginOptions,
-} from "./webManifestPlugin.ts";
+import { DEFAULT_WEB_MANIFEST_TOKEN, webManifestPlugin } from "./webManifestPlugin.ts";
+
+type WebManifestPluginOptions = Parameters<typeof webManifestPlugin>[0];
 
 const TOKEN = '"%INSTALL_DESCRIPTION%"';
 const VALUE = 'Play "offline" $& now';

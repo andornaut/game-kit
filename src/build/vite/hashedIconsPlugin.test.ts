@@ -6,7 +6,9 @@ import { build } from "vite";
 import { describe, expect, it } from "vitest";
 
 import { contentHash } from "./contentHash.ts";
-import { hashedIconsPlugin, type HashedIconsPluginOptions } from "./hashedIconsPlugin.ts";
+import { hashedIconsPlugin } from "./hashedIconsPlugin.ts";
+
+type HashedIconsPluginOptions = Parameters<typeof hashedIconsPlugin>[0];
 
 const INDEX = `<!doctype html>
 <html><head><link rel="icon" href="/icons/a.png"><link rel="manifest" href="/app.webmanifest">

@@ -4,6 +4,15 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Build implementation types in 0.157.0
+
+Derive a plugin's options from `Parameters<typeof plugin>[0]` using the
+generated stylesheet, hashed icons, public files, security headers or web
+manifest factory you call. Use `NonNullable` for optional options or nested
+fields, such as `scan` on the public files options. Derive the hashed icons
+result and Git source state from the return types of `hashIcons` and
+`gitSourceState`.
+
 ## Hash and motion type names in 0.156.0
 
 Use `ReturnType<typeof fnv1a64Hasher>` for the streaming hasher type and

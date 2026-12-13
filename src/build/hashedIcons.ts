@@ -38,7 +38,7 @@ export function pageIconUrls(html: string): string[] {
   return [...new Set(urls.filter((url) => url !== undefined))];
 }
 
-export interface HashedIcons {
+interface HashedIcons {
   // Each icon's file under its hashed URL.
   readonly files: ReadonlyMap<string, Uint8Array>;
   // The icons no text names, which a game lists by mistake.

@@ -6,7 +6,9 @@ import { build, type Plugin } from "vite";
 import { describe, expect, it } from "vitest";
 
 import { rootRelativeUrls } from "../precacheList.ts";
-import { publicFilesPlugin, type PublicFilesPluginOptions } from "./publicFilesPlugin.ts";
+import { publicFilesPlugin } from "./publicFilesPlugin.ts";
+
+type PublicFilesPluginOptions = NonNullable<Parameters<typeof publicFilesPlugin>[0]>;
 
 const INDEX = `<!doctype html>
 <html><head><link rel="stylesheet" href="/site.css"></head>

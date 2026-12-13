@@ -4,14 +4,14 @@ import { mapLimit, READ_LIMIT } from "../../mapLimit.ts";
 import { quotedRootRelativeUrls } from "../precacheList.ts";
 
 // Which shipped files name public files, and how to read the URLs they name.
-export interface PublicFilesScan {
+interface PublicFilesScan {
   // The output and public file names whose text is read, e.g. /\.(?:css|html)$/.
   readonly files: RegExp;
   // The root-relative URLs a file's text names. Each is read without its query or fragment.
   readonly urls: (text: string) => readonly string[];
 }
 
-export interface PublicFilesPluginOptions {
+interface PublicFilesPluginOptions {
   // Root-relative URLs of public files the build ships though no shipped file names them, such
   // as /favicon.ico, which browsers request without a link. The build fails for one the public
   // directory lacks.

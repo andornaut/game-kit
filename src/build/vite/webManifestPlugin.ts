@@ -6,7 +6,7 @@ import type { Plugin } from "vite";
 // replaces.
 export const DEFAULT_WEB_MANIFEST_TOKEN = '"%HOME_DESCRIPTION%"';
 
-export interface WebManifestPluginOptions {
+interface WebManifestPluginOptions {
   // The quoted JSON string literal the manifest holds in place of the value, quotes included.
   // DEFAULT_WEB_MANIFEST_TOKEN when unset.
   readonly token?: string;
