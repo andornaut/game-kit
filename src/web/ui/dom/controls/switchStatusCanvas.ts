@@ -60,7 +60,17 @@ export function switchStatusCanvas(
   state: HTMLElement,
 ) {
   const document = row.ownerDocument;
-  const view = document.defaultView!;
+  const view = document.defaultView;
+  // The Canvas must follow layout and state changes. Keep the native word if it cannot.
+  if (
+    view === null ||
+    typeof view.ResizeObserver !== "function" ||
+    typeof view.MutationObserver !== "function" ||
+    typeof view.requestAnimationFrame !== "function" ||
+    typeof view.cancelAnimationFrame !== "function"
+  ) {
+    return { dispose() {}, refresh: () => false, schedule() {} };
+  }
   const colours = view.matchMedia?.("(forced-colors: active)");
   const fonts = document.fonts;
   const canvas = document.createElement("canvas");

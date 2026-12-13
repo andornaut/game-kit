@@ -556,6 +556,31 @@ describe("one-action rows and press dips", () => {
   });
 });
 
+describe("Canvas switch status", () => {
+  it("keeps native status when layout cannot be observed", () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+    try {
+      const row = createFormRow(document, {
+        getAction: () => null,
+        getState: () => ({ checked: true, value: "On" }),
+        label: "Sound",
+        rule,
+        switch: true,
+        switchStatusCanvas: { trackPaintEnd: () => 16 },
+      });
+      document.body.append(row.element);
+      row.refresh();
+      expect(row.refreshSwitchStatusCanvas?.()).toBe(false);
+      expect(row.state.textContent).toBe("On");
+      expect(row.element.getAttribute("aria-checked")).toBe("true");
+      expect(row.element.querySelector("canvas")).toBeNull();
+      row.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("a switch glyph", () => {
   it("draws the kit glyph's off and on parts in the switch track", () => {
     const glyph = createSwitchGlyph(document);
