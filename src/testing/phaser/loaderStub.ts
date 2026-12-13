@@ -57,7 +57,7 @@ export const PHASER_EVENTS = {
 
 // A queued file as the loader stub makes it: the parts of Phaser's File that watchLoader reads.
 // A test may queue another object with these parts, such as one of Phaser's own File classes.
-export interface StubFile {
+interface StubFile {
   config: unknown;
   key: string;
   linkFile: StubFile | null;
@@ -71,7 +71,7 @@ export interface StubFile {
 // Phaser's LoaderPlugin as watchLoader drives it: an emitter of PHASER_EVENTS.Loader.Events with
 // its queue, totals, base URL, path, prefix and XHR settings, and the single-file methods. The
 // driving methods below play a run as Phaser's loader would.
-export interface LoaderStub extends StubEmitter {
+interface LoaderStub extends StubEmitter {
   baseURL: string;
   // The files queued and not yet settled.
   readonly list: Set<StubFile>;

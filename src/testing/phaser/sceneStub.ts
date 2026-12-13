@@ -22,18 +22,16 @@ import type {
 import { LOADER_CONFIG } from "../../load/index.ts";
 import { emitter, type StubEmitter } from "./emitter.ts";
 
-export type { StubEmitter } from "./emitter.ts";
-
 // A test framework's spy factory, such as vitest's vi.fn or jest's jest.fn: it returns a function
 // that records its calls and runs impl when given, returning undefined otherwise. Read a member's
 // calls through the framework's own typing, for example vi.mocked(stub.scene.start).mock.calls.
-export type Spy = (impl?: (...args: never[]) => unknown) => (...args: never[]) => unknown;
+type Spy = (impl?: (...args: never[]) => unknown) => (...args: never[]) => unknown;
 
 // The part of a Phaser cache the stub implements.
-export type StubCache = Pick<Cache.BaseCache, "add" | "exists" | "get" | "remove">;
+type StubCache = Pick<Cache.BaseCache, "add" | "exists" | "get" | "remove">;
 
 // A camera: at the given bounds, scrolled to 0, 0, visible and with no effect running.
-export type StubCamera = Pick<
+type StubCamera = Pick<
   Cameras.Scene2D.Camera,
   | "height"
   | "ignore"
@@ -55,7 +53,7 @@ export type StubCamera = Pick<
 
 // A texture as a test seeds it into textures.list: any of Texture's members, with methods that
 // may return anything and arrays of partial elements.
-export type StubTexture = {
+type StubTexture = {
   [K in keyof Textures.Texture]?: Textures.Texture[K] extends (...args: infer A) => unknown
     ? (...args: A) => unknown
     : Textures.Texture[K] extends readonly (infer E)[]
@@ -66,7 +64,7 @@ export type StubTexture = {
 // The Game Object every add and make factory returns, whatever its kind: an emitter whose
 // setters record their values and return it. destroy marks it inactive, emits "destroy",
 // removes its listeners and takes it off the display list.
-export interface StubGameObject extends StubEmitter {
+interface StubGameObject extends StubEmitter {
   active: boolean;
   alpha: number;
   depth: number;
@@ -145,7 +143,7 @@ export interface StubGameObject extends StubEmitter {
 
 // The members of a Scene the stub provides. Methods are spies typed with Phaser's signatures;
 // the objects they return are StubGameObject, StubCamera or the shapes described below.
-export interface SceneStub {
+interface SceneStub {
   // Each factory returns a StubGameObject at the given position, with the texture and frame,
   // font and text, size or children it was given, and puts it on children.list. A container
   // takes its children off the display list, as Phaser does.
@@ -254,7 +252,7 @@ export interface SceneStub {
   tweens: Pick<Tweens.TweenManager, "add">;
 }
 
-export interface SceneStubOptions {
+interface SceneStubOptions {
   // anims.exists answers true for every key.
   anyAnimation?: boolean;
   // textures.exists answers true for every key.
@@ -278,7 +276,7 @@ type Merged<Own, Override> = Override extends (...args: never[]) => unknown
         : Override;
 
 // A SceneStub with overrides' members merged into or replacing its own, and added.
-export type SceneStubWith<Overrides extends object> = {
+type SceneStubWith<Overrides extends object> = {
   [K in keyof SceneStub | keyof Overrides]: K extends keyof Overrides
     ? K extends keyof SceneStub
       ? Merged<SceneStub[K], Overrides[K]>

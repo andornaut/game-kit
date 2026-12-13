@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Timer } from "../../clock/timer.ts";
 import { createProgressState, type ProgressSnapshot } from "../../progressState.ts";
-import { loaderStub, PHASER_EVENTS, type StubFile } from "../../testing/phaser/loaderStub.ts";
+import { loaderStub, PHASER_EVENTS } from "../../testing/phaser/loaderStub.ts";
 import { sceneStub } from "../../testing/phaser/sceneStub.ts";
 import { LOADER_CONFIG, RETRY_ROUNDS_MS } from "../loaderConfig.ts";
 import { type LoadFailure, watchLoader } from "./watchLoader.ts";
@@ -18,6 +18,7 @@ vi.mock("phaser", async () => (await import("../../testing/phaser/loaderStub.ts"
 // methods do.
 const phaserRequire = createRequire(import.meta.url);
 const phaserRoot = dirname(phaserRequire.resolve("phaser/package.json"));
+type StubFile = ReturnType<ReturnType<typeof loaderStub>["file"]>;
 type MultiFileClass = new (loader: object, type: string, key: string, files: StubFile[]) => object;
 const MultiFile = phaserRequire(join(phaserRoot, "src/loader/MultiFile.js")) as MultiFileClass;
 

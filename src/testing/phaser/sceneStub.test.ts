@@ -1,13 +1,12 @@
 import type { Cameras, GameObjects, Loader, Scene, Scenes } from "phaser";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  type SceneStub,
-  sceneStub,
-  type Spy,
-  type StubGameObject,
-  type StubTexture,
-} from "./sceneStub.ts";
+import { sceneStub } from "./sceneStub.ts";
+
+type SceneStub = ReturnType<typeof sceneStub>;
+type Spy = Parameters<typeof sceneStub>[0];
+type StubGameObject = SceneStub["children"]["list"][number];
+type StubTexture = SceneStub["textures"]["list"][string];
 
 // The stub is built from types alone: a runtime Phaser import fails the module's load.
 vi.mock("phaser", () => {

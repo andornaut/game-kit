@@ -11,6 +11,19 @@ Remove named imports of `StorageFailures` from `test/storageFixture` and
 For an explicit shape, use `NonNullable<Parameters<typeof storageFixture>[0]>`
 or `NonNullable<Parameters<typeof failingLocalStorage>[0]>`.
 
+## Phaser fixture types after 0.176.1
+
+Remove named type imports from `test/phaser/sceneStub` and
+`test/phaser/loaderStub` and let the fixture calls infer their shapes. For
+explicit scene annotations, use `ReturnType<typeof sceneStub>` or
+`ReturnType<typeof sceneStub<Overrides>>`. Read the spy and options types
+from parameters 0 and 2, using `NonNullable` for the options when required.
+Derive member types from the scene result, such as
+`ReturnType<typeof sceneStub>["children"]["list"][number]`.
+
+Use `ReturnType<typeof loaderStub>` for the loader and
+`ReturnType<ReturnType<typeof loaderStub>["file"]>` for its file record.
+
 ## FPS counter copy after 0.175.0
 
 Import `FPS_COUNTER_TEXT` from `runtime/ui/fpsCounter`. Keep importing
