@@ -33,7 +33,8 @@ const markup = (...elements: Element[]) =>
 const OPT_IN_RULES = new RegExp(
   String.raw`[^{}]*(projected|data-ui-form-(action|press-dip|spacing|dividers|icon-text-gap)` +
     String.raw`|ui-switch-glyph|data-ui-switch-state|ui-form-row-note-line|ui-form-heading` +
-    String.raw`|data-ui-form-switch-canvas|ui-form-switch-status-canvas|data-ui-form-status-painted|data-ui-form-track-painted)` +
+    String.raw`|data-ui-form-switch-canvas|ui-form-switch-status-canvas|data-ui-form-status-painted` +
+    String.raw`|data-ui-form-track-painted)` +
     String.raw`[^{}]*\{[^{}]*\}`,
   "g",
 );
