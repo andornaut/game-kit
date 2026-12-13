@@ -4,6 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Pager and layout type names
+
+Use `Parameters<PagerView["arrange"]>[0]` for pager arrangement options.
+Use `LayoutComponentPorts<Schema>[Key]` for a component port in a layout schema.
+
 ## Close press colours in 0.151.0
 
 Replace `buttonFocusFace` and `buttonFocusText` with `buttonPressedFace` and

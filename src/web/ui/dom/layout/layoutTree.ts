@@ -20,7 +20,7 @@ export interface LayoutPart<Props, Slot extends string> {
   dispose(): void;
 }
 
-export interface LayoutComponentPort<Props, Slot extends string> {
+interface LayoutComponentPort<Props, Slot extends string> {
   readonly slots: readonly Slot[];
   create(props: Props): LayoutPart<Props, Slot>;
 }

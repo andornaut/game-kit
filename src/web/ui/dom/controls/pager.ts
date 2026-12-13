@@ -65,7 +65,7 @@ export interface PagerOptions {
   readonly className?: string;
 }
 
-export interface PagerArrangeContext {
+interface PagerArrangeContext {
   readonly width: number;
   readonly gap?: ActionGapSelection;
   readonly press?: ActionPress;
