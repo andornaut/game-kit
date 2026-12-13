@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Map initializers in 0.169.0
+## Map initializers after 0.169.0
 
 `getOrInsertComputed(key, create, store)` passes the key to `create` on a miss.
 Zero-parameter arrow callbacks still work. If an existing initializer observes
