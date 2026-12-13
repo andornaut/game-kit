@@ -36,11 +36,15 @@ import {
   validateBuildPointer,
 } from "../../buildManifest.ts";
 import { CI_COMMIT_VARIABLE } from "../../buildVersion.ts";
-import { deferredBundleFiles, staticBundleDependencies } from "../../precacheList.ts";
+import {
+  bundleRoots,
+  dynamicOnlyBundleFiles,
+  staticBundleDependencies,
+} from "../../precacheGraph.ts";
 import { gitBuildMetadata, gitHead } from "../gitHead.ts";
 import { archiveFiles } from "./buildArchiveFiles.ts";
 import { assertClassicWorker } from "./classicWorker.ts";
-import { bundleRoots, precachePlugin, type PrecachePluginOptions } from "./precachePlugin.ts";
+import { precachePlugin, type PrecachePluginOptions } from "./precachePlugin.ts";
 
 const POLICY: CachePolicy = {
   cacheNamePrefix: "game-",
@@ -222,7 +226,7 @@ async function precache({
 
 describe("bundleRoots", () => {
   it("roots every entry, page and file a page links, without query or fragment", () => {
-    const bundle: Parameters<typeof bundleRoots>[0] = {
+    const bundle: Parameters<typeof bundleRoots>[1] = {
       "assets/backdrop.png": { source: new Uint8Array([1]), type: "asset" },
       "assets/game.js": { type: "chunk" },
       "assets/home.js": { isEntry: true, type: "chunk" },
@@ -243,7 +247,7 @@ describe("bundleRoots", () => {
       },
     };
     const before = structuredClone(bundle);
-    const roots = bundleRoots(bundle);
+    const roots = bundleRoots((bytes) => new TextDecoder().decode(bytes), bundle);
     expect(roots).toEqual([
       "assets/home.js",
       "assets/linked.js",
@@ -254,12 +258,14 @@ describe("bundleRoots", () => {
     ]);
     // A page-linked stylesheet's url() files stay direct.
     expect(staticBundleDependencies(bundle, roots)).toContain("assets/backdrop.png");
-    expect(deferredBundleFiles(bundle, roots)).toEqual(["assets/game.js"]);
+    expect(
+      dynamicOnlyBundleFiles(new Set(staticBundleDependencies(bundle, roots)), bundle, roots),
+    ).toEqual(["assets/game.js"]);
     expect(bundle).toEqual(before);
   });
 
   it("defers a stylesheet only a dynamic import reaches with its url() files", () => {
-    const bundle: Parameters<typeof bundleRoots>[0] = {
+    const bundle: Parameters<typeof bundleRoots>[1] = {
       "art/shared.png": { source: "s", type: "asset" },
       "art/x.png": { source: "x", type: "asset" },
       "assets/boot.css": { source: "a{background:url(/art/shared.png)}", type: "asset" },
@@ -282,7 +288,7 @@ describe("bundleRoots", () => {
         type: "asset",
       },
     };
-    const roots = bundleRoots(bundle);
+    const roots = bundleRoots((bytes) => new TextDecoder().decode(bytes), bundle);
     expect(roots).toEqual(["assets/play.js", "play/index.html"]);
     expect(staticBundleDependencies(bundle, roots)).toEqual([
       "art/shared.png",
@@ -290,11 +296,9 @@ describe("bundleRoots", () => {
       "assets/play.js",
       "play/index.html",
     ]);
-    expect(deferredBundleFiles(bundle, roots)).toEqual([
-      "art/x.png",
-      "assets/game.css",
-      "assets/game.js",
-    ]);
+    expect(
+      dynamicOnlyBundleFiles(new Set(staticBundleDependencies(bundle, roots)), bundle, roots),
+    ).toEqual(["art/x.png", "assets/game.css", "assets/game.js"]);
   });
 });
 

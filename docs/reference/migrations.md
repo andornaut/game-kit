@@ -11,6 +11,14 @@ Zero-parameter arrow callbacks still work. If an existing initializer observes
 optional or default parameters, rest parameters or `arguments`, wrap it in
 `() => create()` to keep calling it with no arguments.
 
+## Precache graph helpers after 0.169.0
+
+Remove imports of `bundleRoots`, `staticBundleDependencies` and
+`deferredBundleFiles`. Replace preliminary precache hooks with the
+[classification callbacks](#precache-classification-in-01680) introduced in
+0.168.0. `bundleDependencies` remains available for independent walks with
+caller-selected roots.
+
 ## Build implementation exports in 0.169.0
 
 Use `contentHash(bytes)` for the eight-character build hash. `HASH_LENGTH`

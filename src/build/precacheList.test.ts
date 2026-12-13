@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import type { CachePolicy } from "../web/pwa/cachePolicy.ts";
+import { dynamicOnlyBundleFiles, staticBundleDependencies } from "./precacheGraph.ts";
 import {
   bundleDependencies,
   type BundleFile,
-  deferredBundleFiles,
   precacheFingerprint,
   quotedRootRelativeUrls,
   rootRelativeUrls,
-  staticBundleDependencies,
   webManifestIconUrls,
 } from "./precacheList.ts";
+
+function deferred(bundle: Readonly<Record<string, BundleFile>>, roots: readonly string[]) {
+  return dynamicOnlyBundleFiles(new Set(staticBundleDependencies(bundle, roots)), bundle, roots);
+}
 
 describe("rootRelativeUrls", () => {
   it.each<[string, string, string[]]>([
@@ -144,7 +147,7 @@ describe("stylesheet url() links", () => {
       "assets/main.css",
       "assets/main.js",
     ]);
-    expect(deferredBundleFiles(bundle, ["assets/main.js"])).toEqual([
+    expect(deferred(bundle, ["assets/main.js"])).toEqual([
       "art/b.png",
       "art/ü.png",
       "assets/lazy.css",
@@ -154,7 +157,7 @@ describe("stylesheet url() links", () => {
   });
 });
 
-describe("deferredBundleFiles", () => {
+describe("dynamicOnlyBundleFiles", () => {
   const bundle: Record<string, BundleFile> = {
     "assets/game.js": { imports: ["assets/shared.js", "assets/world.js"], type: "chunk" },
     "assets/linked-lazy.js": { type: "chunk" },
@@ -174,18 +177,18 @@ describe("deferredBundleFiles", () => {
 
   it("finds what the roots reach only through a dynamic import", () => {
     const before = structuredClone(bundle);
-    expect(deferredBundleFiles(bundle, ["assets/linked-lazy.js", "assets/play.js"])).toEqual([
+    expect(deferred(bundle, ["assets/linked-lazy.js", "assets/play.js"])).toEqual([
       "assets/game.js",
       "assets/world.js",
       "assets/world.png",
     ]);
-    expect(deferredBundleFiles(bundle, ["assets/play.js"])).toEqual([
+    expect(deferred(bundle, ["assets/play.js"])).toEqual([
       "assets/game.js",
       "assets/linked-lazy.js",
       "assets/world.js",
       "assets/world.png",
     ]);
-    expect(deferredBundleFiles(bundle, ["assets/game.js"])).toEqual([]);
+    expect(deferred(bundle, ["assets/game.js"])).toEqual([]);
     expect(bundle).toEqual(before);
   });
 });

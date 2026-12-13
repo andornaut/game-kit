@@ -28,12 +28,12 @@ import { isBuildId } from "../../buildVersion.ts";
 import {
   bundleDependencies,
   type BundleFile,
-  deferredBundleFiles,
-  precacheFingerprint,
+  bundleRoots,
+  dynamicOnlyBundleFiles,
   rootRelativeUrls,
   staticBundleDependencies,
-  webManifestIconUrls,
-} from "../../precacheList.ts";
+} from "../../precacheGraph.ts";
+import { precacheFingerprint, webManifestIconUrls } from "../../precacheList.ts";
 import { contentHash } from "../contentHash.ts";
 import { gitBuildMetadata } from "../gitHead.ts";
 import { archiveGroup, deterministicGzip, sha256Hex } from "./buildArchiveFiles.ts";
@@ -82,7 +82,7 @@ export interface PrecachePluginOptions {
   ) => string;
   // Install from the prebuilt groups and omit selected logical URLs from the loose output: each
   // listed URL archiveOnly selects and, with deferDynamicImports, each listed bundle file the
-  // site reaches only through a dynamic import (deferredBundleFiles from bundleRoots). Needs at
+  // site reaches only through a dynamic import from the install roots. Needs at
   // least one of the two.
   readonly groupedFirstInstall?: {
     readonly archiveOnly?: (
@@ -118,55 +118,15 @@ export interface PrecachePluginOptions {
   serviceWorkerFileName?: string;
 }
 
-// A build output file as bundleRoots reads it: a chunk, which may be an entry, or an asset with
-// its source. A Rollup or Vite output bundle's files fit as they are.
-interface BundleOutputFile extends BundleFile {
-  isEntry?: boolean;
-}
-
-// The roots of the bundle files a built site loads before any dynamic import runs: every entry
-// chunk, every HTML page, and each bundle file a page names by a root-relative URL
-// (rootRelativeUrls, without its query or fragment), sorted. A URL the bundle does not hold, such
-// as a route or a public file copied later, is left out. staticBundleDependencies from these roots
-// adds what the entries import and the url() files of each stylesheet a page links or a
-// statically reached chunk imports; a stylesheet only a dynamic import reaches is deferred with
-// its url() files (deferredBundleFiles).
-export function bundleRoots(bundle: Readonly<Record<string, BundleOutputFile>>): string[] {
-  const decoder = new TextDecoder();
-  const roots = new Set<string>();
-  for (const [fileName, file] of Object.entries(bundle)) {
-    if (file.type === "chunk") {
-      if (file.isEntry === true) {
-        roots.add(fileName);
-      }
-      continue;
-    }
-    if (!fileName.endsWith(".html")) {
-      continue;
-    }
-    roots.add(fileName);
-    const { source = "" } = file;
-    const text = typeof source === "string" ? source : decoder.decode(source);
-    for (const url of rootRelativeUrls(text)) {
-      const linked = url.slice(1).split(/[?#]/, 1)[0] ?? "";
-      if (Object.hasOwn(bundle, linked)) {
-        roots.add(linked);
-      }
-    }
-  }
-  return [...roots].sort();
-}
-
 // Capture the plain graph at entry to the final handler, before discovery and pruning.
 function classifyBundle(
-  bundle: Readonly<Record<string, BundleOutputFile>>,
+  decode: (bytes: Uint8Array) => string,
+  bundle: Parameters<typeof bundleRoots>[1],
 ): PrecacheClassification {
-  const roots = bundleRoots(bundle);
+  const roots = bundleRoots(decode, bundle);
   const direct = new Set(staticBundleDependencies(bundle, roots));
   const dynamicOnly = new Set(
-    bundleDependencies(bundle, roots)
-      .filter((fileName) => !direct.has(fileName))
-      .map((fileName) => `/${fileName}`),
+    dynamicOnlyBundleFiles(direct, bundle, roots).map((fileName) => `/${fileName}`),
   );
   const emittedOutsideStaticClosure = new Set(
     Object.keys(bundle)
@@ -429,10 +389,12 @@ export function precachePlugin({
     enforce: "post",
     generateBundle: {
       async handler(_options, bundle) {
-        const classification = updateGroup === undefined ? undefined : classifyBundle(bundle);
+        const decoder = new TextDecoder();
+        const decode = (bytes: Uint8Array) => decoder.decode(bytes);
+        const classification =
+          updateGroup === undefined ? undefined : classifyBundle(decode, bundle);
         const { publicDir } = this.environment.config;
         const encoder = new TextEncoder();
-        const decoder = new TextDecoder();
         const bundleBytes = (url: string): Uint8Array | undefined => {
           const file = bundle[url.slice(1)];
           if (file === undefined) {
@@ -575,14 +537,19 @@ export function precachePlugin({
           );
           // The static closure of every entry and page link, with the url() files of the
           // stylesheets it holds. Lazy imports, and stylesheets only they reach, are excluded.
-          const files = bundle as Readonly<Record<string, BundleOutputFile>>;
-          const roots = [...bundleRoots(files), ...[...directUrls].map((url) => url.slice(1))];
-          for (const fileName of staticBundleDependencies(files, roots)) {
+          const roots = [
+            ...bundleRoots(decode, bundle),
+            ...[...directUrls].map((url) => url.slice(1)),
+          ];
+          const directFiles = new Set(staticBundleDependencies(bundle, roots));
+          for (const fileName of directFiles) {
             directUrls.add(cacheKeyFor(`/${fileName}`));
           }
           const deferredUrls = new Set(
             groupedFirstInstall.deferDynamicImports === true
-              ? deferredBundleFiles(files, roots).map((fileName) => cacheKeyFor(`/${fileName}`))
+              ? dynamicOnlyBundleFiles(directFiles, bundle, roots).map((fileName) =>
+                  cacheKeyFor(`/${fileName}`),
+                )
               : [],
           );
 

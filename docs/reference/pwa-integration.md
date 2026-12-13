@@ -133,7 +133,7 @@ The patterns match no other Kit URL and none of `/assets/*`, `/play/*` or `/*.fn
 
 `precachePlugin`'s `publicFiles(directory)` returns the public files the page loads at runtime, by root-relative URL, so a game deletes its own plugin that reads and emits them. `directory.read(url)` reads one public file and `directory.files("/art")` lists every file under a directory. The plugin writes each into the output and precaches it with `hashedFiles`' URLs, which then name only build output. `build/publicFilesPlugin`'s `publicFilesPlugin({ always, scan })` ships only the public files the output names, plus `always`, in place of Vite's whole copy, and fails the build for a missing `always` file or a missing file a page or stylesheet names. List it after `hashedIconsPlugin` and `webManifestPlugin` and before `precachePlugin`. See [public files](../design/build.md#public-files).
 
-A game's own build steps can select output files with `build/precacheList`. `bundleDependencies(bundle, roots)` follows static and dynamic imports, imported CSS, imported assets and stylesheet `url()` links from caller-chosen roots. `staticBundleDependencies(bundle, roots)` follows the same edges except dynamic imports, so a stylesheet only a lazy chunk imports and its `url()` files are left out, without changing the bundle. See [dependency closure](../design/build.md#dependency-closure).
+Use the classification context in `precachePlugin` for group and archive policy. For independent build steps with caller-selected roots, `build/precacheList` still provides `bundleDependencies(bundle, roots)` and the `BundleFile` type. See [precache classification](../design/build.md#precache-classification).
 
 ## Platform Back and confirmed exit
 
@@ -325,7 +325,7 @@ recovery apply to complete archives.
 ## Grouped updates
 
 `precachePlugin({ updateGroup, ...options })` assigns each discovered file to
-one group. `updateGroup(url)` returns a stable group name for the canonical
+one group. `updateGroup(classification, url)` returns a stable group name for the canonical
 request URL. Keep frequently changed files separate from stable assets. Each
 group has its own SHA-256 and is capped at 24 MiB, including its index.
 
@@ -342,11 +342,11 @@ Grouped staging requires a controller that supports group archives.
 
 Set `groupedFirstInstall` with `updateGroup` to use the same prebuilt group
 archives for first install and updates. It selects the emitted members that
-only need to be served inside the installed game with `archiveOnly(url)`, a
+only need to be served inside the installed game with `archiveOnly(classification, url)`, a
 predicate the game supplies, `deferDynamicImports: true`, or both.
 `deferDynamicImports` selects every listed bundle file the site reaches only
 through a dynamic import, such as the game a page imports after its install
-([deferred bundle files](../design/build.md#dependency-closure)). These members
+([deferred bundle files](../design/build.md#precache-classification)). These members
 stay in the build manifest and group archives. Keep bootstrap resources and
 anything the site serves directly out of the predicate; the build fails for a
 selected file that an entry, page or stylesheet loads directly. Keep selected

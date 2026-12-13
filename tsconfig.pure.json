@@ -17,6 +17,7 @@
     "src/build/hashedIcons.ts",
     "src/build/mapBounded.ts",
     "src/build/phaserBuild.ts",
+    "src/build/precacheGraph.ts",
     "src/build/precacheList.ts",
     "src/build/securityHeaders.ts",
     "src/clock/fixedStep.ts",
