@@ -102,9 +102,9 @@ export function tagMs(tags: ReadonlyMap<string, readonly AnimationFrame[]>, tag:
 
 // What a run of frames does after its last frame ends: start again, keep showing the last frame,
 // or show nothing.
-export type FrameRepeat = "end" | "hold" | "loop";
+type FrameRepeat = "end" | "hold" | "loop";
 
-export interface FrameAtOptions<Repeat extends FrameRepeat = FrameRepeat> {
+interface FrameAtOptions<Repeat extends FrameRepeat = FrameRepeat> {
   readonly repeat: Repeat;
 }
 

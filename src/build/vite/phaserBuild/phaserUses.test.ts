@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { PhaserBuild } from "../../phaserBuild.ts";
-import { flagBlocks, phaserBuildProblems, phaserUses } from "./phaserUses.ts";
+import { phaserBuildProblems } from "./phaserUses.ts";
+import { flagBlocks, phaserUses } from "./phaserUseScan.ts";
 
 describe("phaserUses", () => {
   const names: Parameters<typeof phaserUses>[0] = {

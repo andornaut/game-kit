@@ -4,6 +4,17 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Phaser analyzer and animation types after 0.171.0
+
+Use `phaserBuildProblems` and `shippedModules` from `build/phaserUses` for
+reduced Phaser build checks. The named `flagBlocks` and `phaserUses` parsers
+are internal.
+
+Remove named type imports of `SheetAnimationOptions`, `FrameAtOptions` and
+`FrameRepeat`. Inline animation options are still inferred from
+`createSheetAnimations` and `frameAtMs`. The `frameAtMs` overloads and all
+option and return shapes are unchanged.
+
 ## Save count validation in 0.171.0
 
 Use `isNonnegativeSafeInteger` from `runtime/json` for nonnegative

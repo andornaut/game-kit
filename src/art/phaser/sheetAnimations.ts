@@ -3,7 +3,7 @@ import type { Animations } from "phaser";
 
 import { animationKey, type AsepriteSheet, sheetTags, tagMs, tagRepeat } from "../index.ts";
 
-export interface SheetAnimationOptions {
+interface SheetAnimationOptions {
   // The texture whose frames the sheet names. Each animation's key is
   // animationKey(textureKey, tag).
   readonly textureKey: string;
