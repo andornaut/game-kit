@@ -40,7 +40,11 @@ Version 0.47.0 introduced canonical imports using `@andornaut/game-kit/runtime/.
 | `build/`   | Build configuration, asset processing, generated metadata and plugins                                           | May import runtime and build modules          |
 | `test/`    | The shared testing APIs                                                                                         | Only test code may import these APIs          |
 
-For the retired aliases, use `runtime/<legacy-path>` except for the build and test mappings below and `web/build/buildLabel`, whose canonical path is `runtime/web/buildLabel`. The source layout and environmental constraints remain separate from these consumer namespaces.
+For a legacy module still exported under `runtime/`, use `runtime/<legacy-path>`.
+The build and test mappings below are exceptions. The canonical path for
+`web/build/buildLabel` is `runtime/web/buildLabel`. Check the installed
+`package.json` export map and the [migration notes](../reference/migrations.md)
+for modules retired since this namespace change.
 
 | Canonical build path          | Retired compatibility path               |
 | ----------------------------- | ---------------------------------------- |

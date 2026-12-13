@@ -107,7 +107,18 @@ For opted-in controls, use `[data-ui-pressed]` in the skin and scope any native 
 
 Keep the existing scope and readiness notifications. Call the hold binding's `cancel()` and the foreground binding's `refresh()` when application-owned scope or readiness changes outside the routers. Call the view's `refresh()` after a control's action or availability changes, and `dispose()` before removing it. A control that becomes unready or changes identity loses its cue without acquiring one for the new action. Registered foreground surfaces also clear covered keys on registration and removal.
 
-Keep the game's skin, size tokens, placement, labels and navigation callbacks in the caller. `appearance.layout: "caller"` keeps existing geometry. Native disabled controls, focusable unavailable controls with a reason, selected styling, toggle semantics and momentary press feedback remain distinct. Use separate native form and continuous input paths for submit, steering, drag, sliders and editing.
+Keep the game's skin, size tokens, labels and navigation callbacks in the caller.
+Managed layout centres a content slot inside the padded face. Use the
+[button frame helpers](integration-contracts.md#display-and-controls) to account for
+skin insets and rendered borders. Use `appearance.layout: "caller"` when a
+control needs independently snapped or authored positions, such as a bitmap
+key numeral and label with separate ink anchors. The standard button retains
+native activation and focus and can drive the shared press feedback.
+
+Native disabled controls, focusable unavailable controls with a reason,
+selected styling, toggle semantics and momentary press feedback remain distinct.
+Use separate native form and continuous input paths for submit, steering, drag,
+sliders and editing.
 
 **Refused.** Return `{ kind: "refused" }` as the availability from `getState` for an option the player can reach but not take, such as a choice card they cannot afford. The button stays enabled, focusable and in the Tab order, with no description or reason, and is `aria-disabled="true"`, which the kit sets on every refresh while the state holds. Style it on `[aria-disabled="true"]`. Pointer refusal and unavailable set the same attribute, and the kit's theme, frame and HUD disc stylesheets already draw it as disabled. Enter, Space and pointer presses and holds under a current action play `refusal`, a `ButtonRefusal`. With `{ cue, reducedMotion }`, the button calls `refuse` from `refusalCue` and leaves a cue already playing there to finish. With `{ refuse, reducedMotion }`, it calls the game's `refuse(reducedMotion, control)` in its place, with `reducedMotion()` read at that refusal and the refused button, as the pager's `refusal` does (`PagerRefusal` is `ButtonRefusal`). `refuseButton(refusal, control)` plays a refusal the same way on any control. `ButtonRefusal<Control>` takes the refused element's type, `HTMLButtonElement` by default. Without `refusal` a refused press does nothing. Keyboard focus keeps its ring on the refused button. Form rows and HUD discs take the same state and option. Pointer refusal, unavailable and every other state are unchanged.
 

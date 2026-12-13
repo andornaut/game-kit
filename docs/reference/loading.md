@@ -8,9 +8,31 @@ See the [progress and loader contracts](integration-contracts.md#loading-and-pro
 
 ## Required loading failures
 
-`load/loadingAttempts` exports `createLoadingAttempts({ load, onState, onReady? })`. It starts one required-file attempt, coalesces concurrent calls, and retries only after an explicit `retry()` from failed state. `load(attempt)` owns required-file classification and the existing single foreground progress handle. `attempt.isCurrent()` guards stale asynchronous bar updates. Optional placeholders remain caller-owned. Dispose the controller with its loading flow. Register caller-owned abort/partial-instance/listener cleanup with `attempt.onCancel(cleanup)`. Failed or disposed attempts cancel before another retry. Success commits ownership to the caller rather than destroying the live game. The pure controller owns no browser AbortController.
+`runtime/load/loadingAttempts` exports `createLoadingAttempts({ load, onState, onReady? })`. Call `start()` once. The controller marks the attempt loading synchronously, then invokes `onState` and `load` in a microtask. Disposal before that microtask prevents `load` from running. Concurrent calls share the in-flight promise. After it settles, `retry()` starts a new attempt only from failed state.
 
-For page-lifetime required sets, `createRequiredLoading(initialResources)` observes structural providers with `status()` and failed-only `retry()`. Register a late provider with `observe(resource)` and call `invalidate()` after provider status changes. `subscribe(listener)` reports immediately and returns an unsubscribe function. `wait(ready)` registers a one-shot continuation and returns its unregister function. Readiness is rechecked between callbacks, so one callback can add another required set before the next continuation. Ready state is not terminal for this page-lifetime registry. Explicit retry is singleflight, preserves successful providers and waits for the active attempt to settle. A throwing `status()` counts as failed. One that throws while `retry()` starts rejects that retry with its error and ends the attempt. Dispose subscriptions, registry and view with the page lifecycle. Provider I/O and successful resources remain caller-owned.
+`load(attempt)` owns required-file classification and foreground progress. Use `attempt.isCurrent()` to guard stale progress updates and `attempt.onCancel(cleanup)` to register aborts, partial-instance teardown, and listener removal. Failure or disposal runs those hooks. Success discards them and transfers ownership of the live resources to the caller.
+
+For page-lifetime required sets, `createRequiredLoading(initialResources)`
+observes providers with `status()` and `retry()`. Register late providers with
+`observe(resource)` and call `invalidate()` after provider status changes.
+`subscribe(listener)` reports immediately and returns an unsubscribe function.
+`wait(ready)` registers a one-shot continuation and returns its unregister
+function. Readiness is rechecked between callbacks, so one callback can add
+another required set before the next continuation.
+
+The registry snapshots failed providers when a retry starts and rechecks each
+before calling it. Overlapping calls share the active promise. A provider
+observed mid-retry participates in readiness immediately. Its retry callback
+can run on a subsequent explicit retry after the active promise settles.
+A throwing `status()` counts as failed. One that throws when retry starts
+rejects that retry and ends the attempt.
+
+Choose one provider per independently tracked resource, or use an aggregate
+provider when a group owns its own failure and retry policy. An aggregate can
+report a group failure while a sibling is loading. Separate leases expose each
+sibling's loading state to the registry and can keep Retry busy longer. Dispose
+subscriptions, registry, and view with the page lifecycle. Provider I/O and
+successful resources remain caller-owned.
 
 Use `required.observe(requiredAttempt({}, attempts))` from `runtime/load/loadingAttempts` to register an existing controller. Keep the returned release function. The adapter reads the current state on each status check. Idle and active attempts report loading, failures report failed and successful attempts report ready. A disposed attempt stays loading unless you pass `disposed: "ready"`.
 

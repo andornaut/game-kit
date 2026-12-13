@@ -78,7 +78,12 @@ Chibi and Archie use an ungrouped precache. Defects 1, 7 and 10 (group store and
 
 **Pinned manifest (decided).** Each install reads `build.json` once and pins that manifest. If a file's bytes stop matching it, or the file is gone (404 or 410), because the game redeployed mid-install, the installer re-reads `build.json` and restarts on the new manifest, reusing every verified entry by hash, so only changed files are fetched again. The document that started the install came from the old build, so once the new build is active it reloads once into it rather than play (at most once per build, carried in `sessionStorage`). The page takes its document's build to be the first `build.json` it read. Game deploys are unchanged.
 
-**Progress.** One determinate value in [0, 1]. Total = bytes to fetch + bytes of boot files read afterwards (all sizes are in the manifest). The installer reports received bytes; the Phaser loader reports settled files as their bytes; the record write is the last 1%. The document the first install reloads into reports the carried value as soon as `run()` restores it. No valueless phases.
+**Progress.** One determinate value in [0, 1]. Manifest byte totals cover
+download and boot files. The installer reports received bytes, and the Phaser
+loader reports the bytes of settled boot files. The active-record write
+contributes 1%. The write can finish before boot, and progress reaches 100%
+once both are complete. After the first install reloads, `run()` restores and
+reports the carried value.
 
 **Verification.** Downloaded files are verified while streaming. Completion checks that every manifest file is present with its matching digest header. `storage.persist()` and `estimate()` run first, failing early on quota.
 
