@@ -58,8 +58,8 @@ styles live directly in `src/web/ui/dom/`. `controls.css` holds button geometry 
 - Kit screens outside the UI layer, the crash screen and the loading failure card, take the text
   roles and colour slots from an ancestor such as the document root, each with its own type and
   colours as the fallback. The crash screen does this in CSS alone, so it needs no game code.
-  Keyboard focus rings the details summary. The details use the panel body's text and face
-  colours together so a theme never draws them in one colour.
+  Idle keyboard focus rings crash actions and the details summary. The details use the panel
+  body's text and face colours together so a theme never draws them in one colour.
 - `.ui-control-row` and `.ui-control-copy` remain for one control beside its copy in flow, with no
   press outsets.
 
@@ -189,6 +189,7 @@ theme slots.
   band's outer units at the disc's edge, which may sit a whole-unit inset inside the edge; nothing
   is painted beyond it, so the disc stays round with clear corners. The icon's ink, less its side
   bearings, centres on the face with the odd unit right and below.
+  The focus outline appears only with idle keyboard focus, including in forced colours.
 - A HUD disc's pressed face may be a horizontal sprite strip that plays once on each press and
   then holds its last frame until release, as a timed press-then-held pose. It is pure CSS over
   the face image, so it changes no geometry, state or input. The disc opts in at creation,
@@ -264,4 +265,4 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0122 | Paint standard controls from owned presses                                          | [gk-0122.md](../work/gk-0122.md) |
 | gk-0123 | Paint semantic foreground presses                                                   | [gk-0123.md](../work/gk-0123.md) |
 | gk-0125 | Hide standard focus rings during presses and pointer input                          | [gk-0125.md](../work/gk-0125.md) |
-| gk-0128 | Hide HUD disc and crash action focus rings during presses and pointer input           | [gk-0128.md](../work/gk-0128.md) |
+| gk-0128 | Hide HUD disc and crash action focus rings during presses and pointer input         | [gk-0128.md](../work/gk-0128.md) |

@@ -109,10 +109,18 @@
   outline: none;
 }
 
+:where(
+  :root[data-ui-pointer-modality],
+  .crash-button:is([data-ui-pressed], :active),
+  .crash-details summary:active
+) {
+  --crash-focus-ring-content: none;
+}
+
 /* The focus ring, outside the host's border, taking no layout space. */
 .crash-button:focus-visible::after,
 .crash-details summary:focus-visible::after {
-  content: "";
+  content: var(--crash-focus-ring-content, "");
   position: absolute;
   inset: calc(-1 * var(--ui-focus-ring-edge-top, var(--ui-focus-ring-edge, 0px)))
     calc(-1 * var(--ui-focus-ring-edge-right, var(--ui-focus-ring-edge, 0px)))
