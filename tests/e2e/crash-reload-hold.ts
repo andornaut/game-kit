@@ -10,6 +10,7 @@ import { createServer } from "vite";
 
 const markup = `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/src/web/crash/dom/crash.css?direct">
   <main id="game"><button id="play">Play</button></main>`;
 
 interface Trace {
@@ -123,6 +124,48 @@ try {
     await session.send("Input.dispatchTouchEvent", { touchPoints: [], type: "touchEnd" });
     await page.waitForTimeout(200);
     assert.equal((await readTrace()).reloads.length, 2, "A tap on Reload did not reload once");
+
+    // A mouse can take over a keyboard-focused native button without moving focus.
+    const appearance = () =>
+      reload.evaluate((button) => {
+        const after = getComputedStyle(button, "::after");
+        const css = getComputedStyle(button);
+        return {
+          active: button.matches(":active"),
+          fill: css.backgroundColor,
+          outline: css.outlineStyle,
+          ring:
+            after.content === "none"
+              ? "none"
+              : after.outlineStyle === "none"
+                ? after.boxShadow
+                : after.outlineColor,
+        };
+      });
+    await page.keyboard.press(
+      (await reload.evaluate((button) => button.matches(":focus"))) ? "ArrowRight" : "Tab",
+    );
+    assert.notEqual((await appearance()).ring, "none");
+    await page.emulateMedia({ forcedColors: "active" });
+    const highlight = await page.evaluate(() => {
+      const sample = document.createElement("span");
+      sample.style.color = "Highlight";
+      document.body.append(sample);
+      const colour = getComputedStyle(sample).color;
+      sample.remove();
+      return colour;
+    });
+    assert.equal((await appearance()).ring, highlight);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    const pressed = await appearance();
+    await page.mouse.up();
+    assert(pressed.active);
+    assert.equal(pressed.ring, "none", "Mouse down must hide the Reload focus ring");
+    assert.equal(pressed.outline, "none");
+    assert.notEqual(pressed.fill, highlight);
+    assert.equal((await appearance()).ring, "none");
+    assert.equal((await readTrace()).reloads.length, 3);
   } finally {
     await browser.close();
   }

@@ -227,7 +227,10 @@ function control(locator: Locator) {
       // The focus ring on the ring host's ::after (a standard button's face, else the element),
       // as its spread shadows or, in forced colours, its outline; else the element's own outline.
       ring: (() => {
-        const after = getComputedStyle(face ?? element, "::after");
+        const after = getComputedStyle(
+          element.matches(".ui-hud-disc") ? element : (face ?? element),
+          "::after",
+        );
         if (after.content === "none" || after.content === "normal") {
           return css.outlineStyle === "none"
             ? "none"
@@ -1665,8 +1668,18 @@ try {
       const { createHudDisc } = (await import(
         discPath
       )) as typeof import("../../src/web/ui/dom/controls/hudDisc.ts");
+      const modalityPath = "/src/web/ui/dom/focusModality.ts";
+      const { trackInputModality } = (await import(
+        modalityPath
+      )) as typeof import("../../src/web/ui/dom/focusModality.ts");
+      trackInputModality(document);
+      let activations = 0;
       const view = createHudDisc(document, {
-        getAction: () => ({ activate: () => {} }),
+        getAction: () => ({
+          activate: () => {
+            view.element.dataset.activations = String(++activations);
+          },
+        }),
         name: "Menu",
         rule: { holdMs: 500, slopPx: 5 },
         size: "disc",
@@ -1701,6 +1714,31 @@ try {
       true,
     );
     assert.deepEqual(await themeDisc(), discIdle);
+    const menu = page.locator("#theme-disc");
+    const menuRing = (await control(menu)).ring;
+    assert.notEqual(menuRing, "none");
+    await page.keyboard.down("Space");
+    await nextPaint(page);
+    const heldMenu = await control(menu);
+    await page.keyboard.up("Space");
+    await nextPaint(page);
+    assert(heldMenu.active);
+    assert.equal(heldMenu.ring, "none", "Held Space must hide the Menu focus ring");
+    assert.equal(await menu.getAttribute("data-activations"), "1");
+    assert((await control(menu)).focusVisible);
+    assert.equal((await control(menu)).ring, menuRing);
+    await page.emulateMedia({ forcedColors: "active" });
+    assert.equal(
+      (await control(menu)).ring,
+      `outline 4px ${await systemColour(page, "Highlight")}`,
+    );
+    await menu.hover();
+    await page.mouse.down();
+    assert.equal((await control(menu)).ring, "none");
+    await page.mouse.up();
+    assert.equal((await control(menu)).ring, "none");
+    assert.equal(await menu.getAttribute("data-activations"), "2");
+    await page.emulateMedia({ forcedColors: "none" });
     assert.deepEqual(await themeDisc("press"), { ...discIdle, ink: "rgb(100, 110, 120)" });
     await themeDisc("release");
     assert.deepEqual(await themeDisc("disable"), { ...discIdle, ink: "rgb(9, 9, 9)" });
