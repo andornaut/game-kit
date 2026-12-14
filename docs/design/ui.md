@@ -264,3 +264,4 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0122 | Paint standard controls from owned presses                                          | [gk-0122.md](../work/gk-0122.md) |
 | gk-0123 | Paint semantic foreground presses                                                   | [gk-0123.md](../work/gk-0123.md) |
 | gk-0125 | Hide standard focus rings during presses and pointer input                          | [gk-0125.md](../work/gk-0125.md) |
+| gk-0128 | Hide HUD disc and crash action focus rings during presses and pointer input           | [gk-0128.md](../work/gk-0128.md) |
