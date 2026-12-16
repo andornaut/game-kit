@@ -4,10 +4,19 @@
 [![Latest release](https://img.shields.io/github/v/release/andornaut/game-kit)](https://github.com/andornaut/game-kit/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Game-independent TypeScript mechanisms, Phaser adapters and website infrastructure. Games supply
-content, strings, palettes, dimensions, schemas, tuning, policies and lifecycle. Parent projects
-own their asset tooling and wire `runtime/web/*` modules into their pages and `build/*` modules
-into their Vite configuration.
+Game Kit provides shared TypeScript runtime, UI, input, layout and offline web
+features, with Phaser adapters and Vite build tools. Games supply their own
+content, assets, tuning and lifecycle.
+
+## Get started
+
+Use Node.js 24.21.0 or later. Choose a GitHub release, install its compiled
+archive URL with `npm install` and commit the updated lockfile. Import the
+public subpaths you need.
+
+```ts
+import { seededRandom } from "@andornaut/game-kit/runtime/random";
+```
 
 - [Install and import](https://github.com/andornaut/game-kit/blob/main/docs/guides/using-game-kit.md)
 - [Documentation](https://github.com/andornaut/game-kit/blob/main/docs/README.md)
