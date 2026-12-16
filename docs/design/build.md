@@ -311,3 +311,4 @@ its build start sets, while `?raw` imports keep their text.
 | gk-0015 | Emit a self-contained classic service worker   | [gk-0015.md](../work/gk-0015.md) |
 | gk-0027 | Cap GameKit containers at 4 GiB                | [gk-0027.md](../work/gk-0027.md) |
 | gk-0130 | Retire temporary release-proof cache snapshots | [gk-0130.md](../work/gk-0130.md) |
+| gk-0131 | Update the local ShellCheck image pin          | [gk-0131.md](../work/gk-0131.md) |
