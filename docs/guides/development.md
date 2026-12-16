@@ -149,6 +149,13 @@ node scripts/check-release-consumers.ts \
 
 The proof installs the exact artifact into immutable Archie and Chibi snapshots, offline. It checks the installed bytes, lockfile integrity, kit imports, and Vite and Vitest configuration, then runs each game's `typecheck` and `test:game-kit` scripts. A missing script fails proof. Use populated read-only offline caches for both games. The receipt records the scope as `archie-chibi-proof`. The tarball's own exports, native imports and declarations are checked by the gate on the same bytes.
 
+Keep caller-created cache snapshots and copied build output under the proof
+transaction. Register cleanup before creating them, using `finally` in the
+launcher or an exit hook for a one-off check. On success or failure, preserve
+the compact receipt and remove scratch. If a retry is already assigned, record
+its owner and remove the retained inputs when that retry ends. Persistent npm
+cache volumes belong to their existing owners.
+
 A single-game proof uses only that game's repository, revision and cache.
 
 ```bash
