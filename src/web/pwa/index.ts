@@ -104,8 +104,4 @@ export {
   settledPins,
 } from "./routerRules.ts";
 export { UPDATE_OFFER_TEXT, type UpdateOfferText } from "./updateOfferText.ts";
-export {
-  validateVerifiedJsonBodies,
-  verifiedJsonAliasCachePrefix,
-  type VerifiedJsonBody,
-} from "./verifiedJsonBody.ts";
+export { validateVerifiedJsonBodies, type VerifiedJsonBody } from "./verifiedJsonBody.ts";

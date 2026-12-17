@@ -4,6 +4,33 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Form row gap and API names in 0.180.0
+
+- Remove `gap` from `FormRowLayout`. Set the row gap with
+  `spacing: { pairGap, rowGap }` (`FormRowSpacing`, preferred values
+  `FORM_ROW_SPACING`). Without `spacing`, rows sit
+  `ACTION_GAPS.standard.stack` apart. `spacing.pairGap` also replaces
+  `value.gap` and sets the label-to-note gap, so a list moving from `gap` to
+  `spacing` passes its old `value.gap` as `pairGap`. A layout that already sets
+  `spacing` only drops `gap`, which `spacing.rowGap` already overrode. In
+  Archie, `src/home/settings.ts` deletes `gap: SEPARATOR_BAND` from
+  `SWITCH_ROWS`, `gap: 0` and its comment from `settingsFormRows`, and the
+  now unused `SEPARATOR_BAND` import; the placed geometry is unchanged.
+- Call `formRowsGeometry(context, layout)`: the context (`width`, `rows`,
+  `origin`, `project`, `artPixel`) now comes first.
+- Import `readDrawnFrameTurn(document)` from
+  `runtime/web/view/dom/frameAxes` for the turn `<body>` is drawn at, in place
+  of that module's `readFrameTurn`. `readFrameTurn(root)` from
+  `runtime/web/view/dom/watchFrameTurn`, the turn the watcher marked, keeps its
+  name.
+- Import `mountGraphicsStatus`, `readGraphicsStatus`,
+  `GRAPHICS_STATUS_CLASSES` and their types from
+  `runtime/web/view/dom/graphicsStatus`. `runtime/web/view/graphicsStatus` is
+  no longer exported.
+- Call `precacheFingerprint(policy, contentHashes, byteSizes?)` without a
+  fourth argument. The build-side `verifiedJsonBodies` fingerprint input is
+  gone; installed manifests that list `verifiedJsonBodies` remain readable.
+
 ## Layout and input type names in 0.179.0
 
 Use the supported types or function results below for explicit annotations.

@@ -18,7 +18,7 @@ export interface FrameAxes {
 // stylesheet and 0 otherwise. The computed style is read rather than watchFrameTurn's mark on
 // <html>, since the stylesheet turns the frame before any script runs and whether or not a game
 // watches the turn.
-export function readFrameTurn(document: Document): FrameTurn {
+export function readDrawnFrameTurn(document: Document): FrameTurn {
   const { body, defaultView } = document;
   const transform = defaultView?.getComputedStyle(body).transform ?? "none";
   const matrix = /^matrix\(([^)]*)\)$/.exec(transform);
@@ -36,7 +36,7 @@ export function readFrameAxes(document: Document): FrameAxes {
   const box = document.body.getBoundingClientRect();
   return {
     frame: { height: box.height, width: box.width, x: box.left, y: box.top },
-    turn: readFrameTurn(document),
+    turn: readDrawnFrameTurn(document),
   };
 }
 

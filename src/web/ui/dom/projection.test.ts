@@ -503,7 +503,7 @@ describe("a placed list with art pixels, gaps, a one-action row and a press dip"
     const { x, y } = project;
     // Settings: rows a separator and its clearance apart, a switch that dips, a volume slider
     // and the Install row, whose sole action's press is the whole row.
-    const rows = createFormRows(document, { ...LIST, gap: 17 });
+    const rows = createFormRows(document, { ...LIST, spacing: { pairGap: 4, rowGap: 17 } });
     const sound = createFormRow(document, {
       getAction: () => null,
       getState: () => ({ checked: true, value: "On" }),
@@ -663,10 +663,10 @@ describe("a placed list with per-row heights", () => {
     const rows = createFormRows(document, {
       align: "start",
       columnGap: 4,
-      gap: 17,
       height: 82,
       icon: { offset: 9, size: 16, slot: 16 },
       padding: { bottom: 0, left: 6, right: 8, top: 0 },
+      spacing: { pairGap: 8, rowGap: 17 },
       switch: { height: 16, width: 32 },
       value: { gap: 8, offset: 9, state: "center", track: 46 },
     });

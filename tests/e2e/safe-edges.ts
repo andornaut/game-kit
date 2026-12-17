@@ -40,7 +40,7 @@ const server = await createServer({
 const measure = (page: Page) =>
   page.evaluate(async () => {
     const axesPath = "/src/web/view/dom/frameAxes.ts";
-    const { followFrameInsets, readFrameInsets, readFrameTurn } = (await import(
+    const { followFrameInsets, readDrawnFrameTurn, readFrameInsets } = (await import(
       axesPath
     )) as typeof import("../../src/web/view/dom/frameAxes.ts");
     const barPath = "/src/web/progress/dom/topProgressBar.ts";
@@ -80,7 +80,7 @@ const measure = (page: Page) =>
         top: px(probe.paddingTop),
       },
       readInsets: readFrameInsets(document),
-      turn: readFrameTurn(document),
+      turn: readDrawnFrameTurn(document),
     };
     bar.dispose();
     return result;

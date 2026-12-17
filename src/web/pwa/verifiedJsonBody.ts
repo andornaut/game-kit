@@ -61,14 +61,3 @@ export function validateVerifiedJsonBodies(
     })
     .sort((a, b) => (a.sha256 < b.sha256 ? -1 : a.sha256 > b.sha256 ? 1 : 0));
 }
-
-// Separate from every cache scanned by the legacy policy prefix. Never silently fall back.
-export function verifiedJsonAliasCachePrefix(context: {
-  readonly cacheNamePrefix: string;
-}): string {
-  const prefix = `!game-kit-json-data-v1:${encodeURIComponent(context.cacheNamePrefix)}:`;
-  if (prefix.startsWith(context.cacheNamePrefix)) {
-    throw new RangeError("Verified JSON alias cache collides with the legacy cache prefix");
-  }
-  return prefix;
-}

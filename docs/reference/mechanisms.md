@@ -111,9 +111,9 @@ device pixel edge where `(origin + v) * devicePixelRatio` is whole. An axis the 
 the page's counts from the box's opposite page edge, negated. Pass it as `runtime/ui/nineSlice`
 `deviceGrid`'s `origin`, or snap an offset directly, such as an icon's top at the label's ink:
 `Math.floor((origin.y + top) * r) / r - origin.y` with `r = renderScale(Infinity,
-devicePixelRatio)` and `origin = frameGridOrigin(readFrameTurn(document),
+devicePixelRatio)` and `origin = frameGridOrigin(readDrawnFrameTurn(document),
 row.getBoundingClientRect())`.
-`runtime/web/view/dom/frameAxes` applies it to the DOM. `readFrameTurn(document)` is the turn
+`runtime/web/view/dom/frameAxes` applies it to the DOM. `readDrawnFrameTurn(document)` is the turn
 `<body>` is drawn at, read from its computed transform, so it holds before `watchFrameTurn` marks
 `<html>` and in a game that does not watch the turn. `readFrameAxes(document)` takes the turn and
 `<body>`'s drawn box once per measurement pass, and `frameBox(axes, element)` is the element's

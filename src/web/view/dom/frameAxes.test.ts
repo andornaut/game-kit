@@ -6,9 +6,9 @@ import { FRAME_TURN_ATTRIBUTE } from "../index.ts";
 import {
   followFrameInsets,
   frameBox,
+  readDrawnFrameTurn,
   readFrameAxes,
   readFrameInsets,
-  readFrameTurn,
 } from "./frameAxes.ts";
 
 // The computed transforms Chromium gives <body> under frameTurnLandscapeGame.css on a 390x844
@@ -45,15 +45,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("readFrameTurn", () => {
+describe("readDrawnFrameTurn", () => {
   it.each<FrameTurn>([0, 90, -90])("reads <body>'s drawn turn %i", (turn) => {
     turnBody(turn);
-    expect(readFrameTurn(document)).toBe(turn);
+    expect(readDrawnFrameTurn(document)).toBe(turn);
   });
 
   it("takes a transform without a turn as unturned", () => {
     document.body.style.transform = "translateX(10px)";
-    expect(readFrameTurn(document)).toBe(0);
+    expect(readDrawnFrameTurn(document)).toBe(0);
   });
 });
 

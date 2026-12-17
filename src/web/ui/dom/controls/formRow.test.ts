@@ -133,7 +133,6 @@ describe("createFormRows", () => {
   it("shares caller-supplied spacing across text and state in flow and projected rows", () => {
     const layout = {
       columnGap: 4,
-      gap: 8,
       height: 48,
       spacing: { ...FORM_ROW_SPACING, dividerThickness: 1 },
       switch: { height: 16, width: 24 },
@@ -149,7 +148,7 @@ describe("createFormRows", () => {
         rule,
         switch: true,
       });
-    // In flow the list publishes both gaps, even when old callers supply legacy lengths.
+    // In flow the list publishes both gaps, even beside a value.gap.
     expect(rows.element.style.getPropertyValue("--ui-form-rows-gap")).toBe("25");
     expect(rows.element.style.getPropertyValue("--ui-form-label-gap")).toBe("8");
     expect(rows.element.style.getPropertyValue("--ui-form-value-gap")).toBe("8");

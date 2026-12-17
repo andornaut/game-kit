@@ -246,16 +246,17 @@ describe("unprojected callers", () => {
     expect(digest(state)).toBe("c302a8e5895ec0b99300c0644920327704ed6840025deda99ae29ce259adcc5c");
   });
 
-  it("place a list without per-row heights as 0.90.0 did", () => {
-    // Archie's grid at 390x844@3 with its 0.90.0 options: art pixels, gaps and a press dip.
+  it("place a list without per-row heights as 0.90.0 did, with spacing for the retired gap", () => {
+    // Archie's grid at 390x844@3 with its 0.90.0 options, its row gap and switch-to-word gap as
+    // spacing: art pixels, gaps and a press dip.
     const grid = (edge: number) => Math.round((edge * 3.25) / 3) * 3;
     const rows = createFormRows(document, {
       align: "start",
       columnGap: 4,
-      gap: 17,
       height: 82,
       icon: { offset: 9, size: 16, slot: 16 },
       padding: { bottom: 0, left: 6, right: 8, top: 0 },
+      spacing: { pairGap: 8, rowGap: 17 },
       switch: { height: 16, width: 32 },
       value: { gap: 8, offset: 9, state: "center", track: 46 },
     });
@@ -295,7 +296,7 @@ describe("unprojected callers", () => {
     );
     const state = markup(rows.element) + JSON.stringify(placed);
     rows.element.remove();
-    expect(digest(state)).toBe("a5e7284d4c0751be1ee6828926288bf716d8b64d666c8c0dc5945b53cf19a8af");
+    expect(digest(state)).toBe("52c848aa7ae6250e5da8cb398b6cca83667d042a38d2c335ee6a56f5837ddff7");
   });
 
   it("keep rows without an action as 0.90.0 did beside a one-action row", () => {

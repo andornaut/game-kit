@@ -127,7 +127,7 @@ function archieGrid(scale: { dpr: number; origin: { x: number; y: number }; unit
 
 describe("formRowsGeometry", () => {
   it("places each part as formRow.css lays it out, the odd unit right and below", () => {
-    const { list, rows } = formRowsGeometry(LIST, ROWS);
+    const { list, rows } = formRowsGeometry(ROWS, LIST);
     expect(list).toEqual({ height: 48 + 8 + 48 + 8 + 56, width: 344, x: 8, y: 103 });
     const [toggle, plain, slider] = rows;
     expect(toggle).toEqual({
@@ -157,6 +157,7 @@ describe("formRowsGeometry", () => {
 
   it("aligns to the start at the offsets and centres a switch with the odd unit right", () => {
     const [row] = formRowsGeometry(
+      { ...ROWS, rows: [{ switch: true }] },
       {
         ...LIST,
         align: "start",
@@ -164,7 +165,6 @@ describe("formRowsGeometry", () => {
         padding: { bottom: 2, left: 8, right: 8, top: 5 },
         value: { gap: 4, height: 30, offset: 6, track: 41 },
       },
-      { ...ROWS, rows: [{ switch: true }] },
     ).rows;
     expect(row?.content).toEqual({ height: 41, width: 328, x: 16, y: 108 });
     expect(row?.icon).toEqual({ height: 15, width: 15, x: 20, y: 111 });
@@ -179,39 +179,45 @@ describe("formRowsGeometry", () => {
       padding: { bottom: 2, left: 8, right: 8, top: 5 },
       value: { gap: 4, height: 30, offset: 6, track: 41 },
     };
-    const [plain, own] = formRowsGeometry(layout, {
-      ...ROWS,
-      rows: [{ switch: true }, { switch: true, valueOffset: 2 }],
-    }).rows;
+    const [plain, own] = formRowsGeometry(
+      {
+        ...ROWS,
+        rows: [{ switch: true }, { switch: true, valueOffset: 2 }],
+      },
+      layout,
+    ).rows;
     expect(own!.stack.y - own!.line.y).toBe(2);
     expect(plain!.stack.y - plain!.line.y).toBe(6);
     expect(own!.switch!.y).toBe(own!.stack.y);
     expect(() =>
-      formRowsGeometry({ ...layout, align: "center" }, { ...ROWS, rows: [{ valueOffset: 2 }] }),
+      formRowsGeometry({ ...ROWS, rows: [{ valueOffset: 2 }] }, { ...layout, align: "center" }),
     ).toThrow(RangeError);
-    expect(() => formRowsGeometry(layout, { ...ROWS, rows: [{ valueOffset: 1.5 }] })).toThrow(
+    expect(() => formRowsGeometry({ ...ROWS, rows: [{ valueOffset: 1.5 }] }, layout)).toThrow(
       RangeError,
     );
   });
 
   it("refuses a list it cannot place", () => {
     const value = { bearing: 1, gap: 4, state: "end" } as const;
-    expect(() => formRowsGeometry({ ...LIST, value }, ROWS)).toThrow(RangeError);
-    expect(() => formRowsGeometry(LIST, { ...ROWS, width: 60 })).toThrow(RangeError);
-    expect(() => formRowsGeometry(LIST, { ...ROWS, rows: [{ height: 47.5 }] })).toThrow(RangeError);
+    expect(() => formRowsGeometry(ROWS, { ...LIST, value })).toThrow(RangeError);
+    expect(() => formRowsGeometry({ ...ROWS, width: 60 }, LIST)).toThrow(RangeError);
+    expect(() => formRowsGeometry({ ...ROWS, rows: [{ height: 47.5 }] }, LIST)).toThrow(RangeError);
     expect(() =>
-      formRowsGeometry({ ...LIST, padding: { bottom: 30, left: 0, right: 0, top: 30 } }, ROWS),
+      formRowsGeometry(ROWS, { ...LIST, padding: { bottom: 30, left: 0, right: 0, top: 30 } }),
     ).toThrow(RangeError);
     const noSwitch = { columnGap: 4, height: 48, value: { track: 40 } };
-    expect(() => formRowsGeometry(noSwitch, ROWS)).toThrow(RangeError);
+    expect(() => formRowsGeometry(ROWS, noSwitch)).toThrow(RangeError);
     expect(() =>
-      formRowsGeometry(LIST, {
-        ...ROWS,
-        rows: [{ lane: { height: 16, inset: { left: 400 }, line: 20 } }],
-      }),
+      formRowsGeometry(
+        {
+          ...ROWS,
+          rows: [{ lane: { height: 16, inset: { left: 400 }, line: 20 } }],
+        },
+        LIST,
+      ),
     ).toThrow(RangeError);
     expect(() =>
-      formRowsGeometry(LIST, { ...ROWS, project: { x: (edge) => edge + 0.5, y: (edge) => edge } }),
+      formRowsGeometry({ ...ROWS, project: { x: (edge) => edge + 0.5, y: (edge) => edge } }, LIST),
     ).toThrow(RangeError);
   });
 
@@ -222,8 +228,8 @@ describe("formRowsGeometry", () => {
     { dpr: 2.625, origin: { x: 41.3, y: 0.7 }, unit: 1.17 },
   ])("lands every part on Archie's device grid at $unit units and DPR $dpr", (scale) => {
     const { gridRect, project } = archieGrid(scale);
-    const units = formRowsGeometry(LIST, ROWS);
-    const placed = formRowsGeometry(LIST, { ...ROWS, project });
+    const units = formRowsGeometry(ROWS, LIST);
+    const placed = formRowsGeometry({ ...ROWS, project }, LIST);
     expect(placed.list).toEqual(gridRect(units.list));
     placed.rows.forEach((row, i) => {
       for (const [part, rect] of Object.entries(row)) {
@@ -248,8 +254,8 @@ const VIEWPORTS = [
 
 describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
   it("moves only the text edge when the icon gap changes", () => {
-    const before = formRowsGeometry(LIST, ROWS);
-    const after = formRowsGeometry({ ...LIST, iconTextGap: FORM_ROW_ICON_TEXT_GAP }, ROWS);
+    const before = formRowsGeometry(ROWS, LIST);
+    const after = formRowsGeometry(ROWS, { ...LIST, iconTextGap: FORM_ROW_ICON_TEXT_GAP });
     const iconless = {
       columnGap: LIST.columnGap,
       height: LIST.height,
@@ -264,15 +270,15 @@ describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
       expect(row.value).toEqual(original.value);
       expect(row.lane).toEqual(original.lane);
     }
-    expect(formRowsGeometry({ ...iconless, iconTextGap: FORM_ROW_ICON_TEXT_GAP }, ROWS)).toEqual(
-      formRowsGeometry(iconless, ROWS),
+    expect(formRowsGeometry(ROWS, { ...iconless, iconTextGap: FORM_ROW_ICON_TEXT_GAP })).toEqual(
+      formRowsGeometry(ROWS, iconless),
     );
   });
 
   it("separates painted field groups while retaining overlap between their hit boxes", () => {
     const layout = { ...LIST, spacing: { dividerThickness: 1, pairGap: 6, rowGap: 25 } };
     const rows = [{ painted: { bottom: 21, top: 2 } }, { painted: { bottom: 46, top: 17 } }];
-    const { list, rows: placed } = formRowsGeometry(layout, { rows, width: 280 });
+    const { list, rows: placed } = formRowsGeometry({ rows, width: 280 }, layout);
     expect(placed.map(({ row }) => [row.y, row.height])).toEqual([
       [0, 48],
       [29, 48],
@@ -282,61 +288,73 @@ describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
     expect(placed[0]!.dividerBefore).toBeUndefined();
     expect(placed[1]!.dividerBefore).toEqual({ height: 1, width: 264, x: 8, y: 33 });
     const project = { x: (value: number) => value * 2, y: (value: number) => value * 2 };
-    const scaled = formRowsGeometry(layout, { project, rows, width: 280 });
+    const scaled = formRowsGeometry({ project, rows, width: 280 }, layout);
     expect(scaled.rows[1]!.dividerBefore).toEqual({ height: 2, width: 528, x: 16, y: 66 });
   });
 
-  it("spaces rows by the list's gap and each row's own, none above the first", () => {
+  it("spaces rows by the list's row gap and each row's own, none above the first", () => {
     // Archie's Settings: a separator and its clearance between rows, 17 in all.
-    const settings = formRowsGeometry({ ...LIST, gap: 17 }, ROWS);
+    const settings = formRowsGeometry(ROWS, { ...LIST, spacing: { pairGap: 4, rowGap: 17 } });
     expect(settings.rows.map((row) => row.row.y)).toEqual([103, 168, 233]);
     expect(settings.list.height).toBe(48 + 17 + 48 + 17 + 56);
     // Archie's Cheats: switches touch, other rows the stacked gap apart.
-    const cheats = formRowsGeometry(LIST, {
-      ...ROWS,
-      rows: [{ gap: 30, switch: true }, { gap: 0, switch: true }, {}],
-    });
+    const cheats = formRowsGeometry(
+      {
+        ...ROWS,
+        rows: [{ gap: 30, switch: true }, { gap: 0, switch: true }, {}],
+      },
+      LIST,
+    );
     expect(cheats.rows.map((row) => row.row.y)).toEqual([103, 151, 207]);
-    expect(formRowPresentation({ ...LIST, gap: 17 }).properties["--ui-form-rows-gap"]).toBe(17);
-    expect(() => formRowPresentation({ ...LIST, gap: 1.5 })).toThrow(RangeError);
-    expect(() => formRowsGeometry(LIST, { ...ROWS, rows: [{ gap: -1 }] })).toThrow(RangeError);
+    expect(
+      formRowPresentation({ ...LIST, spacing: { pairGap: 4, rowGap: 17 } }).properties[
+        "--ui-form-rows-gap"
+      ],
+    ).toBe(17);
+    expect(() => formRowPresentation({ ...LIST, spacing: { pairGap: 4, rowGap: 1.5 } })).toThrow(
+      RangeError,
+    );
+    expect(() => formRowsGeometry({ ...ROWS, rows: [{ gap: -1 }] }, LIST)).toThrow(RangeError);
   });
 
   it("centres a one-action row's face in the whole row, the odd unit right and below", () => {
     // Archie's Install: a 48 row whose sole action is a 145x33 face.
-    const { rows } = formRowsGeometry(LIST, {
-      ...ROWS,
-      rows: [{ action: { height: 33, width: 145 } }],
-    });
+    const { rows } = formRowsGeometry(
+      {
+        ...ROWS,
+        rows: [{ action: { height: 33, width: 145 } }],
+      },
+      LIST,
+    );
     expect(rows[0]!.face).toEqual({ height: 33, width: 145, x: 8 + 99, y: 103 + 7 });
     expect(rows[0]!.row).toEqual({ height: 48, width: 344, x: 8, y: 103 });
     // Padding does not move the face: centred in the 344x48 row, not the 330x40 content.
     const padded = formRowsGeometry(
-      { ...LIST, padding: { bottom: 3, left: 6, right: 8, top: 5 } },
       {
         ...ROWS,
         rows: [{ action: { height: 33, width: 145 } }, { action: { height: 44, width: 344 } }],
       },
+      { ...LIST, padding: { bottom: 3, left: 6, right: 8, top: 5 } },
     ).rows;
     expect(padded[0]!.content).toEqual({ height: 40, width: 330, x: 14, y: 108 });
     expect(padded[0]!.face).toEqual({ height: 33, width: 145, x: 8 + 99, y: 103 + 7 });
     expect(padded[1]!.face).toEqual({ height: 44, width: 344, x: 8, y: 159 + 2 });
     expect(() =>
-      formRowsGeometry(LIST, { ...ROWS, rows: [{ action: { height: 49, width: 10 } }] }),
+      formRowsGeometry({ ...ROWS, rows: [{ action: { height: 49, width: 10 } }] }, LIST),
     ).toThrow(RangeError);
     expect(() =>
-      formRowsGeometry(LIST, { ...ROWS, rows: [{ action: { height: 10, width: 345 } }] }),
+      formRowsGeometry({ ...ROWS, rows: [{ action: { height: 10, width: 345 } }] }, LIST),
     ).toThrow(RangeError);
   });
 
   it("dips a row by its press dip, projected from its top or in whole art pixels", () => {
     const { art, project } = archieViewport(390, 3);
     const context = { ...ROWS, project, rows: [{ pressDip: 1, switch: true }, {}] };
-    const edges = formRowsGeometry(LIST, context).rows;
+    const edges = formRowsGeometry(context, LIST).rows;
     expect(edges[0]!.pressDip).toBe(project.y(104) - project.y(103));
     expect(edges[1]!.pressDip).toBeUndefined();
-    expect(formRowsGeometry(LIST, { ...context, artPixel: art }).rows[0]!.pressDip).toBe(3);
-    expect(() => formRowsGeometry(LIST, { ...ROWS, rows: [{ pressDip: 0.5 }] })).toThrow(
+    expect(formRowsGeometry({ ...context, artPixel: art }, LIST).rows[0]!.pressDip).toBe(3);
+    expect(() => formRowsGeometry({ ...ROWS, rows: [{ pressDip: 0.5 }] }, LIST)).toThrow(
       RangeError,
     );
   });
@@ -345,8 +363,8 @@ describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
     "keeps the icon and switch at their art size at $width x $height @ $dpr",
     ({ dpr, width }) => {
       const { art, project } = archieViewport(width, dpr);
-      const units = formRowsGeometry(LIST, ROWS).rows[0]!;
-      const placed = formRowsGeometry(LIST, { ...ROWS, artPixel: art, project }).rows[0]!;
+      const units = formRowsGeometry(ROWS, LIST).rows[0]!;
+      const placed = formRowsGeometry({ ...ROWS, artPixel: art, project }, LIST).rows[0]!;
       const corner = (rect: Rect) => ({ x: project.x(rect.x), y: project.y(rect.y) });
       expect(placed.icon).toEqual({ ...corner(units.icon!), height: 16 * art, width: 16 * art });
       expect(placed.switch).toEqual({
@@ -355,10 +373,10 @@ describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
         width: 32 * art,
       });
       // Boxes stay on their projected edges.
-      const edges = formRowsGeometry(LIST, { ...ROWS, project }).rows[0]!;
+      const edges = formRowsGeometry({ ...ROWS, project }, LIST).rows[0]!;
       expect(placed.row).toEqual(edges.row);
       expect(placed.value).toEqual(edges.value);
-      expect(() => formRowsGeometry(LIST, { ...ROWS, artPixel: 0, project })).toThrow(RangeError);
+      expect(() => formRowsGeometry({ ...ROWS, artPixel: 0, project }, LIST)).toThrow(RangeError);
     },
   );
 
@@ -368,8 +386,14 @@ describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
     // Six switch rows 17 apart, as on Archie's Settings page; snapping each edge stretches them.
     const rows = Array.from({ length: 6 }, () => ({ switch: true }));
     const context = { ...ROWS, rows };
-    const locked = formRowsGeometry({ ...LIST, gap: 17 }, { ...context, artPixel: art, project });
-    const snapped = formRowsGeometry({ ...LIST, gap: 17 }, { ...context, project });
+    const locked = formRowsGeometry(
+      { ...context, artPixel: art, project },
+      { ...LIST, spacing: { pairGap: 4, rowGap: 17 } },
+    );
+    const snapped = formRowsGeometry(
+      { ...context, project },
+      { ...LIST, spacing: { pairGap: 4, rowGap: 17 } },
+    );
     for (const row of locked.rows) {
       expect([row.icon!.width, row.icon!.height]).toEqual([48, 48]);
       expect([row.switch!.width, row.switch!.height]).toEqual([96, 48]);
@@ -387,10 +411,10 @@ describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
 const ARCHIE_SETTINGS: FormRowLayout = {
   align: "start",
   columnGap: 4,
-  gap: 17,
   height: 82,
   icon: { offset: 9, size: 16, slot: 16 },
   padding: { bottom: 0, left: 6, right: 8, top: 0 },
+  spacing: { pairGap: 8, rowGap: 17 },
   switch: { height: 16, width: 32 },
   value: { gap: 8, offset: 9, state: "center", track: 46 },
 };
@@ -404,30 +428,36 @@ describe("formRowsGeometry per-row heights", () => {
     expect(art).toBe(3);
     const context = { artPixel: art, project, width: 330 };
     // Sound, Music, Effects, Motion, Install and FPS: 82 and 48 tall rows in one list.
-    const one = formRowsGeometry(ARCHIE_SETTINGS, {
-      ...context,
-      origin: { x: 8, y: 103 },
-      rows: [
-        ARCHIE_SWITCH,
-        ARCHIE_SLIDER,
-        ARCHIE_SLIDER,
-        ARCHIE_SWITCH,
-        ARCHIE_INSTALL,
-        { ...ARCHIE_SWITCH, height: 48 },
-      ],
-    });
-    const units = formRowsGeometry(ARCHIE_SETTINGS, {
-      origin: { x: 8, y: 103 },
-      rows: [
-        ARCHIE_SWITCH,
-        ARCHIE_SLIDER,
-        ARCHIE_SLIDER,
-        ARCHIE_SWITCH,
-        ARCHIE_INSTALL,
-        { ...ARCHIE_SWITCH, height: 48 },
-      ],
-      width: 330,
-    });
+    const one = formRowsGeometry(
+      {
+        ...context,
+        origin: { x: 8, y: 103 },
+        rows: [
+          ARCHIE_SWITCH,
+          ARCHIE_SLIDER,
+          ARCHIE_SLIDER,
+          ARCHIE_SWITCH,
+          ARCHIE_INSTALL,
+          { ...ARCHIE_SWITCH, height: 48 },
+        ],
+      },
+      ARCHIE_SETTINGS,
+    );
+    const units = formRowsGeometry(
+      {
+        origin: { x: 8, y: 103 },
+        rows: [
+          ARCHIE_SWITCH,
+          ARCHIE_SLIDER,
+          ARCHIE_SLIDER,
+          ARCHIE_SWITCH,
+          ARCHIE_INSTALL,
+          { ...ARCHIE_SWITCH, height: 48 },
+        ],
+        width: 330,
+      },
+      ARCHIE_SETTINGS,
+    );
     expect(units.rows.map(({ row }) => [row.y, row.height])).toEqual([
       [103, 82],
       [202, 56],
@@ -440,18 +470,21 @@ describe("formRowsGeometry per-row heights", () => {
     // Before per-row heights: [Sound, Music, Effects, Motion] at 82, Install in an unpadded list
     // and FPS at 48, each list at its first row's corner.
     const three = [
-      formRowsGeometry(ARCHIE_SETTINGS, {
-        ...context,
-        origin: { x: 8, y: 103 },
-        rows: [ARCHIE_SWITCH, ARCHIE_SLIDER, ARCHIE_SLIDER, ARCHIE_SWITCH],
-      }),
       formRowsGeometry(
-        { ...ARCHIE_SETTINGS, height: 48, padding: { bottom: 0, left: 0, right: 0, top: 0 } },
-        { ...context, origin: { x: 8, y: 447 }, rows: [{ action: ARCHIE_INSTALL.action }] },
+        {
+          ...context,
+          origin: { x: 8, y: 103 },
+          rows: [ARCHIE_SWITCH, ARCHIE_SLIDER, ARCHIE_SLIDER, ARCHIE_SWITCH],
+        },
+        ARCHIE_SETTINGS,
       ),
       formRowsGeometry(
-        { ...ARCHIE_SETTINGS, height: 48 },
+        { ...context, origin: { x: 8, y: 447 }, rows: [{ action: ARCHIE_INSTALL.action }] },
+        { ...ARCHIE_SETTINGS, height: 48, padding: { bottom: 0, left: 0, right: 0, top: 0 } },
+      ),
+      formRowsGeometry(
         { ...context, origin: { x: 8, y: 512 }, rows: [ARCHIE_SWITCH] },
+        { ...ARCHIE_SETTINGS, height: 48 },
       ),
     ];
     expect(one.rows[4]!.face).toEqual(three[1]!.rows[0]!.face);
@@ -498,12 +531,12 @@ describe("formRowsGeometry per-row heights", () => {
 
   it("refuses a row height that is not a whole unit or too short for the padding", () => {
     const padded = { ...ARCHIE_SETTINGS, padding: { bottom: 3, left: 6, right: 8, top: 2 } };
-    expect(() => formRowsGeometry(padded, { rows: [{ height: 5 }], width: 330 })).not.toThrow();
-    expect(() => formRowsGeometry(padded, { rows: [{ height: 4.5 }], width: 330 })).toThrow(
+    expect(() => formRowsGeometry({ rows: [{ height: 5 }], width: 330 }, padded)).not.toThrow();
+    expect(() => formRowsGeometry({ rows: [{ height: 4.5 }], width: 330 }, padded)).toThrow(
       RangeError,
     );
     expect(() =>
-      formRowsGeometry(padded, { rows: [{ height: 82 }, { height: 4 }], width: 330 }),
+      formRowsGeometry({ rows: [{ height: 82 }, { height: 4 }], width: 330 }, padded),
     ).toThrow(RangeError);
   });
 });
@@ -518,7 +551,7 @@ describe("fitFormRowGap", () => {
     value: { track: 40 },
   };
   const extent = (rows: readonly (typeof ROW)[], gap: number) =>
-    formRowsGeometry({ ...LAYOUT, spacing: { pairGap: 8, rowGap: gap } }, { rows, width: 200 }).list
+    formRowsGeometry({ rows, width: 200 }, { ...LAYOUT, spacing: { pairGap: 8, rowGap: gap } }).list
       .height;
 
   it("keeps the preferred 25 where every stack fits", () => {
@@ -577,8 +610,8 @@ describe("formRowTargets and fitFormRowTargets", () => {
     expect(roomy.fits).toBe(true);
     // formRowsGeometry places the same rows at the same tops.
     const geometry = formRowsGeometry(
-      { columnGap: 0, height: 0, spacing: { pairGap: 0, rowGap: 20 }, value: { track: 10 } },
       { rows: roomy.rows, width: 100 },
+      { columnGap: 0, height: 0, spacing: { pairGap: 0, rowGap: 20 }, value: { track: 10 } },
     );
     expect(geometry.list.height).toBe(roomy.extent);
   });

@@ -13,9 +13,9 @@ import { checkOptionalWholeUnits } from "../wholeUnits.ts";
 // and note, and a trailing value stack (a switch over its state word, or a value). The list is a
 // CSS grid whose columns every row shares, so the value column is as wide as the widest value
 // stack without script measurement, and every label starts at the same x. Rows are the layout's
-// gap apart, the action group's stacked standard gap by default. The game supplies the row's
-// height, padding and column gap, the icon slot, the switch's art-locked size, the state word's
-// placement and its own text; every length is a whole game unit (base px at --ui-unit).
+// spacing.rowGap apart, the action group's stacked standard gap by default. The game supplies the
+// row's height, padding and column gap, the icon slot, the switch's art-locked size, the state
+// word's placement and its own text; every length is a whole game unit (base px at --ui-unit).
 
 // Row content alignment down the row: top-aligned with the given offsets, or centred.
 type FormRowAlign = "center" | "start";
@@ -55,9 +55,8 @@ export interface FormRowLayout {
   // Between label and value, and between the icon slot and label unless overridden.
   readonly columnGap: number;
   readonly iconTextGap?: number;
-  // Between rows; ACTION_GAPS.standard.stack by default.
-  readonly gap?: number;
-  // When supplied, replaces the legacy gap and value.gap for the stack.
+  // The row gap, pair gap and dividers. Without it rows sit ACTION_GAPS.standard.stack apart and
+  // value.gap sets the switch-to-word gap.
   readonly spacing?: FormRowSpacing;
   readonly padding?: FormRowSides;
   readonly align?: FormRowAlign;
@@ -116,7 +115,6 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
   checkOptionalWholeUnits("height", 0, layout.height);
   checkOptionalWholeUnits("columnGap", 0, layout.columnGap);
   checkOptionalWholeUnits("iconTextGap", 0, layout.iconTextGap);
-  checkOptionalWholeUnits("gap", 0, layout.gap);
   checkOptionalWholeUnits("spacing.rowGap", 0, layout.spacing?.rowGap);
   checkOptionalWholeUnits("spacing.pairGap", 0, layout.spacing?.pairGap);
   checkOptionalWholeUnits("spacing.dividerThickness", 1, layout.spacing?.dividerThickness);
@@ -149,7 +147,7 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
     "--ui-form-row-padding-left": padding?.left ?? 0,
     "--ui-form-row-padding-right": padding?.right ?? 0,
     "--ui-form-row-padding-top": padding?.top ?? 0,
-    "--ui-form-rows-gap": layout.spacing?.rowGap ?? layout.gap ?? ACTION_GAPS.standard.stack,
+    "--ui-form-rows-gap": layout.spacing?.rowGap ?? ACTION_GAPS.standard.stack,
     "--ui-form-state-bearing": value?.bearing ?? 0,
     "--ui-form-value-gap": layout.spacing?.pairGap ?? value?.gap ?? 0,
     "--ui-form-value-offset": value?.offset ?? 0,
@@ -187,7 +185,7 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
 // share one list; whether it is a switch row, a slider row's lane (SliderLayout: the first line's
 // height, the gap under it, the lane's height and its insets from the content sides), a
 // one-action row's face size, its press dip, and the gap above it from the previous row (the
-// layout's gap by default; none above the first).
+// layout's row gap by default; none above the first).
 export interface FormRowPaintedBounds {
   // Vertical edges of the painted field group, relative to the top of the hit area.
   readonly top: number;
@@ -255,7 +253,7 @@ export interface FormRowsGeometry {
 }
 
 // Places a list's rows as formRow.css lays them out, for a caller that places every part on its
-// own grid: rows exactly their own heights, each its gap below the one before (the layout's gap
+// own grid: rows exactly their own heights, each its gap below the one before (the layout's row gap
 // by default); the padding, then the icon slot, the label column and the value column, columnGap
 // apart, the value column value.track wide at the content's end. The icon is centred in its slot;
 // down the first line the icon and the value stack are centred, or with align "start" at their
@@ -268,8 +266,8 @@ export interface FormRowsGeometry {
 // projected from the row's top.
 // Throws RangeError on an invalid layout, a list without value.track, or rows that do not fit.
 export function formRowsGeometry(
-  layout: FormRowLayout,
   context: FormRowsContext,
+  layout: FormRowLayout,
 ): FormRowsGeometry {
   formRowPresentation(layout);
   const { artPixel, origin = { x: 0, y: 0 }, rows, width } = context;
@@ -281,7 +279,7 @@ export function formRowsGeometry(
     checkArtPixel(artPixel);
   }
   const { align = "center", columnGap, icon, padding, value } = layout;
-  const listGap = layout.spacing?.rowGap ?? layout.gap ?? ACTION_GAPS.standard.stack;
+  const listGap = layout.spacing?.rowGap ?? ACTION_GAPS.standard.stack;
   const dividerThickness = layout.spacing?.dividerThickness;
   const track = value?.track;
   if (track === undefined) {

@@ -117,7 +117,7 @@ import { renderPolicy } from '@andornaut/game-kit/build/securityHeaders';
 import { rgbBytes } from '@andornaut/game-kit/runtime/colour';
 assert.deepEqual(rgbBytes(0xa319f0), [163, 25, 240]);
 import { readFrameTurn } from '@andornaut/game-kit/runtime/web/view/dom/watchFrameTurn';
-import { mountGraphicsStatus, readGraphicsStatus } from '@andornaut/game-kit/runtime/web/view/graphicsStatus';
+import { mountGraphicsStatus, readGraphicsStatus } from '@andornaut/game-kit/runtime/web/view/dom/graphicsStatus';
 assert.equal(typeof mountGraphicsStatus, 'function');
 assert.deepEqual(readGraphicsStatus(null), { acceleration: 'unknown', api: 'unknown' });
 import { FPS_COUNTER_TEXT } from '@andornaut/game-kit/runtime/ui/fpsCounter';
@@ -153,16 +153,15 @@ const bodyHashes = new Map(verifiedFamily.urls.map((url) => [url,
   createHash('sha256').update(jsonBody).digest('base64url').slice(0, 8)]));
 const bodySizes = new Map(verifiedFamily.urls.map((url) => [url, 2]));
 const bodyPolicy = {cacheNamePrefix:'proof-',hashedAssetPrefix:'/assets/'};
-const legacyFingerprint = precacheFingerprint(bodyPolicy, bodyHashes, bodySizes);
-assert.equal(precacheFingerprint(bodyPolicy, bodyHashes, bodySizes, undefined), legacyFingerprint);
-assert.notEqual(precacheFingerprint(bodyPolicy, bodyHashes, bodySizes, [verifiedFamily]), legacyFingerprint);
+assert.equal(precacheFingerprint(bodyPolicy, bodyHashes, bodySizes).split(' ').length, 5);
 for (const unexported of ['runtime/web/pwa/verifiedJsonBody', 'web/pwa/verifiedJsonBody',
   'runtime/web/pwa/buildRecords', 'runtime/web/pwa/dom/verifiedJsonSource',
   'runtime/web/pwa/precacheManifest', 'runtime/web/pwa/updateReady',
   'runtime/web/pwa/downloadProgress', 'runtime/web/pwa/serviceWorkerUrl',
   'runtime/web/pwa/dom/offlinePlay', 'runtime/web/pwa/dom/updateReady',
   'runtime/web/pwa/assetGroups', 'runtime/web/pwa/precacheGroups',
-  'build/rgbaImage', 'art/rgbaImage', 'runtime/art/rgbaImage']) {
+  'build/rgbaImage', 'art/rgbaImage', 'runtime/art/rgbaImage',
+  'runtime/web/view/graphicsStatus']) {
   assert.throws(() => import.meta.resolve('@andornaut/game-kit/' + unexported), {
     code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
   });

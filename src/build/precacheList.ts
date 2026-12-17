@@ -1,11 +1,5 @@
 import { isNonnegativeSafeInteger } from "../json.ts";
-import {
-  type CachePolicy,
-  isHashedAssetUrl,
-  validateVerifiedJsonBodies,
-  verifiedJsonAliasCachePrefix,
-  type VerifiedJsonBody,
-} from "../web/pwa/index.ts";
+import { type CachePolicy, isHashedAssetUrl } from "../web/pwa/index.ts";
 
 export { bundleDependencies, type BundleFile, rootRelativeUrls } from "./precacheGraph.ts";
 
@@ -38,7 +32,6 @@ export function precacheFingerprint(
   policy: CachePolicy,
   contentHashes: ReadonlyMap<string, string>,
   byteSizes?: ReadonlyMap<string, number>,
-  verifiedJsonBodies?: readonly VerifiedJsonBody[],
 ): string {
   if (byteSizes !== undefined && byteSizes.size !== contentHashes.size) {
     throw new RangeError("Precache byte sizes must cover exactly the listed URLs");
@@ -58,18 +51,5 @@ export function precacheFingerprint(
       return `${entry} ${size}`;
     })
     .join("\n");
-  if (verifiedJsonBodies?.some((family) => family.responseProfile !== undefined)) {
-    verifiedJsonAliasCachePrefix(policy);
-  }
-  return verifiedJsonBodies === undefined
-    ? files
-    : `${files}\n${JSON.stringify({
-        verifiedJsonBodies: validateVerifiedJsonBodies(
-          {
-            urls,
-            ...(byteSizes === undefined ? {} : { byteSizes: Object.fromEntries(byteSizes) }),
-          },
-          verifiedJsonBodies,
-        ),
-      })}`;
+  return files;
 }

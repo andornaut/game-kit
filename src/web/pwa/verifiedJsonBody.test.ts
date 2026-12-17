@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { validateVerifiedJsonBodies, verifiedJsonAliasCachePrefix } from "./verifiedJsonBody.ts";
+import { validateVerifiedJsonBodies } from "./verifiedJsonBody.ts";
 
 const family = { byteSize: 12, sha256: "a".repeat(64), urls: ["/b.json", "/a.json"] };
 const context = { byteSizes: { "/a.json": 12, "/b.json": 12 }, urls: family.urls };
@@ -59,10 +59,4 @@ it("retains only the explicit data response profile and rejects cache namespace 
       Object.assign(Object.create({ responseProfile: "unknown" }), family),
     ]),
   ).toThrow();
-  for (const cacheNamePrefix of ["", "!", "!game-kit-json-data-v1:"]) {
-    expect(() => verifiedJsonAliasCachePrefix({ cacheNamePrefix })).toThrow("collides");
-  }
-  expect(verifiedJsonAliasCachePrefix({ cacheNamePrefix: "fixture-" }).startsWith("fixture-")).toBe(
-    false,
-  );
 });

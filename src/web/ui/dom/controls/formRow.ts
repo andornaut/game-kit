@@ -68,7 +68,7 @@ interface DomFormRowsContext {
 }
 
 // A row to place: the list's own kit row, the gap above it from the previous shown row in whole
-// units, the layout's gap by default, and its height in whole units, by default a slider's
+// units, the layout's row gap by default, and its height in whole units, by default a slider's
 // layout.height or the layout's height.
 export interface PlacedFormRowEntry {
   readonly element: HTMLElement;
@@ -87,11 +87,11 @@ export interface FormRowsView {
   setLayout(layout: FormRowLayout): void;
   // Places the list on the game's grid (formRowsGeometry): rows, the list's own kit rows
   // (createFormRow, createSlider) in its order, each its own height (the entry's, a slider's or the
-  // layout's), the shown ones each its gap below the one before (the layout's gap by default);
-  // every track and part in whole CSS px from the projected edges. The layout needs value.track
-  // and a slider row its layout's line. Place again after rows show, hide or change their layout,
-  // and after the projection changes. Returns the projected layout and units, the layout before
-  // projection, for the game's own ink. Throws RangeError before any change.
+  // layout's), the shown ones each its gap below the one before (the layout's row gap by
+  // default); every track and part in whole CSS px from the projected edges. The layout needs
+  // value.track and a slider row its layout's line. Place again after rows show, hide or change
+  // their layout, and after the projection changes. Returns the projected layout and units, the
+  // layout before projection, for the game's own ink. Throws RangeError before any change.
   place(
     context: DomFormRowsContext,
     rows: readonly PlacedFormRowEntry[],
@@ -133,15 +133,18 @@ export function createFormRows(
       })),
       width: context.width,
     };
-    const units = formRowsGeometry(next, base);
-    const placed = formRowsGeometry(next, {
-      ...base,
-      ...(artPixel === undefined ? {} : { artPixel }),
-      project,
-    });
+    const units = formRowsGeometry(base, next);
+    const placed = formRowsGeometry(
+      {
+        ...base,
+        ...(artPixel === undefined ? {} : { artPixel }),
+        project,
+      },
+      next,
+    );
     // The columns follow the edges, not the art: an art-locked icon starts its column.
     const tracks = listTracks(
-      artPixel === undefined ? placed : formRowsGeometry(next, { ...base, project }),
+      artPixel === undefined ? placed : formRowsGeometry({ ...base, project }, next),
     );
     const writes = shown.map((row, i) => {
       const lane = units.rows[i]!.lane;
