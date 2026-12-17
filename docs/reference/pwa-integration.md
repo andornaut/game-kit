@@ -185,7 +185,7 @@ confirmation is open and after Cancel. Route `onBack` through existing nested di
 active play and Start rules. Keep separate Escape and in-game controls on their existing paths.
 
 Use `canLeave()` for the platform confirmation's Exit availability. On confirmation, call
-`await leave()` once. GameKit releases its current guard entry and performs one known
+`await leave()` once. Game Kit releases its current guard entry and performs one known
 browser traversal or a supported one-entry app close. When it returns `false`, keep the
 current screen and return to its normal input routing. `dispose()` releases the page-level
 binding when the owner ends. A browser with no usable interception retains its own handling.

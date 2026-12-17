@@ -429,7 +429,7 @@ observer, assert it is present before invoking it.
 
 ## Font and layout type names in 0.138.0
 
-GameKit no longer exports `LaidGlyph`, `AtlasGlyph`, `PixelFontRegistration`,
+Game Kit no longer exports `LaidGlyph`, `AtlasGlyph`, `PixelFontRegistration`,
 `LayoutAlignment` and `LayoutBounds` by name. Infer the same types from
 `laidGlyphs`, `PixelFontAtlas.glyphs`, `registerPixelFont` and the relevant
 `LayoutNode` properties. The functions and data shapes stay the same.
@@ -873,7 +873,7 @@ of both step buttons. Route each button through the current input resolvers.
 `runtime/rgba` accepts `remapRgb({ remap, preserveTransparentRgb: true }, pixels)`
 to leave alpha-zero pixels intact.
 
-GameKit's `build/rgbaImage` is retired. Import `blankImage` and `blitExtruded` from
+Game Kit's `build/rgbaImage` is retired. Import `blankImage` and `blitExtruded` from
 `@andornaut/art-kit/build/rgbaImage`. `blankImage(width, height)` keeps the same signature.
 Change `blitExtruded(source, from, extrude, target, at, bounds)` to
 `blitExtruded({ from, extrude, at, bounds }, source, target)`. Omit the `bounds` field
@@ -957,7 +957,7 @@ that relied on their own append order for focus now get screen order.
 Hand-written DOM test doubles that exercise these groups need indexed, iterable `childNodes`
 and `nextSibling` that reflects the current node order, returning `null` at the end. For
 reordering, implement `insertBefore(child, reference)` as a move within the parent. Provide
-`moveBefore` only if the fake implements it, since GameKit prefers it when present. The
+`moveBefore` only if the fake implements it, since Game Kit prefers it when present. The
 focus-preserving path reads `ownerDocument.activeElement` and checks each action's `contains`.
 
 ## Centred two-action footers in 0.99.0
@@ -1002,7 +1002,7 @@ uses the existing Retry screen. The launch API is unchanged.
 ## Browser Back corrections in 0.95.1
 
 The shared Back guard handles desktop Firefox toolbar Back on its exact owned entry pair.
-Firefox reports the same event for untagged scripted Back on that pair. After a GameKit-owned
+Firefox reports the same event for untagged scripted Back on that pair. After a Game Kit-owned
 first-install reload, the guard can arm when the earlier document proved it was at the end of
 history and the reloaded entry matches. Consumers keep the same guard API.
 
@@ -1042,7 +1042,7 @@ its behaviour are unchanged.
 `precachePlugin({ omitDecodedGroupCopies: true })` stops emitting the decoded
 `/.game-kit/archive-<sha256>-0.bin` copy of each compressed group. The
 pointer, manifest and `group-` files are unchanged. Set it once no installed
-device of the game still runs GameKit 0.72.0 or earlier, since those pages
+device of the game still runs Game Kit 0.72.0 or earlier, since those pages
 stage groups only from the decoded copies. Without the option the copies are
 still emitted. The option requires `updateGroup` and rejects
 `emitUpdateGroupRecipes`, whose groups have no compressed transport. A later
@@ -1071,7 +1071,7 @@ for `createGroupArchiveMemberReader` must store the `group-` files, whose
 paths the reader now requests.
 
 The build still emits each decoded archive at its
-`/.game-kit/archive-<sha256>-0.bin` path, because pages on GameKit 0.72.0 or
+`/.game-kit/archive-<sha256>-0.bin` path, because pages on Game Kit 0.72.0 or
 earlier stage grouped updates only from those files. A device on such a build
 downloads the decoded archives once, then uses the compressed transport from
 its next update. `omitDecodedGroupCopies` stops emitting these copies.
