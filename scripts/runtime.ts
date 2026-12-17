@@ -15,6 +15,8 @@ export const LOAD_LIMIT = 20;
 const ADMISSION_MINUTES = 15;
 // The status a shell reports for an interrupted command.
 const INTERRUPTED = 130;
+// The status GNU timeout reports for a command that ran out of time.
+const TIMED_OUT = 124;
 
 /** A failure whose message is the whole report, with the process exit status to use. */
 export class ScriptError extends Error {
@@ -155,8 +157,15 @@ export interface ContainerRun {
   input?: Buffer;
   /** Destination of the container's stdout and stderr: inherited, or an open file descriptor. */
   output?: "inherit" | number;
-  /** Optional GNU timeout duration for the attached container process. */
+  /** Optional limit in seconds for the attached container; the run then fails with status 124. */
   timeout?: string;
+}
+
+function timeoutMilliseconds(seconds: string): number {
+  if (!/^\d+(\.\d+)?$/.test(seconds) || Number(seconds) <= 0) {
+    throw new ScriptError("CHECK_TIMEOUT_SECONDS must be a positive number of seconds.", 2);
+  }
+  return Number(seconds) * 1000;
 }
 
 function docker(args: string[], options: SpawnSyncOptions = {}): string {
@@ -180,29 +189,32 @@ export function runContainer(
   args: string[],
 ): void {
   const limits = containerLimits(env);
+  const limit = timeout === undefined ? undefined : timeoutMilliseconds(timeout);
   admitContainer();
   deferSignals(() => {
     const create = input === undefined ? ["create"] : ["create", "--interactive"];
     const id = docker([...create, ...limits, ...args], { stdio: ["ignore", "pipe", "inherit"] });
     try {
       const start = input === undefined ? ["start", "--attach"] : ["start", "--attach", "-i"];
-      const command = timeout === undefined ? "docker" : "timeout";
-      // A foreground timeout stays in the terminal's process group, so an interrupt reaches Docker.
-      const prefix =
-        timeout === undefined
-          ? []
-          : ["--foreground", "--signal=TERM", "--kill-after=10", timeout, "docker"];
-      const result = spawnSync(command, [...prefix, ...start, id], {
+      // Node enforces the limit rather than a timeout command, since uutils timeout reports an
+      // interrupt as a timeout. The client stays in this process group, so an interrupt reaches it.
+      const result = spawnSync("docker", [...start, id], {
         input,
         stdio: [input === undefined ? "ignore" : "pipe", output, output],
+        ...(limit === undefined ? {} : { killSignal: "SIGKILL", timeout: limit }),
       });
-      if (result.error) {
+      const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+      if (result.error && !timedOut) {
         throw result.error;
       }
-      // An interrupted Docker client exits 0 and leaves the container running.
+      // An interrupted Docker client can exit 0 and leave the container running, so the
+      // container's own state decides.
+      const state = docker(["inspect", "--format", "{{.State.Running}} {{.State.ExitCode}}", id]);
       if (
-        result.status === 0 &&
-        docker(["inspect", "--format", "{{.State.Running}} {{.State.ExitCode}}", id]) !== "false 0"
+        !timedOut &&
+        (result.signal !== null ||
+          state.startsWith("true ") ||
+          (result.status === 0 && state !== "false 0"))
       ) {
         throw new ScriptError("Container run was interrupted.", INTERRUPTED);
       }
@@ -211,6 +223,9 @@ export function runContainer(
         copied =
           spawnSync("docker", ["cp", `${id}:${copyOut.from}/.`, copyOut.to], { stdio: "inherit" })
             .status === 0;
+      }
+      if (timedOut) {
+        throw new ScriptError(`Container ran longer than ${timeout} seconds.`, TIMED_OUT);
       }
       if (result.status !== 0) {
         throw new ScriptError(

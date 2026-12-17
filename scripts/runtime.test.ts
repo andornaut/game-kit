@@ -33,11 +33,17 @@ function exited(status: number, stdout = "", signal: NodeJS.Signals | null = nul
   return { pid: 0, output: [], stdout, stderr: "", status, signal } as SpawnSyncReturns<string>;
 }
 
-/** Record every child command and answer Docker as a container that ran to `state`. */
-function fakeDocker(state = "false 0") {
+/**
+ * Record every child command and answer Docker as a container that ran to `state`, with `start`
+ * as the attached client's own result.
+ */
+function fakeDocker(state = "false 0", start: Partial<SpawnSyncReturns<string>> = {}) {
   const calls: string[][] = [];
   vi.mocked(spawnSync).mockImplementation(((command: string, args: string[]) => {
     calls.push([command, ...args]);
+    if (args[0] === "start") {
+      return { ...exited(0), ...start };
+    }
     return exited(0, args[0] === "create" ? "fixture\n" : args[0] === "inspect" ? state : "");
   }) as typeof spawnSync);
   return calls;
@@ -108,13 +114,50 @@ it("refuses an oversized memory override before load admission or Docker", () =>
   expect(vi.mocked(loadavg)).not.toHaveBeenCalled();
 });
 
-it("keeps the timeout in the foreground so an interrupt reaches Docker", () => {
+it("limits the attached client in Node, with no timeout command between it and an interrupt", () => {
   const calls = fakeDocker();
   runContainer({}, { timeout: "900" }, ["image"]);
-  expect(calls.find((call) => call[0] === "timeout")).toEqual([
-    ...["timeout", "--foreground", "--signal=TERM", "--kill-after=10", "900"],
-    ...["docker", "start", "--attach", "fixture"],
-  ]);
+  expect(calls.some((call) => call[0] === "timeout")).toBe(false);
+  const start = vi.mocked(spawnSync).mock.calls.find(([, args]) => args?.[0] === "start")!;
+  expect(start[1]).toEqual(["start", "--attach", "fixture"]);
+  expect(start[2]).toMatchObject({ killSignal: "SIGKILL", timeout: 900_000 });
+});
+
+it("reports a run past its limit with status 124 and removes the container", () => {
+  const error = Object.assign(new Error("spawnSync docker ETIMEDOUT"), { code: "ETIMEDOUT" });
+  const calls = fakeDocker("true 0", { error, signal: "SIGKILL", status: null });
+  expect(() => runContainer({}, { timeout: "900" }, ["image"])).toThrow(
+    expect.objectContaining({ message: "Container ran longer than 900 seconds.", status: 124 }),
+  );
+  expect(calls.at(-1)).toEqual(["docker", "rm", "--force", "--volumes", "fixture"]);
+});
+
+it.each(["15m", "0", "-1", ""])("refuses the time limit %j before Docker", (seconds) => {
+  const calls = fakeDocker();
+  expect(() => runContainer({}, { timeout: seconds }, ["image"])).toThrow(
+    expect.objectContaining({ status: 2 }),
+  );
+  expect(calls).toEqual([]);
+});
+
+it.each([
+  ["a client that exits 0 while the container runs", "true 0", {}],
+  ["a client that exits 124 while the container runs", "true 0", { status: 124 }],
+  ["a client that exits 0 for a container stopped by the signal", "false 130", {}],
+  ["a client killed by the signal", "false 0", { signal: "SIGINT" as const, status: null }],
+])("reports %s as interrupted", (_, state, start) => {
+  const calls = fakeDocker(state, start);
+  expect(() => runContainer({}, { timeout: "900" }, ["image"])).toThrow(
+    expect.objectContaining({ message: "Container run was interrupted.", status: 130 }),
+  );
+  expect(calls.at(-1)).toEqual(["docker", "rm", "--force", "--volumes", "fixture"]);
+});
+
+it("passes a failing container's status through when the run has a limit", () => {
+  fakeDocker("false 3", { status: 3 });
+  expect(() => runContainer({}, { timeout: "900" }, ["image"])).toThrow(
+    expect.objectContaining({ message: "Container exited with status 3.", status: 3 }),
+  );
 });
 
 it("reports an interrupted run when Docker returns while the container still runs", () => {
