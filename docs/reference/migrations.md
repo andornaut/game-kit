@@ -36,7 +36,10 @@ Check the entries for the versions you are crossing. Historical entries use the 
   not JSON, a manifest icon `src` that is not root-relative and a public file
   or icon URL outside the public directory. `build/precacheList`'s
   `webManifestIconUrls` throws a `TypeError` for such a `src` instead of
-  skipping it. Current Ada, Archie and Chibi configurations need no change.
+  skipping it.
+- With `publicDir: false`, a linked public file counts as missing instead of
+  being read from the file system root. Current Ada, Archie and Chibi build
+  configurations need none of these changes.
 
 ## Layout and input type names in 0.179.0
 

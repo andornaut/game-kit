@@ -130,6 +130,8 @@ interface Build {
   readonly policy?: CachePolicy;
   // Leave the public directory out of the output, as a game that ships named files does.
   readonly copyPublicDir?: false;
+  // Build without a public directory.
+  readonly publicDir?: false;
   // A public file to replace with a directory, which the build cannot read.
   readonly unreadable?: string;
   readonly updateGroup?: PrecachePluginOptions["updateGroup"];
@@ -175,6 +177,7 @@ async function precache({
   packs,
   pageHtmlFile = "index.html",
   policy = POLICY,
+  publicDir,
   publicDirectory = {},
   publicFiles,
   root = site("icon"),
@@ -211,6 +214,7 @@ async function precache({
       __BUILD_ID__: JSON.stringify(gitBuildMetadata(root, process.env).buildId) ?? "undefined",
     },
     logLevel: "silent",
+    ...(publicDir === undefined ? {} : { publicDir }),
     plugins: [
       emitPlugin(emitted),
       ...(securityHeadersFirst ? security : []),
@@ -1452,6 +1456,11 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
         },
       },
       "precache: /manifest.webmanifest: web app manifest icon src icon.png is not a root-relative URL",
+    ],
+    [
+      "a linked public file without a public directory",
+      { publicDir: false },
+      "precache: /manifest.webmanifest is not in the public directory, which the build turns off",
     ],
     [
       "a web app manifest that is not JSON",

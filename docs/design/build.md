@@ -94,7 +94,8 @@ Two build paths ship only what the game uses:
   `generateBundle` hook, since Rolldown's bundle object does not show a file emitted earlier in
   the same `generateBundle` call. A URL that is not root-relative or holds a `..` segment fails
   the build. `precachePlugin`, `hashedIconsPlugin` and `publicFilesPlugin` read public files
-  through one reader that never reads such a URL.
+  through one reader that never reads such a URL. With `publicDir: false` every public file
+  counts as missing and `directory.files` lists none.
 - `publicFilesPlugin({ always, scan })` writes the public files the output names, then those
   the shipped public texts name in turn, and the `always` files that nothing names, such as
   `/favicon.ico`. `scan.files` selects the texts it reads and `scan.urls` reads their URLs.

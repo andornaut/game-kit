@@ -334,6 +334,10 @@ export function precachePlugin({
         if (outsidePublicDirectory(`${dir}/`)) {
           throw new Error(`${directory} is not a root-relative directory in the public directory`);
         }
+        // Without a public directory, no directory holds a file.
+        if (publicDir === "") {
+          return [];
+        }
         const entries = await this.fs
           .readdir(`${publicDir}${dir}`, { withFileTypes: true })
           .catch((listError: unknown) => {

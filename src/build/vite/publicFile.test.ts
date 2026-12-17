@@ -37,6 +37,15 @@ describe("readPublicFile", () => {
     expect(files.fs.readFile).not.toHaveBeenCalled();
   });
 
+  it("finds nothing without a public directory and never reads the filesystem root", async () => {
+    const files = { ...context(async () => new Uint8Array([1])), publicDir: "" };
+    await expect(readPublicFile(files, "/a.png")).resolves.toBeUndefined();
+    await expect(requirePublicFile(files, "/a.png")).rejects.toThrow(
+      "/a.png is not in the public directory, which the build turns off",
+    );
+    expect(files.fs.readFile).not.toHaveBeenCalled();
+  });
+
   it.each(["ENOENT", "ENOTDIR"])("finds nothing for %s", async (code) => {
     const files = context(() => Promise.reject(failure(code, `${code}: no file`)));
     await expect(readPublicFile(files, "/a.png")).resolves.toBeUndefined();
