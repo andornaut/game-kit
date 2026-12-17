@@ -60,3 +60,4 @@ See [PWA integration](../reference/pwa-integration.md) for build output, startup
 | gk-0093 | Release the browser Back guard on confirmed exit                            | [gk-0093.md](../work/gk-0093.md) |
 | gk-0095 | Recover a grouped install after force reload                                | [gk-0095.md](../work/gk-0095.md) |
 | gk-0096 | Preserve platform Back across Firefox and first-install reload              | [gk-0096.md](../work/gk-0096.md) |
+| gk-0134 | Validate build inputs and share build file helpers                          | [gk-0134.md](../work/gk-0134.md) |
