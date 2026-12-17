@@ -267,3 +267,4 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0125 | Hide standard focus rings during presses and pointer input                          | [gk-0125.md](../work/gk-0125.md) |
 | gk-0128 | Hide HUD disc and crash action focus rings during presses and pointer input         | [gk-0128.md](../work/gk-0128.md) |
 | gk-0135 | Share the UI focus selector and whole-unit validator                                | [gk-0135.md](../work/gk-0135.md) |
+| gk-0139 | Retire form row gap and tidy public API names                                       | [gk-0139.md](../work/gk-0139.md) |
