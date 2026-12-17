@@ -206,17 +206,17 @@ function proveGame(
   }
 }
 
+const USAGE =
+  "Usage: release-consumer-job.ts <sha256> <source> <version> <archie> <chibi> " +
+  "or --game <archie|chibi> <sha256> <source> <version> <revision>";
+
 export function releaseConsumerJob(args: string[]): void {
-  const expectedNode = `v${nodeImage("/harness").slice("node:".length)}`;
-  assert.equal(process.version, expectedNode);
   const single = args[0] === "--game";
   if ((single && args.length !== 6) || (!single && args.length !== 5)) {
-    throw new ScriptError(
-      "Usage: release-consumer-job.ts <sha256> <source> <version> <archie> <chibi> " +
-        "or --game <archie|chibi> <sha256> <source> <version> <revision>",
-      2,
-    );
+    throw new ScriptError(USAGE, 2);
   }
+  const expectedNode = `v${nodeImage("/harness").slice("node:".length)}`;
+  assert.equal(process.version, expectedNode);
   const game = args[1];
   if (single && game !== "archie" && game !== "chibi") {
     throw new ScriptError(`Unsupported game selection: ${game}`, 2);
@@ -262,4 +262,4 @@ export function releaseConsumerJob(args: string[]): void {
   }
 }
 
-main(import.meta.url, releaseConsumerJob);
+main(import.meta.url, USAGE, releaseConsumerJob);

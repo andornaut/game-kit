@@ -86,9 +86,11 @@ export function packageSource(env: NodeJS.ProcessEnv, root: string, destination:
   }
 }
 
-main(import.meta.url, (args) => {
+const USAGE = "Usage: package-source.ts <output-directory>";
+
+main(import.meta.url, USAGE, (args) => {
   if (args.length !== 1) {
-    throw new ScriptError("Usage: package-source.ts <output-directory>", 2);
+    throw new ScriptError(USAGE, 2);
   }
   packageSource(process.env, process.cwd(), resolve(args[0]!));
 });

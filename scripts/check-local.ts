@@ -12,7 +12,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { loadavg, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,7 +25,9 @@ import {
 import { pinReleaseSource, requireReleaseCheckout } from "./release-source.ts";
 import {
   CONTAINER_UID,
+  containerLimits,
   type ContainerRun,
+  deferSignals,
   errorMessage,
   git,
   main,
@@ -43,16 +45,6 @@ type CheckMode =
   | { mode: "working-tree"; part?: WorkingTreePart }
   | { mode: "release"; releaseDirectory: string | undefined };
 
-function memoryLimit(value = "4g"): string {
-  const parts = /^([+]?\d+(?:\.\d*)?|[+]?\.\d+)(e[+-]?\d+)? *(b|[kmgtp](?:b|ib)?)?$/i.exec(value);
-  const unit = parts?.[3]?.[0]?.toLowerCase() ?? "b";
-  const bytes = Number((parts?.[1] ?? "NaN") + (parts?.[2] ?? "")) * 1024 ** "bkmgtp".indexOf(unit);
-  if (!Number.isFinite(bytes) || bytes < 1 || bytes > 4 * 1024 ** 3) {
-    throw new ScriptError("CHECK_MEMORY must be a positive Docker size at or below 4 GiB.", 2);
-  }
-  return String(Math.floor(bytes));
-}
-
 function allowContainerReads(directory: string): void {
   chmodSync(directory, (statSync(directory).mode & 0o777) | 0o555);
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -63,26 +55,6 @@ function allowContainerReads(directory: string): void {
       chmodSync(path, (statSync(path).mode & 0o777) | 0o444);
     }
   }
-}
-
-function admitContainer(): void {
-  let load = loadavg()[0]!;
-  if (!(load < 20)) {
-    const deadline = performance.now() + 15 * 60_000;
-    const wait = new Int32Array(new SharedArrayBuffer(4));
-    console.log(`Waiting for one-minute load below 20 (current ${load}).`);
-    while (!(load < 20)) {
-      const remaining = deadline - performance.now();
-      if (remaining <= 0) {
-        throw new ScriptError(
-          `One-minute load stayed at or above 20 for 15 minutes (current ${load}).`,
-        );
-      }
-      Atomics.wait(wait, 0, 0, Math.min(remaining, 10_000));
-      load = loadavg()[0]!;
-    }
-  }
-  console.log(`Starting check container at one-minute load ${load}.`);
 }
 
 function checkFingerprint(
@@ -106,6 +78,13 @@ function checkFingerprint(
 }
 
 export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: CheckMode): void {
+  // Refuse a bad limit before pinning source.
+  containerLimits(env);
+  // An interrupt then fails the running container, so the scratch cleanup still runs.
+  deferSignals(() => verify(env, checkout, options));
+}
+
+function verify(env: NodeJS.ProcessEnv, checkout: string, options: CheckMode): void {
   const root = realpathSync(checkout);
   const cache = options.mode === "release" ? npmCacheVolume(env) : undefined;
   const before = sourceFingerprint([root], options.mode);
@@ -151,27 +130,12 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
     }
     checkFingerprint(root, options.mode, before, undefined);
     const id = `${CONTAINER_UID}:${CONTAINER_UID}`;
-    const nofile = env.CHECK_NOFILE || "256";
-    const memory = memoryLimit(env.CHECK_MEMORY || undefined);
     const workOptions = `rw,exec,nosuid,size=${env.CHECK_WORK_SIZE || "2g"},mode=1777`;
     const work = ["--tmpfs", `/work:${workOptions},uid=${CONTAINER_UID},gid=${CONTAINER_UID}`];
     const archive = "tar -xf - -C /work";
-    const limits = [
+    const common = [
       "--user",
       id,
-      "--cpus",
-      "4",
-      "--memory",
-      memory,
-      "--ulimit",
-      `nofile=${nofile}:${nofile}`,
-      "--pids-limit",
-      "512",
-      "--read-only",
-      "--cap-drop",
-      "ALL",
-      "--security-opt",
-      "no-new-privileges",
       "--env",
       "HOME=/tmp",
       "--env",
@@ -182,14 +146,14 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
       `/scratch:rw,exec,nosuid,size=${env.CHECK_SCRATCH_SIZE || "1g"},mode=1777`,
     ];
     function launch(args: string[], network: "none" | "bridge", run: ContainerRun = {}): void {
-      admitContainer();
       runContainer(
+        env,
         {
           ...run,
           timeout: env.CHECK_TIMEOUT_SECONDS || "900",
         },
         [
-          ...limits,
+          ...common,
           ...["--network", network],
           ...(run.copyOut === undefined
             ? ["--tmpfs", `/tmp:rw,exec,nosuid,size=${env.CHECK_TMP_SIZE || "1g"},mode=1777`]
@@ -303,10 +267,12 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
   }
 }
 
-main(import.meta.url, (args) => {
+const USAGE = "Usage: check-stock [lint|test|build]";
+
+main(import.meta.url, USAGE, (args) => {
   const [part, ...rest] = args;
   if (rest.length !== 0 || (part !== undefined && !isWorkingTreePart(part))) {
-    throw new ScriptError("Usage: check-stock [lint|test|build]", 2);
+    throw new ScriptError(USAGE, 2);
   }
   checkLocal(process.env, resolve(dirname(fileURLToPath(import.meta.url)), ".."), {
     mode: "working-tree",

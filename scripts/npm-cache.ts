@@ -40,7 +40,7 @@ export function npmCache(env: NodeJS.ProcessEnv, root: string, args: string[]): 
     const archive = execFileSync("tar", ["-c", "-C", directory, "--", ...entries], {
       maxBuffer: 1 << 30,
     });
-    runContainer({ input: archive }, [
+    runContainer(env, { input: archive }, [
       ...volumeOptions(cache, true),
       ...[image, "tar", "-x", "-C", NPM_CACHE_MOUNT],
     ]);
@@ -48,13 +48,13 @@ export function npmCache(env: NodeJS.ProcessEnv, root: string, args: string[]): 
     return;
   }
   mkdirSync(directory, { recursive: true });
-  runContainer({ copyOut: { from: NPM_CACHE_MOUNT, to: realpathSync(directory) } }, [
+  runContainer(env, { copyOut: { from: NPM_CACHE_MOUNT, to: realpathSync(directory) } }, [
     ...volumeOptions(cache, false),
     ...[image, "true"],
   ]);
   console.log(`Saved the ${cache} volume to ${directory}.`);
 }
 
-main(import.meta.url, (args) =>
+main(import.meta.url, USAGE, (args) =>
   npmCache(process.env, resolve(dirname(fileURLToPath(import.meta.url)), ".."), args),
 );

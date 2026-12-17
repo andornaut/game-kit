@@ -9,6 +9,10 @@ import { main, ScriptError } from "./runtime.ts";
 export const NPM_CACHE_MISS = "NPM_CACHE_MISS";
 export const CHECK_EVIDENCE = "/tmp/check-evidence";
 const INSTALL = ["ci", "--ignore-scripts", "--no-audit", "--no-fund"];
+const USAGE =
+  "Usage: container-check.ts working-tree [lint|test|build] | release | " +
+  "artifact <commit> <epoch> | fill-cache | install-offline <directory> | " +
+  "lint | test [vitest arguments] | build";
 
 // The parts of a working-tree check, in the order a full check runs them.
 export const WORKING_TREE_PARTS = ["lint", "test", "build"] as const;
@@ -74,15 +78,15 @@ export function containerCheck(env: NodeJS.ProcessEnv, args: string[]): void {
   };
   const test = (paths: string[] = []) => {
     if (paths.some((arg) => /^--(?:max|min)Workers(?:=|$)/.test(arg))) {
-      throw new ScriptError("Test worker limits are owned by the container dispatcher.", 2);
+      throw new ScriptError("Test worker limits are set in vitest.config.ts.", 2);
     }
-    run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "--maxWorkers=4", ...paths]);
+    run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...paths]);
   };
+  // ShellCheck, the rest of `npm run lint`, runs in its own image.
   const lint = () => {
-    run(process.execPath, ["scripts/typecheck.ts"]);
-    run(process.execPath, ["node_modules/prettier/bin/prettier.cjs", "--check", "."]);
-    run(process.execPath, ["node_modules/eslint/bin/eslint.js", "--max-warnings", "0", "."]);
-    run("npm", ["run", "lint:markdown"]);
+    for (const script of ["lint:types", "lint:node", "lint:markdown"]) {
+      run("npm", ["run", script]);
+    }
   };
   // The unstamped distribution compile; its output stays in the container.
   const build = () => {
@@ -94,6 +98,9 @@ export function containerCheck(env: NodeJS.ProcessEnv, args: string[]): void {
       test(focused);
       return;
     case "lint":
+      if (focused.length !== 0) {
+        break;
+      }
       lint();
       return;
     case "build":
@@ -148,10 +155,7 @@ export function containerCheck(env: NodeJS.ProcessEnv, args: string[]): void {
       return;
     }
   }
-  throw new ScriptError(
-    "Expected working-tree [lint|test|build], release, artifact, fill-cache, install-offline, lint, test or build.",
-    2,
-  );
+  throw new ScriptError(USAGE, 2);
 }
 
-main(import.meta.url, (args) => containerCheck(process.env, args));
+main(import.meta.url, USAGE, (args) => containerCheck(process.env, args));

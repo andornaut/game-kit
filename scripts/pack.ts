@@ -51,7 +51,7 @@ export function packSource(
   mkdirSync(destination, { recursive: true });
   const output = realpathSync(destination);
   // The committed snapshot reaches the container on stdin; nothing is staged on the host.
-  runContainer({ copyOut: { from: OUTPUT, to: output }, input: source.archive }, [
+  runContainer(env, { copyOut: { from: OUTPUT, to: output }, input: source.archive }, [
     ...containerOptions(root),
     ...["--network", "none"],
     ...["--mount", `type=volume,source=${cache},target=${NPM_CACHE_MOUNT},readonly`],
@@ -74,11 +74,7 @@ export function packSource(
 
 const USAGE = "Usage: pack.ts <output-directory>";
 
-main(import.meta.url, (args) => {
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-    console.log(USAGE);
-    return;
-  }
+main(import.meta.url, USAGE, (args) => {
   const [destination] = args;
   if (args.length !== 1 || destination === undefined) {
     throw new ScriptError(USAGE, 2);

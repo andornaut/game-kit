@@ -135,7 +135,7 @@ export function checkReleaseConsumers(env: NodeJS.ProcessEnv, kit: string, args:
   let failure: unknown;
   try {
     mkdirSync(incoming);
-    runContainer({ copyOut: { from: `${SCRATCH}/result`, to: incoming } }, [
+    runContainer(env, { copyOut: { from: `${SCRATCH}/result`, to: incoming } }, [
       ...containerOptions(
         kit,
         ...consumers.flatMap(({ cache, repository }) => [repository, cache]),
@@ -195,6 +195,6 @@ export function checkReleaseConsumers(env: NodeJS.ProcessEnv, kit: string, args:
   }
 }
 
-main(import.meta.url, (args) =>
+main(import.meta.url, USAGE, (args) =>
   checkReleaseConsumers(process.env, resolve(dirname(fileURLToPath(import.meta.url)), ".."), args),
 );

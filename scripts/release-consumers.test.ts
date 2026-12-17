@@ -52,6 +52,7 @@ function fixture(name: string) {
 case "$1" in
   create) printf "%s\\n" "$@" > "$CAPTURE"; echo fixture ;;
   start) [ -z "$FAILED_GAME" ] ;;
+  inspect) echo "false 0" ;;
   cp)
     [ "$2" = fixture:/tmp/scratch/result/. ] || exit 8
     [ "$MISSING_RESULTS" = 1 ] && exit 0
@@ -135,6 +136,8 @@ it("passes the version from the pinned source rather than current HEAD or artifa
   const args = readFileSync(capture, "utf8").trim().split("\n");
   expect(args.slice(-4)).toEqual([revision, "0.1.0", revision, revision]);
   expect(args).toContain("--network");
+  expect(args.join(" ")).toContain("--cap-drop ALL --security-opt no-new-privileges");
+  expect(args.join(" ")).toContain("--pids-limit 512");
   expect(args.some((arg) => arg.includes("target=/repos/archie.git"))).toBe(true);
   expect(args.some((arg) => arg.includes("target=/repos/chibi.git"))).toBe(true);
   expect(

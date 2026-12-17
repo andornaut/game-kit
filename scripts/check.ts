@@ -12,11 +12,7 @@ export function check(env: NodeJS.ProcessEnv, root: string, releaseDirectory?: s
 
 const USAGE = "Usage: check.ts [release-directory]";
 
-main(import.meta.url, (args) => {
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-    console.log(USAGE);
-    return;
-  }
+main(import.meta.url, USAGE, (args) => {
   if (args.length > 1) {
     throw new ScriptError(USAGE, 2);
   }

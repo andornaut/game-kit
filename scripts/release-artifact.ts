@@ -13,6 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { moduleArguments, ScriptError } from "./runtime.ts";
+
 interface Manifest {
   exports: Record<string, string | Record<string, string>>;
   license: string;
@@ -21,14 +23,18 @@ interface Manifest {
   version: string;
 }
 
-const [artifact] = process.argv.slice(2);
-if (artifact === undefined) {
-  throw new Error("Usage: release-artifact.ts <artifact.tgz>");
-}
-const sourceCommit = process.env.SOURCE_COMMIT;
-if (sourceCommit === undefined || !/^[0-9a-f]{40}$/.test(sourceCommit)) {
-  throw new Error("SOURCE_COMMIT must name the full source commit.");
-}
+const USAGE =
+  "Usage: release-artifact.ts <artifact.tgz>\n" +
+  "SOURCE_COMMIT must name the full source commit packed in the artifact.";
+const [artifact] = moduleArguments(USAGE, (args) => {
+  if (args.length !== 1) {
+    throw new ScriptError(USAGE, 2);
+  }
+  if (!/^[0-9a-f]{40}$/.test(process.env.SOURCE_COMMIT ?? "")) {
+    throw new ScriptError("SOURCE_COMMIT must name the full source commit.", 2);
+  }
+}) as [string];
+const sourceCommit = process.env.SOURCE_COMMIT!;
 const root = process.cwd();
 const scratch = mkdtempSync(
   join(process.env.GAME_KIT_ARTIFACT_EVIDENCE ?? tmpdir(), "game-kit-artifact-"),

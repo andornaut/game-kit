@@ -1,7 +1,7 @@
 // Check the combined, pure, Phaser, DOM and Vite type environments concurrently.
 import { spawn } from "node:child_process";
 
-import { main } from "./runtime.ts";
+import { main, ScriptError } from "./runtime.ts";
 
 export const ENVIRONMENTS = ["pure", "phaser", "dom", "vite"] as const;
 
@@ -46,7 +46,12 @@ export function report(command: string, results: TypeCheck[]): boolean {
   return results.every(({ status }) => status === 0);
 }
 
-main(import.meta.url, () => {
+const USAGE = "Usage: typecheck.ts";
+
+main(import.meta.url, USAGE, (args) => {
+  if (args.length !== 0) {
+    throw new ScriptError(USAGE, 2);
+  }
   void typeCheck("tsc", PROJECTS).then((results) => {
     if (!report("tsc", results)) {
       process.exitCode = 1;

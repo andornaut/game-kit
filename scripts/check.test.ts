@@ -1,15 +1,17 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { loadavg, tmpdir } from "node:os";
-import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, it, vi } from "vitest";
 
@@ -17,11 +19,6 @@ import { check } from "./check.ts";
 import { checkLocal } from "./check-local.ts";
 import { CHECK_EVIDENCE, NPM_CACHE_MISS } from "./container-check.ts";
 import { git, runContainer, ScriptError } from "./runtime.ts";
-
-vi.mock("node:os", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("node:os")>()),
-  loadavg: vi.fn(() => [0, 0, 0]),
-}));
 
 vi.mock("./runtime.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./runtime.ts")>()),
@@ -47,7 +44,6 @@ function fixture() {
   const destination = join(root, ".claude/output");
   const run = vi.mocked(runContainer);
   run.mockReset();
-  vi.mocked(loadavg).mockReturnValue([0, 0, 0]);
   return { destination, revision, root, run };
 }
 
@@ -62,7 +58,7 @@ it("keeps checks, cache fill and packaging proof on the pinned source even if HE
   const { destination, revision, root, run } = fixture();
   git(root, "config", "tar.umask", "0077");
   const inputs: string[] = [];
-  run.mockImplementation(({ copyOut, input }, args) => {
+  run.mockImplementation((_, { copyOut, input }, args) => {
     if (input === undefined) {
       expect(args).toContain("/bin/shellcheck");
       const file = join(mountedSource(args), "example.txt");
@@ -80,14 +76,7 @@ it("keeps checks, cache fill and packaging proof on the pinned source even if HE
   });
   expect(() => check({}, root, destination)).toThrow(/Source changed/);
   expect(inputs).toEqual(Array<string>(4).fill(revision));
-  const args = run.mock.calls.map(([, parameters]) => parameters);
-  expect(args.every((parameters) => parameters.includes("--read-only"))).toBe(true);
-  expect(args.map((parameters) => parameters[parameters.indexOf("--cpus") + 1])).toEqual(
-    Array<string>(5).fill("4"),
-  );
-  expect(args.map((parameters) => parameters[parameters.indexOf("--memory") + 1])).toEqual(
-    Array<string>(5).fill("4294967296"),
-  );
+  const args = run.mock.calls.map(([, , parameters]) => parameters);
   expect(args.map((parameters) => parameters[parameters.indexOf("--network") + 1])).toEqual([
     "none",
     "none",
@@ -104,14 +93,14 @@ it("reports a non-cache failure after one offline attempt", () => {
   const installError = new ScriptError("Offline npm ci failed with EUSAGE.");
   run
     .mockImplementationOnce(() => {})
-    .mockImplementationOnce(({ copyOut }) => {
+    .mockImplementationOnce((_, { copyOut }) => {
       writeFileSync(join(copyOut!.to, "transient-diagnostic.txt"), "container diagnostics");
       throw installError;
     });
   expect(() => check({}, root, destination)).toThrow(installError);
   expect(run).toHaveBeenCalledTimes(2);
   expect(existsSync(destination)).toBe(false);
-  expect(existsSync(run.mock.calls[1]![0].copyOut!.to)).toBe(false);
+  expect(existsSync(run.mock.calls[1]![1].copyOut!.to)).toBe(false);
   expect(existsSync(join(root, ".claude"))).toBe(false);
 });
 
@@ -133,7 +122,7 @@ it("reports both source movement and a failed check", () => {
 
 it("exports only the artifacts copied from the offline proof container", () => {
   const { destination, revision, root, run } = fixture();
-  run.mockImplementation(({ copyOut }, args) => {
+  run.mockImplementation((_, { copyOut }, args) => {
     if (args.includes("artifact")) {
       expect(existsSync(destination)).toBe(false);
       expect(copyOut?.from).toBe(join(CHECK_EVIDENCE, "release"));
@@ -149,13 +138,13 @@ it("exports only the artifacts copied from the offline proof container", () => {
 it("verifies dirty working-tree bytes and refuses to use them for a release", () => {
   const { destination, root, run } = fixture();
   writeFileSync(join(root, "example.txt"), "dirty content");
-  run.mockImplementation(({ copyOut }, args) => {
+  run.mockImplementation((_, { copyOut }, args) => {
     expect(readFileSync(join(mountedSource(args), "example.txt"), "utf8")).toBe("dirty content");
     expect(copyOut).toBeUndefined();
   });
   checkLocal(process.env, root, { mode: "working-tree" });
   expect(run).toHaveBeenCalledTimes(2);
-  expect(run.mock.calls[1]![1].at(-1)).toBe("working-tree");
+  expect(run.mock.calls[1]![2].at(-1)).toBe("working-tree");
   expect(() => check({}, root, destination)).toThrow(/requires a clean checkout/);
   expect(run).toHaveBeenCalledTimes(2);
   expect(existsSync(destination)).toBe(false);
@@ -169,7 +158,7 @@ it.each([
   const { root, run } = fixture();
   checkLocal(process.env, root, { mode: "working-tree", part });
   expect(
-    run.mock.calls.map(([, args]) =>
+    run.mock.calls.map(([, , args]) =>
       args.includes("/bin/shellcheck") ? "shellcheck" : args.slice(-2).join(" "),
     ),
   ).toEqual(launches);
@@ -182,25 +171,61 @@ it("rejects oversized memory before launching a container", () => {
   expect(run).not.toHaveBeenCalled();
 });
 
-it("waits for load to fall before artifact proof without repeating source checks", () => {
-  const { root, run } = fixture();
-  const wait = vi.spyOn(Atomics, "wait").mockReturnValue("timed-out");
-  vi.mocked(loadavg)
-    .mockReturnValueOnce([10, 0, 0])
-    .mockReturnValueOnce([10, 0, 0])
-    .mockReturnValueOnce([20, 0, 0])
-    .mockReturnValueOnce([15, 0, 0]);
-  try {
-    wait.mockImplementation(() => {
-      expect(run).toHaveBeenCalledTimes(2);
-      return "timed-out";
-    });
-    check({}, root);
-    expect(wait).toHaveBeenCalledOnce();
-    expect(run).toHaveBeenCalledTimes(3);
-    expect(run.mock.calls[2]![1].slice(-3, -2)).toEqual(["artifact"]);
-    expect(run.mock.calls[2]![0].copyOut).toBeUndefined();
-  } finally {
-    wait.mockRestore();
-  }
-});
+it("removes the container and its scratch when a check is interrupted", async () => {
+  const { root } = fixture();
+  const work = mkdtempSync(join(tmpdir(), "local-check-interrupt-"));
+  const [bin, temp] = [join(work, "bin"), join(work, "tmp")];
+  mkdirSync(bin);
+  mkdirSync(temp);
+  const [log, ready] = [join(work, "docker.log"), join(work, "ready")];
+  // Like Docker, the client exits 0 on an interrupt and leaves the container running.
+  writeFileSync(
+    join(bin, "docker"),
+    `#!/bin/sh
+case "$1" in
+  create) echo fixture ;;
+  start)
+    trap 'echo signalled >> "${log}"; exit 0' INT TERM
+    : > "${ready}"
+    i=0
+    while [ "$i" -lt 150 ]; do sleep 0.1; i=$((i + 1)); done
+    exit 7 ;;
+  inspect) echo "true 0" ;;
+  rm) echo "$*" >> "${log}" ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const driver = join(work, "driver.mjs");
+  const checkLocalModule = fileURLToPath(new URL("check-local.ts", import.meta.url));
+  writeFileSync(
+    driver,
+    [
+      `import { checkLocal } from ${JSON.stringify(checkLocalModule)};`,
+      "try {",
+      '  checkLocal(process.env, process.argv[2], { mode: "working-tree", part: "build" });',
+      "} catch (error) {",
+      "  console.error(error.message);",
+      "  process.exitCode = error.status ?? 1;",
+      "}",
+    ].join("\n"),
+  );
+  // A process group of its own stands in for the terminal's foreground group.
+  const child = spawn(process.execPath, [driver, root], {
+    detached: true,
+    env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, TMPDIR: temp },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+  const exit = new Promise<number | null>((resolve) => {
+    child.on("exit", resolve);
+  });
+  await vi.waitFor(() => expect(existsSync(ready)).toBe(true), { timeout: 20_000, interval: 50 });
+  process.kill(-child.pid!, "SIGINT");
+  expect([await exit, stderr]).toEqual([130, "Container run was interrupted.\n"]);
+  const calls = readFileSync(log, "utf8");
+  expect(calls).toMatch(/^signalled\n/);
+  expect(calls).toMatch(/\nrm --force --volumes fixture\n$/);
+  expect(readdirSync(temp)).toEqual([]);
+}, 30_000);

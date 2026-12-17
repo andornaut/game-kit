@@ -114,11 +114,13 @@ Fixtures for game unit tests. They import no test framework and load no Phaser a
 make check
 ```
 
-`make check` verifies the current working tree in stock images through `tests/container/check-stock` and `scripts/check-local.ts`. The host needs Make, Git, Docker, Bash, GNU timeout and Node 24.21.0 or newer. ShellCheck runs in a digest-pinned image against a read-only source copy. The Node image copies the source into writable scratch, installs dependencies with `npm ci --ignore-scripts` from the lockfile, then runs the type checks, Prettier, ESLint, Markdown lint, the tests and an unstamped distribution compile. All outputs stay in the container. Containers run as uid/gid 19001 with a read-only root filesystem, four CPUs and at most 512 processes. Before each container start the runner waits up to 15 minutes for a one-minute load average below 20.
+`make check` verifies the current working tree in stock images through `tests/container/check-stock` and `scripts/check-local.ts`. The host needs Make, Git, Docker, Bash, GNU timeout and Node 24.21.0 or newer. ShellCheck runs in a digest-pinned image against a read-only source copy. The Node image copies the source into writable scratch, installs dependencies with `npm ci --ignore-scripts` from the lockfile, then runs the type checks, Prettier, ESLint, Markdown lint, the tests and an unstamped distribution compile. All outputs stay in the container.
 
-`make lint`, `make test` and `make build` run one part of that check through the same runner and containers. `make lint` runs ShellCheck, the type checks, Prettier, ESLint and Markdown lint (`npm run lint:markdown`, as CI does). `make test` runs the tests, and `make build` compiles the unstamped distribution.
+Every container the scripts start, including the pack, npm cache and consumer proof containers, takes its limits from the shared runner in `scripts/runtime.ts`. Containers run as uid/gid 19001 with a read-only root filesystem, no capabilities, no privilege escalation, four CPUs, at most 512 processes and the memory and open-file limits below. Before each container start the runner waits up to 15 minutes for a one-minute load average below 20. An interrupt or termination signal to the terminal or process group stops the running container, then removes it, its volumes and the check scratch, and the run exits with status 130. A signal sent to the Node process alone takes effect after the running container exits.
 
-The Makefile exports these variables to the runner:
+`make lint`, `make test` and `make build` run one part of that check through the same runner and containers. `make lint` runs ShellCheck and the same `npm run lint:types`, `lint:node` and `lint:markdown` scripts as CI. `make test` runs the tests, and `make build` compiles the unstamped distribution.
+
+The Makefile exports these variables to the runner. `CHECK_MEMORY` and `CHECK_NOFILE` also apply to the pack, npm cache and consumer proof containers.
 
 | Variable                | Default                                            | Limit                     |
 | ----------------------- | -------------------------------------------------- | ------------------------- |
@@ -131,9 +133,9 @@ The Makefile exports these variables to the runner:
 | `CHECK_WORK_SIZE`       | `2g`, the `/work` tmpfs that holds the source copy |                           |
 | `CHECK_TMP_SIZE`        | `1g`, the `/tmp` tmpfs                             |                           |
 
-Use the container runner for local checks. Inside a prepared check container, run a focused suite with `node scripts/container-check.ts test src/terrain/movementMap.test.ts`. The dispatcher keeps Vitest at four workers or fewer.
+Use the container runner for local checks. Inside a prepared check container, run a focused suite with `node scripts/container-check.ts test src/terrain/movementMap.test.ts`. `vitest.config.ts` sets the limit of four test workers, and the dispatcher refuses worker overrides.
 
-The check containers call Vitest, Prettier and ESLint directly and Markdown lint through `npm run lint:markdown`. CI runs the npm scripts. `npm run format` applies Prettier and ESLint fixes. `npm run check` runs lint, test and the release build.
+The check containers run the lint npm scripts and call Vitest directly. CI runs the npm scripts. `npm run format` applies Prettier and ESLint fixes. `npm run check` runs lint, test and the release build.
 
 TypeScript accepts only erasable syntax (`erasableSyntaxOnly`), so no enums, namespaces or parameter properties.
 
@@ -150,8 +152,8 @@ The CI workflow skips browser tests, unit tests and the release build when its c
 | `npm run test:e2e -- --whole-build` | The whole-build archive                                            | No  |
 | `npm run test:e2e:long`             | Per-file with larger fixtures (about 68 MB), installing past 5 min | No  |
 
-Use `node scripts/check.ts --help` and `node scripts/pack.ts --help` to see the
-accepted arguments without starting a build. Both scripts also accept `-h`.
+Every script in `scripts/` prints its usage for `--help` or `-h` without starting
+work, and refuses unknown or extra arguments with its usage and exit status 2.
 Pass `./-h` to use a directory named `-h`.
 
 `node scripts/check.ts [release-directory]` uses the same local runner in release mode from a clean checkout. The host needs Git, Docker, Node 24.21.0 or newer, tar and GNU timeout. ShellCheck reads a host scratch snapshot through its read-only mount. One pinned Git archive supplies types, lint, tests, packaging and the native Node, declaration and Vite artifact proof. With a release directory, the gate exports the checked artifacts after package proof and source fingerprint checks pass. The npm cache volume defaults to `game-kit-npm-cache`. Set `GAME_KIT_NPM_CACHE` to use another volume, or transfer cache contents with `node scripts/npm-cache.ts load|save <directory>`. Only a confirmed offline cache miss triggers a fill. Other install failures print the npm diagnostic and fail the gate. The gate refuses credential-shaped source paths before reading their bytes.

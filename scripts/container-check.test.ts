@@ -4,6 +4,7 @@ import { delimiter, join } from "node:path";
 
 import { expect, it } from "vitest";
 
+import vitestConfig from "../vitest.config.ts";
 import { containerCheck, isNpmCacheMiss, NPM_CACHE_MISS } from "./container-check.ts";
 
 const miss = [
@@ -46,6 +47,7 @@ it.each([
   ["working-tree", "deploy"],
   ["working-tree", "lint", "test"],
   ["build", "extra"],
+  ["lint", "extra"],
 ])("rejects an unknown working-tree part before installing: %s %s", (...args) => {
   const bin = mkdtempSync(join(tmpdir(), "working-tree-part-"));
   writeFileSync(join(bin, "npm"), `#!/bin/sh\ntouch "${join(bin, "installed")}"\n`, {
@@ -54,4 +56,25 @@ it.each([
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` };
   expect(() => containerCheck(env, args)).toThrow(expect.objectContaining({ status: 2 }));
   expect(existsSync(join(bin, "installed"))).toBe(false);
+});
+
+it("lints through the npm lint scripts", () => {
+  const bin = mkdtempSync(join(tmpdir(), "container-lint-"));
+  const calls = join(bin, "calls");
+  writeFileSync(join(bin, "npm"), `#!/bin/sh\necho "$*" >> "${calls}"\n`, { mode: 0o755 });
+  containerCheck({ ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` }, ["lint"]);
+  expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual([
+    "run lint:types",
+    "run lint:node",
+    "run lint:markdown",
+  ]);
+});
+
+it("caps test workers only in the Vitest config", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  expect(vitestConfig.test?.maxWorkers).toBe(4);
+  expect(JSON.stringify(manifest.scripts)).not.toMatch(/Workers/);
+  expect(() => containerCheck(process.env, ["test", "--maxWorkers=8"])).toThrow(
+    expect.objectContaining({ status: 2 }),
+  );
 });

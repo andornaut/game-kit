@@ -77,7 +77,14 @@ async function writeDisposition(env: NodeJS.ProcessEnv): Promise<void> {
   }
 }
 
-main(import.meta.url, () => {
+const USAGE =
+  "Usage: ci-release-artifact.ts\n" +
+  "Run in GitHub Actions with GH_TOKEN; writes upload=true|false to GITHUB_OUTPUT.";
+
+main(import.meta.url, USAGE, (args) => {
+  if (args.length !== 0) {
+    throw new ScriptError(USAGE, 2);
+  }
   void writeDisposition(process.env).catch((error: unknown) => {
     console.error(errorMessage(error));
     process.exitCode = 1;

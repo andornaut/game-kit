@@ -24,7 +24,8 @@ function run(...args: string[]) {
     join(root, "bin/docker"),
     // `start -i` drains stdin as Docker does, so piping the archive cannot fail with EPIPE.
     '#!/bin/sh\nif [ "$1" = create ]; then printf "%s\\n" "$@" > "$CAPTURE"; echo fixture; fi\n' +
-      'if [ "$1" = start ]; then cat > /dev/null; fi\n',
+      'if [ "$1" = start ]; then cat > /dev/null; fi\n' +
+      'if [ "$1" = inspect ]; then echo "false 0"; fi\n',
     { mode: 0o755 },
   );
   const result = spawnSync(process.execPath, [join(root, "scripts/npm-cache.ts"), ...args], {
@@ -60,5 +61,7 @@ it.each([
   expect(args).toContain(mount);
   expect(args.join(" ")).toContain("--network none");
   expect(args.join(" ")).toContain("--user 19001:19001");
+  expect(args.join(" ")).toContain("--cap-drop ALL --security-opt no-new-privileges");
+  expect(args.join(" ")).toContain("--pids-limit 512");
   expect(args.some((arg) => arg.startsWith("type=bind"))).toBe(false);
 });
