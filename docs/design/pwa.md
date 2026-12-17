@@ -32,10 +32,10 @@ See [PWA integration](../reference/pwa-integration.md) for build output, startup
 | gk-0007 | Recover from failed activations and slow switches                           | [gk-0007.md](../work/gk-0007.md) |
 | gk-0008 | Install the complete build from the page and switch builds through a router | [gk-0008.md](../work/gk-0008.md) |
 | gk-0009 | Pack small files to cut install requests                                    | [gk-0009.md](../work/gk-0009.md) |
-| gk-0016 | Retry a failed first install from the loading failure                       | [gk-0016.md](../work/gk-0016.md) |
+| gk-0016 | Retry a failed first install from the loading failure (superseded)          | [gk-0016.md](../work/gk-0016.md) |
 | gk-0018 | Reuse verified identical JSON bodies                                        | [gk-0018.md](../work/gk-0018.md) |
-| gk-0019 | Bound asset-group requests by inactivity                                    | [gk-0019.md](../work/gk-0019.md) |
-| gk-0020 | Encode the precache manifest compactly                                      | [gk-0020.md](../work/gk-0020.md) |
+| gk-0019 | Bound asset-group requests by inactivity (superseded)                       | [gk-0019.md](../work/gk-0019.md) |
+| gk-0020 | Encode the precache manifest compactly (superseded)                         | [gk-0020.md](../work/gk-0020.md) |
 | gk-0028 | Diagnose installed game update discovery                                    | [gk-0028.md](../work/gk-0028.md) |
 | gk-0030 | Check for updates on return to Start                                        | [gk-0030.md](../work/gk-0030.md) |
 | gk-0032 | Recover from stale update offers and failed startup storage reads           | [gk-0032.md](../work/gk-0032.md) |

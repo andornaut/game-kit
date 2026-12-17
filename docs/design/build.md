@@ -137,7 +137,7 @@ holds only what differs:
   fullscreen and screen wake lock for the origin and denies camera, microphone, geolocation,
   payment and USB. It sets no `Cache-Control`, so `/sw.js` keeps the platform's revalidation.
 - `HASHED_ASSET_PATH` (`/assets/*`) and `HASHED_ASSET_RULE`, a year's immutable caching.
-- `PLAY_FILE_RULE` on `/play/*`: `max-age=0, must-revalidate, no-transform`, so the edge never
+- `PLAY_FILE_RULE` on `/play/*`: `public, max-age=0, must-revalidate, no-transform`, so the edge never
   injects its analytics script into the game.
 - `BITMAP_FONT_RULE` on `/*.fnt`, opt in: `Content-Type: text/xml; charset=utf-8`, since
   Cloudflare serves an unknown extension untyped and uncompressed.
@@ -251,7 +251,8 @@ resolve against the game's own directory:
 }
 ```
 
-The kit's own `tsconfig.base.json` differs: ES2022, no DOM library and no `noUnused*` checks.
+The kit's own `tsconfig.base.json` differs: ES2022, no `lib` of its own (each environment's
+project sets it) and no `noUnused*` checks.
 
 ## Hashed icons
 
@@ -300,17 +301,12 @@ options and hooks:
   lifetime.
 
 The first two register the source and every file its evaluation read as watch files. On the dev
-server a change to one reloads the stylesheet module in every environment. `stubStylesheetImports` loads
-`.css` imports as empty modules during evaluation, because Vite's CSS transform needs state only
+server a change to one reloads the stylesheet module in every environment. With `stubStylesheetImports: true`,
+evaluation loads `.css` imports as empty modules, because Vite's CSS transform needs state only
 its build start sets, while `?raw` imports keep their text.
 
 ## Work items
 
-| ID      | Title                                               | Link                             |
-| ------- | --------------------------------------------------- | -------------------------------- |
-| gk-0015 | Emit a self-contained classic service worker        | [gk-0015.md](../work/gk-0015.md) |
-| gk-0027 | Cap GameKit containers at 4 GiB                     | [gk-0027.md](../work/gk-0027.md) |
-| gk-0130 | Retire temporary release-proof cache snapshots      | [gk-0130.md](../work/gk-0130.md) |
-| gk-0131 | Update the local ShellCheck image pin               | [gk-0131.md](../work/gk-0131.md) |
-| gk-0132 | Accept short help in release scripts                | [gk-0132.md](../work/gk-0132.md) |
-| gk-0133 | Harden every script container and align script CLIs | [gk-0133.md](../work/gk-0133.md) |
+| ID      | Title                                        | Link                             |
+| ------- | -------------------------------------------- | -------------------------------- |
+| gk-0015 | Emit a self-contained classic service worker | [gk-0015.md](../work/gk-0015.md) |

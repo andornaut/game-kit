@@ -1,18 +1,16 @@
 # Packaging
 
 Public modules use explicit `package.json` exports under `runtime/`, `build/` or `test/`. The
-package also exports `package.json` for metadata. Retirement of the pre-0.47 aliases changed
-subpath resolution while preserving canonical targets and installed-build data contracts. See the
-[namespace migration](../guides/using-game-kit.md#api-namespaces-and-migration).
+package also exports `package.json` for metadata. See
+[API namespaces](../guides/using-game-kit.md#api-namespaces-and-migration).
 
 The release archive holds compiled JavaScript, declarations, README, licence and `SOURCE_COMMIT`,
 built offline from the committed revision. Release verification and packaging use the same pinned
 source. Consumer receipts identify the checks that actually ran. See the release procedure for
 combining Archie and Chibi's receipt with the separately verified Ada snapshot.
 
-The attribution check also runs on docs-only changes. See
-[Standalone verification](../guides/development.md#standalone-verification) for local commands
-and CI coverage.
+See [Standalone verification](../guides/development.md#standalone-verification) for local
+commands and CI coverage, including docs-only changes.
 
 Place injected dependencies and configuration before the subject. Use named fields when a
 caller supplies several distinct ports or measurements. Keep short positional signatures for
@@ -28,7 +26,8 @@ See [Release artifacts and consumer proof](../guides/development.md#release-arti
 
 ## Source bands
 
-`src/` follows the shared source structure (game-coordinator gc-0029). Each band holds layers,
+`src/` follows the shared source structure
+([gc-0029](https://github.com/andornaut/games-workspace/blob/8442c6ceae710a9c74614af607596ef1f83dc57f/docs/work/gc-0029.md)). Each band holds layers,
 lowest first. A module may import from its own layer or an earlier one, including type-only
 imports. UI and browser PWA areas expose named modules directly to other areas. Other directory
 areas expose their existing `index.ts`. Runtime imports are acyclic. An area is a source file,
@@ -76,10 +75,10 @@ includes type-only imports and re-exports. The config requires one area per ship
 | gk-0003 | Release the merged task and proof worktrees                                  | [gk-0003.md](../work/gk-0003.md) |
 | gk-0012 | Close the kit test-reduction target                                          | [gk-0012.md](../work/gk-0012.md) |
 | gk-0014 | Publish the runtime, build and test namespaces                               | [gk-0014.md](../work/gk-0014.md) |
+| gk-0027 | Cap GameKit containers at 4 GiB                                              | [gk-0027.md](../work/gk-0027.md) |
 | gk-0033 | Bind release checks and receipts to their evidence                           | [gk-0033.md](../work/gk-0033.md) |
 | gk-0035 | Use one local check runner                                                   | [gk-0035.md](../work/gk-0035.md) |
 | gk-0038 | Migrate consumers and retire obsolete GameKit interfaces                     | [gk-0038.md](../work/gk-0038.md) |
-| gk-0124 | Adopt shared GameKit mechanisms and retire unused interfaces                 | [gk-0124.md](../work/gk-0124.md) |
 | gk-0052 | Refactor for structure, encapsulation and simplicity                         | [gk-0052.md](../work/gk-0052.md) |
 | gk-0057 | Retire browserLaunchContext, add kit Makefile targets and split createLaunch | [gk-0057.md](../work/gk-0057.md) |
 | gk-0060 | Guard source bands with ESLint and retire the import check                   | [gk-0060.md](../work/gk-0060.md) |
@@ -101,6 +100,12 @@ includes type-only imports and re-exports. The config requires one area per ship
 | gk-0111 | Align the markdownlint override with its installed parent                    | [gk-0111.md](../work/gk-0111.md) |
 | gk-0112 | Update the Node check pin and run local Markdown lint                        | [gk-0112.md](../work/gk-0112.md) |
 | gk-0113 | Qualify markdownlint-cli2 0.24.2                                             | [gk-0113.md](../work/gk-0113.md) |
+| gk-0124 | Adopt shared GameKit mechanisms and retire unused interfaces                 | [gk-0124.md](../work/gk-0124.md) |
+| gk-0129 | Align Game Kit documentation entry points                                    | [gk-0129.md](../work/gk-0129.md) |
+| gk-0130 | Retire temporary release-proof cache snapshots                               | [gk-0130.md](../work/gk-0130.md) |
+| gk-0131 | Update the local ShellCheck image pin                                        | [gk-0131.md](../work/gk-0131.md) |
+| gk-0132 | Accept short help in release scripts                                         | [gk-0132.md](../work/gk-0132.md) |
+| gk-0133 | Harden every script container and align script CLIs                          | [gk-0133.md](../work/gk-0133.md) |
 | gk-0136 | Correct and tighten the documentation                                        | [gk-0136.md](../work/gk-0136.md) |
 | gk-0137 | Lint shell in CI with the pinned ShellCheck image                            | [gk-0137.md](../work/gk-0137.md) |
 | gk-0138 | Retire unreferenced e2e scripts                                              | [gk-0138.md](../work/gk-0138.md) |
