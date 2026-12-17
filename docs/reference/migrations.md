@@ -1172,7 +1172,7 @@ Standard controls, loading-safe Retry, crash buttons and the crash details summa
 
 ## Update activation and startup recovery in 0.60.1
 
-Update now began revalidating the offered build after saving. Startup storage failures began reaching Loading failed, and Retry rereads startup state. See the [install and update design](../design/install-and-update.md#4-design) for how superseded offers and startup failures are handled.
+Update now began revalidating the offered build after saving. Startup storage failures began reaching Loading failed, and Retry rereads startup state. See the [install and update design](../design/install-and-update.md#updates) for how superseded offers and startup failures are handled.
 
 - Return `{ kind: "pointer-refusal" }` as the availability from `getState` to leave a non-executable button visible and skip keyboard navigation. Supply `onPointerRefusal` for guarded pointer feedback. The renderer does not announce a reason or run the action in that state.
 

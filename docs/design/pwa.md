@@ -1,8 +1,9 @@
 # PWA
 
 The kit supplies the app window, install, back and exit handling, offline play, the service
-worker with its precache manifest, update offers and never-throwing save storage. Games own
-registration, policies and copy.
+worker with its precache manifest, update offers and never-throwing save storage. The launch
+registers the router, and pages that do not run it call `registerRouter`. Games own their
+policies and copy.
 
 Under `src/web/pwa/dom/`, `launch/` handles install prompts, page startup and updates.
 `routing/` holds the service worker and its capability protocol. Both use the stores in
@@ -17,7 +18,7 @@ Update now. A navigation outside the selected build goes to the network without 
 For a codec change, online startup can repair audio groups for the exact active build when the
 controlling worker supports repair. Play continues if the new sounds are unavailable.
 
-See the [install and update design](install-and-update.md#4-design).
+See the [install and update design](install-and-update.md#design).
 
 See [PWA integration](../reference/pwa-integration.md) for build output, startup and update configuration.
 

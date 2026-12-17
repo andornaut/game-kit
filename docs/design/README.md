@@ -15,4 +15,4 @@ Use the [work item guide](../work/README.md) to read the records linked from eac
 | [build](build.md)           | Vite configuration and plugins, reduced Phaser builds, build identity and security headers                                            | [API namespaces and migration](../guides/using-game-kit.md#api-namespaces-and-migration)                                                                                           |
 | [packaging](packaging.md)   | Public namespaces and exports, checks, CI, release archives and consumer proof                                                        | [Standalone verification](../guides/development.md#standalone-verification), [Release artifacts and consumer proof](../guides/development.md#release-artifacts-and-consumer-proof) |
 
-The [install and update design](install-and-update.md) records the PWA architecture, baseline defect evidence and rollout decisions.
+The [install and update design](install-and-update.md) records the PWA install, update and routing architecture.

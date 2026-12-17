@@ -36,7 +36,7 @@ is the router's URL when `precachePlugin`'s `serviceWorkerFileName` is unset
 (`DEFAULT_SERVICE_WORKER_FILE_NAME`, `"sw.js"`). Pass it as `serviceWorkerUrl`
 to the landing page. `createLaunch` uses it by default and accepts an explicit
 `serviceWorkerUrl` for a custom router. Supply `onUpdateState` when the caller
-observes staging state. `registerRouter` remains exported from
+observes staging state. `registerRouter` is exported from
 `runtime/web/pwa/dom/launch`.
 
 ## Page hide signals
@@ -89,7 +89,7 @@ resumes too. The returned `{ context, resume, dispose }` gives the current
 context (`undefined` after disposal), `resume()` for an unmute or volume change
 (it never creates a context), and an idempotent `dispose()` that removes the
 listeners. `onResumeError` receives only the first rejected or thrown resume.
-`unlockAudioOnFirstGesture` keeps its one-shot behaviour.
+`unlockAudioOnFirstGesture` resumes on each gesture until the context runs, then stops listening.
 
 ## Build output
 
@@ -122,7 +122,7 @@ securityHeadersPlugin({
 
 The patterns match no other Kit URL and none of `/assets/*`, `/play/*` or `/*.fnt`. The router script (`/sw.js` by default) has no rule and keeps the platform's revalidating default. `/.game-kit/records/` paths are Cache Storage keys and are never deployed.
 
-`build/webManifestPlugin`'s `webManifestPlugin({ token, value, webManifest })` writes a game value into the web app manifest. `token` is a quoted JSON string literal held in the manifest, with its quotes, and the plugin replaces it with `JSON.stringify(value)`. It defaults to `DEFAULT_WEB_MANIFEST_TOKEN`, `"%HOME_DESCRIPTION%"`, the manifest's `description`, which each game fills with its home page's description, so a game passes only `webManifestPlugin({ value })`. `webManifest` is the manifest's URL, `"/manifest.webmanifest"` by default, as `hashedIconsPlugin` names it. The token must occur exactly once. A missing or repeated token fails the build and passes an error to the dev server. In dev the plugin serves the public directory's manifest as `application/manifest+json` and falls through when it cannot read the file. In a build it rewrites the manifest asset `hashedIconsPlugin` emits and fails when that asset is absent. List it after `hashedIconsPlugin` and before `precachePlugin`, so the manifest the precache records holds the value.
+`build/webManifestPlugin`'s `webManifestPlugin({ token, value, webManifest })` writes a game value into the web app manifest; see [web app manifest value](../design/build.md#web-app-manifest-value) for the token, its default and the plugin order. `webManifest` is the manifest's URL, `"/manifest.webmanifest"` by default, as `hashedIconsPlugin` names it. A missing or repeated token fails the build and passes an error to the dev server. In dev the plugin serves the public directory's manifest as `application/manifest+json` and falls through when it cannot read the file. In a build it rewrites the manifest asset `hashedIconsPlugin` emits and fails when that asset is absent.
 
 `build/generatedStylesheetPlugin` serves CSS computed in TypeScript as a file under `style-src 'self'`. See [generated stylesheets](../design/build.md#generated-stylesheets).
 
@@ -201,7 +201,7 @@ even after the app window has moved into a browser tab.
 ## Install packs
 
 Set `packs: { maxBytes }` on `precachePlugin` to batch small assets without changing their logical URLs. See the
-[install and update design](../design/install-and-update.md#4-design) for option limits, fallback and
+[install and update design](../design/install-and-update.md#request-packs) for option limits, fallback and
 HTTP transfer qualification.
 
 ## Update progress
@@ -221,8 +221,8 @@ Opt in with `LaunchOptions.onUpdateProgress` from `runtime/web/pwa/dom/launch`. 
 | `booting`                 | Continue the matching version's Apply in the new document. Use `counts.done / counts.total` when present. |
 | `applied`, `applyFailed`  | End Apply. Continue handling any rejected `updateNow` promise.                                            |
 
-Keep one presenter per document. Use these events instead of separate legacy staging or Apply
-activity when opted in. Keep `onProgress` for first install and ordinary boot, for example through
+Keep one presenter per document. When opted in, use these events instead of `onUpdateState` for
+staging and Apply activity. Keep `onProgress` for first install and ordinary boot, for example through
 `launchProgressSink` ([first-install progress](integration-contracts.md#offline-play-and-saves)).
 Where work remains between the end of boot's reads and the first screen, pass `bootReadShare` and
 call `boot.ready()` at the first screen, so the bar holds below full until it shows. Session storage
@@ -238,8 +238,8 @@ normally. Automatic and save-required activation use their existing reporting.
 - **Dim.** By default the card shows at once over the frame backdrop, which paints `--ui-modal-backdrop` (unset, nothing). A game that dims its canvas under the card passes `dim()`, which runs as the card opens, after `pause()`, starts the dim and returns `{ ready, release }`: such as the Kit's `addModalShade` with `onceBeforeRender`, or `mountModalBackdrop` and its `ready` ([display and controls](integration-contracts.md#display-and-controls)). The card stays hidden (`data-ui-pending`) and takes no input until `ready` settles (a rejection counts), then shows and takes input after the next paint (the frame's `reveal`). `release()` runs after the card closes, before the pause's release.
 - **Loading.** `loading` is required: the game's required loading, the `createRequiredLoading` registry from `runtime/load/loadingAttempts` (or its `state` and `subscribe`). There is no opt-out; a context without it throws. An update that finishes staging while the game is still loading shows once loading finishes ([Updates policy](https://github.com/andornaut/games-workspace/blob/1ae4dc15431823b07d7b9ccfd34f715261ff5708/docs/design/game-policies.md#updates)): while `loading.state.kind` is anything but `"ready"`, an offer is held. A held offer shows no card, runs neither `pause()` nor `dim()`, takes no Back (the game's loading screen keeps its own Back rules) and cancels nothing. Once the state is ready, the offer then current opens: one withdrawn while held never shows, one replaced shows as its replacement and a failure kept for a retry shows with the failure title. An offer made after loading opens at once. Required loading that starts again closes an open card as any close does, keeping the offer, which opens again once loading finishes. A registry with no resources is ready, so observe the boot's required resources on it before an offer can arrive; the card may then mount before boot finishes.
 - **Dismissal.** The dismissal button reads **Cancel**. Cancel, the X, Escape, P, back and, with `outsideTap`, a backdrop tap cancel the offer (its `dismiss()`). Play continues on this build and the next cold launch applies the staged one.
-- **Back.** `back` is required: the host of the game's `createPageBackNavigation`, the window. There is no opt-out; a context without it throws. The card is a back interceptor of that host (`interceptPageBack`) from mount until `dispose()`, so the page's back navigation offers it each Back before the game's `onBack` or its `PAGE_BACK_EVENT` dispatch: no game back listener sees a Back the card takes, whenever the game registered it, capture or not. From the card's open to its close, each Back cancels the offer and goes no further: while the card waits for its dim (the reveal is cancelled and the card never shows) and while the game's input gate holds the card. A held offer has no card, so Back reaches the game. While **Update now** switches, with the card closed, Back is swallowed: it reaches neither the offer, which stays, nor the game. Otherwise Back reaches the game as before. A `PAGE_BACK_EVENT` the game dispatches itself bypasses the card; route a stand-in Back with `routePageBack(window)` instead. Escape, P, Cancel, the X and the backdrop tap act on the shown card; while the card waits for its dim it is hidden, so only Back reaches the offer.
-- **Pinned.** The card opens pinned on the [modal stack](ui-controls.md#modal-stack) by default: it stays the top card over any screen or card, a card the game opens while it shows goes directly beneath it, and its `input` scope stays on top of the gate. The focus returns into the card beneath as it closes. A game whose own `ModalInputGate` wrapper ignores `open({ pinned })` passes `pinned` to its scope, or `pinned: false` to open the card over the top card as before.
+- **Back.** `back` is required: the host of the game's `createPageBackNavigation`, the window. There is no opt-out; a context without it throws. The card is a [back interceptor](#platform-back-and-confirmed-exit) of that host (`interceptPageBack`) from mount until `dispose()`. From the card's open to its close, each Back cancels the offer and goes no further: while the card waits for its dim (the reveal is cancelled and the card never shows) and while the game's input gate holds the card. A held offer has no card, so Back reaches the game. While **Update now** switches, with the card closed, Back is swallowed: it reaches neither the offer, which stays, nor the game. Otherwise Back reaches the game. Escape, P, Cancel, the X and the backdrop tap act on the shown card; while the card waits for its dim it is hidden, so only Back reaches the offer.
+- **Pinned.** The card opens pinned on the [modal stack](ui-controls.md#modal-stack) by default: it stays the top card over any screen or card, a card the game opens while it shows goes directly beneath it, and its `input` scope stays on top of the gate. The focus returns into the card beneath as it closes. A game whose own `ModalInputGate` wrapper ignores `open({ pinned })` passes `pinned` to its scope, or `pinned: false` to open the card over the top card.
 - **Update now.** Calls `offer.accept(save)` and closes the card as any close does: the focus returns to the opener, the dim's `release()` runs, then the pause's release. The switch (save, activate, reload) then runs with no card and cannot be cancelled. A failed switch the state keeps for a retry (`failure: "retry"`) still holds the offer, so the card opens again, pausing and dimming as before, titled `text.failure` with every control enabled. With `failure: "hide"` it stays closed.
 - **Words.** `UPDATE_OFFER_TEXT` from `runtime/web/pwa/updateOfferText` holds `title` (Update available), `failure` (The update could not finish. Try again.), `cancel` (Cancel), `accept` (Update now) and `close` (Close). Pass `text` to replace any of them.
 - **View.** `frame` is the `ModalFrameView`, `fit()` fits the open card again, `isOpen()` reports it, and `dispose()` closes an open card, releases its pause and removes it. An offer already visible opens it at once when `loading` is ready.
@@ -330,14 +330,25 @@ request URL. Keep frequently changed files separate from stable assets. Each
 group has its own SHA-256 and is capped at 24 MiB, including its index.
 
 Serve the deterministic gzip at `buildGroupUrl(group)` as emitted. The
-[install and update design](../design/install-and-update.md#4-design) covers group transport,
+[install and update design](../design/install-and-update.md#group-transport) covers group transport,
 verification and the HTTP representation shared with install packs.
+
+Each compressed group is also emitted decoded at `buildArchivePartUrl(group, 0)`, which only pages
+on Game Kit 0.72.0 and earlier read. Set `precachePlugin`'s `omitDecodedGroupCopies: true`
+(which requires `updateGroup`) once the game's installed devices have staged a build from 0.73.0
+or later.
+
+With `securityHeadersPlugin`, a grouped first install archives the Play page's generated CSP and
+Cache-Control in a digest-named policy member of the Play group, and the router applies them to
+that document's offline navigation. List `precachePlugin` before `securityHeadersPlugin` and give
+each Play policy header a single matching selector. The `/_game-kit-play-headers-` URL prefix is
+reserved.
 
 An unchanged version skips staging. For a changed version, the page reuses
 verified groups from earlier builds and downloads missing groups one at a time.
 The router serves the pinned version's files from the groups. A complete build
 still has one activation, and interrupted staging preserves the active build.
-First install can use the current build’s ordinary files or install packs.
+First install can use the current build's ordinary files or install packs.
 Grouped staging requires a controller that supports group archives.
 
 Set `groupedFirstInstall` with `updateGroup` to use the same prebuilt group
@@ -354,23 +365,10 @@ members out of any separate public asset copy step as well. This option uses
 static archives and is incompatible with install packs and whole-build
 archives.
 
-Sound alternatives form their own group per format under the name
-`updateGroup` returns, and the pointer tags each such group with its
-`soundFormat`. A grouped first install or update downloads only the groups
-without a format and those in `createLaunch`'s `soundFormat` (`buildRecords`'
-`installedPointer`), and verifies the stored groups against
-the internal `installedManifest(soundFormat, manifest)` before activation or staging, so the device
-downloads no other format's sound bytes. An `undefined` sound format installs
-every group. Grouped staging reads the build manifest for this check. Groups
-an earlier kit built without format tags still install in full.
-
-An installed build starts while the regular version check runs. If the
-deployed build is already active and is missing audio for the device's format,
-the same check can recover those groups when the controlling worker supports
-repair. It reuses shared groups by digest and verifies the selected groups
-and active and staged records before sealing. The router can serve recovered
-audio alongside its pinned snapshot for the same version. Play can continue
-without unavailable sounds. The old groups stay stored until build reclamation.
+Sound alternatives form their own group per format, tagged with its `soundFormat`, and a device
+downloads only the groups without a format and those in its `soundFormat`. An `undefined` sound
+format installs every group. Online startup can recover audio groups for the active build when
+the device's format changes. See [sound-format groups](../design/install-and-update.md#sound-format-groups) and [audio recovery](../design/install-and-update.md#active-build-audio-recovery).
 
 The build rejects more than 100 groups in grouped mode, counting each sound
 format's group separately, or more than 100 listed files in specific-file
@@ -397,11 +395,8 @@ instance. An unknown path returns `undefined` so the host can try ordinary
 assets. A known path with a missing or invalid archive rejects. The host owns
 HTTP method and cache policy.
 
-A Cloudflare Worker host reads the archive bodies through its `ASSETS` binding.
-The game's `cloudflare.config.ts` names the Worker's source as
-`entrypoint` and binds `env: { ASSETS: bindings.assets() }`, and the build
-bundles it into the Build Output beside the site. The game keeps no Vite plugin
-of its own that builds the Worker.
+A Cloudflare Worker host reads the archive bodies through its `ASSETS` binding; see
+[Cloudflare build](../design/build.md#cloudflare-build) for its configuration.
 
 To test such a reader against real archives, build groups with
 `encodeGroupArchive({ soundFormat }, members)` from `build/groupArchive`. It
@@ -423,9 +418,9 @@ const reader = createGroupArchiveMemberReader(
 
 ## Legacy verified JSON body reuse
 
-The page installer and router still read existing manifests with
-`verifiedJsonBodies`. The precache plugin no longer authors JSON families.
-New games that share a JSON body can request it at one canonical URL.
+The page installer and router read `verifiedJsonBodies` in existing manifests; the precache
+plugin no longer writes them ([0.167.0 migration](migrations.md#verified-json-families-in-01670)).
+A game that shares a JSON body requests it at one canonical URL.
 
 The page installer and the router apply the same response rules (`src/web/pwa/dom/transfer/verifiedJsonSource.ts`). Family requests omit credentials and reject redirects. A network response must be status 200 from the exact requested same-origin URL, with JSON MIME and UTF-8 or no charset. It fails on `clear-site-data`, `content-disposition`, `content-location`, `content-range`, `refresh` or `set-cookie`, a `private` or `no-store` directive, a Vary other than `accept-encoding`, a length that differs from an identity body, an encoding other than identity, gzip, br or deflate, or MIME protection other than `nosniff`. Any other header, such as a CDN's `priority` or `server-timing` or HTTP/1.1 `connection` and `keep-alive`, carries no body semantics and is ignored. A stored entry needs no source URL. Its `x-game-kit-sha256` header, set after verification, and a JSON content type suffice, and any other headers it carries must pass the same checks. The router hashes a stored family body in full before it serves it, and refetches it otherwise.
 
