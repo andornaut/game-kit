@@ -1118,7 +1118,28 @@ Update now flow apply. Games only need to update the package pin.
 
 ## Migration to 0.64.0
 
-The deprecated pre-0.47 package subpaths are gone. Use the [canonical paths](../guides/using-game-kit.md#api-namespaces-and-migration) in imports, mocks, CSS and generated references.
+The deprecated pre-0.47 package subpaths are gone. Use the [canonical paths](../guides/using-game-kit.md#api-namespaces-and-migration) in imports, mocks, CSS and generated references. Apply the mapping to JavaScript and TypeScript imports, test mocks and configuration, and stylesheet imports. Earlier migration notes use the subpaths current at the time.
+
+A module that was exported under `runtime/` keeps its path under `runtime/`; the canonical path for `web/build/buildLabel` is `runtime/web/buildLabel`. The build and test modules moved:
+
+| Canonical build path          | Retired compatibility path               |
+| ----------------------------- | ---------------------------------------- |
+| `build/buildVersion`          | `web/build/buildVersion`                 |
+| `build/phaserBuild`           | `web/build/phaserBuild`                  |
+| `build/buildInfo`             | `web/build/vite/buildInfo`               |
+| `build/contentHash`           | `web/build/vite/contentHash`             |
+| `build/gameConfig`            | `web/build/vite/gameConfig`              |
+| `build/gitHead`               | `web/build/vite/gitHead`                 |
+| `build/phaserBuildPlugin`     | `web/build/vite/phaserBuildPlugin`       |
+| `build/phaserUses`            | `web/build/vite/phaserUses`              |
+| `build/securityHeaders`       | `web/headers/securityHeaders`            |
+| `build/securityHeadersPlugin` | `web/headers/vite/securityHeadersPlugin` |
+| `build/hashedIcons`           | `web/pwa/hashedIcons`                    |
+| `build/precacheList`          | `web/pwa/precacheList`                   |
+| `build/hashedIconsPlugin`     | `web/pwa/vite/hashedIconsPlugin`         |
+| `build/precachePlugin`        | `web/pwa/vite/precachePlugin`            |
+
+The test paths replace only the `testing/` prefix with `test/`, such as `test/storageFixture`, `test/dom/failingLocalStorage`, `test/phaser/sceneStub` and `test/phaser/loaderStub`. Change the old build-info reference to `/// <reference types="@andornaut/game-kit/build/buildInfo" />`. See the [0.110.0 migration](#pager-press-feedback-and-rgba-helpers-in-01100) for raster helpers.
 
 `runtime/web/pwa/dom/launch` no longer exports `LAUNCH_RELOAD_KEY`,
 `LAUNCH_PROGRESS_KEY`, `legacyRoutingCacheName` or `legacyGroupDatabaseName`.

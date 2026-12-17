@@ -14,6 +14,10 @@ Use Node.js 24.21.0 or later. Choose a GitHub release, install its compiled
 archive URL with `npm install` and commit the updated lockfile. Import the
 public subpaths you need.
 
+```sh
+npm install https://github.com/andornaut/game-kit/releases/download/v<version>/game-kit-<version>.tgz
+```
+
 ```ts
 import { seededRandom } from "@andornaut/game-kit/runtime/random";
 ```
