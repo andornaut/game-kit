@@ -32,6 +32,8 @@ Check the entries for the versions you are crossing. Historical entries use the 
   gone; installed manifests that list `verifiedJsonBodies` remain readable.
 - `precachePlugin` fails the build unless `policy.hashedAssetPrefix` is Vite's
   `build.assetsDir` as a root-relative directory, `/assets/` by default.
+  It checks this first in `configResolved`, so a test that calls the hook with a
+  fake resolved config must include `build.assetsDir`.
 - `precachePlugin` and `hashedIconsPlugin` fail for a web app manifest that is
   not JSON, a manifest icon `src` that is not root-relative and a public file
   or icon URL outside the public directory. `build/precacheList`'s
