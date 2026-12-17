@@ -52,9 +52,18 @@ function memoryLimit(value = "4g"): string {
   return String(Math.floor(bytes));
 }
 
+/** Docker takes fractional CPUs. Accept a decimal above zero and at most four, as stock does. */
+function cpuLimit(value = "4"): string {
+  if (!/^([0-3](\.[0-9]+)?|4(\.0+)?)$/.test(value) || /^0(\.0+)?$/.test(value)) {
+    throw new ScriptError("CHECK_CPUS must be a decimal greater than zero and at most 4.", 2);
+  }
+  return value;
+}
+
 /**
- * Security options and resource limits that `runContainer` gives every container. `CHECK_MEMORY`
- * lowers the 4 GiB memory cap and `CHECK_NOFILE` sets the open-file limit.
+ * Security options and resource limits that `runContainer` gives every container. `CHECK_CPUS`
+ * lowers the four CPUs, `CHECK_MEMORY` the 4 GiB memory cap, and `CHECK_NOFILE` sets the
+ * open-file limit.
  */
 export function containerLimits(env: NodeJS.ProcessEnv): string[] {
   // A low descriptor limit makes a build that opens too many files at once fail with EMFILE here.
@@ -63,7 +72,7 @@ export function containerLimits(env: NodeJS.ProcessEnv): string[] {
     "--read-only",
     ...["--cap-drop", "ALL"],
     ...["--security-opt", "no-new-privileges"],
-    ...["--cpus", "4"],
+    ...["--cpus", cpuLimit(env.CHECK_CPUS || undefined)],
     ...["--memory", memoryLimit(env.CHECK_MEMORY || undefined)],
     ...["--pids-limit", "512"],
     ...["--ulimit", `nofile=${nofile}:${nofile}`],

@@ -65,10 +65,21 @@ _stock_memory() {
     }' || { printf 'CHECK_MEMORY must be a positive Docker size at or below 4 GiB.\n' >&2; return 2; }
 }
 
+_stock_cpus() {
+    # Docker takes fractional CPUs. Accept a decimal above zero and at most four.
+    local cpus=${CHECK_CPUS:-4}
+    if [[ ! ${cpus} =~ ^([0-3](\.[0-9]+)?|4(\.0+)?)$ || ${cpus} =~ ^0(\.0+)?$ ]]; then
+        printf 'CHECK_CPUS must be a decimal greater than zero and at most 4.\n' >&2
+        return 2
+    fi
+    printf '%s\n' "${cpus}"
+}
+
 _stock_container() {
-    local mode=$1 image=$2 entrypoint=$3 status memory network=${STOCK_NETWORK:-none}
+    local mode=$1 image=$2 entrypoint=$3 status cpus memory network=${STOCK_NETWORK:-none}
     local -a mounts=()
     shift 3
+    cpus=$(_stock_cpus) || return
     memory=$(_stock_memory) || return
     if [[ ${mode} == readonly ]]; then
         network=none
@@ -85,7 +96,7 @@ _stock_container() {
     stock_remove_container
     set +e
     timeout --signal=TERM --kill-after=10 "${CHECK_TIMEOUT_SECONDS:-900}" docker run --rm \
-        --cidfile "${cidfile}" --user 19001:19001 --cpus 4 --memory "${memory}" \
+        --cidfile "${cidfile}" --user 19001:19001 --cpus "${cpus}" --memory "${memory}" \
         --ulimit "nofile=${CHECK_NOFILE:-256}:${CHECK_NOFILE:-256}" --pids-limit 512 --read-only --cap-drop ALL --security-opt no-new-privileges \
         --network "${network}" "${mounts[@]}" \
         --tmpfs "/scratch:rw,exec,nosuid,size=${CHECK_SCRATCH_SIZE:-1g},mode=1777" \

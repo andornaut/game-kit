@@ -78,6 +78,20 @@ it("limits every container and honours the memory and open-file overrides", () =
   expect(() => containerLimits({ CHECK_MEMORY: "5g" })).toThrow(/at or below 4 GiB/);
 });
 
+it.each(["0.5", "1", "3.25", "4", "4.0"])("accepts %s CPUs", (cpus) => {
+  const limits = containerLimits({ CHECK_CPUS: cpus });
+  expect(limits[limits.indexOf("--cpus") + 1]).toBe(cpus);
+});
+
+it.each(["0", "0.0", "-1", "4.5", "5", ".5", "4.", "1e0", "two"])(
+  "refuses %s CPUs with status 2",
+  (cpus) => {
+    expect(() => containerLimits({ CHECK_CPUS: cpus })).toThrow(
+      expect.objectContaining({ status: 2, message: expect.stringMatching(/^CHECK_CPUS must/) }),
+    );
+  },
+);
+
 it("creates each container with the shared limits after load admission", () => {
   const calls = fakeDocker();
   runContainer({}, {}, ["--network", "none", "image", "true"]);

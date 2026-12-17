@@ -116,17 +116,18 @@ make check
 
 `make check` verifies the current working tree in stock images through `tests/container/check-stock` and `scripts/check-local.ts`. The host needs Make, Git, Docker, Bash, GNU timeout and Node 24.21.0 or newer. ShellCheck runs in a digest-pinned image against a read-only source copy. The Node image copies the source into writable scratch, installs dependencies with `npm ci --ignore-scripts` from the lockfile, then runs the type checks, Prettier, ESLint, Markdown lint, the tests and an unstamped distribution compile. All outputs stay in the container.
 
-Every container the scripts start, including the pack, npm cache and consumer proof containers, takes its limits from the shared runner in `scripts/runtime.ts`. Containers run as uid/gid 19001 with a read-only root filesystem, no capabilities, no privilege escalation, four CPUs, at most 512 processes and the memory and open-file limits below. Before each container start the runner waits up to 15 minutes for a one-minute load average below 20. An interrupt or termination signal to the terminal or process group stops the running container, then removes it, its volumes and the check scratch, and the run exits with status 130. A signal sent to the Node process alone takes effect after the running container exits.
+Every container the scripts start, including the pack, npm cache and consumer proof containers, takes its limits from the shared runner in `scripts/runtime.ts`. Containers run as uid/gid 19001 with a read-only root filesystem, no capabilities, no privilege escalation, at most 512 processes and the CPU, memory and open-file limits below. Before each container start the runner waits up to 15 minutes for a one-minute load average below 20. An interrupt or termination signal to the terminal or process group stops the running container, then removes it, its volumes and the check scratch, and the run exits with status 130. A signal sent to the Node process alone takes effect after the running container exits.
 
 `make lint`, `make test` and `make build` run one part of that check through the same runner and containers. `make lint` runs ShellCheck and the same `npm run lint:types`, `lint:node` and `lint:markdown` scripts as CI. `make test` runs the tests, and `make build` compiles the unstamped distribution.
 
-The Makefile exports these variables to the runner. `CHECK_MEMORY` and `CHECK_NOFILE` also apply to the pack, npm cache and consumer proof containers.
+The Makefile exports these variables to the runner. `CHECK_CPUS`, `CHECK_MEMORY` and `CHECK_NOFILE` also apply to the pack, npm cache and consumer proof containers, and `tests/container/stock` validates the same three for the e2e wrapper.
 
 | Variable                | Default                                            | Limit                     |
 | ----------------------- | -------------------------------------------------- | ------------------------- |
 | `NODE_IMAGE`            | `node:` and the version in `.nvmrc`                | Working-tree checks only  |
 | `SHELLCHECK_IMAGE`      | `koalaman/shellcheck:v0.12.0`, pinned by digest    |                           |
 | `CHECK_TIMEOUT_SECONDS` | `900`, per container                               |                           |
+| `CHECK_CPUS`            | `4`                                                | Above 0, at most 4        |
 | `CHECK_MEMORY`          | `4g`                                               | A Docker size up to 4 GiB |
 | `CHECK_NOFILE`          | `256` (the e2e wrapper defaults to `4096`)         |                           |
 | `CHECK_SCRATCH_SIZE`    | `1g`, the `/scratch` tmpfs                         |                           |
