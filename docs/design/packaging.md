@@ -104,3 +104,4 @@ includes type-only imports and re-exports. The config requires one area per ship
 | gk-0136 | Correct and tighten the documentation                                        | [gk-0136.md](../work/gk-0136.md) |
 | gk-0137 | Lint shell in CI with the pinned ShellCheck image                            | [gk-0137.md](../work/gk-0137.md) |
 | gk-0138 | Retire unreferenced e2e scripts                                              | [gk-0138.md](../work/gk-0138.md) |
+| gk-0141 | Relocate work indexes and compact finished work records                      | [gk-0141.md](../work/gk-0141.md) |
