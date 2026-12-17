@@ -18,8 +18,7 @@ styles live directly in `src/web/ui/dom/`. `controls.css` holds button geometry 
   neighbour, so no consumer adds per-button padding or negative margins.
 - Fitting decides row or stack from face sizes the game supplies, at full font size. The primary
   is last; a sole visible action is centred, with no start-aligned option but a footer edge. A
-  footer centres one
-  or two actions as one group, the primary on the right, and pins secondary left and primary
+  footer centres one or two actions as one group, the primary on the right, and pins secondary left and primary
   right for three or more or around a middle slot; `align: "edges"` pins two at the edges too.
   A footer action with an `edge` (paging buttons: Previous `"start"`, Next `"end"`) sits at that
   edge alone or with others, whatever its role, and puts the row in the edge-pinned layout.
@@ -104,44 +103,17 @@ layer and modal input gate.
 
 ## Divider clearance
 
-Use `DIVIDER_CLEARANCE` and `dividerBandSize(thickness)` from
-`runtime/ui/controlPresentation` to reserve 12 logical px on each side, perpendicular to
-the stroke. A one-unit stroke reserves 25 units and a two-unit stroke reserves 26.
-Use the band as the between-row gap for placed forms with dividers. The caller measures
-adjacent painted groups, preserves the rule span and accounts for any additional ink inset
-when fitting content. Text within those groups keeps its existing alignment.
-
-`createPageDivider(document, { clearance: true, orientation })` from
-`runtime/web/ui/dom/controlPresentation` reserves the same band in normal DOM flow. Use
-`orientation: "vertical"` for columns. Leave clearance off when the parent already reserves
-the band. The theme still supplies stroke width and colour through `setPageDivider`.
+Dividers reserve a fixed clearance band on each side of the stroke, in placed forms and in DOM
+flow alike, so the painted groups beside a rule keep their spacing and alignment. See
+[Switch, form rows, pager and HUD disc](../reference/ui-controls.md#switch-form-rows-pager-and-hud-disc)
+for the constants.
 
 ## Switch, form rows, pager and HUD disc
 
-Use `FORM_ROW_SPACING` for the shared form spacing. It prefers 25 logical px between
-painted groups. For compact fit, reduce `rowGap` uniformly across the form.
-Target 8 logical px of visible clearance from label to note. Art may approve small
-native text rendering differences when captures confirm readability, alignment and fit.
-Keep 8 logical px from control to state. For painted switch-to-state spacing, round
-the scaled gap to the nearest device pixel.
-Keep fitted form controls at least `FORM_ROW_MIN_TARGET_CSS_PX` (24 CSS px) in both
-dimensions and retain larger targets when they fit. A caller with measured text or bitmap ink can pass
-the CSS pixel insets to `FormRowView.setInkSpacing` after fitting the font. This keeps the
-paired gap relative to visible ink and lets an icon align to the first label without changing
-the alignment of the other columns. Clear the measurements by calling the method without
-arguments.
-
-Use `FORM_ROW_ICON_TEXT_GAP` as `iconTextGap` for icon-led forms. This adds 8 logical px
-between the icon slot and the text column. `columnGap` still separates text from the value
-column. Keep slider track insets aligned with the same text start when the form uses aligned tracks.
-
-Supply a placed row's measured `valueHeight` in logical units after font, wrap and state fit.
-It may be fractional. The stack is centred before projection and re-placed on the same row
-when the measurement changes. Omit it to keep the list-wide `value.height` behavior.
-
-Placed rows can supply vertical painted bounds relative to their hit boxes. The stack spaces
-the painted groups and keeps control bounds independent. Optional dividers are decorative and
-centered in the projected space between adjacent visible rows.
+Form spacing is measured between painted groups, not boxes, and fitted controls keep a minimum
+target size. Art may approve small native text rendering differences when captures confirm
+readability, alignment and fit. The constants and measurement hooks are in
+[Switch, form rows, pager and HUD disc](../reference/ui-controls.md#switch-form-rows-pager-and-hud-disc).
 
 These build on the layout base: standard buttons, action group tokens and placement, and the
 theme slots.
@@ -160,7 +132,7 @@ theme slots.
 - Art keeps its size: with the game's art pixel a placed list projects only the corner of an
   icon, a switch, a slider's thumb and caps and the track's height, and sizes them in whole art
   pixels. Boxes (rows, columns, the lane, the track's and fill's widths) keep edge projection.
-  Without an art pixel every edge projects on its own, as before.
+  Without an art pixel every edge projects on its own.
 - A one-action row hosts a single standard button face centred in the whole row, the list's
   padding included, with the odd unit right and below. The row stays the button, so its press
   covers the row with no outsets. This is the smallest shape: per-edge press margins would add a
@@ -265,6 +237,6 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
 | gk-0122 | Paint standard controls from owned presses                                          | [gk-0122.md](../work/gk-0122.md) |
 | gk-0123 | Paint semantic foreground presses                                                   | [gk-0123.md](../work/gk-0123.md) |
 | gk-0125 | Hide standard focus rings during presses and pointer input                          | [gk-0125.md](../work/gk-0125.md) |
-| gk-0128 | Hide HUD disc and crash action focus rings during presses and pointer input         | [gk-0128.md](../work/gk-0128.md) |
+| gk-0128 | Suppress HUD and crash focus rings during presses and pointer input                 | [gk-0128.md](../work/gk-0128.md) |
 | gk-0135 | Share the UI focus selector and whole-unit validator                                | [gk-0135.md](../work/gk-0135.md) |
 | gk-0139 | Retire form row gap and tidy public API names                                       | [gk-0139.md](../work/gk-0139.md) |
