@@ -122,6 +122,19 @@ describe("publicFilesPlugin", { timeout: 60_000 }, () => {
     expect(files.has("art/sprite.png")).toBe(true);
   });
 
+  it("never reads a directory or a URL outside the public directory that a script names", async () => {
+    const { files } = await shipped({}, [], {
+      "main.js": 'console.log("/art/sprite.png", "/art/", "/art/../secret.txt");\n',
+      "secret.txt": "secret",
+    });
+    expect([...files.keys()].sort()).toEqual([
+      "art/bg.png",
+      "art/font.woff2",
+      "art/sprite.png",
+      "site.css",
+    ]);
+  });
+
   it.each<[string, PublicFilesPluginOptions, Plugin[], Record<string, string>, string]>([
     [
       "a missing file always lists",

@@ -5,7 +5,6 @@ export { isBuildId } from "../web/pwa/index.ts";
 // What the build shows when it knows no commit: no CI variable and no git repository.
 export const UNKNOWN_COMMIT = "dev";
 const SHORT_LENGTH = 8;
-const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
 // The variable Cloudflare Workers Builds sets to the commit it builds.
 export const CI_COMMIT_VARIABLE = "WORKERS_CI_COMMIT_SHA";
@@ -69,12 +68,12 @@ export function shortCommit(
   env: Readonly<Record<string, string | undefined>>,
 ): string {
   const fromCi = env[CI_COMMIT_VARIABLE]?.trim().toLowerCase() ?? "";
-  if (COMMIT_SHA.test(fromCi)) {
+  if (isBuildId(fromCi)) {
     return fromCi.slice(0, SHORT_LENGTH);
   }
   try {
     const head = readHead().trim();
-    return COMMIT_SHA.test(head) ? head.slice(0, SHORT_LENGTH) : UNKNOWN_COMMIT;
+    return isBuildId(head) ? head.slice(0, SHORT_LENGTH) : UNKNOWN_COMMIT;
   } catch {
     return UNKNOWN_COMMIT;
   }

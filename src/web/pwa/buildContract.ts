@@ -1,10 +1,11 @@
 // Shared contract between the build plugin, the page installer, the router service worker and the
 // launch module (docs/design/install-and-update.md). Each side implements its part in its own module.
+import { BUILD_FILES_PREFIX } from "./buildFilesPrefix.ts";
 import type { CachePolicy } from "./cachePolicy.ts";
 import type { VerifiedJsonBody } from "./verifiedJsonBody.ts";
 
 // The no-store pointer the page fetches at launch and resume to discover the deployed build.
-export const BUILD_POINTER_URL = "/.game-kit/build.json";
+export const BUILD_POINTER_URL = `${BUILD_FILES_PREFIX}build.json` as const;
 
 // The router worker's file name in the build output when precachePlugin's serviceWorkerFileName is
 // unset, and the URL a page registers it at with scope "/".
@@ -13,7 +14,7 @@ export const DEFAULT_SERVICE_WORKER_URL = `/${DEFAULT_SERVICE_WORKER_FILE_NAME}`
 
 // The immutable manifest of one build, named by its version.
 export function buildManifestUrl(version: string): string {
-  return `/.game-kit/manifest-${encodeURIComponent(version)}.json`;
+  return `${BUILD_FILES_PREFIX}manifest-${encodeURIComponent(version)}.json`;
 }
 
 // Transport parts are byte ranges of one archive. The checksum covers their concatenation.
@@ -39,7 +40,7 @@ export function buildArchivePartUrl(archive: BuildArchiveReference, index: numbe
   ) {
     throw new RangeError("Invalid build archive part index");
   }
-  return `/.game-kit/archive-${archive.sha256}-${index}.bin`;
+  return `${BUILD_FILES_PREFIX}archive-${archive.sha256}-${index}.bin`;
 }
 
 // One update group. byteSize and sha256 describe the decoded archive, which names the group and is
@@ -56,7 +57,7 @@ export interface BuildGroupReference extends BuildArchiveReference {
 // The URL a group's transport is served at.
 export function buildGroupUrl(group: BuildGroupReference): string {
   return group.encoding === "gzip"
-    ? `/.game-kit/group-${group.sha256}.bin`
+    ? `${BUILD_FILES_PREFIX}group-${group.sha256}.bin`
     : buildArchivePartUrl(group, 0);
 }
 
@@ -87,7 +88,7 @@ export interface BuildFile {
 
 // A transport pack's URL, named by the SHA-256 of its encoded bytes and members.
 export function buildPackUrl(sha256: string): string {
-  return `/.game-kit/pack-${sha256}.bin`;
+  return `${BUILD_FILES_PREFIX}pack-${sha256}.bin`;
 }
 
 // Install transport only. Decoded bytes concatenate the files in order, with boundaries from files.
@@ -141,10 +142,10 @@ export function recordsCacheName(policy: BuildPolicy): string {
 // Record entries in recordsCacheName, keyed by same-origin URL. Each body is {"version": string};
 // an absent record is a missing entry, never a null. Manifests are stored in the same cache under
 // buildManifestUrl(version), with the InstalledManifest JSON as the body.
-export const ACTIVE_RECORD_PATH = "/.game-kit/records/active";
-export const STAGED_RECORD_PATH = "/.game-kit/records/staged";
+export const ACTIVE_RECORD_PATH = `${BUILD_FILES_PREFIX}records/active` as const;
+export const STAGED_RECORD_PATH = `${BUILD_FILES_PREFIX}records/staged` as const;
 export function pinRecordPath(clientId: string): string {
-  return `/.game-kit/records/pin/${encodeURIComponent(clientId)}`;
+  return `${BUILD_FILES_PREFIX}records/pin/${encodeURIComponent(clientId)}`;
 }
 
 // The page writes active and staged; the router writes a pin per window client. Each is its own

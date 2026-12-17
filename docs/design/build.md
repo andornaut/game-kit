@@ -93,7 +93,8 @@ Two build paths ship only what the game uses:
   `hashedFiles`' URLs. Emitting in `buildEnd` puts the files in the bundle before any
   `generateBundle` hook, since Rolldown's bundle object does not show a file emitted earlier in
   the same `generateBundle` call. A URL that is not root-relative or holds a `..` segment fails
-  the build.
+  the build. `precachePlugin`, `hashedIconsPlugin` and `publicFilesPlugin` read public files
+  through one reader that never reads such a URL.
 - `publicFilesPlugin({ always, scan })` writes the public files the output names, then those
   the shipped public texts name in turn, and the `always` files that nothing names, such as
   `/favicon.ico`. `scan.files` selects the texts it reads and `scan.urls` reads their URLs.
@@ -106,7 +107,8 @@ Two build paths ship only what the game uses:
   nor the public directory holds it, since the deployed page would request it. The error names
   the page or stylesheet. Other missing URLs are skipped: extensionless ones such as the route
   `/play/`, and those only a script names, where a quoted string can be a route, a template
-  prefix or a file a later plugin writes. It turns off `build.copyPublicDir` and fails if
+  prefix or a file a later plugin writes. A URL outside the public directory is never read, and
+  one naming a directory counts as missing. It turns off `build.copyPublicDir` and fails if
   another plugin turns it on.
 
 ## Transport headers
@@ -261,8 +263,10 @@ content-hashed name in Vite's assets directory and points the built pages and th
 manifest there. The list must match what the site names in both directions. A listed icon that
 is missing or that no page or manifest names fails the build, and so does an icon a built page
 links (`rel` holding `icon`, `apple-touch-icon` or `apple-touch-icon-precomposed`) or the
-manifest names that the list leaves out, since it would ship under its plain name. A game
-therefore needs no test of its own that the list is complete or that each file exists.
+manifest names that the list leaves out, since it would ship under its plain name. A listed
+icon outside the public directory, a manifest that is not JSON and a manifest icon `src` that is
+not root-relative fail the build too. A game therefore needs no test of its own that the list is
+complete or that each file exists.
 `build/hashedIcons`' `pageIconUrls(html)` returns the icons a page links, in document order
 without repeats.
 

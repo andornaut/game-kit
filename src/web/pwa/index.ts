@@ -41,6 +41,7 @@ export {
   type UpdateOffer,
   type UpdateState,
 } from "./buildContract.ts";
+export { BUILD_FILES_PREFIX } from "./buildFilesPrefix.ts";
 export { isBuildId } from "./buildIdentity.ts";
 export {
   installedManifest,
@@ -54,6 +55,7 @@ export {
   readBuildPacks,
   RECORD_CONTENT_TYPE,
   soundFormatOf,
+  urlExtension,
   validateBuildPacks,
   verifiedJsonFamilies,
   versionRecordText,

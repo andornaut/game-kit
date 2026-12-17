@@ -4,6 +4,7 @@ import { mapLimit, READ_LIMIT } from "../../mapLimit.ts";
 import { hashIcons, pageIconUrls } from "../hashedIcons.ts";
 import { webManifestIconUrls } from "../precacheList.ts";
 import { contentHash } from "./contentHash.ts";
+import { requirePublicFile } from "./publicFile.ts";
 
 interface HashedIconsPluginOptions {
   // The icons to hash, as root-relative URLs of files in the public directory, e.g.
@@ -32,19 +33,12 @@ export function hashedIconsPlugin({
     enforce: "post",
     async generateBundle(_options, bundle) {
       const { build, publicDir } = this.environment.config;
-      // A missing file fails the build as absent from the public directory, and any other read
-      // error with its own code and message.
+      // A URL outside the public directory, a missing file or any other read error fails the build.
       const read = async (url: string) => {
         try {
-          return await this.fs.readFile(`${publicDir}${url}`);
+          return await requirePublicFile({ fs: this.fs, publicDir }, url);
         } catch (error) {
-          const { code, message } = error as NodeJS.ErrnoException;
-          if (code === "ENOENT") {
-            return this.error(`hashed icons: ${url} is not in ${publicDir}`);
-          }
-          const detail =
-            code === undefined || message.startsWith(`${code}:`) ? message : `${code}: ${message}`;
-          return this.error(`hashed icons: cannot read ${url} in ${publicDir}: ${detail}`);
+          return this.error(`hashed icons: ${(error as Error).message}`);
         }
       };
       const decoder = new TextDecoder();
@@ -65,11 +59,17 @@ export function hashedIconsPlugin({
         }),
       ]);
       const manifestName = webManifest.slice(1);
-      let manifestIcons: string[] = [];
+      let manifestJson: unknown;
       try {
-        manifestIcons = webManifestIconUrls(JSON.parse(texts.get(manifestName) ?? ""));
+        manifestJson = JSON.parse(texts.get(manifestName) ?? "");
       } catch (error) {
         this.error(`hashed icons: ${webManifest} is not JSON: ${(error as Error).message}`);
+      }
+      let manifestIcons: string[] = [];
+      try {
+        manifestIcons = webManifestIconUrls(manifestJson);
+      } catch (error) {
+        this.error(`hashed icons: ${webManifest}: ${(error as Error).message}`);
       }
       const listed = new Set(icons);
       const unlisted = [

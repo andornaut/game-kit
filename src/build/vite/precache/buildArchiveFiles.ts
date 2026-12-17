@@ -13,7 +13,7 @@ import {
   type BuildGroupReference,
   GROUP_ARCHIVE_IDENTITY,
   packContentType,
-  soundFormatOf,
+  urlExtension,
 } from "../../../web/pwa/index.ts";
 
 export function sha256Hex(bytes: Uint8Array): string {
@@ -50,7 +50,7 @@ const ARCHIVE_CONTENT_TYPES = new Map([
 function archiveContentType(url: string): string {
   // Cache keys ending in / are the canonical URLs for index.html files.
   const path = url.toLowerCase();
-  const extension = path.endsWith("/") ? "html" : soundFormatOf(path);
+  const extension = path.endsWith("/") ? "html" : urlExtension(path);
   const contentType = ARCHIVE_CONTENT_TYPES.get(extension ?? "") ?? packContentType(path);
   if (contentType === undefined) {
     throw new TypeError(`Unknown build archive content type for ${url}`);

@@ -20,8 +20,9 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 const hashed = (url: string, text: string) =>
   url.replace(/^\/(.*)(\.png)$/, `/assets/$1-${contentHash(bytes(text))}$2`);
 
-// A site whose page names icon a and whose web app manifest names icon b.
-function site(): string {
+// A site whose page names icon a and whose web app manifest names icon b. changes replaces or
+// adds site files, by path.
+function site(changes: Readonly<Record<string, string>>): string {
   const root = mkdtempSync(join(tmpdir(), "kit-icons-"));
   const files: Record<string, string> = {
     "index.html": INDEX,
@@ -30,6 +31,7 @@ function site(): string {
     "public/icons/a.png": "icon a",
     "public/icons/b.png": "icon b",
     "public/icons/c.png": "icon c",
+    ...changes,
   };
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -39,13 +41,16 @@ function site(): string {
 }
 
 // Builds the site in memory and returns each output asset's text by file name.
-async function icons(options: HashedIconsPluginOptions): Promise<Map<string, string>> {
+async function icons(
+  options: HashedIconsPluginOptions,
+  changes: Readonly<Record<string, string>> = {},
+): Promise<Map<string, string>> {
   const result = await build({
     build: { minify: false, write: false },
     configFile: false,
     logLevel: "silent",
     plugins: [hashedIconsPlugin(options)],
-    root: site(),
+    root: site(changes),
   });
   if (!("output" in result)) {
     throw new Error("expected one build output");
@@ -100,7 +105,28 @@ describe("hashedIconsPlugin", { timeout: 60_000 }, () => {
       { icons: ["/icons/a.png"] },
       "hashed icons: /manifest.webmanifest is not in",
     ],
+    [
+      "an icon outside the public directory",
+      { icons: ["/icons/a.png", "/../b.png"], webManifest: "/app.webmanifest" },
+      "hashed icons: /../b.png is not a root-relative URL in the public directory",
+    ],
   ])("fails the build for %s", async (_, options, message) => {
-    await expect(icons(options)).rejects.toThrow(message);
+    await expect(icons(options, { "b.png": "icon b" })).rejects.toThrow(message);
+  });
+
+  it.each<[string, string, string]>([
+    [
+      "a relative icon",
+      '{"icons":[{"src":"icons/b.png"}]}',
+      "hashed icons: /app.webmanifest: web app manifest icon src icons/b.png is not a root-relative URL",
+    ],
+    ["a manifest that is not JSON", "{", "hashed icons: /app.webmanifest is not JSON: "],
+  ])("fails the build for a web app manifest with %s", async (_, manifest, message) => {
+    await expect(
+      icons(
+        { icons: ["/icons/a.png"], webManifest: "/app.webmanifest" },
+        { "public/app.webmanifest": manifest },
+      ),
+    ).rejects.toThrow(message);
   });
 });

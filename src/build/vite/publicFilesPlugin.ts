@@ -2,6 +2,7 @@ import type { Plugin } from "vite";
 
 import { mapLimit, READ_LIMIT } from "../../mapLimit.ts";
 import { quotedRootRelativeUrls } from "../precacheList.ts";
+import { outsidePublicDirectory, readPublicFile } from "./publicFile.ts";
 
 // Which shipped files name public files, and how to read the URLs they name.
 interface PublicFilesScan {
@@ -25,11 +26,6 @@ const DEFAULT_PUBLIC_FILES_SCAN: PublicFilesScan = {
   files: /\.(?:css|html|js)$/,
   urls: quotedRootRelativeUrls,
 };
-
-// A URL that cannot name a file inside the public directory.
-function outside(url: string): boolean {
-  return !url.startsWith("/") || url.startsWith("//") || url.split("/").includes("..");
-}
 
 // A URL without its query or fragment.
 function filePath(url: string): string {
@@ -69,19 +65,20 @@ export function publicFilesPlugin({
           this.error("public files: the build must not copy the whole public directory");
         }
         const decoder = new TextDecoder();
-        // A public file's bytes, or undefined when the public directory holds no file there.
+        // A public file's bytes, or undefined when the public directory holds no file there. A
+        // URL outside the public directory, such as a script's string, is never read.
         const readPublic = async (url: string): Promise<Uint8Array | undefined> => {
-          if (outside(url)) {
+          if (outsidePublicDirectory(url)) {
             return undefined;
           }
           try {
-            return await this.fs.readFile(`${publicDir}${url}`);
+            return await readPublicFile({ fs: this.fs, publicDir }, url);
           } catch (error) {
-            const { code } = error as NodeJS.ErrnoException;
-            if (code === "EISDIR" || code === "ENOENT" || code === "ENOTDIR") {
+            const { cause } = error as { cause?: NodeJS.ErrnoException };
+            if (cause?.code === "EISDIR") {
               return undefined;
             }
-            throw error;
+            return this.error(`public files: ${(error as Error).message}`);
           }
         };
         // The page or stylesheet that first names each file URL, which must exist.

@@ -4,6 +4,7 @@ import {
   readBuildArchivePrefixSize,
 } from "../../archive/index.ts";
 import {
+  BUILD_FILES_PREFIX,
   BUILD_HASH_HEADER,
   buildArchivePartUrl,
   type BuildArchiveReference,
@@ -191,7 +192,7 @@ export function createBuildGroupStore({
     if (!isBuildVersion(version)) {
       throw new TypeError("Invalid build group version");
     }
-    return `${origin}/.game-kit/group-record-${encodeURIComponent(version)}.json`;
+    return `${origin}${BUILD_FILES_PREFIX}group-record-${encodeURIComponent(version)}.json`;
   };
 
   const readMarker = async (version: string): Promise<GroupMarker> => {

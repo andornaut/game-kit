@@ -44,6 +44,7 @@ import {
   playHeaderPolicy,
   securityHeaderRules,
 } from "../playHeaderPolicy.ts";
+import { outsidePublicDirectory, requirePublicFile } from "../publicFile.ts";
 import { archiveGroup, deterministicGzip, sha256Hex } from "./buildArchiveFiles.ts";
 import { classicWorker } from "./classicWorker.ts";
 
@@ -325,28 +326,12 @@ export function precachePlugin({
         return;
       }
       const { publicDir } = this.environment.config;
-      const outside = (url: string) =>
-        !url.startsWith("/") || url.startsWith("//") || url.split("/").includes("..");
-      const read = async (url: string): Promise<Uint8Array> => {
-        if (outside(url)) {
-          throw new Error(`${url} is not a root-relative URL in the public directory`);
-        }
-        try {
-          return await this.fs.readFile(`${publicDir}${url}`);
-        } catch (readError) {
-          const { code } = readError as NodeJS.ErrnoException;
-          throw new Error(
-            code === "ENOENT"
-              ? `${url} is not in ${publicDir}`
-              : `cannot read ${url} in ${publicDir}: ${(readError as Error).message}`,
-            { cause: readError },
-          );
-        }
-      };
+      const read = (url: string): Promise<Uint8Array> =>
+        requirePublicFile({ fs: this.fs, publicDir }, url);
       // Every file under a directory, depth first, listing one directory at a time.
       const files = async (directory: string): Promise<string[]> => {
         const dir = directory.replace(/\/+$/, "");
-        if (outside(`${dir}/`)) {
+        if (outsidePublicDirectory(`${dir}/`)) {
           throw new Error(`${directory} is not a root-relative directory in the public directory`);
         }
         const entries = await this.fs
@@ -394,6 +379,18 @@ export function precachePlugin({
     configResolved(resolved) {
       config = resolved;
       root = config.root;
+      // The version takes only the name and size of a file under hashedAssetPrefix, so the prefix
+      // must hold only Vite's content-hashed output, or a same-size edit would not update devices.
+      const assetsDir = config.build.assetsDir.replace(/^\/+|\/+$/g, "");
+      if (assetsDir === "") {
+        throw new Error("precache: build.assetsDir must name a directory for hashed output");
+      }
+      if (policy.hashedAssetPrefix !== `/${assetsDir}/`) {
+        throw new Error(
+          `precache: policy.hashedAssetPrefix ${JSON.stringify(policy.hashedAssetPrefix)} must ` +
+            `be "/${assetsDir}/", the root-relative build.assetsDir`,
+        );
+      }
       if (buildId !== undefined) {
         checkIdentity();
         if (config.define?.__BUILD_ID__ !== JSON.stringify(buildId)) {
@@ -426,21 +423,27 @@ export function precachePlugin({
           return bytes;
         };
         // A linked public file or manifest icon the build cannot read would leave the offline page
-        // incomplete, so it fails the build: a missing file as absent from the public directory,
-        // any other read error with its own code and message.
+        // incomplete, so it fails the build: a URL outside the public directory, a missing file
+        // or any other read error.
         const readPublicFile = async (url: string): Promise<Uint8Array> => {
           try {
-            return await this.fs.readFile(`${publicDir}${url}`);
+            return await requirePublicFile({ fs: this.fs, publicDir }, url);
           } catch (error) {
-            const { code, message } = error as NodeJS.ErrnoException;
-            if (code === "ENOENT") {
-              return this.error(`precache: ${url} is not in ${publicDir}`);
-            }
-            const detail =
-              code === undefined || message.startsWith(`${code}:`)
-                ? message
-                : `${code}: ${message}`;
-            return this.error(`precache: cannot read ${url} in ${publicDir}: ${detail}`);
+            return this.error(`precache: ${(error as Error).message}`);
+          }
+        };
+        // The icons a web app manifest names, each a root-relative URL.
+        const manifestIcons = (url: string, bytes: Uint8Array): string[] => {
+          let json: unknown;
+          try {
+            json = JSON.parse(decoder.decode(bytes));
+          } catch (error) {
+            return this.error(`precache: ${url} is not JSON: ${(error as Error).message}`);
+          }
+          try {
+            return webManifestIconUrls(json);
+          } catch (error) {
+            return this.error(`precache: ${url}: ${(error as Error).message}`);
           }
         };
 
@@ -490,7 +493,7 @@ export function precachePlugin({
           const bytes = bundleBytes(url) ?? (await readPublicFile(url));
           contents.set(cacheKeyFor(url), bytes);
           if (url.endsWith(".webmanifest")) {
-            const icons = webManifestIconUrls(JSON.parse(decoder.decode(bytes)));
+            const icons = manifestIcons(url, bytes);
             linkedUrls.push(...icons.filter((icon) => !linkedUrls.includes(icon)));
           }
         }

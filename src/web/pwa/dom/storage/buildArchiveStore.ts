@@ -5,6 +5,7 @@ import {
   readBuildArchivePrefixSize,
 } from "../../archive/index.ts";
 import {
+  BUILD_FILES_PREFIX,
   BUILD_HASH_HEADER,
   type BuildArchiveReference,
   buildCacheName,
@@ -19,7 +20,7 @@ import { withBuildStateLock } from "./buildStore.ts";
 
 // The records-cache marker uses archive-record-<version>.json alongside the legacy manifest.
 // The body key is the same in each distinct per-version build cache.
-const ARCHIVE_BODY_PATH = "/.game-kit/records/archive-body";
+const ARCHIVE_BODY_PATH = `${BUILD_FILES_PREFIX}records/archive-body`;
 
 export type ArchivedBuildPointer = BuildPointer & { readonly archive: BuildArchiveReference };
 
@@ -99,7 +100,7 @@ export function createBuildArchiveStore({
     if (!isBuildVersion(version)) {
       throw new TypeError("Invalid build archive version");
     }
-    return `${origin}/.game-kit/archive-record-${encodeURIComponent(version)}.json`;
+    return `${origin}${BUILD_FILES_PREFIX}archive-record-${encodeURIComponent(version)}.json`;
   };
 
   const readMarker = async (version: string): Promise<ArchiveMarker> => {

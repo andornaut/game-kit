@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Form row gap and API names in 0.180.0
+## Form row gap, API names and build inputs in 0.180.0
 
 - Remove `gap` from `FormRowLayout`. Set the row gap with
   `spacing: { pairGap, rowGap }` (`FormRowSpacing`, preferred values
@@ -30,6 +30,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 - Call `precacheFingerprint(policy, contentHashes, byteSizes?)` without a
   fourth argument. The build-side `verifiedJsonBodies` fingerprint input is
   gone; installed manifests that list `verifiedJsonBodies` remain readable.
+- `precachePlugin` fails the build unless `policy.hashedAssetPrefix` is Vite's
+  `build.assetsDir` as a root-relative directory, `/assets/` by default.
+- `precachePlugin` and `hashedIconsPlugin` fail for a web app manifest that is
+  not JSON, a manifest icon `src` that is not root-relative and a public file
+  or icon URL outside the public directory. `build/precacheList`'s
+  `webManifestIconUrls` throws a `TypeError` for such a `src` instead of
+  skipping it. Current Ada, Archie and Chibi configurations need no change.
 
 ## Layout and input type names in 0.179.0
 

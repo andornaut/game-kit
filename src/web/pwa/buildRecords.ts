@@ -140,7 +140,7 @@ export function parseBuildArchiveReference(value: unknown): BuildArchiveReferenc
 
 // Packs supply bodies without individual HTTP headers. Limit them to known media types.
 export function packContentType(url: string): string | undefined {
-  return PACK_CONTENT_TYPES.get(soundFormatOf(url) ?? "");
+  return PACK_CONTENT_TYPES.get(urlExtension(url) ?? "");
 }
 
 export function validateBuildPacks(
@@ -289,12 +289,17 @@ export function verifiedJsonFamilies(manifest: BuildManifest): Map<string, Verif
   return byUrl;
 }
 
-// A sound alternative's format: the extension of its URL's last segment, such as "ogg" for
-// /assets/hit-1a2b3c4d.ogg, or undefined where the segment has none.
-export function soundFormatOf(url: string): string | undefined {
+// The extension of a URL's last segment, such as "ogg" for /assets/hit-1a2b3c4d.ogg, or undefined
+// where the segment has none.
+export function urlExtension(url: string): string | undefined {
   const segment = url.slice(url.lastIndexOf("/") + 1);
   const dot = segment.lastIndexOf(".");
   return dot === -1 ? undefined : segment.slice(dot + 1);
+}
+
+// A sound alternative's format: its URL's extension.
+export function soundFormatOf(url: string): string | undefined {
+  return urlExtension(url);
 }
 
 // The manifest the page installs and saves for a build on this device, given the sound format the

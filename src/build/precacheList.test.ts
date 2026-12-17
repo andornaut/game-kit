@@ -200,13 +200,22 @@ describe("webManifestIconUrls", () => {
       { icons: [{ src: "/a.png" }, { src: "/b.png" }] },
       ["/a.png", "/b.png"],
     ],
-    ["no relative or malformed sources", { icons: [{ src: "a.png" }, { src: 1 }, null, {}] }, []],
+    ["no malformed sources", { icons: [{ src: 1 }, null, {}, { src: "/a.png" }] }, ["/a.png"]],
     ["no icons", {}, []],
     ["icons that are no list", { icons: "/a.png" }, []],
     ["no manifest", null, []],
   ])("reads %s", (_, manifest, urls) => {
     expect(webManifestIconUrls(manifest)).toEqual(urls);
   });
+
+  it.each(["a.png", "./a.png", "//cdn.test/a.png", "https://x.test/a.png"])(
+    "throws for the source %s, which is not root-relative",
+    (src) => {
+      expect(() => webManifestIconUrls({ icons: [{ src: "/b.png" }, { src }] })).toThrow(
+        new TypeError(`web app manifest icon src ${src} is not a root-relative URL`),
+      );
+    },
+  );
 });
 
 describe("precacheFingerprint", () => {

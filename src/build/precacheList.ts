@@ -14,15 +14,24 @@ export function quotedRootRelativeUrls(text: string): string[] {
   return [...new Set(urls)];
 }
 
-// The icons a web app manifest names.
+// The icons a web app manifest names, skipping entries without a string src. Throws a TypeError
+// for a src that is not a root-relative URL, such as a relative or absolute one, which the build
+// would not precache, so an installed app would miss the icon.
 export function webManifestIconUrls(manifestJson: unknown): string[] {
   const icons = (manifestJson as { icons?: unknown } | null)?.icons;
   if (!Array.isArray(icons)) {
     return [];
   }
-  return icons
-    .map((icon: unknown) => (icon as { src?: unknown } | null)?.src)
-    .filter((src): src is string => typeof src === "string" && src.startsWith("/"));
+  return icons.flatMap((icon: unknown) => {
+    const src = (icon as { src?: unknown } | null)?.src;
+    if (typeof src !== "string") {
+      return [];
+    }
+    if (!src.startsWith("/") || src.startsWith("//")) {
+      throw new TypeError(`web app manifest icon src ${src} is not a root-relative URL`);
+    }
+    return [src];
+  });
 }
 
 // The text a version hash is computed over: each URL with its content hash, in URL order.

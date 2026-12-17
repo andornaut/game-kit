@@ -5,6 +5,7 @@
 import { isNonnegativeSafeInteger, isRecord } from "../json.ts";
 import {
   BUILD_ARCHIVE_PART_BYTES,
+  BUILD_FILES_PREFIX,
   type BuildArchiveReference,
   type BuildFile,
   type BuildGroupReference,
@@ -24,8 +25,6 @@ export const UNKNOWN_BUILD_ID = UNKNOWN_COMMIT;
 
 const VERSION = /^[0-9a-f]{16}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
-// /.game-kit/ holds the pointer and manifests, which are never build files.
-const RESERVED_PREFIX = "/.game-kit/";
 
 const POINTER_KEYS = ["buildId", "manifest", "schema", "version"];
 const OPTIONAL_POINTER_KEYS = ["archive", "groupedFirstInstall", "groups"];
@@ -79,7 +78,7 @@ function path(value: unknown, what: string): string {
   if (
     !url.startsWith("/") ||
     url.startsWith("//") ||
-    url.startsWith(RESERVED_PREFIX) ||
+    url.startsWith(BUILD_FILES_PREFIX) ||
     /[?#\\\s]/.test(url) ||
     /\/\.{1,2}(?:\/|$)/.test(url) ||
     url.endsWith("/index.html")

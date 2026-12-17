@@ -106,6 +106,8 @@ function site(icon: string): string {
 }
 
 interface Build {
+  // Vite's build.assetsDir, "assets" when unset.
+  readonly assetsDir?: string;
   readonly boot?: PrecachePluginOptions["boot"];
   readonly pageHtmlFile?: string;
   readonly packs?: PrecachePluginOptions["packs"];
@@ -124,6 +126,8 @@ interface Build {
   // Files to add to the public directory before building, by path under it.
   readonly publicDirectory?: Readonly<Record<string, string>>;
   readonly publicFiles?: PrecachePluginOptions["publicFiles"];
+  // POLICY when unset.
+  readonly policy?: CachePolicy;
   // Leave the public directory out of the output, as a game that ships named files does.
   readonly copyPublicDir?: false;
   // A public file to replace with a directory, which the build cannot read.
@@ -157,6 +161,7 @@ function fileMap(manifest: BuildManifest) {
 
 // Builds the site in memory and returns the emitted pointer and manifest, validated.
 async function precache({
+  assetsDir,
   beforeSecurityHeaders,
   boot,
   buildId,
@@ -169,6 +174,7 @@ async function precache({
   omitDecodedGroupCopies,
   packs,
   pageHtmlFile = "index.html",
+  policy = POLICY,
   publicDirectory = {},
   publicFiles,
   root = site("icon"),
@@ -198,6 +204,7 @@ async function precache({
         ? {}
         : { rolldownOptions: { input: join(root, pageHtmlFile) } }),
       ...(copyPublicDir === undefined ? {} : { copyPublicDir }),
+      ...(assetsDir === undefined ? {} : { assetsDir }),
     },
     configFile: false,
     define: {
@@ -215,7 +222,7 @@ async function precache({
         ...(omitDecodedGroupCopies === undefined ? {} : { omitDecodedGroupCopies }),
         pageHtmlFile,
         ...(packs === undefined ? {} : { packs }),
-        policy: POLICY,
+        policy,
         ...(publicFiles === undefined ? {} : { publicFiles }),
         serviceWorkerSource: join(root, "sw.js"),
         ...(updateGroup === undefined ? {} : { updateGroup }),
@@ -500,6 +507,14 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     ]);
     expect(manifest.files.map((file) => file.url)).not.toContain("/sw.js");
     expect(manifest.files.some((file) => file.url.startsWith("/.game-kit/"))).toBe(false);
+  });
+
+  it("accepts a hashed-asset prefix that names a custom assets directory", async () => {
+    const { manifest } = await precache({
+      assetsDir: "static",
+      policy: { ...POLICY, hashedAssetPrefix: "/static/" },
+    });
+    expect(manifest.files.some((file) => /^\/static\/[^/]+\.js$/.test(file.url))).toBe(true);
   });
 
   it("emits deterministic bounded packs while keeping individual files and sound formats", async () => {
@@ -1418,6 +1433,40 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       "a missing icon the web app manifest names",
       { missing: "icon.png" },
       "precache: /icon.png is not in ",
+    ],
+    [
+      "a web app manifest icon outside the public directory",
+      {
+        publicDirectory: {
+          "../secret.png": "secret",
+          "manifest.webmanifest": JSON.stringify({ icons: [{ src: "/../secret.png" }] }),
+        },
+      },
+      "precache: /../secret.png is not a root-relative URL in the public directory",
+    ],
+    [
+      "a relative web app manifest icon",
+      {
+        publicDirectory: {
+          "manifest.webmanifest": JSON.stringify({ icons: [{ src: "icon.png" }] }),
+        },
+      },
+      "precache: /manifest.webmanifest: web app manifest icon src icon.png is not a root-relative URL",
+    ],
+    [
+      "a web app manifest that is not JSON",
+      { publicDirectory: { "manifest.webmanifest": "{" } },
+      "precache: /manifest.webmanifest is not JSON: ",
+    ],
+    [
+      "a hashed-asset prefix broader than Vite's assets directory",
+      { policy: { ...POLICY, hashedAssetPrefix: "/" } },
+      'precache: policy.hashedAssetPrefix "/" must be "/assets/", the root-relative build.assetsDir',
+    ],
+    [
+      "a hashed-asset prefix outside a custom assets directory",
+      { assetsDir: "static", policy: POLICY },
+      'precache: policy.hashedAssetPrefix "/assets/" must be "/static/"',
     ],
     [
       "a build file in the reserved manifest directory",
