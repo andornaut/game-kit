@@ -42,9 +42,16 @@ Use `required.observe(requiredAttempt({}, attempts))` from `runtime/load/loading
 
 Continue entry through `onReady`, or check `state.kind === "ready"` only after the attempt promise settles. Failed attempt promises also settle normally. Keep the existing launch/activation/newer-save guards around the caller's entry path. The mechanism never reads/writes saves, activates workers, reloads or creates a progress bar.
 
-`web/progress/dom/loadingFailure.mountLoadingFailure({ onRetry }, parent)` returns `{ element, update, dispose }`. Wire `update` to the controller's `onState` and `onRetry` to its `retry`. Mount in a visible, non-inert parent outside font/art reveal gates. Native sans-serif and CSS system colours keep the shared alert readable if the game font or UI art fails. The same `LOADING_FAILURE_TEXT` gives every consumer the title `Loading failed`, the body `Some game files could not load. Try again.`, and the button `Retry`. Raw errors are not rendered. Success continues once. Another required failure returns the same alert. Dispose the view and controller together. Caller I/O already in flight is not cancelled by disposal.
+`runtime/web/progress/dom/loadingFailure` `mountLoadingFailure(context, parent)` returns `{ element, update, dispose }`. Wire `update` to the controller's `onState` and `context.onRetry` to its `retry`. The context also takes:
 
-Show the progress of loads and retries on the single top loading bar, `web/progress/dom/topProgressBar`'s `mountTopProgressBar` ([contract](integration-contracts.md#loading-and-progress)), following the same foreground progress state.
+- `presentation` (`LoadingFailurePresentation`) to style the panel, text and Retry in explicit CSS px; the view then also has `setPresentation(next)`. Set `presentation.action.widthPx: "content"` to fit Retry to its label.
+- `layout` (`LoadingFailureLayout`, `{ actionAlign, gapPx, minActionSizePx, paddingPx }`) to space the native fallback. `layout` and `presentation` are mutually exclusive, and an invalid configuration throws before any DOM change.
+- `body` in place of `onRetry` for a notice with no Retry, such as the unsupported-browser error, showing that text under the shared title.
+- `bindHoldAction` to bind Retry under the game's hold rule, and `foregroundInput` to register the card with the foreground router.
+
+See the [0.50.0](migrations.md#configured-failure-presentation-in-0500) and [0.48.0](migrations.md#additive-layout-controls-in-0480) notes for the presentation and layout fields. Mount in a visible, non-inert parent outside font/art reveal gates. Native sans-serif and CSS system colours keep the shared alert readable if the game font or UI art fails. The same `LOADING_FAILURE_TEXT` gives every consumer the title `Loading failed`, the body `Some game files could not load. Try again.`, and the button `Retry`. Raw errors are not rendered. Success continues once. Another required failure returns the same alert. Dispose the view and controller together. Caller I/O already in flight is not cancelled by disposal.
+
+Show the progress of loads and retries on the single top loading bar, `runtime/web/progress/dom/topProgressBar`'s `mountTopProgressBar` ([contract](integration-contracts.md#loading-and-progress)), following the same foreground progress state.
 
 ## Required web fonts
 
