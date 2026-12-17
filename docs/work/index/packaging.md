@@ -44,3 +44,4 @@ Work items for the [packaging design area](../../design/packaging.md). See the [
 | gk-0138 | Retire unreferenced e2e scripts                                              | [gk-0138.md](../gk-0138.md) |
 | gk-0141 | Relocate work indexes and compact finished work records                      | [gk-0141.md](../gk-0141.md) |
 | gk-0142 | Make the stock container helper the shared canonical copy                    | [gk-0142.md](../gk-0142.md) |
+| gk-0143 | Enforce the stock helper's container time limit without timeout(1)           | [gk-0143.md](../gk-0143.md) |
