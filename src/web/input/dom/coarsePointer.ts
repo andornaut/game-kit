@@ -1,7 +1,9 @@
 // Whether the page's primary pointer is coarse (a touch screen), and whether the device has a
 // touch screen at all, for per-frame touch control decisions.
 
-export const COARSE_POINTER_QUERY = "(pointer: coarse)";
+import { COARSE_POINTER_QUERY } from "../../../input/index.ts";
+
+export { COARSE_POINTER_QUERY };
 export const TOUCH_SCREEN_QUERY = "(any-pointer: coarse)";
 
 // The part of a window the query reads.

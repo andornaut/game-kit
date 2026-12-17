@@ -1,4 +1,5 @@
 import { SCROLLS_ATTRIBUTE } from "../../../../ui/focusKeys.ts";
+import { FOCUSABLE_SELECTOR } from "../focusModality.ts";
 import { watchRefits } from "./actionGroup.ts";
 
 // Keyboard reach for a scroller: an element that scrolls its content when it is taller, such as a
@@ -20,21 +21,6 @@ import { watchRefits } from "./actionGroup.ts";
 // On a scroller that keeps the focus ring's depth as room inside each edge (ScrollerOptions
 // ringRoom).
 export const SCROLL_RING_ROOM_ATTRIBUTE = "data-ui-scroll-ring-room";
-
-// What can take the focus itself, so a scroller holding one in the Tab order needs no tab stop of
-// its own.
-const FOCUSABLE = [
-  "a[href]",
-  "area[href]",
-  "button",
-  "iframe",
-  "input:not([type='hidden'])",
-  "select",
-  "summary",
-  "textarea",
-  "[contenteditable]:not([contenteditable='false'])",
-  "[tabindex]",
-].join(", ");
 
 // The attributes that move an element in a scroller into or out of the Tab order.
 const TAB_ORDER_ATTRIBUTES = [
@@ -80,7 +66,7 @@ export interface ScrollerBinding {
 // reached through the scroller's own stop. A hidden or inert element around scroller takes it out
 // with its controls, so it never decides which of them takes the stop.
 function holdsFocusable(scroller: HTMLElement): boolean {
-  for (const control of scroller.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+  for (const control of scroller.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)) {
     const disabled = (control as Partial<HTMLButtonElement>).disabled === true;
     const tabbed = !control.hasAttribute("tabindex") || control.tabIndex >= 0;
     const blocker = control.closest("[hidden], [inert]");

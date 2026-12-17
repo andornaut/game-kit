@@ -6,6 +6,7 @@
 // dom/watchFrameTurn as the page loads, which picks the turn with frameTurnFor and marks it on
 // <html> as FRAME_TURN_ATTRIBUTE for the stylesheet. phaser/followFrameTurn has Phaser measure
 // and map pointers through the turn.
+import { COARSE_POINTER_QUERY } from "../../input/index.ts";
 import type { FrameTurn } from "../../view/index.ts";
 
 export type GameOrientation = "landscape" | "portrait";
@@ -21,7 +22,7 @@ const OTHER: Readonly<Record<GameOrientation, GameOrientation>> = {
 // The media query under which a game drawn for gameOrientation is turned: a touch screen showing
 // the other orientation. A desktop's window never turns, whatever its shape.
 export function turnedFrameQuery(gameOrientation: GameOrientation): string {
-  return `(orientation: ${OTHER[gameOrientation]}) and (pointer: coarse)`;
+  return `(orientation: ${OTHER[gameOrientation]}) and ${COARSE_POINTER_QUERY}`;
 }
 
 // The turn the stylesheet applies before watchFrameTurn has read the screen, and where the

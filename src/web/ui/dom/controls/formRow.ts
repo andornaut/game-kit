@@ -9,6 +9,7 @@ import {
   formRowsGeometry,
 } from "../../../../ui/layout/formRow.ts";
 import { textRoleClass } from "../../../../ui/uiTheme.ts";
+import { checkWholeUnits } from "../../../../ui/wholeUnits.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import { type ButtonOptions, type ButtonState, type ButtonView, createButton } from "./button.ts";
@@ -519,13 +520,6 @@ function noteLines(note: FormRowNote | undefined): readonly string[] {
   return (typeof note === "string" ? [note] : note).filter((line) => line !== "");
 }
 
-// A whole number of units, at least 0. Throws RangeError otherwise.
-function checkWhole(name: string, value: number): void {
-  if (!Number.isInteger(value) || value < 0) {
-    throw new RangeError(`${name} must be a whole number of units, at least 0`);
-  }
-}
-
 export function createFormRow(document: Document, options: FormRowOptions): FormRowView {
   const {
     action,
@@ -547,14 +541,14 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     throw new RangeError("Only a switch row takes a Canvas status");
   }
   if (pressDip !== undefined) {
-    checkWhole("pressDip", pressDip);
+    checkWholeUnits("pressDip", 0, pressDip);
   }
   if (valueOffset !== undefined) {
-    checkWhole("valueOffset", valueOffset);
+    checkWholeUnits("valueOffset", 0, valueOffset);
   }
   if (action !== undefined) {
-    checkWhole("action.size.width", action.size.width);
-    checkWhole("action.size.height", action.size.height);
+    checkWholeUnits("action.size.width", 0, action.size.width);
+    checkWholeUnits("action.size.height", 0, action.size.height);
     if (action.size.width < 1 || action.size.height < 1) {
       throw new RangeError("A one-action row's face must be at least 1 unit across and down");
     }

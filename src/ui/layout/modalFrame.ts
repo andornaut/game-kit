@@ -3,6 +3,7 @@ import type { Rect } from "../../rect.ts";
 import type { ActionOutset } from "../actions/actionGroup.ts";
 import { HIT_RULE, hitMargin } from "../actions/hitAreas.ts";
 import { type ActionProjection, IDENTITY_PROJECTION, projectRect } from "../projection.ts";
+import { checkWholeUnits } from "../wholeUnits.ts";
 
 // Modal frames: a card centred in the game's content rect at a width family's width, or a
 // full-screen view or non-modal page that is the content rect itself, with a header holding an
@@ -166,19 +167,13 @@ export const MODAL_FRAME = {
   padding: MODAL_CONTENT.padding,
 } as const;
 
-function whole(name: string, value: number, least = 0): void {
-  if (!Number.isInteger(value) || value < least) {
-    throw new RangeError(`${name} must be a whole number of units, at least ${least}`);
-  }
-}
-
 const ANY = Number.MIN_SAFE_INTEGER;
 
 function wholeCorner(name: string, rect: CornerRect, least: number): void {
-  whole(`${name}.x`, rect.x, ANY);
-  whole(`${name}.y`, rect.y, ANY);
-  whole(`${name}.width`, rect.width, least);
-  whole(`${name}.height`, rect.height, least);
+  checkWholeUnits(`${name}.x`, ANY, rect.x);
+  checkWholeUnits(`${name}.y`, ANY, rect.y);
+  checkWholeUnits(`${name}.width`, least, rect.width);
+  checkWholeUnits(`${name}.height`, least, rect.height);
 }
 
 function defaultPress(face: CornerRect): CornerRect {
@@ -216,9 +211,9 @@ export function modalCardWidth(family: ModalCardFamily, width: number): number {
     throw new RangeError("A modal card needs its width families and one of their names");
   }
   const preferred = families[family.family]!;
-  whole(`families.${family.family}`, preferred, 1);
-  whole("margin", margin);
-  whole("content.width", width, 1);
+  checkWholeUnits(`families.${family.family}`, 1, preferred);
+  checkWholeUnits("margin", 0, margin);
+  checkWholeUnits("content.width", 1, width);
   const card = Math.min(preferred, width - 2 * margin);
   if (card < 1) {
     throw new RangeError("The content rect leaves no room for a modal card inside its margin");
@@ -255,22 +250,22 @@ function resolve(context: ModalFrameContext): Resolved {
   if (variant !== "card" && variant !== "fullScreen" && variant !== "page") {
     throw new RangeError("Unknown modal frame variant");
   }
-  whole("content.x", content.x, ANY);
-  whole("content.y", content.y, ANY);
-  whole("content.width", content.width, 1);
-  whole("content.height", content.height, 1);
-  whole("gap", gap);
-  whole("margin", margin);
-  whole("padding", padding);
+  checkWholeUnits("content.x", ANY, content.x);
+  checkWholeUnits("content.y", ANY, content.y);
+  checkWholeUnits("content.width", 1, content.width);
+  checkWholeUnits("content.height", 1, content.height);
+  checkWholeUnits("gap", 0, gap);
+  checkWholeUnits("margin", 0, margin);
+  checkWholeUnits("padding", 0, padding);
   const { bottom = padding, side = padding } = context.insets ?? {};
-  whole("insets.bottom", bottom);
-  whole("insets.side", side);
+  checkWholeUnits("insets.bottom", 0, bottom);
+  checkWholeUnits("insets.side", 0, side);
   if (context.backdrop !== undefined) {
     const { backdrop } = context;
-    whole("backdrop.x", backdrop.x, ANY);
-    whole("backdrop.y", backdrop.y, ANY);
-    whole("backdrop.width", backdrop.width, 1);
-    whole("backdrop.height", backdrop.height, 1);
+    checkWholeUnits("backdrop.x", ANY, backdrop.x);
+    checkWholeUnits("backdrop.y", ANY, backdrop.y);
+    checkWholeUnits("backdrop.width", 1, backdrop.width);
+    checkWholeUnits("backdrop.height", 1, backdrop.height);
   }
   let width = content.width;
   if (variant === "card") {
@@ -300,17 +295,17 @@ function resolve(context: ModalFrameContext): Resolved {
   }
   const { end, start } = context;
   if (start !== undefined) {
-    whole("start.width", start.width);
-    whole("start.height", start.height);
+    checkWholeUnits("start.width", 0, start.width);
+    checkWholeUnits("start.height", 0, start.height);
   }
   if (end !== undefined) {
-    whole("end.width", end.width);
-    whole("end.height", end.height);
+    checkWholeUnits("end.width", 0, end.width);
+    checkWholeUnits("end.height", 0, end.height);
   }
   const { bleed = false, lead, titleClearance = 0 } = context;
-  whole("titleClearance", titleClearance);
+  checkWholeUnits("titleClearance", 0, titleClearance);
   if (lead !== undefined) {
-    whole("lead", lead, 1);
+    checkWholeUnits("lead", 1, lead);
   }
   if (bleed && (variant === "card" || lead !== undefined)) {
     throw new RangeError("Only a full-screen frame or page without a lead column bleeds");
@@ -394,20 +389,20 @@ export function placeModalFrame(
     inset = padding,
     width: titleWidth = rooms.title,
   } = title ?? {};
-  whole("body", sizes.body);
-  whole("bodyOutset", bodyOutset);
-  whole("title.height", titleHeight);
-  whole("title.inset", inset);
-  whole("title.inkOffset", inkOffset, ANY);
-  whole("title.width", titleWidth, 1);
+  checkWholeUnits("body", 0, sizes.body);
+  checkWholeUnits("bodyOutset", 0, bodyOutset);
+  checkWholeUnits("title.height", 0, titleHeight);
+  checkWholeUnits("title.inset", 0, inset);
+  checkWholeUnits("title.inkOffset", ANY, inkOffset);
+  checkWholeUnits("title.width", 1, titleWidth);
   if (footer !== undefined) {
-    whole("footer", footer);
+    checkWholeUnits("footer", 0, footer);
   }
   if ((lead === undefined) !== (sizes.lead === undefined)) {
     throw new RangeError("A lead column needs its content's height, and a height its column");
   }
   const leadHeight = sizes.lead ?? 0;
-  whole("lead", leadHeight);
+  checkWholeUnits("lead", 0, leadHeight);
   const headerHeight = Math.max(
     title === undefined ? padding : titleHeight + 2 * inset,
     close === undefined ? 0 : close.press.y + close.press.height + gap + bodyOutset,

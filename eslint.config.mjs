@@ -138,6 +138,7 @@ const DIRECT_MODULES = {
     "touchChrome",
     "uiTheme",
     "vectorChrome",
+    "wholeUnits",
   ],
   "ui/actions": ["actionGroup", "buttonLayout", "hitAreas", "hudDisc", "pager"],
   "ui/layout": ["formRow", "layoutTree", "modalFrame", "nineSlice", "slider"],

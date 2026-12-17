@@ -15,6 +15,7 @@ export {
   outsidePressMove,
   outsideTapped,
 } from "./outsideTap.ts";
+export { COARSE_POINTER_QUERY } from "./pointerQuery.ts";
 export {
   capturePressGuard,
   type PressGate,

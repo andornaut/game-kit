@@ -564,6 +564,27 @@ describe("createModalLayer", () => {
     expect(document.activeElement).toBe(parts.first);
   });
 
+  it("steps the focus through a summary and an editing host, and past a disabled control", () => {
+    const details = document.createElement("details");
+    details.open = true;
+    const summary = document.createElement("summary");
+    details.append(summary);
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    const readOnly = document.createElement("div");
+    readOnly.contentEditable = "false";
+    const disabled = document.createElement("button");
+    disabled.disabled = true;
+    parts.last.before(details, editor, readOnly, disabled);
+    layer.open({ focus: parts.first }, parts.dialog);
+
+    const focused = ["Tab", "Tab", "Tab", "Tab"].map((name) => {
+      key(name);
+      return document.activeElement;
+    });
+    expect(focused).toEqual([summary, editor, parts.last, parts.first]);
+  });
+
   it.each([{}, { isolation: "dialog" as const }])(
     "leaves Up and Down to a focused scroller and steps on with Tab (%o)",
     (options) => {

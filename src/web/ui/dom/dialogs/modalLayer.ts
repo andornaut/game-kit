@@ -4,7 +4,12 @@ import {
   scrollsFocused,
   stepFocus,
 } from "../../../../ui/focusKeys.ts";
-import { focusDefault, focusTarget, trackInputModality } from "../focusModality.ts";
+import {
+  FOCUSABLE_SELECTOR,
+  focusDefault,
+  focusTarget,
+  trackInputModality,
+} from "../focusModality.ts";
 import type { ForegroundInput, ForegroundSurface } from "../foregroundInput.ts";
 
 // One modal layer shared by every card a game opens over its UI root. The top modal alone takes
@@ -102,27 +107,22 @@ interface OpenModal {
   releaseInput?: (() => void) | undefined;
 }
 
-const FOCUSABLE = [
-  "a[href]",
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]",
-].join(", ");
-
 // The key's target where it holds the focus itself, which scrollsFocused checks for a scroller.
 const focusedScroller = (event: Event): Element | null =>
   event.target instanceof Element && event.target === event.target.ownerDocument.activeElement
     ? event.target
     : null;
 
+// A natively focusable element without a tabindex, such as a summary or an editing host, is
+// reachable whatever its tabIndex reads.
 const reachable = (element: HTMLElement) =>
-  element.tabIndex >= 0 && element.closest("[hidden], [inert], [data-ui-pending]") === null;
+  (!element.hasAttribute("tabindex") || element.tabIndex >= 0) &&
+  !element.matches(":disabled") &&
+  element.closest("[hidden], [inert], [data-ui-pending]") === null;
 
 // The controls Tab reaches in the dialog, in document order.
 export function focusTargets(dialog: HTMLElement): HTMLElement[] {
-  return [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(reachable);
+  return [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(reachable);
 }
 
 // The controls the card's keys step through: the card's, then each live element's, the element
@@ -131,7 +131,7 @@ function modalTargets(modal: OpenModal): HTMLElement[] {
   return [
     ...focusTargets(modal.dialog),
     ...(modal.options.live ?? []).flatMap((element) => [
-      ...(element.matches(FOCUSABLE) && reachable(element) ? [element] : []),
+      ...(element.matches(FOCUSABLE_SELECTOR) && reachable(element) ? [element] : []),
       ...focusTargets(element),
     ]),
   ];

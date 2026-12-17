@@ -7,6 +7,7 @@ import {
   projectArtRect,
   projectRect,
 } from "../projection.ts";
+import { checkOptionalWholeUnits } from "../wholeUnits.ts";
 
 // Form rows: a list of labelled rows, each one whole press target with an optional icon, its label
 // and note, and a trailing value stack (a switch over its state word, or a value). The list is a
@@ -98,12 +99,6 @@ interface FormRowPresentation {
   readonly properties: Readonly<Record<string, number | string>>;
 }
 
-function whole(name: string, value: number | undefined, least = 0): void {
-  if (value !== undefined && (!Number.isInteger(value) || value < least)) {
-    throw new RangeError(`${name} must be a whole number of units, at least ${least}`);
-  }
-}
-
 // The list's attributes and custom properties for layout. Throws RangeError on a length that is
 // not a whole number of units or an unknown placement.
 export function formRowPresentation(layout: FormRowLayout): FormRowPresentation {
@@ -118,13 +113,13 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
   if (state !== "center" && state !== "end") {
     throw new RangeError("Unknown state word placement");
   }
-  whole("height", layout.height);
-  whole("columnGap", layout.columnGap);
-  whole("iconTextGap", layout.iconTextGap);
-  whole("gap", layout.gap);
-  whole("spacing.rowGap", layout.spacing?.rowGap);
-  whole("spacing.pairGap", layout.spacing?.pairGap);
-  whole("spacing.dividerThickness", layout.spacing?.dividerThickness, 1);
+  checkOptionalWholeUnits("height", 0, layout.height);
+  checkOptionalWholeUnits("columnGap", 0, layout.columnGap);
+  checkOptionalWholeUnits("iconTextGap", 0, layout.iconTextGap);
+  checkOptionalWholeUnits("gap", 0, layout.gap);
+  checkOptionalWholeUnits("spacing.rowGap", 0, layout.spacing?.rowGap);
+  checkOptionalWholeUnits("spacing.pairGap", 0, layout.spacing?.pairGap);
+  checkOptionalWholeUnits("spacing.dividerThickness", 1, layout.spacing?.dividerThickness);
   if (
     layout.spacing?.dividerThickness !== undefined &&
     layout.spacing.dividerThickness > layout.spacing.rowGap
@@ -132,18 +127,18 @@ export function formRowPresentation(layout: FormRowLayout): FormRowPresentation 
     throw new RangeError("A form divider must fit between rows");
   }
   for (const side of ["bottom", "left", "right", "top"] as const) {
-    whole(`padding.${side}`, padding?.[side]);
+    checkOptionalWholeUnits(`padding.${side}`, 0, padding?.[side]);
   }
-  whole("icon.slot", icon?.slot, 1);
-  whole("icon.size", icon?.size, 1);
-  whole("icon.offset", icon?.offset);
-  whole("switch.width", layout.switch?.width, 1);
-  whole("switch.height", layout.switch?.height, 1);
-  whole("value.bearing", value?.bearing);
-  whole("value.gap", value?.gap);
-  whole("value.offset", value?.offset);
-  whole("value.track", value?.track, 1);
-  whole("value.height", value?.height);
+  checkOptionalWholeUnits("icon.slot", 1, icon?.slot);
+  checkOptionalWholeUnits("icon.size", 1, icon?.size);
+  checkOptionalWholeUnits("icon.offset", 0, icon?.offset);
+  checkOptionalWholeUnits("switch.width", 1, layout.switch?.width);
+  checkOptionalWholeUnits("switch.height", 1, layout.switch?.height);
+  checkOptionalWholeUnits("value.bearing", 0, value?.bearing);
+  checkOptionalWholeUnits("value.gap", 0, value?.gap);
+  checkOptionalWholeUnits("value.offset", 0, value?.offset);
+  checkOptionalWholeUnits("value.track", 1, value?.track);
+  checkOptionalWholeUnits("value.height", 0, value?.height);
   if (icon !== undefined && icon.size > icon.slot) {
     throw new RangeError("The icon must fit its slot");
   }
@@ -279,9 +274,9 @@ export function formRowsGeometry(
   formRowPresentation(layout);
   const { artPixel, origin = { x: 0, y: 0 }, rows, width } = context;
   const project = context.project ?? IDENTITY_PROJECTION;
-  whole("width", width);
-  whole("origin.x", origin.x, Number.MIN_SAFE_INTEGER);
-  whole("origin.y", origin.y, Number.MIN_SAFE_INTEGER);
+  checkOptionalWholeUnits("width", 0, width);
+  checkOptionalWholeUnits("origin.x", Number.MIN_SAFE_INTEGER, origin.x);
+  checkOptionalWholeUnits("origin.y", Number.MIN_SAFE_INTEGER, origin.y);
   if (artPixel !== undefined) {
     checkArtPixel(artPixel);
   }
@@ -311,12 +306,12 @@ export function formRowsGeometry(
   let extent = 0;
   let previousPaintedBottom = 0;
   rows.forEach((entry, i) => {
-    whole("row gap", entry.gap);
+    checkOptionalWholeUnits("row gap", 0, entry.gap);
     const height = entry.height ?? layout.height;
-    whole("row height", height);
+    checkOptionalWholeUnits("row height", 0, height);
     const { bottom, top } = entry.painted ?? { bottom: height, top: 0 };
-    whole("painted.top", top);
-    whole("painted.bottom", bottom, top);
+    checkOptionalWholeUnits("painted.top", 0, top);
+    checkOptionalWholeUnits("painted.bottom", top, bottom);
     if (bottom > height || (entry.painted !== undefined && top === bottom)) {
       throw new RangeError("Painted field bounds must fit inside the row");
     }
@@ -327,8 +322,8 @@ export function formRowsGeometry(
       }
       y = nextY;
     }
-    whole("pressDip", entry.pressDip);
-    whole("valueOffset", entry.valueOffset);
+    checkOptionalWholeUnits("pressDip", 0, entry.pressDip);
+    checkOptionalWholeUnits("valueOffset", 0, entry.valueOffset);
     if (entry.valueOffset !== undefined && align !== "start") {
       throw new RangeError("A row's value offset needs a start-aligned list");
     }
@@ -339,15 +334,15 @@ export function formRowsGeometry(
     const contentWidth = width - pad.left - pad.right;
     const { action, lane } = entry;
     if (lane !== undefined) {
-      whole("lane.line", lane.line);
-      whole("lane.gap", lane.gap);
-      whole("lane.height", lane.height, 1);
-      whole("lane.inset.left", lane.inset?.left);
-      whole("lane.inset.right", lane.inset?.right);
+      checkOptionalWholeUnits("lane.line", 0, lane.line);
+      checkOptionalWholeUnits("lane.gap", 0, lane.gap);
+      checkOptionalWholeUnits("lane.height", 1, lane.height);
+      checkOptionalWholeUnits("lane.inset.left", 0, lane.inset?.left);
+      checkOptionalWholeUnits("lane.inset.right", 0, lane.inset?.right);
     }
     if (action !== undefined) {
-      whole("action.width", action.width, 1);
-      whole("action.height", action.height, 1);
+      checkOptionalWholeUnits("action.width", 1, action.width);
+      checkOptionalWholeUnits("action.height", 1, action.height);
       if (action.width > width || action.height > height) {
         throw new RangeError("A one-action row's face must fit its row");
       }
@@ -519,17 +514,17 @@ export function fitFormRowGap(
   if (!Number.isFinite(room) || room < 0) {
     throw new RangeError("room must be finite and nonnegative");
   }
-  whole("preferred", preferred);
-  whole("minimum", context.minimum);
+  checkOptionalWholeUnits("preferred", 0, preferred);
+  checkOptionalWholeUnits("minimum", 0, context.minimum);
   if (context.minimum !== undefined && context.minimum > preferred) {
     throw new RangeError("The least form row gap must not exceed the preferred gap");
   }
   const bounds = stacks.map((rows) =>
     rows.map(({ height, painted }) => {
-      whole("row height", height);
+      checkOptionalWholeUnits("row height", 0, height);
       const { bottom, top } = painted ?? { bottom: height, top: 0 };
-      whole("painted.top", top);
-      whole("painted.bottom", bottom, top);
+      checkOptionalWholeUnits("painted.top", 0, top);
+      checkOptionalWholeUnits("painted.bottom", top, bottom);
       if (bottom > height) {
         throw new RangeError("Painted field bounds must fit inside the row");
       }
@@ -600,11 +595,11 @@ export function formRowTargets(
   paints: readonly number[],
 ): FormRowTargets {
   const { gap, minimumTarget } = context;
-  whole("gap", gap);
-  whole("minimumTarget", minimumTarget);
+  checkOptionalWholeUnits("gap", 0, gap);
+  checkOptionalWholeUnits("minimumTarget", 0, minimumTarget);
   let next = 0;
   const fields = paints.map((height) => {
-    whole("paint", height);
+    checkOptionalWholeUnits("paint", 0, height);
     const top = next;
     next += height + gap;
     return { bottom: top + height, top };
@@ -658,9 +653,9 @@ export function fitFormRowTargets(
   if (!Number.isFinite(room) || room < 0) {
     throw new RangeError("room must be finite and nonnegative");
   }
-  whole("preferred", preferred);
-  whole("minimum", minimum);
-  whole("step", step, 1);
+  checkOptionalWholeUnits("preferred", 0, preferred);
+  checkOptionalWholeUnits("minimum", 0, minimum);
+  checkOptionalWholeUnits("step", 1, step);
   if (minimum > preferred) {
     throw new RangeError("The least form row gap must not exceed the preferred gap");
   }

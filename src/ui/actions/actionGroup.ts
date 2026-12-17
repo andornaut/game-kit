@@ -1,6 +1,7 @@
 import { isNonnegativeSafeInteger } from "../../json.ts";
 import type { Point, Rect } from "../../rect.ts";
 import { type ActionProjection, IDENTITY_PROJECTION, projectRect } from "../projection.ts";
+import { checkWholeUnits } from "../wholeUnits.ts";
 import type { ButtonRole, ButtonSize } from "./buttonLayout.ts";
 import { HIT_RULE, hitMargin, type HitRule, pressedArea } from "./hitAreas.ts";
 import { BUTTON_GAP, SMALL_BUTTON_GAP, STACK_BUTTON_GAP } from "./spacing.ts";
@@ -142,12 +143,6 @@ export interface ActionArrangement<K, T = never> {
   readonly variant: ActionVariant;
 }
 
-function whole(name: string, value: number, least = 0): void {
-  if (!Number.isInteger(value) || value < least) {
-    throw new RangeError(`${name} must be a whole number of units, at least ${least}`);
-  }
-}
-
 // Fills the row while keeping each action at least its minimum width. Returns undefined when the
 // minima and gaps do not fit. Any odd units go to later actions among the smallest widths.
 export function allocateActionRowWidths(
@@ -210,8 +205,8 @@ function resolveGap(selection: ActionGapSelection): ActionGap {
   if (selection.name.trim() === "" || Object.hasOwn(ACTION_GAPS, selection.name)) {
     throw new RangeError("An action gap override needs its own nonempty name");
   }
-  whole("gap.row", selection.row);
-  whole("gap.stack", selection.stack);
+  checkWholeUnits("gap.row", 0, selection.row);
+  checkWholeUnits("gap.stack", 0, selection.stack);
   return { name: selection.name, row: selection.row, stack: selection.stack };
 }
 
@@ -221,7 +216,7 @@ function resolveGap(selection: ActionGapSelection): ActionGap {
 export function rowWidth(gap: ActionGapSelection | undefined, widths: readonly number[]): number {
   const between = resolveGap(gap ?? "standard").row;
   for (const width of widths) {
-    whole("width", width);
+    checkWholeUnits("width", 0, width);
   }
   return widths.reduce((sum, width) => sum + width, 0) + Math.max(0, widths.length - 1) * between;
 }
@@ -247,7 +242,7 @@ function desiredOutset(press: ActionPress, size: ButtonSize): { x: Span; y: Span
 
 function validatePress(press: ActionPress): void {
   if ("margin" in press) {
-    whole("press.margin", press.margin);
+    checkWholeUnits("press.margin", 0, press.margin);
     return;
   }
   for (const name of ["leastMargin", "marginShare", "minTarget", "mostMargin"] as const) {
@@ -277,8 +272,8 @@ function orderItems<K>(footer: boolean, items: readonly ArrangeItem<K>[]): Actio
     if (item.size !== undefined) {
       // A hidden element measures empty (no layout box), so a hidden item's size may be zero.
       const least = item.hidden === true ? 0 : 1;
-      whole("size.width", item.size.width, least);
-      whole("size.height", item.size.height, least);
+      checkWholeUnits("size.width", least, item.size.width);
+      checkWholeUnits("size.height", least, item.size.height);
     } else if (item.hidden !== true) {
       throw new RangeError("A shown action needs a size");
     }
@@ -512,9 +507,9 @@ export function arrangeActions<K, T = never>(
     variant = "group",
     width,
   } = context;
-  whole("width", width);
-  whole("origin.x", origin.x, Number.MIN_SAFE_INTEGER);
-  whole("origin.y", origin.y, Number.MIN_SAFE_INTEGER);
+  checkWholeUnits("width", 0, width);
+  checkWholeUnits("origin.x", Number.MIN_SAFE_INTEGER, origin.x);
+  checkWholeUnits("origin.y", Number.MIN_SAFE_INTEGER, origin.y);
   if (axis !== "auto" && axis !== "row" && axis !== "stack") {
     throw new RangeError("Unknown action axis");
   }
@@ -537,8 +532,8 @@ export function arrangeActions<K, T = never>(
     if (variant !== "footer") {
       throw new RangeError("Only a footer has a middle slot");
     }
-    whole("middle.width", middle.width, 1);
-    whole("middle.height", middle.height, 1);
+    checkWholeUnits("middle.width", 1, middle.width);
+    checkWholeUnits("middle.height", 1, middle.height);
   }
   const gap = resolveGap(context.gap ?? "standard");
   validatePress(press);
@@ -860,10 +855,10 @@ export function arrangeActionGrid<K, T = never>(
     project: projection = IDENTITY_PROJECTION,
     width,
   } = context;
-  whole("width", width);
-  whole("columns", columns, 1);
-  whole("origin.x", origin.x, Number.MIN_SAFE_INTEGER);
-  whole("origin.y", origin.y, Number.MIN_SAFE_INTEGER);
+  checkWholeUnits("width", 0, width);
+  checkWholeUnits("columns", 1, columns);
+  checkWholeUnits("origin.x", Number.MIN_SAFE_INTEGER, origin.x);
+  checkWholeUnits("origin.y", Number.MIN_SAFE_INTEGER, origin.y);
   if (cellWidth !== "content" && cellWidth !== "fill" && cellWidth !== "row-fill") {
     throw new RangeError("Unknown cell width");
   }

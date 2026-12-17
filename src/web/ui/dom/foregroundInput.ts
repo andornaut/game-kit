@@ -15,7 +15,12 @@ import {
   stepFocus,
 } from "../../../ui/focusKeys.ts";
 import type { HoldAction } from "../../input/dom/index.ts";
-import { focusTarget, recordInputModality, trackInputModality } from "./focusModality.ts";
+import {
+  FOCUSABLE_SELECTOR,
+  focusTarget,
+  recordInputModality,
+  trackInputModality,
+} from "./focusModality.ts";
 
 export type ForegroundAction = Readonly<
   Pick<HoldAction, "element" | "available" | "activate" | "beginPressFeedback">
@@ -81,8 +86,6 @@ export interface ForegroundInputBinding extends ForegroundInput {
 export const KEY_PRESS_CUE_MS = 100;
 
 const PRIORITY = { crash: 3, modal: 1, page: 0, recovery: 2 };
-const FOCUSABLE =
-  'a[href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [tabindex]';
 const UNAVAILABLE = '[hidden], [inert], [data-ui-pending], [aria-disabled="true" i]';
 const KEY_EVENTS = ["keydown", "keypress", "keyup"] as const;
 const SECONDARY_SLOP_PX = 8;
@@ -283,10 +286,10 @@ export function bindForegroundInput(
     const candidates = tab
       ? (surface.tabTargets?.() ?? [])
       : (surface.targets?.() ?? [
-          ...surface.root.querySelectorAll<HTMLElement>(FOCUSABLE),
+          ...surface.root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
           ...(surface.live ?? []).flatMap((element) => [
-            ...(element.matches(FOCUSABLE) ? [element] : []),
-            ...element.querySelectorAll<HTMLElement>(FOCUSABLE),
+            ...(element.matches(FOCUSABLE_SELECTOR) ? [element] : []),
+            ...element.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
           ]),
         ]);
     const targets = candidates.filter(

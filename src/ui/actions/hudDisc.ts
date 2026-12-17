@@ -1,4 +1,5 @@
 import type { Point, Rect } from "../../rect.ts";
+import { checkWholeUnits } from "../wholeUnits.ts";
 import type { ActionProjection } from "./actionGroup.ts";
 
 // HUD discs: round icon buttons whose face is the layout box, laid out and given press areas by
@@ -35,16 +36,10 @@ export interface HudDiscGeometry {
   readonly icon: Rect;
 }
 
-function whole(name: string, value: number, least: number): void {
-  if (!Number.isInteger(value) || value < least) {
-    throw new RangeError(`${name} must be a whole number of units, at least ${least}`);
-  }
-}
-
 // Validates a size token. Throws RangeError on a face or icon that is not a whole positive unit.
 export function checkHudDiscSize(size: HudDiscSize): void {
-  whole("face", size.face, 1);
-  whole("icon", size.icon, 1);
+  checkWholeUnits("face", 1, size.face);
+  checkWholeUnits("icon", 1, size.icon);
 }
 
 // The icon box's place relative to the face's corner, its ink centred on the face with the odd
@@ -52,7 +47,7 @@ export function checkHudDiscSize(size: HudDiscSize): void {
 export function hudDiscIconOffset(size: HudDiscSize, bearings: IconBearings = NO_BEARINGS): Point {
   checkHudDiscSize(size);
   for (const side of ["bottom", "left", "right", "top"] as const) {
-    whole(`bearings.${side}`, bearings[side], 0);
+    checkWholeUnits(`bearings.${side}`, 0, bearings[side]);
   }
   const inkWidth = size.icon - bearings.left - bearings.right;
   const inkHeight = size.icon - bearings.top - bearings.bottom;
@@ -72,8 +67,8 @@ export function hudDiscGeometry(
   bearings: IconBearings = NO_BEARINGS,
 ): HudDiscGeometry {
   const { origin = { x: 0, y: 0 }, project = { x: (edge) => edge, y: (edge) => edge } } = context;
-  whole("origin.x", origin.x, Number.MIN_SAFE_INTEGER);
-  whole("origin.y", origin.y, Number.MIN_SAFE_INTEGER);
+  checkWholeUnits("origin.x", Number.MIN_SAFE_INTEGER, origin.x);
+  checkWholeUnits("origin.y", Number.MIN_SAFE_INTEGER, origin.y);
   const offset = hudDiscIconOffset(size, bearings);
   const place = (x: number, y: number, side: number): Rect => {
     const left = project.x(x);

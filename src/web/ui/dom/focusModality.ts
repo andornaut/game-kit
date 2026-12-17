@@ -1,3 +1,5 @@
+import { COARSE_POINTER_QUERY } from "../../../input/index.ts";
+
 // Script focus that shows a focus ring only to keyboard players. Chrome matches :focus-visible for
 // a script's focus() while no pointer has pressed the page yet, so a screen that focuses its
 // default action on open shows the ring on touch until the first tap. Each document's last input
@@ -16,6 +18,21 @@ interface Tracking {
 
 const tracked = new WeakMap<Document, Tracking>();
 const POINTER_MODALITY_ATTRIBUTE = "data-ui-pointer-modality";
+
+// What can take the focus itself, natively or by tabindex, for the Kit's Tab and arrow targets.
+// Callers still filter out disabled, hidden, inert and negative-tabindex matches.
+export const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "area[href]",
+  "button",
+  "iframe",
+  "input:not([type='hidden'])",
+  "select",
+  "summary",
+  "textarea",
+  "[contenteditable]:not([contenteditable='false'])",
+  "[tabindex]",
+].join(", ");
 
 // Tracks document's last input modality until the returned function removes the listeners and
 // forgets it. Tracking a document already tracked changes nothing and returns its disposer.
@@ -91,7 +108,7 @@ export function focusDefault(element: HTMLElement): boolean {
   trackInputModality(document);
   if (
     inputModality(document) !== "keyboard" &&
-    document.defaultView?.matchMedia?.("(pointer: coarse)").matches === true
+    document.defaultView?.matchMedia?.(COARSE_POINTER_QUERY).matches === true
   ) {
     return false;
   }
