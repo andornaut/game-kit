@@ -33,7 +33,6 @@ describe("ui.css", () => {
     expect(css.split(`${name}:`)).toHaveLength(2);
   });
 
-  // tests/e2e/safe-edges.ts checks the values under emulated insets.
   it("sets the edge offsets on the root from each frame inset, the sides the larger side's", () => {
     const root = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     const inset = (edge: string) => `var(--inset-${edge}, env(safe-area-inset-${edge}, 0px))`;
@@ -100,7 +99,6 @@ describe("ui.css", () => {
     expect(css).toContain(`[${REFUSAL_ATTRIBUTES.shake}="${stroke}"]`);
   });
 
-  // tests/e2e/fps-readout.ts checks the drawn corner under emulated insets and a turned frame.
   it("fixes the FPS readout at the window's bottom-right, over every layer, taking no presses", () => {
     const rule = new RegExp(`\\.${FPS_READOUT_CLASS}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
     const declarations = Object.fromEntries(

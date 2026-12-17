@@ -157,7 +157,6 @@ it("repaints in dimmed colours while the dim applies, and takes new colours in p
 
 // A boot whose determinate run finishes over a lower layer still pending, such as module
 // startup, on a main thread busy enough that the stylesheet's hold and fade start late.
-// tests/e2e/progress-bar-hold.ts checks the same in Chromium under progressBar.css.
 it("holds a finished bar full through its fade, past the layers' hold", async () => {
   vi.useFakeTimers();
   let fadeEnds!: () => void;

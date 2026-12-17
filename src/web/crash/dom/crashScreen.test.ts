@@ -58,8 +58,7 @@ const descendants = (element: FakeElement): FakeElement[] => [
   ...element.children.flatMap(descendants),
 ];
 
-// The fake page has no DOM for the default root-free hold binding, which
-// tests/e2e/crash-reload-hold.ts checks in Chromium.
+// The fake page has no DOM for the default root-free hold binding.
 const OPTIONS = {
   bindHoldAction: () => () => undefined,
   buildLabel: "v1.0.0 · 0123abcd",

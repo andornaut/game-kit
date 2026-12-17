@@ -435,8 +435,7 @@ const disc = (extra: { pressedStrip?: boolean } = {}) => {
 };
 
 // The theme, the shared control rules and the disc's rules in the kit's import order. happy-dom
-// matches no state selector inside :where(), so the disc's state fills are checked in Chromium
-// (tests/e2e/keyboard-focus-style.ts).
+// matches no state selector inside :where(), so these tests leave the disc's state fills unchecked.
 describe("a HUD disc in a theme root", () => {
   afterEach(() => {
     document.head.replaceChildren();

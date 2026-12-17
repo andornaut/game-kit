@@ -158,7 +158,7 @@ async function waitStored(page: Page, count: number, timeoutMs: number): Promise
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     // eslint-disable-next-line no-await-in-loop
-    const paths = await storedPaths(page).catch(() => new Set<string>());
+    const paths = await storedPaths(page);
     if (paths.size >= count) {
       return paths;
     }

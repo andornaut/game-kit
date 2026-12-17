@@ -636,8 +636,7 @@ describe("formRow.css", () => {
 
   // A centred state word takes the switch's own side margins, so both share one centre: the
   // switch's right margin rounded up to whole units and the rest on its left, less the word's
-  // right bearing on the right; in a placed list the switch's placed start and end. Chromium
-  // checks the layout (tests/e2e/form-switch-centre.ts).
+  // right bearing on the right; in a placed list the switch's placed start and end.
   it("centres a centred state word on its switch, flowing or placed", () => {
     const flat = css.replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
     const body = (selector: string) =>
