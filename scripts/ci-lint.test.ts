@@ -1,0 +1,18 @@
+import { readFileSync } from "node:fs";
+
+import { expect, it } from "vitest";
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+it("lints in CI through the local runner and its digest-pinned ShellCheck image", () => {
+  const workflow = read(".github/workflows/test.yml");
+  const lint = /\n {2}lint:\n([\s\S]*?)\n {2}\S/.exec(workflow)?.[1] ?? "";
+  expect(lint).toMatch(/\n {6}- run: make lint$/m);
+  expect(lint).not.toContain("npm run lint");
+  expect(read("Makefile")).toMatch(/^lint test build:\n\t@\.\/tests\/container\/check-stock \$@$/m);
+  expect(read("scripts/check-local.ts")).toMatch(
+    /"koalaman\/shellcheck:v[\d.]+@sha256:[0-9a-f]{64}"/,
+  );
+  const manifest = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
+  expect(Object.values(manifest.scripts).join("\n")).not.toContain("shellcheck");
+});

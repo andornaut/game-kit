@@ -53,6 +53,7 @@ jobs:
           fi
           echo "code=$code" >>"$GITHUB_OUTPUT"
           echo "changed paths outside docs/: $code"
+  # The local lint runner, so ShellCheck runs from the same digest-pinned image as local checks.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -63,8 +64,7 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run lint
+      - run: make lint
   # The short browser install and update check, in the Playwright image that matches the
   # playwright-core pin (tests/e2e/run.ts). It runs in about two minutes.
   e2e:
