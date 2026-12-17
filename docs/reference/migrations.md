@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Layout and input type names after 0.178.0
+## Layout and input type names in 0.179.0
 
 Use the supported types or function results below for explicit annotations.
 
@@ -18,7 +18,7 @@ Use the supported types or function results below for explicit annotations.
 
 Use `NonNullable` on optional properties when defining a required value.
 
-## Build and browser helper types after 0.178.0
+## Build and browser helper types in 0.179.0
 
 Remove named imports of `DirectiveName`, `AppPlatform`, `MediaQueryLike`,
 `LaunchTimers`, `LaunchStorage`, `InstallStepsEntry`, `LocalStorageHost`, and
@@ -30,13 +30,13 @@ Remove named imports of `DirectiveName`, `AppPlatform`, `MediaQueryLike`,
 - `InstallStepsText[keyof InstallStepsText]`
 - `Parameters<typeof pageLocalStore>[0]` and `ReturnType<typeof encodeSwitch>`
 
-## Default jump scripts after 0.178.0
+## Default jump scripts in 0.179.0
 
 Omit `jumps` from movement-map options to use the built-in jump scripts.
 Read the resolved scripts from `map.options.jumps` when inspecting an
 existing map. The standalone `DEFAULT_JUMP_SCRIPTS` export is private.
 
-## Build and storage type names after 0.178.0
+## Build and storage type names in 0.179.0
 
 Remove named imports of `GameViteOptions`, `StorageManagerLike`, and
 `StoragePersistence`. Use `Parameters<typeof gameViteConfig<Modules>>[0]`
@@ -44,13 +44,13 @@ for build options, `NonNullable<Parameters<typeof requestPersistentStorage>[1]>`
 for a storage manager, and `Awaited<ReturnType<typeof requestPersistentStorage>>`
 for the request result.
 
-## Terrain type names after 0.177.0
+## Terrain type names in 0.178.0
 
 Remove named imports of `MapRange` and `TraversalWork`. For explicit
 annotations, derive the range from `MapEdge<Id>["launch"]` and the
 work counters from `TraversalResult<Id>["work"]`.
 
-## Movement-map track climbs after 0.177.0
+## Movement-map track climbs in 0.178.0
 
 Remove `trackStart` from movement-map build options and remove
 `"track-climb"` comparisons from edge filters. Keep filtering `"climb"`
@@ -59,14 +59,14 @@ keep their routes and canonical hashes. A build that opted in loses
 those rise-and-drop edges and can produce different routes, edge IDs
 and hashes.
 
-## Storage fixture options after 0.176.1
+## Storage fixture options in 0.177.0
 
 Remove named imports of `StorageFailures` from `test/storageFixture` and
 `test/dom/failingLocalStorage`. Both fixtures still infer the same options.
 For an explicit shape, use `NonNullable<Parameters<typeof storageFixture>[0]>`
 or `NonNullable<Parameters<typeof failingLocalStorage>[0]>`.
 
-## Phaser fixture types after 0.176.1
+## Phaser fixture types in 0.177.0
 
 Remove named type imports from `test/phaser/sceneStub` and
 `test/phaser/loaderStub` and let the fixture calls infer their shapes. For
@@ -79,19 +79,19 @@ Derive member types from the scene result, such as
 Use `ReturnType<typeof loaderStub>` for the loader and
 `ReturnType<ReturnType<typeof loaderStub>["file"]>` for its file record.
 
-## FPS counter copy after 0.175.0
+## FPS counter copy in 0.176.0
 
 Import `FPS_COUNTER_TEXT` from `runtime/ui/fpsCounter`. Keep importing
 `mountFpsReadout` from `runtime/web/ui/dom/fpsReadout`.
 
-## Camera and HUD import paths after 0.174.0
+## Camera and HUD import paths in 0.175.0
 
 Import `readCameraFit` from `runtime/view/renderScale` and `HudDiscHitArea`
 from `runtime/ui/hudDisc`. Keep importing the camera binding from
 `runtime/view/phaser/cameraFit` and DOM HUD controls from
 `runtime/web/ui/dom/hudDisc`.
 
-## Input and font type names after 0.174.0
+## Input and font type names in 0.175.0
 
 Remove named imports of `ListDragGuardOptions`, `LineType` and
 `ForegroundSemanticKey`. Keep passing the same options to
@@ -99,7 +99,7 @@ Remove named imports of `ListDragGuardOptions`, `LineType` and
 `classifySemanticKey` callback in `ForegroundInputOptions`. TypeScript
 infers these shapes from their callers.
 
-## Modal title icons after 0.173.0
+## Modal title icons in 0.174.0
 
 Remove `titleIcon` from `createModalFrame` options and remove selectors or
 styles for its former title icon and text slots. Use the existing header start
@@ -107,7 +107,7 @@ slot for separate decorative content. Read the heading through `frame.title`
 or `.ui-modal-title`. Ordinary titles keep their heading and labelled-by link
 when `setTitle` changes their text.
 
-## Movement query diagnostics after 0.173.0
+## Movement query diagnostics in 0.174.0
 
 Pass a `MapMask` to movement queries and remove the `onWork` callback and
 imports of `MapQueryContext` or `MapQueryWork`. Query results and canonical
