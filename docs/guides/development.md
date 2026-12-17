@@ -120,7 +120,7 @@ Every container the scripts start, including the pack, npm cache and consumer pr
 
 `make lint`, `make test` and `make build` run one part of that check through the same runner and containers. `make lint` runs ShellCheck and the same `npm run lint:types`, `lint:node` and `lint:markdown` scripts as CI. `make test` runs the tests, and `make build` compiles the unstamped distribution.
 
-The Makefile exports these variables to the runner. `CHECK_CPUS`, `CHECK_MEMORY` and `CHECK_NOFILE` also apply to the pack, npm cache and consumer proof containers, and `tests/container/stock` validates the same three for the e2e wrapper.
+The Makefile exports these variables to the runner. `CHECK_CPUS`, `CHECK_MEMORY` and `CHECK_NOFILE` also apply to the pack, npm cache and consumer proof containers, and `tests/container/stock` validates the same three for the e2e wrapper. The helper also validates and enforces `CHECK_TIMEOUT_SECONDS` itself in Bash 5.1 or newer, not with `timeout`: an expired limit exits 124 and an interrupt 130, and both remove the container.
 
 | Variable                | Default                                            | Limit                     |
 | ----------------------- | -------------------------------------------------- | ------------------------- |
