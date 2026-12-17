@@ -8,7 +8,4 @@ See [Modules and environments](../guides/development.md#modules-and-environments
 
 ## Work items
 
-| ID      | Title                                              | Link                             |
-| ------- | -------------------------------------------------- | -------------------------------- |
-| gk-0081 | Improve a measured game runtime hot path           | [gk-0081.md](../work/gk-0081.md) |
-| gk-0127 | Expose packed RGB byte channels to runtime callers | [gk-0127.md](../work/gk-0127.md) |
+See the [Mechanisms work index](../work/index/mechanisms.md).

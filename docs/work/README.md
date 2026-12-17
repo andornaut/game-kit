@@ -5,7 +5,8 @@ Proceed on approved work when the owner and current state are clear and consiste
 operator confirmation can resolve a gap. Record useful history in the existing item. Keep checks
 for current authority, native queue bindings, transfers, protected prompts and delivery receipts.
 Live claims, blocks, receipts and acceptance stay in the coordination store. Browse by area in the
-[design index](../design/README.md) or return to the [documentation index](../README.md).
+[design index](../design/README.md), whose areas link their tables in `index/<area>.md`, or return
+to the [documentation index](../README.md).
 
 Front matter, sections, owner resolution and AI review follow the Coordination Kit
 [work-file reference](https://github.com/andornaut/coordination-kit/blob/main/docs/reference/work-files.md).
@@ -22,8 +23,8 @@ Use the coordinator-installed CLI. `--root` (or `COORDINATION_KIT_ROOT`) names t
 checkout that holds `coordination-kit.json`, not this repository, which has no configuration of
 its own. `check game-kit` validates the design index and work files.
 
-- Only `main` edits design index tables and approved scope. Approval commits the work-file stub
-  and its index row on `main`, and that commit allocates the ID.
+- Only `main` edits the work index tables in `index/` and approved scope. Approval commits the
+  work-file stub and its index row on `main`, and that commit allocates the ID.
 - Workers edit only their own work file and the design prose that ships with their feature.
 - Before closing, match the exact shipped revision and required checks against the evidence for
   the approved boundary. For source work, verify that revision on published `main`. For release

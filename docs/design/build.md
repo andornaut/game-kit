@@ -307,6 +307,4 @@ its build start sets, while `?raw` imports keep their text.
 
 ## Work items
 
-| ID      | Title                                        | Link                             |
-| ------- | -------------------------------------------- | -------------------------------- |
-| gk-0015 | Emit a self-contained classic service worker | [gk-0015.md](../work/gk-0015.md) |
+See the [Build work index](../work/index/build.md).
