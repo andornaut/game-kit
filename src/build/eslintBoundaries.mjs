@@ -1,11 +1,9 @@
 // Flat-config pieces for import boundaries, shared by the games' and the kit's eslint.config.mjs.
 // Plain JavaScript, since ESLint loads its config through Node, which strips no types under
 // node_modules. Needs the optional peer eslint-plugin-import-x.
-// WORKAROUND: https://github.com/un-ts/eslint-plugin-import-x/issues/569
-import { createNodeResolver } from "eslint-plugin-import-x/node-resolver";
-import extensions from "eslint-plugin-import-x/rules/extensions";
-import noCycle from "eslint-plugin-import-x/rules/no-cycle";
-import noRestrictedPaths from "eslint-plugin-import-x/rules/no-restricted-paths";
+import importX, { createNodeResolver } from "eslint-plugin-import-x";
+
+const { extensions, "no-cycle": noCycle, "no-restricted-paths": noRestrictedPaths } = importX.rules;
 
 // The import-x plugin and resolver, to spread into every config that uses an import-x rule: ESLint
 // refuses two different objects under one plugin name for the same file, so one object serves all.

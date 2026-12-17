@@ -130,8 +130,6 @@ Pass `./-h` to use a directory named `-h`.
 
 `markdownlint-cli2@0.24.2` uses the scoped `markdownlint` `0.42.1` override. The lockfile includes patched [re2js](https://github.com/advisories/GHSA-gg6h-894w-4m9c) and [KaTeX](https://github.com/advisories/GHSA-238p-pmpm-9mq7).
 
-**WORKAROUND.** Keep `import-x/no-cycle` enabled. The shared `build/eslintBoundaries.mjs` imports individual rules and the resolver through [plugin subpaths](https://github.com/un-ts/eslint-plugin-import-x/issues/569). Before restoring the full plugin import, verify it loads with the locked [minimatch](https://github.com/advisories/GHSA-g3hv-75wg-m249) version.
-
 ## Release artifacts and consumer proof
 
 [GitHub releases](https://github.com/andornaut/game-kit/releases) distribute `game-kit-<version>.tgz`, `SOURCE_COMMIT` and `SHA256SUMS`. There is no npm registry publication.

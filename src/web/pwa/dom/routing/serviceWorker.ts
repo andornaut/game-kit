@@ -6,10 +6,6 @@
 // page's reclaim keeps only builds a live window runs. The worker runs in a
 // ServiceWorkerGlobalScope, which the DOM typings do not describe, so the few members it uses are
 // declared here.
-//
-// CLEANUP (added 2026-11-18): remove once all three games deploy the router. Version caches and
-// routing records an earlier kit's worker wrote are left in place for the page to migrate and
-// delete; the router never reads or serves them.
 import { mapLimit } from "../../../../mapLimit.ts";
 import {
   ACTIVE_RECORD_PATH,
