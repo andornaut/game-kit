@@ -104,7 +104,6 @@ const SOURCE_BANDS = [
         "input/phaser",
         "load/dom",
         "load/phaser",
-        "progress/phaser",
         "text/phaser",
         "view/phaser",
         "web/input/dom",

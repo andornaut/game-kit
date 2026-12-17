@@ -1,8 +1,9 @@
 # Input
 
 Pure state machines decide presses, holds, scrolls and gestures. Phaser and DOM adapters bind
-them to events, guards and modal state. Every hold duration comes from the caller's rule; the
-kit has no numeric default.
+them to events, guards and modal state. Hold durations come from the caller's rule. A root-free
+binding with no live action root above it uses the Kit's rule: 500 ms within 10 CSS px
+(`DEFAULT_HOLD_MS`, `DEFAULT_SLOP_PX`).
 
 Release witnesses stay scoped to what owns them. A hold action's witness covers its registered
 element. An opt-in list drag guard covers a list, so a drag from a disabled row or across rows
