@@ -44,7 +44,7 @@ interface BuildInstallContext {
   readonly store: BuildStore;
   readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
   // navigator.storage, or undefined where the browser has none.
-  readonly storage: Pick<StorageManager, "estimate" | "persist"> | undefined;
+  readonly storage: Pick<StorageManager, "estimate"> | undefined;
   // The page's origin, which a verified JSON response's URL must match.
   readonly origin: string;
   readonly now: () => number;
@@ -547,12 +547,12 @@ export async function installBuild(
   }
 }
 
-// Asks for persistent storage, then fails early when the estimate leaves less room than bytes.
+// Fails early when the estimate leaves less room than bytes. The game asks for persistent storage
+// at boot (storagePersistence), so the installer never does.
 async function checkStorage(storage: BuildInstallContext["storage"], bytes: number): Promise<void> {
   if (storage === undefined || bytes === 0) {
     return;
   }
-  await storage.persist().catch(() => false);
   const estimate = await storage.estimate().catch(() => undefined);
   const { quota, usage } = estimate ?? {};
   if (quota !== undefined && usage !== undefined && quota - usage < bytes) {

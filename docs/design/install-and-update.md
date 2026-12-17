@@ -57,7 +57,7 @@ reports the carried value.
 
 ### Verification
 
-A streamed download is checked against its manifest size as each chunk arrives, and its SHA-256 once the whole body is received. Completion checks that every manifest file is present with its matching digest header. `storage.persist()` and `estimate()` run first, failing early on quota.
+A streamed download is checked against its manifest size as each chunk arrives, and its SHA-256 once the whole body is received. Completion checks that every manifest file is present with its matching digest header. `storage.estimate()` runs first, failing early on quota. The installer never asks for persistent storage; the game asks once at boot, installed or in a browser tab (`runtime/web/pwa/storagePersistence`).
 
 ### Activation and switch
 

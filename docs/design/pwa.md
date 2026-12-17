@@ -18,6 +18,11 @@ Update now. A navigation outside the selected build goes to the network without 
 For a codec change, online startup can repair audio groups for the exact active build when the
 controlling worker supports repair. Play continues if the new sounds are unavailable.
 
+One persistent-storage rule protects saves and the downloaded build from eviction: the game asks
+once at boot, installed or in a browser tab, unless the storage is persisted already. Firefox
+asks the player at that moment; Chromium and Safari decide without asking. The build installer
+only checks the storage estimate.
+
 See the [install and update design](install-and-update.md#design).
 
 See [PWA integration](../reference/pwa-integration.md) for build output, startup and update configuration.

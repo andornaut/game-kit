@@ -16,6 +16,14 @@ returned `failure` view owns its teardown. Supply `failure.presentation` or
 `failure.layout` in the preparation options to fit the existing game frame. The capability error has no
 Retry action. Recoverable failures still use the installer's Retry.
 
+At boot, call `requestPersistentStorage(manager)` from
+`runtime/web/pwa/storagePersistence` once, installed or in a browser tab, with
+`navigator.storage`, or `undefined` where the browser has none, and do not wait
+for it. It asks `persist()` unless `persisted()` reports the storage kept
+already, and resolves `persisted`, `bestEffort` (refused or failed) or
+`unsupported` (no `persist()`). It never rejects. The build installer never
+asks; it only checks `estimate()`.
+
 ## Landing page
 
 A site page that does not run the launch, such as `/`, calls

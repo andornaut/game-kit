@@ -91,8 +91,8 @@ interface LaunchTimers {
 export type SessionLike = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
 interface LaunchStorage {
-  // navigator.storage, which the installer asks for persistence and a quota estimate.
-  readonly manager: Pick<StorageManager, "estimate" | "persist"> | undefined;
+  // navigator.storage, which the installer asks for a quota estimate.
+  readonly manager: Pick<StorageManager, "estimate"> | undefined;
   // The tab's sessionStorage, used for reload guards and progress carry.
   readonly session: SessionLike | undefined;
 }

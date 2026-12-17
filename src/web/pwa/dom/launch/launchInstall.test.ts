@@ -138,7 +138,7 @@ class FakeServer {
 function load(
   caches: MemoryCaches,
   server: FakeServer,
-  manager?: Pick<StorageManager, "estimate" | "persist">,
+  manager?: Pick<StorageManager, "estimate">,
   soundFormat?: string,
 ) {
   const reload = vi.fn();
@@ -195,9 +195,8 @@ const storedPaths = (caches: MemoryCaches, build: Build) => [
 const storedCount = (caches: MemoryCaches, build: Build, count: number): Promise<void> =>
   vi.waitFor(() => expect(storedPaths(caches, build)).toHaveLength(count), WAIT);
 
-const roomFor = (free: number): Pick<StorageManager, "estimate" | "persist"> => ({
+const roomFor = (free: number): Pick<StorageManager, "estimate"> => ({
   estimate: async () => ({ quota: 1_000_000, usage: 1_000_000 - free }),
-  persist: async () => true,
 });
 
 describe("startup storage recovery", () => {

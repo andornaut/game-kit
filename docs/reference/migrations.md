@@ -4,7 +4,7 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Form row gap, API names and build inputs in 0.180.0
+## Form row gap, API names, build inputs and persistent storage in 0.180.0
 
 - Remove `gap` from `FormRowLayout`. Set the row gap with
   `spacing: { pairGap, rowGap }` (`FormRowSpacing`, preferred values
@@ -40,6 +40,23 @@ Check the entries for the versions you are crossing. Historical entries use the 
 - With `publicDir: false`, a linked public file counts as missing instead of
   being read from the file system root. Current Ada, Archie and Chibi build
   configurations need none of these changes.
+- `requestPersistentStorage(manager)` from `runtime/web/pwa/storagePersistence`
+  drops its `installed` parameter. It asks once at boot, installed or in a
+  browser tab, unless `persisted()` reports the storage kept already, and no
+  longer resolves `browserTab`. The build installer no longer calls
+  `persist()`, and the launch's storage manager needs only `estimate()`. Use
+  `NonNullable<Parameters<typeof requestPersistentStorage>[0]>` for a storage
+  manager.
+  - Call `void requestPersistentStorage("storage" in navigator ? navigator.storage : undefined);`
+    in place of the two-argument call: Ada's and Chibi's `setupPhoneApp` in
+    `src/pwa/index.ts` drop `pageRunsAsApp(window)` and its now unused import,
+    and Archie's drops `installFlow.state() === "installed"`. Replace each
+    call's "never in a browser tab" comment.
+  - Ada's `src/pwa/index.test.ts` expects `requestPersistentStorage` called
+    once with `undefined` for both the app and the tab.
+  - Archie's `src/README.md` Persistent storage entry describes the ask at boot
+    in every context and Firefox's prompt in a tab, in place of "A browser tab
+    never asks".
 
 ## Layout and input type names in 0.179.0
 

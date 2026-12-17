@@ -466,7 +466,8 @@ describe("installBuild", () => {
       onBytes: (received, total) => bytes.push([received, total]),
     });
     expect(result).toBe("complete");
-    expect(persist).toHaveBeenCalledOnce();
+    // Persistence is the game's boot request (storagePersistence), never the installer's.
+    expect(persist).not.toHaveBeenCalled();
     expect(await store.complete(manifest)).toBe(true);
     expect(await store.readManifest("v1")).toEqual(manifest);
     expect(server.calls[0]?.init).toMatchObject({
