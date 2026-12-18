@@ -35,8 +35,8 @@ its own. `check game-kit` validates the design index and work files.
   is never rewritten.
 - Work files are public: no session IDs, hostnames, local home-directory paths or quoted
   conversation, only short approval references.
-- Earlier work may be recorded in the [migration and release notes](../reference/migrations.md)
-  or Git history.
+- Earlier work may be recorded in Git history or the
+  [GitHub releases](https://github.com/andornaut/game-kit/releases).
 - Locally, the pre-commit hook runs Prettier on staged files, and `make lint` runs Markdown lint
   with the other static checks. Hosted CI runs the attribution check on every change and skips
   runtime jobs on changes confined to `docs/`; see

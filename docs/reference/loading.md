@@ -49,9 +49,22 @@ Continue entry through `onReady`, or check `state.kind === "ready"` only after t
 - `body` in place of `onRetry` for a notice with no Retry, such as the unsupported-browser error, showing that text under the shared title.
 - `bindHoldAction` to bind Retry under the game's hold rule, and `foregroundInput` to register the card with the foreground router.
 
-See the [0.50.0](migrations.md#configured-failure-presentation-in-0500) and [0.48.0](migrations.md#additive-layout-controls-in-0480) notes for the presentation and layout fields. Mount in a visible, non-inert parent outside font/art reveal gates. Native sans-serif and CSS system colours keep the shared alert readable if the game font or UI art fails. The same `LOADING_FAILURE_TEXT` gives every consumer the title `Loading failed`, the body `Some game files could not load. Try again.`, and the button `Retry`. Raw errors are not rendered. Success continues once. Another required failure returns the same alert. Dispose the view and controller together. Caller I/O already in flight is not cancelled by disposal.
+Mount in a visible, non-inert parent outside font/art reveal gates. Native sans-serif and CSS system colours keep the shared alert readable if the game font or UI art fails. The same `LOADING_FAILURE_TEXT` gives every consumer the title `Loading failed`, the body `Some game files could not load. Try again.`, and the button `Retry`. Raw errors are not rendered. Success continues once. Another required failure returns the same alert. Dispose the view and controller together. Caller I/O already in flight is not cancelled by disposal.
 
 Show the progress of loads and retries on the single top loading bar, `runtime/web/progress/dom/topProgressBar`'s `mountTopProgressBar` ([contract](integration-contracts.md#loading-and-progress)), following the same foreground progress state.
+
+### Failure layout and presentation fields
+
+`layout` values are finite, nonnegative CSS px captured at mount; the game converts its own units. The fallback applies them through its hardened CSSOM styles and keeps the native Retry label centred. Minimum sizes do not guarantee that the panel fits the viewport. Omitting `layout` keeps the native defaults.
+
+`presentation` gives every length in explicit CSS px and every colour as hex, captured at mount:
+
+- `panel`: `maxWidthPx`, `safeInsetPx`, `paddingTopPx`, `paddingXPx`, `paddingBottomPx`, `titleBodyGapPx`, `bodyActionGapPx`, `borderWidthPx`, `lipHeightPx`, `shadowOffsetPx` and optional `highlightHeightPx`, the bevel row drawn under the top border above the lip and shadow.
+- `text`: `title`, `body` and `action`, each `{ sizePx, weight, lineHeight }` with a unitless line height; `action` also takes `synthesis`. The text uses `system-ui, sans-serif` and needs no game font or art.
+- `action`: `widthPx` (a number, or `"content"` with `LoadingFailurePresentation<"content">` to fit the label, horizontal padding and borders within the panel), `heightPx`, `paddingXPx`, `paddingBottomPx`, `borderWidthPx`, `highlightHeightPx` and `shadeHeightPx`. Convert the game's logical button size once; the renderer adds no height floor, device-pixel multiplier or font shrinking.
+- `palette`: `panel`, `text`, `action`, `actionText`, `border`, `lip`, `shadow`, `highlight`, `shade` and optional `panelHighlight`. Give `panel.highlightHeightPx` and `palette.panelHighlight` together or not at all.
+
+Mount a configured panel inside a caller-owned frame with definite dimensions. The frame places and centres it; the panel bounds its width and height to the frame and scrolls overflowing content. Call `setPresentation(next)` from the game's fit subscription to resize without replacing Retry or resetting its state, focus or held keys. Explicit sizes and fixed text can conflict in very short frames, and scrolling does not prove that a label fits: qualify the supported frames and report an unavailable fit instead of changing the requested sizes.
 
 ## Required web fonts
 

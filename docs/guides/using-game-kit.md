@@ -56,7 +56,7 @@ Every public subpath is explicit in `package.json`. The `@andornaut/game-kit/pac
 | `build/`   | Build configuration, asset processing, generated metadata and plugins                                           | May import runtime and build modules          |
 | `test/`    | The shared testing APIs                                                                                         | Only test code may import these APIs          |
 
-Import the `RgbaImage` type from `@andornaut/art-kit/build/rgbaImage`. Build manifest construction and validation use `build/buildManifest`. Import `isBuildId` from `build/buildVersion` and installed-build contracts from `runtime/web/pwa/buildContract`. Reference the build constants (`__APP_VERSION__`, `__BUILD_ID__` and `__COMMIT__`) with `/// <reference types="@andornaut/game-kit/build/buildInfo" />`. The [source inventory](development.md#modules-and-environments) uses implementation paths relative to `src/`. See the [0.64.0 migration](../reference/migrations.md#migration-to-0640) for the retired pre-0.47 subpaths.
+Import the `RgbaImage` type from `@andornaut/art-kit/build/rgbaImage`. Build manifest construction and validation use `build/buildManifest`. Import `isBuildId` from `build/buildVersion` and installed-build contracts from `runtime/web/pwa/buildContract`. Reference the build constants (`__APP_VERSION__`, `__BUILD_ID__` and `__COMMIT__`) with `/// <reference types="@andornaut/game-kit/build/buildInfo" />`. The [source inventory](development.md#modules-and-environments) uses implementation paths relative to `src/`.
 
 ## Version and interface policy
 
