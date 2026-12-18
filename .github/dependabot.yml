@@ -12,3 +12,10 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    ignore:
+      # WORKAROUND: typescript-eslint caps TypeScript below 6.1
+      # (https://github.com/typescript-eslint/typescript-eslint/issues/10940), and TypeScript 7
+      # drops the compiler API the Phaser build scan and release scripts use. Remove once
+      # typescript-eslint supports 7.x.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
