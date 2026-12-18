@@ -1,7 +1,11 @@
 node_modules/
 
-# Local evidence and release output.
-.claude/
+# Local evidence and release output. Committed project skills live in
+# .agents/skills, linked from .claude/skills.
+/.agents/*
+!/.agents/skills/
+/.claude/*
+!/.claude/skills
 
 # AI agent instructions, local only.
 AGENTS.md
