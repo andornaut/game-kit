@@ -52,3 +52,4 @@ Work items for the [UI design area](../../design/ui.md). See the [work item guid
 | gk-0128 | Suppress HUD and crash focus rings during presses and pointer input                 | [gk-0128.md](../gk-0128.md) |
 | gk-0135 | Share the UI focus selector and whole-unit validator                                | [gk-0135.md](../gk-0135.md) |
 | gk-0139 | Retire form row gap and tidy public API names                                       | [gk-0139.md](../gk-0139.md) |
+| gk-0144 | Derive crash screen press faces from shared press state only                        | [gk-0144.md](../gk-0144.md) |
