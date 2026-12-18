@@ -42,7 +42,7 @@ describe("setTextureFilters", () => {
   });
 
   it("sets a source shared by keys with one mode once", () => {
-    const page = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
+    const page = source({ renderer: {}, scaleMode: FilterMode.LINEAR });
     setTextureFilters(
       manager({ hero: [page], tree: [page] }),
       new Map([
@@ -90,7 +90,7 @@ describe("setTextureFilters", () => {
     });
     const dirty = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
     setTextureFilters(
-      { skipUnchanged: true, textures: manager({ hero: [page, dirty], tree: [page, dirty] }) },
+      { textures: manager({ hero: [page, dirty], tree: [page, dirty] }) },
       new Map([
         ["hero", "linear"],
         ["tree", "linear"],
@@ -109,10 +109,7 @@ describe("setTextureFilters", () => {
       scaleMode: FilterMode.NEAREST,
     });
     const missing = source({ glTexture: null, renderer: { gl }, scaleMode: FilterMode.NEAREST });
-    setTextureFilters(
-      { skipUnchanged: true, textures: manager({ art: [canvas, lost, missing] }) },
-      new Map([["art", "nearest"]]),
-    );
+    setTextureFilters(manager({ art: [canvas, lost, missing] }), new Map([["art", "nearest"]]));
     expect(canvas.setFilter).not.toHaveBeenCalled();
     expect(lost.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.NEAREST);
     expect(missing.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.NEAREST);
@@ -140,7 +137,7 @@ describe("setTextureFilters", () => {
       width: 24,
     };
     const page = source({ glTexture, renderer, scaleMode: FilterMode.LINEAR });
-    const context = { skipUnchanged: true, textures: manager({ art: [page] }) };
+    const context = { textures: manager({ art: [page] }) };
     const filters = new Map([["art", "linear"]] as const);
     setTextureFilters(context, filters);
     expect(page.setFilter).not.toHaveBeenCalled();
@@ -151,13 +148,10 @@ describe("setTextureFilters", () => {
     expect(page.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.LINEAR);
   });
 
-  it("validates missing keys and conflicts before applying an opt-in batch", () => {
+  it("validates missing keys and conflicts before applying a batch", () => {
     const page = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
     const dirty = source();
-    const context = {
-      skipUnchanged: true,
-      textures: manager({ first: [dirty], hero: [page], tree: [page] }),
-    };
+    const context = { textures: manager({ first: [dirty], hero: [page], tree: [page] }) };
     const filters = new Map<string, "linear" | "nearest">([
       ["first", "nearest"],
       ["hero", "nearest"],
@@ -210,7 +204,7 @@ describe("setTextureFilters", () => {
     });
     const canvas = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
     setTextureFilters(
-      { inPlace: true, skipUnchanged: true, textures: manager({ art: [svg, shared, canvas] }) },
+      { inPlace: true, textures: manager({ art: [svg, shared, canvas] }) },
       new Map([["art", "linear"]]),
     );
     expect(svg.setFilter).not.toHaveBeenCalled();

@@ -26,7 +26,7 @@ class FakeWindow extends EventTarget {
     Promise.resolve(),
   );
 
-  constructor(elements: Record<string, unknown>, serviceWorker = true) {
+  constructor(elements: Record<string, unknown>, workerless = false) {
     super();
     this.document = {
       getElementById: (id) => {
@@ -37,7 +37,7 @@ class FakeWindow extends EventTarget {
     this.navigator = {
       maxTouchPoints: 5,
       userAgent: ANDROID_CHROME,
-      ...(serviceWorker ? { serviceWorker: { register: this.register } } : {}),
+      ...(workerless ? {} : { serviceWorker: { register: this.register } }),
     };
   }
 
@@ -58,8 +58,9 @@ const OPTIONS = {
   stepsId: "install-steps",
 };
 
-function setup(page: FakeWindow, register = true) {
-  setupLandingPage({ ...OPTIONS, register }, page as unknown as LandingPageHost);
+// dev: a dev server's page, which registers no router.
+function setup(page: FakeWindow, dev = false) {
+  setupLandingPage({ ...OPTIONS, register: !dev }, page as unknown as LandingPageHost);
 }
 
 describe("setupLandingPage", () => {
@@ -97,11 +98,11 @@ describe("setupLandingPage", () => {
 
   it("registers only when asked, and passes no container without service workers", () => {
     const page = new FakeWindow({});
-    setup(page, false);
+    setup(page, true);
     expect(page.register).not.toHaveBeenCalled();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
-      setup(new FakeWindow({}, false));
+      setup(new FakeWindow({}, true));
       expect(warn).not.toHaveBeenCalled();
     } finally {
       warn.mockRestore();

@@ -381,19 +381,6 @@ describe("mountUpdateOfferCard", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("opens over the top card without pinning when asked", () => {
-    const card = mount({ pinned: false });
-    state.offer(fakeOffer().offer);
-    const station = document.createElement("div");
-    const dialog = document.createElement("section");
-    station.append(dialog);
-    root.append(station);
-    const closeStation = layer.open({}, dialog);
-    expect(document.activeElement).toBe(dialog);
-    closeStation();
-    expect(card.frame.card.contains(document.activeElement)).toBe(true);
-  });
-
   it("cancels the offer on Back before the game's listeners, whenever the game added them", () => {
     const earlier = vi.fn();
     page.addEventListener(PAGE_BACK_EVENT, earlier);

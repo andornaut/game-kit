@@ -58,8 +58,6 @@ export interface ModalOptions {
   // The card stays on top of the stack, such as the update offer card: a card opened while it is
   // open goes directly beneath it. Default false.
   readonly pinned?: boolean;
-  // Whether the open card pauses play (ModalStack.pauses). Default true.
-  readonly pausesPlay?: boolean;
 }
 
 export interface ModalLayerOptions {
@@ -90,8 +88,6 @@ export interface ModalStack extends ModalLayer {
   // The open cards' dialogs, from the bottom of the stack to the top.
   dialogs(): readonly HTMLElement[];
   isOpen(): boolean;
-  // Whether an open card pauses play (ModalOptions pausesPlay).
-  pauses(): boolean;
   // Calls listener now and after every change of the stack, once the focus has moved. Returns the
   // unsubscribe.
   subscribe(listener: () => void): () => void;
@@ -803,7 +799,6 @@ export function createModalLayer(
         notify();
       };
     },
-    pauses: () => stack.some((modal) => modal.options.pausesPlay !== false),
     subscribe(listener) {
       listeners.add(listener);
       listener();

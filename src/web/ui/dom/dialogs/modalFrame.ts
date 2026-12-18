@@ -40,9 +40,9 @@ import type { ModalLayer } from "./modalLayer.ts";
 // or the game's own footer, and the game's close control, last in focus order. layout() measures
 // the parts and places them by the pure geometry in base px at --ui-unit, or in CSS px on the
 // game's grid through its projection, from the card's outer edge, so no part adds padding a game
-// cancels. open() puts a card or full-screen frame on top of the game's modal layer in dialog
-// isolation, with the backdrop as its only outside target; a page opens without isolation and its
-// backdrop is hidden.
+// cancels. open() with a layer puts a card or full-screen frame on top of the game's modal layer
+// in dialog isolation, with the backdrop as its only outside target; a page, or a frame opened
+// without a layer, opens without isolation and its backdrop is hidden.
 
 export const MODAL_FRAME_CLASS = "ui-modal-frame";
 export const MODAL_BACKDROP_CLASS = "ui-modal-backdrop";
@@ -144,11 +144,13 @@ export interface ModalFrameParts {
 }
 
 export interface ModalFrameOpen {
-  // The game's modal layer. Required for a card or full-screen frame; a page takes none.
+  // The game's modal layer: a frame opened with it is modal. Without it a card or full-screen
+  // frame opens off the modal layer as a page does, its backdrop hidden for the session, such as
+  // a panel beside live play. A page takes none.
   readonly layer?: ModalLayer;
   // The game's one-layer dismissal, the same action as the close control: Escape, P, back and,
   // with outsideTap, a tap on the backdrop call it. It then calls the returned close. Undefined
-  // for a card the player must answer. Not for a page.
+  // for a card the player must answer. Requires layer.
   readonly close?: () => void;
   // The control focused on open, or undefined for the card itself.
   readonly focus?: HTMLElement;
@@ -160,19 +162,15 @@ export interface ModalFrameOpen {
   readonly input?: ModalInputGate;
   // Controls of the same screen drawn outside the card that stay live with it: the modal layer's
   // live elements, after the card's controls in the focus order. Each must sit above the backdrop
-  // to take presses, such as appended to element after the card. Not for a page.
+  // to take presses, such as appended to element after the card. Requires layer.
   readonly live?: readonly HTMLElement[];
   // Calls close for a tap on the backdrop (domPress listenOutsideTaps) under the input scope.
-  // Requires close and input. Not for a page.
+  // Requires layer, close and input.
   readonly outsideTap?: {
     readonly tapMaxDistance: number;
     readonly tapGuard?: PressGuard["tapGuard"];
   };
   readonly restore?: () => HTMLElement | null | undefined;
-  // False opens a card or full-screen frame off the modal layer as a page opens, its backdrop
-  // hidden for the session, such as a panel beside live play. True by default, and false for a
-  // page.
-  readonly modal?: boolean;
   // The frame's art reveal (imageReady's Reveal): the card takes no input and stays off the modal layer
   // until the reveal settles revealed and the browser paints once more. Then the card goes on the
   // layer and takes the focus, and onPaint runs after. A reveal settled false leaves the card
@@ -181,10 +179,8 @@ export interface ModalFrameOpen {
   readonly onPaint?: () => void;
   // The card stays on top of the modal layer's stack and its scope on top of the input gate's
   // (ModalOptions and ModalScopeOptions pinned): a card opened while it shows goes beneath it.
-  // Default false. Not for a page.
+  // Default false. Requires layer.
   readonly pinned?: boolean;
-  // Whether the open card pauses play (ModalOptions pausesPlay). Default true. Not for a page.
-  readonly pausesPlay?: boolean;
   // Applies domPress guardClicks to the card and each live element with the session as the gate,
   // so a click completes only a press the session admitted and still admits.
   readonly clickGuard?: { readonly tapGuard?: PressGuard["tapGuard"] };
@@ -254,7 +250,8 @@ export interface ModalFrameView {
     readonly units: ModalFrameLayout;
   };
   setTitle(title: string): void;
-  // Opens the frame as last laid out: a page without the modal layer, anything else on it.
+  // Opens the frame as last laid out: on the modal layer when options name one, which a page
+  // never does.
   open(options: ModalFrameOpen): ModalFrameSession;
   dispose(): void;
 }
@@ -460,29 +457,24 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
       throw new Error("Modal frame has been disposed");
     }
   };
-  // One session: a page or a frame opened with modal false stays off the modal layer, anything
-  // else goes on it once eligible, enabled and painted, and leaves it while not.
+  // One session: a frame opened with a layer goes on it once eligible, enabled and painted, and
+  // leaves it while not; a page or a frame opened without one stays off the modal layer.
   const openSession = (openOptions: ModalFrameOpen): ModalFrameSession => {
-    const { clickGuard, input, layer, live, outsideTap, pausesPlay, pinned, reveal } = openOptions;
-    const modal = openOptions.modal ?? laidOut !== "page";
+    const { clickGuard, input, layer, live, outsideTap, pinned, reveal } = openOptions;
+    const modal = layer !== undefined;
     if (modal && laidOut === "page") {
       throw new RangeError("A page is not modal");
     }
     if (
       !modal &&
-      (layer !== undefined ||
-        openOptions.close !== undefined ||
+      (openOptions.close !== undefined ||
         live !== undefined ||
         outsideTap !== undefined ||
-        pinned !== undefined ||
-        pausesPlay !== undefined)
+        pinned !== undefined)
     ) {
       throw new RangeError(
-        "A page or non-modal frame takes no modal layer, dismissal, live elements, outside taps or stack options",
+        "A frame without a modal layer takes no dismissal, live elements, outside taps or stack options",
       );
-    }
-    if (modal && layer === undefined) {
-      throw new RangeError("A modal frame opens on the game's modal layer");
     }
     if (outsideTap !== undefined && (openOptions.close === undefined || input === undefined)) {
       throw new RangeError("Outside taps need the frame's close and an input gate");
@@ -567,15 +559,14 @@ export function createModalFrame(document: Document, options: ModalFrameOptions)
           (active as HTMLElement).blur();
         }
       }
-      if (modal && accepted && closeLayer === undefined) {
-        closeLayer = layer!.open(
+      if (layer !== undefined && accepted && closeLayer === undefined) {
+        closeLayer = layer.open(
           {
             backdrop,
             isolation: "dialog",
             ...(openOptions.close === undefined ? {} : { close: openOptions.close }),
             ...(openOptions.focus === undefined ? {} : { focus: openOptions.focus }),
             ...(live === undefined ? {} : { live }),
-            ...(pausesPlay === undefined ? {} : { pausesPlay }),
             ...(pinned === undefined ? {} : { pinned }),
             ...(openOptions.restore === undefined ? {} : { restore: openOptions.restore }),
           },

@@ -26,20 +26,18 @@ class FakePage extends EventTarget {
   closed = false;
   readonly history = { length: 1, pushState: vi.fn(), state: null as unknown };
   readonly navigator: { maxTouchPoints: number; userAgent: string };
-  readonly CloseWatcher: (new () => FakeCloseWatcher) | undefined;
-  constructor(userAgent = CHROME_ANDROID, closeWatcher = true) {
+  readonly CloseWatcher: new () => FakeCloseWatcher;
+  constructor(userAgent = CHROME_ANDROID) {
     super();
     this.navigator = { maxTouchPoints: 5, userAgent };
     const { order, watchers } = this;
-    this.CloseWatcher = closeWatcher
-      ? class extends FakeCloseWatcher {
-          constructor() {
-            super();
-            order.push("watcher");
-            watchers.push(this);
-          }
-        }
-      : undefined;
+    this.CloseWatcher = class extends FakeCloseWatcher {
+      constructor() {
+        super();
+        order.push("watcher");
+        watchers.push(this);
+      }
+    };
   }
   close() {
     this.closed = true;

@@ -43,18 +43,18 @@ interface FakeTexture {
 }
 
 // A Canvas renderer that reads back snapshot, or a WebGL renderer whose drawing buffer holds raw
-// (bottom row first) and which renders when complete is called. canvas false: the texture manager
-// makes no canvas texture.
+// (bottom row first) and which renders when complete is called. canvasless: the texture manager
+// makes no canvas texture. straightAlpha: the game's buffer is not premultiplied.
 function fakeScene(
   options: Readonly<{
-    canvas?: boolean;
+    canvasless?: boolean;
     deferred?: boolean;
-    premultipliedAlpha?: boolean;
     raw?: readonly number[];
     snapshot?: unknown;
+    straightAlpha?: boolean;
   }>,
 ) {
-  const { canvas = true, deferred = false, premultipliedAlpha = true, raw, snapshot } = options;
+  const { canvasless = false, deferred = false, raw, snapshot, straightAlpha = false } = options;
   let complete = () => {};
   const context = new FakeContext();
   const textures = new Map<string, FakeTexture>([["dim", { refreshed: false }]]);
@@ -91,10 +91,10 @@ function fakeScene(
           },
         };
   const scene = {
-    game: { config: { premultipliedAlpha }, renderer },
+    game: { config: { premultipliedAlpha: !straightAlpha }, renderer },
     textures: {
       createCanvas(key: string) {
-        if (!canvas) {
+        if (canvasless) {
           return null;
         }
         const texture = {
@@ -144,15 +144,15 @@ describe("snapshotRemapped on WebGL", () => {
   const SQUARE = { height: 2, width: 2, x: 3, y: 4 };
   const COLUMN = { height: 3, width: 1, x: 0, y: 0 };
   const FRACTIONAL = { height: 1.2, width: 1.9, x: 2.6, y: -1.4 };
-  // Area, premultiplied, buffer rows bottom first, texture rows top first, then the rounded
+  // Area, straight alpha, buffer rows bottom first, texture rows top first, then the rounded
   // x, y, width and height, y counted up from the buffer's bottom, that Phaser would read.
   it.each<[string, Rect, boolean, number[][], number[][], number[]]>([
-    ["two rows, premultiplied", SQUARE, true, [P, T, O, Q], [O, Q, S, T], [3, 4, 2, 2]],
-    ["two rows, straight", SQUARE, false, [P, T, O, Q], [O, Q, P, T], [3, 4, 2, 2]],
-    ["three rows about the middle", COLUMN, true, [O, P, Q], [Q, S, O], [0, 7, 1, 3]],
-    ["a fractional area, as Phaser rounds it", FRACTIONAL, true, [O], [O], [3, 8, 1, 1]],
-  ])("reads %s at post-render", async (_, area, premultipliedAlpha, raw, expected, read) => {
-    const view = fakeScene({ deferred: true, premultipliedAlpha, raw: raw.flat() });
+    ["two rows, premultiplied", SQUARE, false, [P, T, O, Q], [O, Q, S, T], [3, 4, 2, 2]],
+    ["two rows, straight", SQUARE, true, [P, T, O, Q], [O, Q, P, T], [3, 4, 2, 2]],
+    ["three rows about the middle", COLUMN, false, [O, P, Q], [Q, S, O], [0, 7, 1, 3]],
+    ["a fractional area, as Phaser rounds it", FRACTIONAL, false, [O], [O], [3, 8, 1, 1]],
+  ])("reads %s at post-render", async (_, area, straightAlpha, raw, expected, read) => {
+    const view = fakeScene({ deferred: true, raw: raw.flat(), straightAlpha });
     const pending = snapshotRemapped(identity, view.scene, area, "dim");
     expect(view.reads).toEqual([]);
     view.complete();
@@ -181,10 +181,10 @@ describe("snapshotRemapped on WebGL", () => {
   });
 
   it.each<[string, Rect, boolean]>([
-    ["no canvas texture", AREA, false],
-    ["an empty area", { ...AREA, width: 0 }, true],
-  ])("resolves false with %s", async (_, area, canvas) => {
-    const view = fakeScene({ canvas, raw: [] });
+    ["no canvas texture", AREA, true],
+    ["an empty area", { ...AREA, width: 0 }, false],
+  ])("resolves false with %s", async (_, area, canvasless) => {
+    const view = fakeScene({ canvasless, raw: [] });
     await expect(snapshotRemapped(identity, view.scene, area, "dim")).resolves.toBe(false);
   });
 });
@@ -258,14 +258,14 @@ describe("snapshotRemapped on Canvas", () => {
   });
 
   it.each([
-    ["no image element in the environment", false, new FakeImage(), true],
-    ["a snapshot that is no image", true, { r: 0 }, true],
-    ["no canvas texture", true, new FakeImage(), false],
-  ])("resolves false with %s", async (_, browser, snapshot, canvas) => {
+    ["no image element in the environment", false, new FakeImage(), false],
+    ["a snapshot that is no image", true, { r: 0 }, false],
+    ["no canvas texture", true, new FakeImage(), true],
+  ])("resolves false with %s", async (_, browser, snapshot, canvasless) => {
     if (browser) {
       (globalThis as { HTMLImageElement?: unknown }).HTMLImageElement = FakeImage;
     }
-    const { scene } = fakeScene({ canvas, snapshot });
+    const { scene } = fakeScene({ canvasless, snapshot });
     await expect(snapshotRemapped(identity, scene, AREA, "dim")).resolves.toBe(false);
   });
 });

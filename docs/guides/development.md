@@ -87,6 +87,15 @@ Each compilation rejects the other environments' ambient globals, and ESLint enf
 
 `build/eslintBoundaries.mjs` holds the ESLint pieces the games and the kit share, as plain JavaScript because Node strips no types under `node_modules`. It needs the optional peer `eslint-plugin-import-x`. `IMPORT_X` is the one import-x plugin object (the `extensions`, `no-cycle` and `no-restricted-paths` rules) with its `.ts` resolver settings, to spread into every config that uses an import-x rule. `boundaryConfigs(sourceFiles, boundaries)` turns `{ except, forbid }` rows, where the files outside `except` may not import what the `forbid` pattern names, into `no-restricted-imports` configs that partition the files, since a later `no-restricted-imports` replaces an earlier one. A boundary with an empty `except` binds every file. `subsets(items)` and `allOf(globLists)` are its building blocks. The kit's own `eslint.config.mjs` uses both exports and lints `src/**/*.mjs` with the TypeScript sources; `eslintBoundaries.d.mts` types the module for its tests.
 
+## Interface conventions
+
+An omitted Boolean means false. This covers every Boolean a caller can leave out: optional parameters, option-object keys, optional props and fields, config, CLI options and environment variables. A call site may still pass true.
+
+- Where true is the wanted default, keep the name and pass true at the call sites that need it, name the other state positively (`flat` for `lit: true`, `hidden` for `visible: true`, `manual` for `auto: true`), or use an enum.
+- Names take no `no`, `disable`, `skip`, `omit` or `without` prefix and no double negative.
+- Required Booleans, computed values, predicate callbacks, state with no omission case and external schemas (TypeScript, npm, Phaser, Cloudflare, DOM) are out of scope.
+- Saved data (player settings, save files, stored records) keeps its stored names or ships with a migration.
+
 ## Testing fixtures
 
 Fixtures for game unit tests. They import no test framework and load no Phaser at runtime, so a test that mocks `phaser` needs no inlining for them.

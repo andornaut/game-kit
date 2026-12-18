@@ -124,14 +124,18 @@ const placeView = (at: RenderFit, view: Readonly<Rect> | undefined) => {
   };
 };
 
-function gameSetup(isBooted = true) {
+function gameSetup(booting = false) {
   const first = sceneStub(vi.fn, {
     cameras: { cameras: [fakeCamera(), fakeCamera()] },
     scale: { gameSize: { height: 700, width: 1_000 }, zoom: 0.5 },
   });
   const second = sceneStub(vi.fn, { cameras: { cameras: [fakeCamera()] }, scale: first.scale });
   const scenes: (typeof first | typeof second)[] = [first, second];
-  const game = { events: first.game.events, scale: first.scale, scene: { isBooted, scenes } };
+  const game = {
+    events: first.game.events,
+    scale: first.scale,
+    scene: { isBooted: !booting, scenes },
+  };
   return { context: { fit, game }, first, game, second };
 }
 
@@ -167,7 +171,7 @@ describe("followGameCameras", () => {
   });
 
   it("waits for ready on a game that has not booted", () => {
-    const { context, first, game } = gameSetup(false);
+    const { context, first, game } = gameSetup(true);
     const follower = followGameCameras(context, placeView);
     expect(first.cameras.cameras[0]?.setViewport).not.toHaveBeenCalled();
     game.events.emit("ready");

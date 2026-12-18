@@ -986,22 +986,20 @@ describe("createModalLayer stack", () => {
 
   it("derives the open state from the stack and notifies after the focus moves", () => {
     const f = overlay(["station", "pause"]);
-    const states: [boolean, boolean, Element | null][] = [];
-    const stop = f.stack.subscribe(() =>
-      states.push([f.stack.isOpen(), f.stack.pauses(), document.activeElement]),
-    );
-    const leaveStation = f.open("station", { pausesPlay: false });
+    const states: [boolean, Element | null][] = [];
+    const stop = f.stack.subscribe(() => states.push([f.stack.isOpen(), document.activeElement]));
+    const leaveStation = f.open("station");
     const leavePause = f.open("pause");
     leavePause();
     leaveStation();
     stop();
     f.open("pause");
     expect(states).toEqual([
-      [false, false, f.opener],
-      [true, false, f.card("station").button],
-      [true, true, f.card("pause").button],
-      [true, false, f.card("station").button],
-      [false, false, f.opener],
+      [false, f.opener],
+      [true, f.card("station").button],
+      [true, f.card("pause").button],
+      [true, f.card("station").button],
+      [false, f.opener],
     ]);
     f.dispose();
   });

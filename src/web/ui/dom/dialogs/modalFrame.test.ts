@@ -820,7 +820,6 @@ describe("createModalFrame for pages, projection and Chibi's cards", () => {
     expect(() => frame.open({ layer })).toThrow(RangeError);
     expect(() => frame.open({ close: vi.fn() })).toThrow(RangeError);
     expect(() => frame.open({ pinned: true })).toThrow(RangeError);
-    expect(() => frame.open({ pausesPlay: false })).toThrow(RangeError);
     opener.focus();
     const gate = createModalInputGate();
     const session = frame.open({ focus: stay, input: gate });
@@ -841,7 +840,6 @@ describe("createModalFrame for pages, projection and Chibi's cards", () => {
     // Laid out as a card, it has its backdrop again and opens on the layer.
     frame.layout(CONTEXT, { close });
     expect(frame.backdrop.hidden).toBe(false);
-    expect(() => frame.open({})).toThrow(RangeError);
     frame.open({ layer }).close();
     layer.dispose();
   });
@@ -1122,29 +1120,28 @@ describe("createModalFrame sessions", () => {
     height(upper.title, 28);
     height(upper.content, 40);
     upper.layout(PLAIN);
-    const beneath = upper.open({ focus: yes, input: gate, layer, pausesPlay: false });
+    const beneath = upper.open({ focus: yes, input: gate, layer });
     expect(layer.dialogs()).toEqual([upper.card, lower.frame.card]);
     expect([pinned.accepts(), beneath.accepts()]).toEqual([true, false]);
     expect([lower.frame.card.inert, upper.card.inert]).toEqual([false, true]);
     expect(document.activeElement).toBe(lower.stay);
-    expect(layer.pauses()).toBe(true);
     pinned.close();
     expect(beneath.accepts()).toBe(true);
     expect(upper.card.inert).toBe(false);
     expect(document.activeElement).toBe(yes);
-    expect(layer.pauses()).toBe(false);
     beneath.close();
     expect(layer.isOpen()).toBe(false);
     layer.dispose();
   });
 
-  it("opens a card off the modal layer with modal false, its backdrop hidden for the session", () => {
+  it("opens a card without a layer off the modal layer, its backdrop hidden for the session", () => {
     const parts = page();
     layOut(parts.frame, parts);
     const layer = createModalLayer(parts.root);
-    expect(() => parts.frame.open({ layer, modal: false })).toThrow(RangeError);
+    expect(() => parts.frame.open({ close: vi.fn() })).toThrow(RangeError);
+    expect(() => parts.frame.open({ pinned: false })).toThrow(RangeError);
     parts.opener.focus();
-    const session = parts.frame.open({ focus: parts.stay, modal: false });
+    const session = parts.frame.open({ focus: parts.stay });
     expect(parts.frame.backdrop.hidden).toBe(true);
     expect(parts.frame.card.hasAttribute("aria-modal")).toBe(false);
     expect(parts.hud.inert).toBe(false);
@@ -1156,7 +1153,7 @@ describe("createModalFrame sessions", () => {
       { content: { height: 500, width: 960, x: 0, y: 40 }, variant: "page" },
       { scroll: "game" },
     );
-    expect(() => parts.frame.open({ modal: true })).toThrow(RangeError);
+    expect(() => parts.frame.open({ layer })).toThrow(RangeError);
     layer.dispose();
   });
 

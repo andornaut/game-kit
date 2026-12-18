@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createBackNavigationGuard } from "./backNavigation.ts";
 
-function trusted(type: string, fields: object = {}, cancelable = true): Event {
+function trusted(type: string, fields: object = {}, cancelable = false): Event {
   return Object.assign(
     Object.defineProperty(new Event(type, { cancelable }), "isTrusted", { value: true }),
     fields,
@@ -95,19 +95,20 @@ class TestWatcher extends EventTarget {
 function fixture({
   createCloseWatcher,
   history = new KeyedHistory(),
+  historyOnly = false,
   installed,
-  keyed = true,
   onBack = vi.fn(),
   userAgent,
 }: {
   createCloseWatcher?: () => TestWatcher;
-  keyed?: boolean;
+  // The host has the History API without the Navigation API.
+  historyOnly?: boolean;
   onBack?: () => void;
   userAgent?: string;
   history?: KeyedHistory;
   installed?: { readonly closes: boolean; readonly userAgent: string };
 } = {}) {
-  const target = Object.assign(new EventTarget(), keyed ? { navigation: history } : {}, {
+  const target = Object.assign(new EventTarget(), historyOnly ? {} : { navigation: history }, {
     navigator: { userAgent },
   });
   const app = {
@@ -280,7 +281,7 @@ describe("createBackNavigationGuard", () => {
   });
 
   it("skips history on unsupported hosts and never treats synthetic or stale input as activation", () => {
-    const native = fixture({ keyed: false });
+    const native = fixture({ historyOnly: true });
     native.guard.setEnabled(true);
     native.gesture();
     native.target.dispatchEvent(trusted("popstate"));
@@ -316,7 +317,7 @@ describe("createBackNavigationGuard", () => {
     });
     const { flushInputTask, flushOneTimer, guard, target } = fixture({
       createCloseWatcher,
-      keyed: false,
+      historyOnly: true,
       onBack,
     });
     expect(createCloseWatcher).not.toHaveBeenCalled();
@@ -377,8 +378,8 @@ describe("confirmed departure", () => {
       const { close, gesture, guard, history } = fixture({
         createCloseWatcher,
         history: new KeyedHistory(true),
+        historyOnly: true,
         installed: { closes, userAgent: "Chrome/159.0" },
-        keyed: false,
         onBack,
       });
       expect(guard.canLeave()).toBe(false);
@@ -420,7 +421,7 @@ describe("confirmed departure", () => {
     async (userAgent) => {
       const { close, guard, history } = fixture({
         ...(userAgent === undefined ? {} : { installed: { closes: true, userAgent } }),
-        keyed: false,
+        historyOnly: true,
       });
       guard.setEnabled(true);
       expect(guard.canLeave()).toBe(false);

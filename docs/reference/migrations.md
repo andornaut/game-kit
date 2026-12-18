@@ -4,6 +4,23 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Boolean option defaults in 0.182.0
+
+An omitted Boolean option now means false; see
+[Interface conventions](../guides/development.md#interface-conventions).
+
+- `ModalOptions.pausesPlay`, `ModalFrameOpen.pausesPlay` and `ModalStack.pauses()` are gone.
+  The game decides which open cards pause play: remove `pausesPlay` from modal and modal frame
+  options and derive pause state from the game's own cards, such as the dialogs in
+  `stack.dialogs()`, instead of `stack.pauses()` (Ada).
+- `ModalFrameOpen.modal` is gone. A frame opened with `layer` is modal; one opened without it
+  opens off the modal layer as a page does. Drop `modal: false` and keep omitting `layer`
+  (Chibi). A card or full-screen frame opened without `layer` no longer throws, and `close`,
+  `live`, `outsideTap` and `pinned` still require `layer`.
+- `setTextureFilters` always leaves a source whose filter is already applied, in both the
+  context and the manager form. Remove `skipUnchanged` from the context (Archie, Chibi).
+- `UpdateOfferCardContext.pinned` is gone; the update offer card always opens pinned.
+
 ## Retired build formats and old-page update support removed in 0.182.0
 
 - `runtime/web/pwa/buildContract` no longer exports `buildArchivePartUrl`, and `BuildPointer`
