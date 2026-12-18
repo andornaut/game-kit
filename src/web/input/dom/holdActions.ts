@@ -45,8 +45,10 @@ export interface HoldActionsBinding {
   cancel(): void;
 }
 
+// Binds a Kit factory's control. Pass beginPressFeedback on with the action, so the dispatcher
+// that admits a press paints it.
 export type HoldActionBinding = (
-  action: Readonly<Pick<HoldAction, "element" | "available" | "activate">>,
+  action: Readonly<Pick<HoldAction, "element" | "available" | "activate" | "beginPressFeedback">>,
 ) => () => void;
 
 interface Gesture {

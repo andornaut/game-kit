@@ -5,9 +5,10 @@
 // stylesheet takes the uiTheme text roles and colour slots set on the document root, else these
 // colours and its own type. It tracks the input modality from install and focuses Reload through
 // focusDefault (web/ui/dom/focusModality), so the focus ring shows only after keyboard
-// input and a touch device has nothing focused until a key is pressed. A
-// touch press marks its button data-ui-pressed until the touch lifts, cancels or moves off it,
-// since a touch shows no :active before it lifts.
+// input and a touch device has nothing focused until a key is pressed. A button shows its press
+// only through data-ui-pressed, which its bound action's press paint sets for each press the
+// Kit's dispatchers admit: a pointer press through its hold binding, Enter and Space through
+// foregroundInput.
 import type { HoldActionBinding } from "../../input/dom/index.ts";
 import { bindHoldAction } from "../../ui/dom/controls/actionRoot.ts";
 import { bindScroller } from "../../ui/dom/controls/scroller.ts";
@@ -44,14 +45,17 @@ export interface CrashColours {
 export type CrashReloadPlacement = "actions" | "panel";
 
 export interface CrashScreenOptions {
-  // Binds Reload and Copy. Default: the root-free bindHoldAction (web/ui/dom/controls/actionRoot),
-  // which holds them for the Kit's 500 ms with no action root above the screen.
+  // Binds Reload and Copy, passing each action's beginPressFeedback on so pointer presses paint.
+  // Default: the root-free bindHoldAction (web/ui/dom/controls/actionRoot), which holds them for
+  // the Kit's 500 ms with no action root above the screen.
   readonly bindHoldAction?: HoldActionBinding;
   // A line naming the build (web/buildLabel), above the details.
   readonly buildLabel: string;
   readonly colours: CrashColours;
   // Whether the screen shows the message and stack, with a Copy button.
   readonly dev: boolean;
+  // The game's router, which owns Enter and Space on the screen and paints their press. Without
+  // one they stay native and show no press.
   readonly foregroundInput?: ForegroundInput;
   // Default "panel".
   readonly reloadPlacement?: CrashReloadPlacement;
@@ -90,45 +94,25 @@ function button(
   const element = createNativeButton(document, text);
   element.className = "crash-button";
   element.addEventListener("click", onClick);
-  actions.push({ activate: onClick, available: () => !element.disabled, element });
-  return element;
-}
-
-// Marks a crash button data-ui-pressed for the primary touch pressing it, and clears the mark when
-// the touch lifts, cancels or moves off the button. Other pointers keep the native :active.
-function trackTouchPresses(document: Document, screen: HTMLElement): void {
-  let pressed: { readonly button: Element; readonly pointerId: number } | undefined;
-  const release = (event: PointerEvent) => {
-    if (pressed !== undefined && event.pointerId === pressed.pointerId) {
-      pressed.button.removeAttribute("data-ui-pressed");
-      pressed = undefined;
-    }
+  // Each admitted press holds one token; the button shows pressed while any is held.
+  const presses = new Set<symbol>();
+  const beginPressFeedback = () => {
+    const press = Symbol("crash button press");
+    presses.add(press);
+    element.setAttribute("data-ui-pressed", "");
+    return () => {
+      if (presses.delete(press) && presses.size === 0) {
+        element.removeAttribute("data-ui-pressed");
+      }
+    };
   };
-  screen.addEventListener("pointerdown", (event) => {
-    const { target } = event;
-    const button = target instanceof Element ? target.closest(".crash-button") : null;
-    if (
-      pressed !== undefined ||
-      event.pointerType !== "touch" ||
-      !event.isPrimary ||
-      button === null
-    ) {
-      return;
-    }
-    pressed = { button, pointerId: event.pointerId };
-    button.setAttribute("data-ui-pressed", "");
+  actions.push({
+    activate: onClick,
+    available: () => !element.disabled,
+    beginPressFeedback,
+    element,
   });
-  screen.addEventListener("pointermove", (event) => {
-    if (
-      pressed !== undefined &&
-      event.pointerId === pressed.pointerId &&
-      !pressed.button.contains(document.elementFromPoint(event.clientX, event.clientY))
-    ) {
-      release(event);
-    }
-  });
-  screen.addEventListener("pointerup", release);
-  screen.addEventListener("pointercancel", release);
+  return element;
 }
 
 // The details are for developers, so their words are the kit's.
@@ -212,14 +196,14 @@ function showCrashScreen(page: CrashPage, options: CrashScreenOptions, report: C
   screen.setAttribute("aria-describedby", body.id);
   // A game may listen for keys on window (Phaser does) and swallow Enter or Space.
   screen.addEventListener("keydown", (event) => event.stopPropagation());
-  trackTouchPresses(document, screen);
 
   for (const child of document.body.children) {
     child.toggleAttribute("inert", true);
   }
   document.body.append(screen);
   focusDefault(reload);
-  // Both buttons share their native semantic closures. Summary and text selection stay native.
+  // Both buttons share their native semantic closures and press paint. Summary and text selection
+  // stay native.
   const stops: (() => void)[] = [];
   try {
     options.foregroundInput?.register({

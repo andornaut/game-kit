@@ -4,6 +4,25 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Crash press faces in 0.181.0
+
+- `crash.css` draws a crash button's press only from `data-ui-pressed`
+  (`.crash-button[data-ui-pressed]`, in normal and forced colours) and no
+  longer from `:active`. The touch-only press tracker is gone: each crash
+  button's action now carries `beginPressFeedback`, and the Kit's dispatchers
+  mark the button for every admitted press, mouse, pen and touch through the
+  hold binding, and Enter and Space through `foregroundInput`.
+- Delete game crash press rules that use `:active`, such as
+  `.crash .crash-button:is(:active, [data-ui-pressed])`, or reduce them to
+  `[data-ui-pressed]`. A `:active` that only hides a focus ring may stay.
+- A custom `CrashScreenOptions.bindHoldAction` passes the whole action on, or
+  spreads it, so `beginPressFeedback` reaches the Kit binding; one that rebuilds
+  `{ activate, available, element }` shows no pointer press. `HoldActionBinding`
+  actions now include the optional `beginPressFeedback`, which the root-free
+  `bindHoldAction` and `ActionRoot.bindHoldAction` forward.
+- Pass `foregroundInput` to `installCrashScreen` for an Enter or Space press
+  face. Without it the keys stay native and show none.
+
 ## Form row gap, API names, build inputs and persistent storage in 0.180.0
 
 - Remove `gap` from `FormRowLayout`. Set the row gap with

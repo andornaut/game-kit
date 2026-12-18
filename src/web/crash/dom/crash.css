@@ -70,8 +70,9 @@
 }
 
 /* Copy takes the button slots and Reload, the primary, the primary slots. Press changes only the
-   fill and text colour, and the lip moves. Keyboard focus draws the theme's focus ring outside the
-   border, by default in the screen's text colour. */
+   fill and text colour, and the lip moves. A press shows only through data-ui-pressed, which the
+   Kit's dispatchers set for each press they admit, never through :active. Keyboard focus draws
+   the theme's focus ring outside the border, by default in the screen's text colour. */
 .crash-button {
   --crash-action-face: var(--ui-colour-button-face, var(--crash-button-face));
   --crash-action-text: var(--ui-colour-button-text, var(--crash-background));
@@ -109,9 +110,11 @@
   outline: none;
 }
 
+/* Pointer input and a press hide the ring. The native summary has no press face or shared press
+   state, so :active only resets its ring. */
 :where(
   :root[data-ui-pointer-modality],
-  .crash-button:is([data-ui-pressed], :active),
+  .crash-button[data-ui-pressed],
   .crash-details summary:active
 ) {
   --crash-focus-ring-content: none;
@@ -151,8 +154,7 @@
   pointer-events: none;
 }
 
-/* A touch press marks its button data-ui-pressed, since a touch shows no :active before it lifts. */
-.crash-button:is(:active, [data-ui-pressed]) {
+.crash-button[data-ui-pressed] {
   padding: 4px 20px 0;
   background-color: var(--ui-colour-button-pressed-face, var(--crash-action-face));
   box-shadow: inset 0 4px 0 var(--crash-button-lip);
@@ -200,7 +202,7 @@
   }
 
   /* A press shows as the system text and face swapped. */
-  .crash-button:is(:active, [data-ui-pressed]) {
+  .crash-button[data-ui-pressed] {
     forced-color-adjust: none;
     background-color: ButtonText;
     border-color: ButtonBorder;

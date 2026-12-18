@@ -542,6 +542,18 @@ export function bindActionView(...args: ViewArguments): () => void {
   return bindEntryView(undefined, args);
 }
 
+// A HoldActionBinding's action as a RootAction its element's own listener answers, with its press
+// paint.
+function holdRootAction(action: Parameters<HoldActionBinding>[0]): RootAction {
+  const { activate, available, beginPressFeedback } = action;
+  return {
+    activate,
+    available,
+    ...(beginPressFeedback === undefined ? {} : { beginPressFeedback }),
+    click: "element",
+  };
+}
+
 // The root-free HoldActionBinding, for a control a Kit factory builds outside or before its root:
 // GraphicsStatusOptions, LoadingFailureContext and CrashScreenOptions, which the latter two use by
 // default. options sets its hold rule with no root above it, as bindAction's does.
@@ -556,11 +568,7 @@ export function bindHoldAction(
     | readonly [RootFreeHold, Parameters<HoldActionBinding>[0]]
 ): () => void {
   const [options, action] = args.length === 1 ? [{}, ...args] : args;
-  return bindAction(
-    options,
-    { activate: action.activate, available: action.available, click: "element" },
-    action.element,
-  );
+  return bindAction(options, holdRootAction(action), action.element);
 }
 
 export function createActionRoot(context: ActionRootContext, root: HTMLElement): ActionRoot {
@@ -801,11 +809,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
       }
     },
     bind,
-    bindHoldAction: (action) =>
-      bind(
-        { activate: action.activate, available: action.available, click: "element" },
-        action.element,
-      ),
+    bindHoldAction: (action) => bind(holdRootAction(action), action.element),
     bindView: (...args: ViewArguments) => bindEntryView(record, args),
     button: (options) => {
       const { getAction, pointer, pressFeedback, ...rest } = options;

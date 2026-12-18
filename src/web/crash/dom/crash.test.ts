@@ -78,6 +78,29 @@ describe("crash.css", () => {
     expect(stack).not.toMatch(/background: var\(--crash-ink\)/);
   });
 
+  // A button shows a press only through the shared press paint, in normal and forced colours.
+  it("draws button presses from data-ui-pressed and never from :active", () => {
+    // Each compound selector on a crash button, with its pseudo-class arguments.
+    const compounds: string[] = [];
+    for (const { index } of flat.matchAll(/\.crash-button/g)) {
+      let depth = 0;
+      let end = index;
+      while (end < flat.length && (depth > 0 || !/[\s,{)]/.test(flat[end]!))) {
+        depth += flat[end] === "(" ? 1 : flat[end] === ")" ? -1 : 0;
+        end += 1;
+      }
+      compounds.push(flat.slice(index, end));
+    }
+    expect(compounds).toContain(".crash-button[data-ui-pressed]");
+    expect(compounds.filter((compound) => compound.includes(":active"))).toEqual([]);
+    const faces = [...flat.matchAll(/\.crash-button\[data-ui-pressed\] \{([^{}]*)\}/g)].map(
+      ([, body]) => body ?? "",
+    );
+    expect(faces).toHaveLength(2);
+    expect(faces[0]).toContain("box-shadow: inset 0 4px 0 var(--crash-button-lip);");
+    expect(faces[1]).toContain("background-color: ButtonText;");
+  });
+
   // A key's focus on the scrolling details text rings it inside its edge; a pointer's draws none.
   it("rings a key's focus on the details text inside its edge", () => {
     const ring = /\.crash-stack:focus-visible \{([^{}]*)\}/.exec(flat)?.[1] ?? "";
