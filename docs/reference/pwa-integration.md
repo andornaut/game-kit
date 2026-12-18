@@ -314,22 +314,6 @@ followUpdateOffer(
 );
 ```
 
-## Legacy whole-build archives
-
-The runtime still accepts an existing whole-build archive pointer and serves
-stored archive builds. New builds use per-file or grouped updates.
-
-The pointer identifies one archive by size and SHA-256. Parts are capped at
-24 MiB to fit static hosting limits. The updater verifies the complete archive
-once and stores it intact. The worker serves each pinned build by logical URL
-from the archive index. A version match skips the archive download.
-
-First install uses the existing bootstrap and can still use `packs`.
-Archive updates fetch the archive parts only. The manifest and current files
-are available for first install. Whole-build staging waits for a controlling
-worker that supports the archive format. Existing in-session consent, cold-launch activation and required-save
-recovery apply to complete archives.
-
 ## Grouped updates
 
 `precachePlugin({ updateGroup, ...options })` assigns each discovered file to
@@ -340,11 +324,6 @@ group has its own SHA-256 and is capped at 24 MiB, including its index.
 Serve the deterministic gzip at `buildGroupUrl(group)` as emitted. The
 [install and update design](../design/install-and-update.md#group-transport) covers group transport,
 verification and the HTTP representation shared with install packs.
-
-Each compressed group is also emitted decoded at `buildArchivePartUrl(group, 0)`, which only pages
-on Game Kit 0.72.0 and earlier read. Set `precachePlugin`'s `omitDecodedGroupCopies: true`
-(which requires `updateGroup`) once the game's installed devices have staged a build from 0.73.0
-or later.
 
 With `securityHeadersPlugin`, a grouped first install archives the Play page's generated CSP and
 Cache-Control in a digest-named policy member of the Play group, and the router applies them to
@@ -357,7 +336,7 @@ verified groups from earlier builds and downloads missing groups one at a time.
 The router serves the pinned version's files from the groups. A complete build
 still has one activation, and interrupted staging preserves the active build.
 First install can use the current build's ordinary files or install packs.
-Grouped staging requires a controller that supports group archives.
+Grouped staging requires the router to control the page.
 
 Set `groupedFirstInstall` with `updateGroup` to use the same prebuilt group
 archives for first install and updates. It selects the emitted members that
@@ -370,8 +349,7 @@ stay in the build manifest and group archives. Keep bootstrap resources and
 anything the site serves directly out of the predicate; the build fails for a
 selected file that an entry, page or stylesheet loads directly. Keep selected
 members out of any separate public asset copy step as well. This option uses
-static archives and is incompatible with install packs and whole-build
-archives.
+static archives and is incompatible with install packs.
 
 Sound alternatives form their own group per format, tagged with its `soundFormat`, and a device
 downloads only the groups without a format and those in its `soundFormat`. An `undefined` sound
@@ -423,19 +401,3 @@ const reader = createGroupArchiveMemberReader(
   pointer,
 );
 ```
-
-## Legacy verified JSON body reuse
-
-The page installer and router read `verifiedJsonBodies` in existing manifests; the precache
-plugin no longer writes them ([0.167.0 migration](migrations.md#verified-json-families-in-01670)).
-A game that shares a JSON body requests it at one canonical URL.
-
-The page installer and the router apply the same response rules (`src/web/pwa/dom/transfer/verifiedJsonSource.ts`). Family requests omit credentials and reject redirects. A network response must be status 200 from the exact requested same-origin URL, with JSON MIME and UTF-8 or no charset. It fails on `clear-site-data`, `content-disposition`, `content-location`, `content-range`, `refresh` or `set-cookie`, a `private` or `no-store` directive, a Vary other than `accept-encoding`, a length that differs from an identity body, an encoding other than identity, gzip, br or deflate, or MIME protection other than `nosniff`. Any other header, such as a CDN's `priority` or `server-timing` or HTTP/1.1 `connection` and `keep-alive`, carries no body semantics and is ignored. A stored entry needs no source URL. Its `x-game-kit-sha256` header, set after verification, and a JSON content type suffice, and any other headers it carries must pass the same checks. The router hashes a stored family body in full before it serves it, and refetches it otherwise.
-
-### JSON-data response profile
-
-An existing manifest can declare `responseProfile: "fetch-json-data-v1"`
-for public JSON interpreted as data independently of its response URL,
-per-URL headers and relative body URLs. The profile also accepts browser-decoded `zstd`.
-
-The router answers an exact canonical same-origin GET data request (empty destination, nonnavigation mode, no Range or If-Range header) for a profile URL with the verified body and only `Content-Type: application/json; charset=utf-8` and `X-Content-Type-Options: nosniff`. Navigation and every other request context for a profile URL get that URL's own original response from the network, never the body alias. A profile URL with a query or another noncanonical form is refused. This mechanism provides neither parsed-object caching nor a download-time guarantee.

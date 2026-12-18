@@ -11,12 +11,9 @@ import {
   isHashedAssetUrl,
   packContentType,
   readBuildPacks,
-  type VerifiedJsonBody,
-  verifiedJsonFamilies,
 } from "../../index.ts";
 import type { BuildStore } from "../storage/buildStore.ts";
 import { sha256Hex } from "./sha256.ts";
-import { isJsonContentType, safeJsonSource } from "./verifiedJsonSource.ts";
 
 export type BuildInstallFailure = "network" | "quota" | "verification";
 
@@ -45,8 +42,6 @@ interface BuildInstallContext {
   readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
   // navigator.storage, or undefined where the browser has none.
   readonly storage: Pick<StorageManager, "estimate"> | undefined;
-  // The page's origin, which a verified JSON response's URL must match.
-  readonly origin: string;
   readonly now: () => number;
   readonly setTimeout: (handler: () => void, ms: number) => unknown;
   readonly clearTimeout: (handle: never) => void;
@@ -157,16 +152,6 @@ function positiveInteger(name: string, value: number): number {
   return value;
 }
 
-// Each verified JSON URL's family. Throws a BuildInstallError when the families do not describe
-// the manifest's own files and digests.
-function verifiedFamilies(manifest: InstalledManifest): Map<string, VerifiedJsonBody> {
-  try {
-    return verifiedJsonFamilies(manifest);
-  } catch (error) {
-    throw new BuildInstallError("verification", "Invalid verified JSON families", undefined, error);
-  }
-}
-
 // Installs options.manifest's missing files into its build cache. Resolves "complete" once every
 // file is stored and verified, or "changed" (see BuildInstallResult). Rejects with a
 // BuildInstallError once a file has failed every attempt, at once on a full quota, or with
@@ -175,7 +160,7 @@ export async function installBuild(
   context: BuildInstallContext,
   options: BuildInstallOptions,
 ): Promise<BuildInstallResult> {
-  const { fetch, now, origin, policy, storage, store } = context;
+  const { fetch, now, policy, storage, store } = context;
   const { clearTimeout: cancel, setTimeout: schedule } = context;
   const { manifest, onBytes, paused, signal } = options;
   const lanes = positiveInteger("lanes", options.lanes ?? FOREGROUND_INSTALL.lanes);
@@ -186,7 +171,6 @@ export async function installBuild(
   );
   const priority = options.priority ?? FOREGROUND_INSTALL.priority;
   signal?.throwIfAborted();
-  const families = verifiedFamilies(manifest);
 
   // One controller ends every lane: the caller's abort, a terminal failure or a changed body.
   const run = new AbortController();
@@ -227,10 +211,7 @@ export async function installBuild(
       // eslint-disable-next-line no-await-in-loop
       const copy = await store.findByHash(file.sha256);
       run.signal.throwIfAborted();
-      if (
-        copy === undefined ||
-        (families.has(file.url) && !isJsonContentType(copy.headers.get("content-type")))
-      ) {
+      if (copy === undefined) {
         toFetch.push(file);
         continue;
       }
@@ -284,7 +265,6 @@ export async function installBuild(
     const fetchBody = async (
       url: string,
       byteSize: number,
-      family: VerifiedJsonBody | undefined,
       cache: RequestCache,
       consume: (
         body: Uint8Array<ArrayBuffer>,
@@ -325,7 +305,7 @@ export async function installBuild(
         const response = await Promise.race([
           fetch(url, {
             cache,
-            credentials: family === undefined ? "same-origin" : "omit",
+            credentials: "same-origin",
             priority,
             redirect: "error",
             signal: attempt.signal,
@@ -340,13 +320,6 @@ export async function installBuild(
         }
         if (response.status !== 200) {
           throw new Error(`HTTP ${response.status} for ${url}`);
-        }
-        if (family !== undefined && !safeJsonSource(origin, family, url, response)) {
-          throw new BuildInstallError(
-            "verification",
-            `Unsafe verified JSON response semantics for ${url}`,
-            url,
-          );
         }
         const streaming = response.body?.getReader();
         reader = streaming;
@@ -422,29 +395,23 @@ export async function installBuild(
     const fetchPack = async (job: PackDownload) => {
       await waitWhileHidden();
       try {
-        await fetchBody(
-          job.url,
-          job.byteSize,
-          undefined,
-          "no-store",
-          async (body, _type, signal) => {
-            const decoded = await inflatePack(signal, job.decodedByteSize, body);
-            let offset = 0;
-            for (const file of job.members) {
-              const member = decoded.subarray(offset, offset + file.byteSize);
-              offset += file.byteSize;
-              // Each member is validated before storing under its original URL.
+        await fetchBody(job.url, job.byteSize, "no-store", async (body, _type, signal) => {
+          const decoded = await inflatePack(signal, job.decodedByteSize, body);
+          let offset = 0;
+          for (const file of job.members) {
+            const member = decoded.subarray(offset, offset + file.byteSize);
+            offset += file.byteSize;
+            // Each member is validated before storing under its original URL.
+            // eslint-disable-next-line no-await-in-loop
+            await verify(file, member);
+            signal.throwIfAborted();
+            if (job.needed.has(file)) {
               // eslint-disable-next-line no-await-in-loop
-              await verify(file, member);
-              signal.throwIfAborted();
-              if (job.needed.has(file)) {
-                // eslint-disable-next-line no-await-in-loop
-                await storeVerified(file, member, packContentType(file.url)!);
-                job.needed.delete(file);
-              }
+              await storeVerified(file, member, packContentType(file.url)!);
+              job.needed.delete(file);
             }
-          },
-        );
+          }
+        });
       } catch (error) {
         run.signal.throwIfAborted();
         if (isQuotaError(error)) {
@@ -471,12 +438,10 @@ export async function installBuild(
         // eslint-disable-next-line no-await-in-loop
         await waitWhileHidden();
         try {
-          const family = families.get(file.url);
-          // Only hashed files without response-profile checks can use the HTTP cache or router.
-          const cache =
-            family === undefined && isHashedAssetUrl(policy, file.url) ? "default" : "no-store";
+          // Only hashed files can use the HTTP cache or router.
+          const cache = isHashedAssetUrl(policy, file.url) ? "default" : "no-store";
           // eslint-disable-next-line no-await-in-loop
-          await fetchBody(file.url, file.byteSize, family, cache, async (body, type, signal) => {
+          await fetchBody(file.url, file.byteSize, cache, async (body, type, signal) => {
             await verify(file, body);
             signal.throwIfAborted();
             await storeVerified(file, body, type);

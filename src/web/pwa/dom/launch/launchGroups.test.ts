@@ -20,18 +20,19 @@ import {
 } from "./launchGroups.ts";
 
 const POLICY = { cacheNamePrefix: "game-", hashedAssetPrefix: "/assets/" };
-const STORED: BuildGroupReference = { byteSize: 4, schema: 1, sha256: "a".repeat(64) };
-const PLAIN: BuildGroupReference = { byteSize: 10, schema: 1, sha256: "b".repeat(64) };
-const GZIP: BuildGroupReference = {
-  byteSize: 100,
-  encodedByteSize: 30,
+const group = (byteSize: number, encodedByteSize: number, sha: string): BuildGroupReference => ({
+  byteSize,
+  encodedByteSize,
   encoding: "gzip",
   schema: 1,
-  sha256: "c".repeat(64),
-};
+  sha256: sha.repeat(64),
+});
+const STORED = group(4, 4, "a");
+const SMALL = group(10, 10, "b");
+const LARGE = group(100, 30, "c");
 const POINTER: BuildPointer = {
   buildId: "id-bbbb",
-  groups: [STORED, PLAIN, GZIP],
+  groups: [STORED, SMALL, LARGE],
   manifest: buildManifestUrl("bbbb"),
   schema: 1,
   version: "bbbb",
@@ -78,8 +79,7 @@ function fakeGroups() {
   };
   const downloadGroup = vi.fn<LaunchGroupsContext["downloadGroup"]>(async (group, onBytes) => {
     calls.push(`download ${group.byteSize}`);
-    const transfer = group.encodedByteSize ?? group.byteSize;
-    onBytes(transfer, transfer);
+    onBytes(group.encodedByteSize, group.encodedByteSize);
     return new Blob();
   });
   const context: LaunchGroupsContext = {

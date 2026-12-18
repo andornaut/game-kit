@@ -279,23 +279,6 @@ describe("createBackNavigationGuard", () => {
     guard.dispose();
   });
 
-  it("leaves unrelated forward entries and old marker states alone", () => {
-    const history = new KeyedHistory();
-    history.pushState({ game: true });
-    history.move(1);
-    const { gesture, guard, onBack } = fixture({ history });
-    guard.setEnabled(true);
-    gesture();
-    expect(history.pushState).toHaveBeenCalledOnce();
-    history.move(2, { userInitiated: true });
-    gesture();
-    guard.setEnabled(false);
-    expect(history.pushState).toHaveBeenCalledOnce();
-    expect(history.traverseTo).not.toHaveBeenCalled();
-    expect(onBack).not.toHaveBeenCalled();
-    guard.dispose();
-  });
-
   it("skips history on unsupported hosts and never treats synthetic or stale input as activation", () => {
     const native = fixture({ keyed: false });
     native.guard.setEnabled(true);

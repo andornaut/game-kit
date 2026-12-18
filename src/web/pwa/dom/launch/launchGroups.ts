@@ -26,7 +26,7 @@ export interface LaunchGroupsContext {
   // returns its verified decoded archive.
   downloadGroup(group: BuildGroupReference, onBytes: GroupBytes, fetch?: GroupFetch): Promise<Blob>;
   readonly fetch: GroupFetch;
-  // Whether the controlling router answers the group probe.
+  // Whether the router controls the page.
   groupRouterReady(): Promise<boolean>;
   readonly groupStore: BuildGroupStore | undefined;
   readonly policy: BuildPolicy;

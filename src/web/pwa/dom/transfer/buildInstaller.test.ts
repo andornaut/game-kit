@@ -228,7 +228,6 @@ function setup(
     clearTimeout: clock.clearTimeout,
     fetch: server.fetch,
     now: clock.now,
-    origin: ORIGIN,
     policy,
     setTimeout: clock.setTimeout,
     storage: { estimate, persist },
@@ -647,97 +646,5 @@ describe("installBuild", () => {
     controller.abort(new Error("Stopped"));
     await expect(pending).rejects.toThrow("Stopped");
     expect(server.fetched()).toEqual(["/a.js"]);
-  });
-});
-
-describe("verified JSON bodies", () => {
-  const json = '{"level":1}';
-  const bodies = { "/one.json": json, "/two.json": json };
-  const manifestWith = (): BuildManifest => ({
-    ...buildOf("v1", bodies),
-    verifiedJsonBodies: [
-      { byteSize: json.length, sha256: sha256(json), urls: ["/one.json", "/two.json"] },
-    ],
-  });
-  const base = { "content-type": "application/json; charset=utf-8" };
-
-  it("keeps response-profile checks even when a pack index names a verified family", async () => {
-    const { install, server } = setup({ ...bodies, [packUrl]: json + json }, undefined, {
-      "/one.json": base,
-      "/two.json": base,
-    });
-    const manifest: BuildManifest = {
-      ...manifestWith(),
-      packs: [{ encodedByteSize: 1, encoding: "gzip", members: Object.keys(bodies), url: packUrl }],
-    };
-    await expect(install({ manifest })).resolves.toBe("complete");
-    expect(server.fetched().sort()).toEqual(Object.keys(bodies));
-    expect(server.calls.every((call) => call.init.credentials === "omit")).toBe(true);
-  });
-
-  it("ignores unknown and HTTP/1.1 transport headers and fetches without credentials", async () => {
-    const extra = {
-      ...base,
-      connection: "keep-alive",
-      "keep-alive": "timeout=5",
-      priority: "u=1",
-      "server-timing": "cfEdge;dur=1",
-    };
-    const { install, server } = setup(bodies, undefined, {
-      "/one.json": extra,
-      "/two.json": extra,
-    });
-    expect(await install({ manifest: manifestWith() })).toBe("complete");
-    expect(server.calls.every((call) => call.init.credentials === "omit")).toBe(true);
-  });
-
-  it("fetches a hashed family member past the HTTP cache", async () => {
-    const hashed = { "/assets/one.json": json, "/assets/two.json": json };
-    const { install, server } = setup(hashed, undefined, {
-      "/assets/one.json": base,
-      "/assets/two.json": base,
-    });
-    const manifest: BuildManifest = {
-      ...buildOf("v1", hashed),
-      verifiedJsonBodies: [
-        { byteSize: json.length, sha256: sha256(json), urls: Object.keys(hashed) },
-      ],
-    };
-    expect(await install({ manifest })).toBe("complete");
-    expect(server.calls.map((call) => call.init.cache)).toEqual(["no-store", "no-store"]);
-  });
-
-  it.each([
-    "clear-site-data",
-    "content-disposition",
-    "content-location",
-    "content-range",
-    "refresh",
-    "set-cookie",
-  ])("fails verification on %s", async (header) => {
-    const { installTimed } = setup(bodies, undefined, {
-      "/one.json": { ...base, [header]: "x" },
-      "/two.json": base,
-    });
-    await expect(installTimed({ manifest: manifestWith() })).rejects.toMatchObject({
-      reason: "verification",
-      url: "/one.json",
-    });
-  });
-
-  it("fails verification when a family's digest differs from the manifest", async () => {
-    const { install, server } = setup(bodies);
-    const manifest = manifestWith();
-    await expect(
-      install({
-        manifest: {
-          ...manifest,
-          verifiedJsonBodies: [
-            { byteSize: json.length, sha256: "0".repeat(64), urls: ["/one.json", "/two.json"] },
-          ],
-        },
-      }),
-    ).rejects.toMatchObject({ reason: "verification" });
-    expect(server.calls).toEqual([]);
   });
 });

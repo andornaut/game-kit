@@ -1,5 +1,5 @@
 // A static server with exact, Cloudflare-shaped response headers. Every response carries the
-// HTTP/3 headers Cloudflare adds (priority, server-timing), which verified JSON must tolerate.
+// HTTP/3 headers Cloudflare adds (priority, server-timing), which the installer must tolerate.
 // It serves one deployment at a time, so switching deployments drops the previous build's files
 // as a real deploy does, logs every request, and can fail chosen URLs or refuse every connection.
 import { readFile } from "node:fs/promises";

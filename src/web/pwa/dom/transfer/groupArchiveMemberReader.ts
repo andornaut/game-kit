@@ -54,13 +54,9 @@ async function readVerifiedArchive(
   const label = `Build group archive ${buildGroupUrl(group)}`;
   const source = await openArchive(context, group);
   const bytes = new Uint8Array(group.byteSize);
-  if (group.encoding === "gzip") {
-    const encoded = new Uint8Array(group.encodedByteSize!);
-    await readExactArchiveBytes(source, encoded, label);
-    await readExactArchiveBytes(inflateGzip(encoded), bytes, `Decoded ${label}`);
-  } else {
-    await readExactArchiveBytes(source, bytes, label);
-  }
+  const encoded = new Uint8Array(group.encodedByteSize);
+  await readExactArchiveBytes(source, encoded, label);
+  await readExactArchiveBytes(inflateGzip(encoded), bytes, `Decoded ${label}`);
   await checkArchiveDigest(bytes, group.sha256, label);
   return bytes;
 }
@@ -71,13 +67,9 @@ async function memberPaths(
   group: BuildGroupReference,
 ): Promise<readonly string[]> {
   const source = await openArchive(context, group);
-  const reader = (
-    group.encoding === "gzip"
-      ? (source as ReadableStream<Uint8Array<ArrayBuffer>>).pipeThrough(
-          new DecompressionStream("gzip"),
-        )
-      : source
-  ).getReader();
+  const reader = (source as ReadableStream<Uint8Array<ArrayBuffer>>)
+    .pipeThrough(new DecompressionStream("gzip"))
+    .getReader();
   const chunks: Uint8Array[] = [];
   let received = 0;
   let wanted = BUILD_ARCHIVE_HEADER_BYTES;

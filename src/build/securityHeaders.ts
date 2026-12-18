@@ -2,7 +2,6 @@
 // hashes, and rendering a Cloudflare _headers file with a Content-Security-Policy per page rule.
 import {
   BUILD_POINTER_URL,
-  buildArchivePartUrl,
   buildGroupUrl,
   buildManifestUrl,
   buildPackUrl,
@@ -64,14 +63,6 @@ export interface HeadersRule {
 // The _headers wildcard, standing for a transport URL's content digest or version.
 const ANY = "*";
 
-// url with its one occurrence of sample replaced by the wildcard.
-function wildcard(sample: string, url: string): string {
-  if (url.split(sample).length !== 2) {
-    throw new Error(`${url} must contain ${sample} exactly once`);
-  }
-  return url.replace(sample, () => ANY);
-}
-
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
 // Archive bytes the page decodes and verifies itself, so no intermediary may recode them.
@@ -115,13 +106,6 @@ export const TRANSPORT_FILE_RULES: readonly HeadersRule[] = [
       schema: 1,
       sha256: ANY,
     }),
-  },
-  {
-    comment:
-      "Each part of a whole-build archive or decoded update group, named by the archive's " +
-      "digest and the part's index.",
-    headers: OPAQUE_TRANSPORT,
-    path: wildcard(`${ANY}-0`, buildArchivePartUrl({ byteSize: 1, schema: 1, sha256: ANY }, 0)),
   },
 ];
 

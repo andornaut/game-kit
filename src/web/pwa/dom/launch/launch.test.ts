@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   BUILD_POINTER_URL,
-  buildArchivePartUrl,
   type BuildFile,
   buildGroupUrl,
   type BuildManifest,
@@ -21,11 +20,6 @@ import {
   type UpdateState,
 } from "../../buildContract.ts";
 import { installedManifest } from "../../buildRecords.ts";
-import {
-  BUILD_ARCHIVE_ROUTER_PROBE,
-  BUILD_GROUP_ROUTER_PROBE,
-} from "../routing/buildArchiveRouter.ts";
-import type { BuildArchiveStore } from "../storage/buildArchiveStore.ts";
 import type { ActiveGroupFormat, BuildGroupStore } from "../storage/buildGroupStore.ts";
 import type { BuildStore } from "../storage/buildStore.ts";
 import type { BuildInstallOptions, installBuild } from "../transfer/buildInstaller.ts";
@@ -51,6 +45,22 @@ const LAUNCH_PROGRESS_KEY = "game-kit:launch-progress";
 const LAUNCH_RELOAD_KEY = "game-kit:launch-reload";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+// A group whose decoded archive is the text, with its gzip transport.
+function gzipGroup(decoded: string, soundFormat?: string) {
+  const encoded = new Uint8Array(gzipSync(decoded, { level: 9 }));
+  return {
+    encoded,
+    reference: {
+      byteSize: decoded.length,
+      encodedByteSize: encoded.byteLength,
+      encoding: "gzip" as const,
+      schema: 1 as const,
+      sha256: sha(decoded),
+      ...(soundFormat === undefined ? {} : { soundFormat }),
+    },
+  };
+}
 
 function buildOf(version: string, bodies: Record<string, string>, boot: string[] = []) {
   const files: BuildFile[] = Object.entries(bodies).map(([url, body]) => ({
@@ -144,11 +154,8 @@ class FakeContainer extends EventTarget {
   controller: LaunchPage["container"]["controller"] = null;
   readonly register = vi.fn(async () => ({}));
 
-  claim(postMessage?: (message: string, ports: MessagePort[]) => void) {
-    this.controller = {
-      ...(postMessage === undefined ? {} : { postMessage }),
-      scriptURL: `${ORIGIN}${ROUTER}`,
-    };
+  claim() {
+    this.controller = { scriptURL: `${ORIGIN}${ROUTER}` };
     this.dispatchEvent(new Event("controllerchange"));
   }
 }
@@ -162,7 +169,6 @@ class FakeDocument extends EventTarget {
 }
 
 function fixture({
-  archiveStore,
   groupStore,
   onUpdateProgress,
   session = new FakeSession(),
@@ -170,7 +176,6 @@ function fixture({
   updateProgress,
   useDefaults = false,
 }: {
-  archiveStore?: BuildArchiveStore;
   groupStore?: BuildGroupStore;
   onUpdateProgress?: (value: UpdateProgress) => void;
   session?: FakeSession;
@@ -240,7 +245,6 @@ function fixture({
   const required: RequiredUpdateState[] = [];
   const launch = createLaunch(
     {
-      ...(archiveStore === undefined ? {} : { archiveStore }),
       ...(groupStore === undefined ? {} : { groupStore }),
       installBuild: install,
       page,
@@ -357,90 +361,13 @@ it("uses the default router and stages updates without a state observer", async 
   f.launch.dispose();
 });
 
-describe("whole-build updates", () => {
-  const body = "verified archive";
-  const archive = { byteSize: body.length, schema: 1, sha256: sha(body) } as const;
-  const build = { ...V2, pointer: { ...V2.pointer, archive } };
-  const archivePath = buildArchivePartUrl(archive, 0);
-
-  it("stages only the archive, then waits for explicit consent to activate it", async () => {
-    let stored = false;
-    const put = vi.fn(async () => {
-      stored = true;
-    });
-    const f = fixture({
-      archiveStore: {
-        complete: async () => stored,
-        put,
-        read: async () => ({ kind: "unknown" }),
-      },
-    });
-    f.container.claim((message, [port]) => {
-      if (message === BUILD_ARCHIVE_ROUTER_PROBE) {
-        port?.postMessage(message);
-      }
-    });
-    f.store.state.active = V1.pointer.version;
-    f.deploy(build);
-    f.routes.set(archivePath, () => new Response(body));
-    f.visibility.set("hidden");
-    await expect(f.launch.run()).resolves.toBe("play");
-    await vi.waitFor(() =>
-      expect(f.updates).toContainEqual({
-        phase: "staging",
-        value: 0,
-        version: build.pointer.version,
-      }),
-    );
-    expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
-    f.visibility.set("visible");
-    await vi.waitFor(() => expect(f.offers).toHaveLength(1));
-    expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
-      BUILD_POINTER_URL,
-      archivePath,
-      BUILD_POINTER_URL,
-    ]);
-    expect(f.installBuild).not.toHaveBeenCalled();
-    expect(put).toHaveBeenCalledOnce();
-    expect(f.store.state).toEqual({ active: V1.pointer.version, staged: build.pointer.version });
-    expect(f.reload).not.toHaveBeenCalled();
-    const save = vi.fn();
-    await f.offers[0]!.updateNow(save);
-    expect(save).toHaveBeenCalledOnce();
-    expect(f.store.state).toEqual({ active: build.pointer.version });
-    expect(f.reload).toHaveBeenCalledOnce();
-    f.launch.dispose();
-  });
-
-  it("does not download or stage an archive under a legacy controlling router", async () => {
-    const put = vi.fn();
-    const f = fixture({
-      archiveStore: {
-        complete: async () => false,
-        put,
-        read: async () => ({ kind: "unknown" }),
-      },
-    });
-    f.container.claim();
-    f.store.state.active = V1.pointer.version;
-    f.deploy(build);
-    await f.launch.run();
-    await settle();
-    expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
-    expect(put).not.toHaveBeenCalled();
-    expect(f.installBuild).not.toHaveBeenCalled();
-    expect(f.offers).toEqual([]);
-    expect(f.store.state).toEqual({ active: V1.pointer.version });
-    f.launch.dispose();
-  });
-});
-
 describe("grouped updates", () => {
   const body = "changed group";
-  const changed = { byteSize: body.length, schema: 1, sha256: sha(body) } as const;
-  const unchanged = { byteSize: 1, schema: 1, sha256: sha("a") } as const;
+  const { encoded: changedBody, reference: changed } = gzipGroup(body);
+  const { encoded: unchangedBody, reference: unchanged } = gzipGroup("a");
   const build = { ...V2, pointer: { ...V2.pointer, groups: [unchanged, changed] } };
-  const changedPath = buildArchivePartUrl(changed, 0);
+  const changedPath = buildGroupUrl(changed);
+  const unchangedPath = buildGroupUrl(unchanged);
   const cold = { ...build, pointer: { ...build.pointer, groupedFirstInstall: true as const } };
   const coldFiles = (script = "alpha2") =>
     new Map([
@@ -574,23 +501,14 @@ describe("grouped updates", () => {
       },
     });
     f.deploy(cold);
-    const unchangedPath = buildArchivePartUrl(unchanged, 0);
-    f.routes.set(unchangedPath, () => new Response("a"));
-    f.routes.set(changedPath, () => new Response(body));
+    f.routes.set(unchangedPath, () => new Response(unchangedBody));
+    f.routes.set(changedPath, () => new Response(changedBody));
     const started = f.launch.run();
     await settle();
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
     expect(f.store.state).toEqual({});
-    const probe = vi.fn((message: string, [port]: MessagePort[]) => {
-      port?.postMessage(message);
-      port?.close();
-    });
-    f.container.claim(probe);
+    f.container.claim();
     await expect(started).resolves.toBe("reloading");
-    expect(probe.mock.calls.map(([message]) => message)).toEqual([
-      BUILD_GROUP_ROUTER_PROBE,
-      BUILD_GROUP_ROUTER_PROBE,
-    ]);
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
       BUILD_POINTER_URL,
       cold.pointer.manifest,
@@ -608,8 +526,8 @@ describe("grouped updates", () => {
     expect(f.reload).toHaveBeenCalledOnce();
     expect(f.progress.at(-1)).toMatchObject({
       phase: "installing",
-      receivedBytes: unchanged.byteSize + changed.byteSize,
-      totalBytes: unchanged.byteSize + changed.byteSize + 6,
+      receivedBytes: unchanged.encodedByteSize + changed.encodedByteSize,
+      totalBytes: unchanged.encodedByteSize + changed.encodedByteSize + 6,
     });
     expect(f.progress.at(-1)!.value).toBeLessThan(1);
     f.launch.dispose();
@@ -640,21 +558,21 @@ describe("grouped updates", () => {
       },
     });
     f.deploy({ ...cold, pointer });
-    f.routes.set(buildArchivePartUrl(unchanged, 0), () => new Response("a"));
+    f.routes.set(unchangedPath, () => new Response(unchangedBody));
     f.routes.set(buildGroupUrl(gzip), () => new Response(encoded));
-    f.container.claim((message, [port]) => port?.postMessage(message));
+    f.container.claim();
     await expect(f.launch.run()).resolves.toBe("reloading");
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
       BUILD_POINTER_URL,
       pointer.manifest,
-      buildArchivePartUrl(unchanged, 0),
+      unchangedPath,
       `/.game-kit/group-${gzip.sha256}.bin`,
       BUILD_POINTER_URL,
     ]);
     // The store receives the verified decoded archive under the group's decoded identity.
     expect(put.mock.calls.map(([, group]) => group)).toEqual([unchanged, gzip]);
     expect(await (put.mock.calls[1]![2] as Blob).text()).toBe(decoded);
-    const wire = unchanged.byteSize + encoded.byteLength;
+    const wire = unchanged.encodedByteSize + encoded.byteLength;
     expect(f.progress.at(-1)).toMatchObject({ receivedBytes: wire, totalBytes: wire + 6 });
     expect(f.store.state).toEqual({ active: pointer.version });
     f.launch.dispose();
@@ -680,13 +598,9 @@ describe("grouped updates", () => {
       },
     });
     f.deploy(cold);
-    const unchangedPath = buildArchivePartUrl(unchanged, 0);
-    f.routes.set(unchangedPath, () => new Response("a"));
-    f.routes.set(changedPath, () => new Response("x".repeat(body.length)));
-    f.container.claim((message, [port]) => {
-      port?.postMessage(message);
-      port?.close();
-    });
+    f.routes.set(unchangedPath, () => new Response(unchangedBody));
+    f.routes.set(changedPath, () => new Response(gzipGroup("x".repeat(body.length)).encoded));
+    f.container.claim();
     const started = f.launch.run();
     await vi.waitFor(() => expect(f.failures).toHaveLength(1));
     expect(put).toHaveBeenCalledOnce();
@@ -694,7 +608,7 @@ describe("grouped updates", () => {
     expect(f.store.calls).toEqual([]);
     expect(f.offers).toEqual([]);
     expect(f.reload).not.toHaveBeenCalled();
-    f.routes.set(changedPath, () => new Response(body));
+    f.routes.set(changedPath, () => new Response(changedBody));
     f.failures[0]!.retry();
     await expect(started).resolves.toBe("reloading");
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
@@ -713,11 +627,11 @@ describe("grouped updates", () => {
     f.launch.dispose();
   });
 
-  it("leaves a sealed first install inactive when the controller changes before publication", async () => {
+  it("leaves a sealed first install inactive when the router loses control before publication", async () => {
     let sealed = false;
     const seal = vi.fn(async () => {
       sealed = true;
-      f.container.claim();
+      f.container.controller = { scriptURL: `${ORIGIN}/other.js` };
     });
     const f = fixture({
       groupStore: {
@@ -729,10 +643,7 @@ describe("grouped updates", () => {
       },
     });
     f.deploy(cold);
-    f.container.claim((message, [port]) => {
-      port?.postMessage(message);
-      port?.close();
-    });
+    f.container.claim();
     void f.launch.run();
     await vi.waitFor(() => expect(f.failures).toHaveLength(1));
     expect(f.failures[0]?.reason).toBe("verification");
@@ -756,10 +667,7 @@ describe("grouped updates", () => {
       },
     });
     f.deploy(cold);
-    f.container.claim((message, [port]) => {
-      port?.postMessage(message);
-      port?.close();
-    });
+    f.container.claim();
     void f.launch.run();
     await vi.waitFor(() => expect(f.failures).toHaveLength(1));
     expect(f.failures[0]?.reason).toBe("verification");
@@ -799,12 +707,9 @@ describe("grouped updates", () => {
         first = false;
         return Response.json(pointer);
       });
-      const removedPart = buildArchivePartUrl(unchanged, 0);
+      const removedPart = unchangedPath;
       f.routes.set(removedPart, () => new Response("removed", { status: 404 }));
-      f.container.claim((message, [port]) => {
-        port?.postMessage(message);
-        port?.close();
-      });
+      f.container.claim();
       await expect(f.launch.run()).resolves.toBe("reloading");
       expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
         BUILD_POINTER_URL,
@@ -822,7 +727,7 @@ describe("grouped updates", () => {
     },
   );
 
-  it("reports the original archive HTTP failure when the pointer still names the same deployment", async () => {
+  it("reports the original group HTTP failure when the pointer still names the same deployment", async () => {
     const f = fixture({
       groupStore: {
         complete: async () => false,
@@ -833,12 +738,9 @@ describe("grouped updates", () => {
       },
     });
     f.deploy(cold);
-    const missing = buildArchivePartUrl(unchanged, 0);
+    const missing = unchangedPath;
     f.routes.set(missing, () => new Response("missing", { status: 404 }));
-    f.container.claim((message, [port]) => {
-      port?.postMessage(message);
-      port?.close();
-    });
+    f.container.claim();
     void f.launch.run();
     await vi.waitFor(() => expect(f.failures).toHaveLength(1));
     expect(f.failures[0]?.reason).toBe("network");
@@ -854,7 +756,7 @@ describe("grouped updates", () => {
   });
 
   it.each(["registration", "quota"])(
-    "keeps an archive-first deployment fenced after %s failure",
+    "keeps a grouped first install fenced after %s failure",
     async (refusal) => {
       const f = fixture({
         groupStore: {
@@ -869,10 +771,7 @@ describe("grouped updates", () => {
       if (refusal === "registration") {
         f.container.register.mockRejectedValue(new Error("denied"));
       } else {
-        f.container.claim((message, [port]) => {
-          port?.postMessage(message);
-          port?.close();
-        });
+        f.container.claim();
       }
       void f.launch.run();
       await vi.waitFor(() => expect(f.failures).toHaveLength(1));
@@ -904,14 +803,10 @@ describe("grouped updates", () => {
         seal,
       },
     });
-    f.container.claim((message, [port]) => {
-      if (message === BUILD_GROUP_ROUTER_PROBE) {
-        port?.postMessage(message);
-      }
-    });
+    f.container.claim();
     f.store.state.active = V1.pointer.version;
     f.deploy(build);
-    f.routes.set(changedPath, () => new Response(body));
+    f.routes.set(changedPath, () => new Response(changedBody));
     await expect(f.launch.run()).resolves.toBe("play");
     await vi.waitFor(() => expect(f.offers).toHaveLength(1));
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
@@ -937,8 +832,7 @@ describe("grouped updates", () => {
     f.launch.dispose();
   });
 
-  it("reports a verification failure without staging when the current router cannot serve groups", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  it("reports a verification failure without staging under another controlling worker", async () => {
     const complete = vi.fn(async () => false);
     const put = vi.fn();
     const reuse = vi.fn();
@@ -952,21 +846,17 @@ describe("grouped updates", () => {
         seal,
       },
     });
-    const probe = vi.fn((_message: string, [port]: MessagePort[]) => port?.close());
-    f.container.claim(probe);
+    f.container.controller = { scriptURL: `${ORIGIN}/other.js` };
     f.store.state.active = V1.pointer.version;
     f.deploy(build);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
       await expect(f.launch.run()).resolves.toBe("play");
-      await settle();
-      expect(probe).toHaveBeenCalledExactlyOnceWith(BUILD_GROUP_ROUTER_PROBE, [
-        expect.any(MessagePort),
-      ]);
-      await vi.advanceTimersByTimeAsync(CONTROL_WAIT_MS);
-      expect(warn).toHaveBeenCalledWith(
-        "Background update failed.",
-        expect.objectContaining({ reason: "verification" }),
+      await vi.waitFor(() =>
+        expect(warn).toHaveBeenCalledWith(
+          "Background update failed.",
+          expect.objectContaining({ reason: "verification" }),
+        ),
       );
       expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
       expect(f.updates).toEqual([{ phase: "failed", version: build.pointer.version }]);
@@ -995,14 +885,8 @@ describe("codec-aware groups", () => {
     "/play/": "<html>",
   };
   const groupOf = (archive: string, members: string[], soundFormat?: string) => ({
-    body: archive,
     members,
-    reference: {
-      byteSize: archive.length,
-      schema: 1 as const,
-      sha256: sha(archive),
-      ...(soundFormat === undefined ? {} : { soundFormat }),
-    },
+    ...gzipGroup(archive, soundFormat),
   });
   const core = groupOf("core group", ["/a.js", "/play/"]);
   const ogg = groupOf("ogg group", ["/hit.ogg"], "ogg");
@@ -1085,18 +969,15 @@ describe("codec-aware groups", () => {
       ...(soundFormat === undefined ? {} : { soundFormat }),
     });
     f.deploy(build);
-    for (const { body, reference } of build.groups) {
-      f.routes.set(buildArchivePartUrl(reference, 0), () => new Response(body));
+    for (const { encoded, reference } of build.groups) {
+      f.routes.set(buildGroupUrl(reference), () => new Response(encoded));
     }
-    f.container.claim((message, [port]) => {
-      port?.postMessage(message);
-      port?.close();
-    });
+    f.container.claim();
     return { ...f, groups };
   }
 
-  const archivePaths = (...groups: ReturnType<typeof groupOf>[]) =>
-    groups.map(({ reference }) => buildArchivePartUrl(reference, 0));
+  const groupPaths = (...groups: ReturnType<typeof groupOf>[]) =>
+    groups.map(({ reference }) => buildGroupUrl(reference));
 
   it("installs only the device format's groups and sizes progress from the reduced manifest", async () => {
     const build = deployment("cdc1", [core, m4a, ogg], true);
@@ -1105,7 +986,7 @@ describe("codec-aware groups", () => {
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
       BUILD_POINTER_URL,
       build.pointer.manifest,
-      ...archivePaths(core, ogg),
+      ...groupPaths(core, ogg),
       BUILD_POINTER_URL,
     ]);
     const installed = { ...build.pointer, groups: [core.reference, ogg.reference] };
@@ -1117,8 +998,9 @@ describe("codec-aware groups", () => {
     expect(f.store.state).toEqual({ active: build.pointer.version });
     // The boot file is the kept Ogg alternative of the manifest's M4A boot entry.
     expect(f.progress.at(-1)).toMatchObject({
-      receivedBytes: core.reference.byteSize + ogg.reference.byteSize,
-      totalBytes: core.reference.byteSize + ogg.reference.byteSize + bodies["/hit.ogg"]!.length,
+      receivedBytes: core.reference.encodedByteSize + ogg.reference.encodedByteSize,
+      totalBytes:
+        core.reference.encodedByteSize + ogg.reference.encodedByteSize + bodies["/hit.ogg"]!.length,
     });
     f.launch.dispose();
   });
@@ -1153,7 +1035,7 @@ describe("codec-aware groups", () => {
     expect(paths).toEqual([
       BUILD_POINTER_URL,
       f.build.pointer.manifest,
-      ...archivePaths(m4a),
+      ...groupPaths(m4a),
       BUILD_POINTER_URL,
     ]);
     expect(f.offers).toEqual([]);
@@ -1190,7 +1072,6 @@ describe("codec-aware groups", () => {
     "available",
     "offline",
     "unreachable",
-    "old router",
     "missing member",
     "concurrent staging",
     "concurrent activation",
@@ -1199,31 +1080,26 @@ describe("codec-aware groups", () => {
     "starts the installed grouped build with the new audio group %s",
     async (scenario) => {
       const f = await activeForM4a(scenario === "missing member" ? "/hit.m4a" : undefined);
-      const [audio] = archivePaths(m4a);
+      const [audio] = groupPaths(m4a);
       if (scenario === "offline") {
         f.setOnline(false);
       } else if (scenario === "unreachable") {
         f.routes.delete(audio!);
-      } else if (scenario === "old router") {
-        f.container.claim((_message, [port]) => {
-          port?.postMessage(BUILD_GROUP_ROUTER_PROBE);
-          port?.close();
-        });
       } else if (scenario === "concurrent staging") {
         f.routes.set(audio!, () => {
           f.store.state = { active: f.before.version, staged: "cdc9" };
-          return new Response(m4a.body);
+          return new Response(m4a.encoded);
         });
       } else if (scenario === "concurrent activation") {
         f.routes.set(audio!, () => {
           f.store.state = { active: "cdc8", staged: "cdc9" };
-          return new Response(m4a.body);
+          return new Response(m4a.encoded);
         });
       } else if (scenario === "redeployed") {
         const successor = deployment("cdc8", [core, m4a, ogg], true);
         f.routes.set(audio!, () => {
           f.deploy(successor);
-          return new Response(m4a.body);
+          return new Response(m4a.encoded);
         });
       }
 
@@ -1244,8 +1120,8 @@ describe("codec-aware groups", () => {
       );
       const transfers = f.fetch.mock.calls
         .map(([url]) => url)
-        .filter((url) => url.includes("/.game-kit/archive-"));
-      expect(transfers).toEqual(scenario === "offline" || scenario === "old router" ? [] : [audio]);
+        .filter((url) => url.includes("/.game-kit/group-"));
+      expect(transfers).toEqual(scenario === "offline" ? [] : [audio]);
       if (scenario === "offline") {
         expect(f.fetch).not.toHaveBeenCalled();
       }
@@ -1276,7 +1152,7 @@ describe("codec-aware groups", () => {
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
       BUILD_POINTER_URL,
       build.pointer.manifest,
-      ...archivePaths(core, m4a, ogg),
+      ...groupPaths(core, m4a, ogg),
       BUILD_POINTER_URL,
     ]);
     expect(f.groups.store.seal).toHaveBeenCalledExactlyOnceWith(
@@ -1320,7 +1196,7 @@ describe("codec-aware groups", () => {
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
       BUILD_POINTER_URL,
       build.pointer.manifest,
-      ...archivePaths(ogg),
+      ...groupPaths(ogg),
       BUILD_POINTER_URL,
     ]);
     expect(f.groups.store.seal).toHaveBeenCalledExactlyOnceWith(
@@ -1341,7 +1217,7 @@ describe("codec-aware groups", () => {
       await vi.waitFor(() =>
         expect(f.updates).toContainEqual({ phase: "failed", version: build.pointer.version }),
       );
-      expect(f.fetch.mock.calls.map(([url]) => url)).not.toContain(archivePaths(m4a)[0]);
+      expect(f.fetch.mock.calls.map(([url]) => url)).not.toContain(groupPaths(m4a)[0]);
       expect(f.offers).toEqual([]);
       expect(f.store.state).toEqual({ active: V1.pointer.version });
     } finally {

@@ -4,16 +4,12 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 
 import { encodeBuildArchiveIndex } from "../../archive/buildArchive.ts";
-import {
-  buildArchivePartUrl,
-  buildGroupUrl,
-  buildManifestUrl,
-  GROUP_ARCHIVE_IDENTITY,
-} from "../../buildContract.ts";
+import { buildGroupUrl, buildManifestUrl, GROUP_ARCHIVE_IDENTITY } from "../../buildContract.ts";
 import { createGroupArchiveMemberReader } from "./groupArchiveMemberReader.ts";
 
 const digest = (body: Uint8Array) => createHash("sha256").update(body).digest("hex");
 
+// The emitted form: the archive of files, served as gzip at buildGroupUrl.
 function groupOf(files: Readonly<Record<string, readonly [contentType: string, body: string]>>) {
   const prefix = encodeBuildArchiveIndex({
     buildId: GROUP_ARCHIVE_IDENTITY,
@@ -24,23 +20,18 @@ function groupOf(files: Readonly<Record<string, readonly [contentType: string, b
     ]),
     version: GROUP_ARCHIVE_IDENTITY,
   });
-  const bytes = new Uint8Array(
+  const archive = new Uint8Array(
     Buffer.concat([prefix, ...Object.values(files).map(([, body]) => Buffer.from(body))]),
   );
-  const reference = { byteSize: bytes.byteLength, schema: 1 as const, sha256: digest(bytes) };
-  return { bytes, path: buildArchivePartUrl(reference, 0), reference };
-}
-
-// The emitted form: the same archive, served as gzip at buildGroupUrl.
-function gzipGroupOf(files: Parameters<typeof groupOf>[0]) {
-  const { bytes: archive, reference } = groupOf(files);
   const bytes = new Uint8Array(gzipSync(archive, { level: 9 }));
-  const gzip = {
-    ...reference,
+  const reference = {
+    byteSize: archive.byteLength,
     encodedByteSize: bytes.byteLength,
     encoding: "gzip" as const,
+    schema: 1 as const,
+    sha256: digest(archive),
   };
-  return { archive, bytes, path: buildGroupUrl(gzip), reference: gzip };
+  return { archive, bytes, path: buildGroupUrl(reference), reference };
 }
 
 type Group = ReturnType<typeof groupOf>;
@@ -54,9 +45,8 @@ const pointerOf = (...groups: Group[]) => ({
   version: "v1",
 });
 
-// Delivers the body in small chunks and records how many bytes the reader pulled.
+// Delivers the body in small chunks.
 function storage(...groups: Group[]) {
-  const pulled = new Map<string, number>();
   const bodies = new Map(groups.map(({ bytes, path }) => [path, bytes]));
   const readArchive = vi.fn(async (path: string) => {
     const bytes = bodies.get(path);
@@ -68,7 +58,6 @@ function storage(...groups: Group[]) {
       pull(controller) {
         const end = Math.min(offset + 7, bytes.byteLength);
         controller.enqueue(bytes.slice(offset, end));
-        pulled.set(path, end);
         offset = end;
         if (offset === bytes.byteLength) {
           controller.close();
@@ -76,12 +65,14 @@ function storage(...groups: Group[]) {
       },
     });
   });
-  return { bodies, pulled, readArchive };
+  return { bodies, readArchive };
 }
 
+const FIRST = "first image";
+const SECOND = "second image body";
 const art = groupOf({
-  "/art/a.png": ["image/png", "first image"],
-  "/art/b.png": ["image/png", "second image body"],
+  "/art/a.png": ["image/png", FIRST],
+  "/art/b.png": ["image/png", SECOND],
 });
 const core = groupOf({
   "/": ["text/html; charset=utf-8", "<p>game</p>"],
@@ -95,12 +86,12 @@ describe("group archive member reader", () => {
     const response = (await reader.read("/art/b.png"))!;
     expect(response.status).toBe(200);
     expect([...response.headers]).toEqual([
-      ["content-length", String(Buffer.byteLength("second image body"))],
+      ["content-length", String(Buffer.byteLength(SECOND))],
       ["content-type", "image/png"],
       ["x-content-type-options", "nosniff"],
     ]);
-    expect(await response.text()).toBe("second image body");
-    expect(await (await reader.read("/art/a.png"))!.text()).toBe("first image");
+    expect(await response.text()).toBe(SECOND);
+    expect(await (await reader.read("/art/a.png"))!.text()).toBe(FIRST);
     expect(await (await reader.read("/app.js"))!.text()).toBe("boot()");
     // Locating reads only each index prefix. The served archives are read once each in full.
     expect(store.readArchive.mock.calls.map(([path]) => path)).toEqual([
@@ -116,15 +107,15 @@ describe("group archive member reader", () => {
     const reader = createGroupArchiveMemberReader(store, pointerOf(core, art));
     await expect(reader.read("/art/c.png")).resolves.toBeUndefined();
     await expect(reader.read("/art/a.png?v=1")).resolves.toBeUndefined();
-    expect(store.pulled.get(art.path)).toBeLessThan(art.bytes.byteLength);
-    const tampered = art.bytes.slice();
-    tampered.set([tampered.at(-1)! ^ 1], tampered.byteLength - 1);
-    store.bodies.set(art.path, tampered);
-    await expect(reader.read("/art/a.png")).rejects.toThrow("checksum mismatch");
+    // A valid transport of the same archive with its last byte changed.
+    const archive = art.archive.slice();
+    archive.set([archive.at(-1)! ^ 1], archive.byteLength - 1);
+    store.bodies.set(art.path, new Uint8Array(gzipSync(archive, { level: 9 })));
+    await expect(reader.read("/art/a.png")).rejects.toThrow(/checksum mismatch|declared size/);
     store.bodies.delete(art.path);
     await expect(reader.read("/art/a.png")).rejects.toThrow("Missing build group archive");
     store.bodies.set(art.path, art.bytes);
-    expect(await (await reader.read("/art/a.png"))!.text()).toBe("first image");
+    expect(await (await reader.read("/art/a.png"))!.text()).toBe(FIRST);
   });
 
   it("retries locating after a failed index read and rejects duplicate members", async () => {
@@ -139,9 +130,9 @@ describe("group archive member reader", () => {
     await expect(duplicate.read("/app.js")).rejects.toThrow("Duplicate build group member");
   });
 
-  it("decodes compressed groups and verifies their decoded archive", async () => {
+  it("decodes groups and verifies their decoded archive", async () => {
     const level = "tile ".repeat(300);
-    const data = gzipGroupOf({ "/data/level.json": ["application/json", level] });
+    const data = groupOf({ "/data/level.json": ["application/json", level] });
     const store = storage(core, data);
     const reader = createGroupArchiveMemberReader(store, pointerOf(core, data));
     const response = (await reader.read("/data/level.json"))!;
@@ -157,8 +148,8 @@ describe("group archive member reader", () => {
     expect(data.path).toBe(`/.game-kit/group-${data.reference.sha256}.bin`);
   });
 
-  it("rejects a compressed group whose transport or decoded bytes do not match", async () => {
-    const data = gzipGroupOf({ "/data/a.json": ["application/json", "[1,2,3]".repeat(40)] });
+  it("rejects a group whose transport or decoded bytes do not match", async () => {
+    const data = groupOf({ "/data/a.json": ["application/json", "[1,2,3]".repeat(40)] });
     for (const [body, message] of [
       [data.bytes.subarray(0, data.bytes.byteLength - 1), "does not match its declared size"],
       [new Uint8Array([...data.bytes, 0]), "exceeds its declared size"],
@@ -172,7 +163,7 @@ describe("group archive member reader", () => {
       ).rejects.toThrow(message);
     }
     // A valid gzip of another archive of the same size, at this group's path.
-    const other = gzipGroupOf({ "/data/a.json": ["application/json", "[3,2,1]".repeat(40)] });
+    const other = groupOf({ "/data/a.json": ["application/json", "[3,2,1]".repeat(40)] });
     const forged = {
       ...other,
       path: data.path,

@@ -80,7 +80,7 @@ it.each([
   {
     banned: false,
     file: "src/web/pwa/dom/launch/probe.ts",
-    source: 'import "../routing/buildArchiveRouter.ts";',
+    source: 'import "../storage/buildGroupStore.ts";',
   },
   {
     banned: true,

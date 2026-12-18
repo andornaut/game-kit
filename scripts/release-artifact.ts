@@ -139,33 +139,21 @@ try {
   globalThis.self = {location:{origin:'https://fixture.invalid'},
     addEventListener(type, callback){listeners.set(type, callback);}};
   runServiceWorker({cacheNamePrefix:'proof-',hashedAssetPrefix:'/assets/'});
-  assert.deepEqual([...listeners.keys()],['install','activate','message','fetch']);
-  const replies = [];
-  const ports = [{postMessage(value){replies.push(value);}}];
-  listeners.get('message')({data:'unrelated',ports});
-  listeners.get('message')({data:'game-kit:archive-router:1',ports});
-  assert.deepEqual(replies,['game-kit:archive-router:1']);
+  assert.deepEqual([...listeners.keys()],['install','activate','fetch']);
 } finally {
   if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf;
 }
 import { precacheFingerprint } from '@andornaut/game-kit/build/precacheList';
 import { createHash } from 'node:crypto';
 const jsonBody = '{}';
-const verifiedFamily = {
-  byteSize: 2, sha256: createHash('sha256').update(jsonBody).digest('hex'),
-  urls: ['/left.json', '/right.json'],
-};
-const bodyHashes = new Map(verifiedFamily.urls.map((url) => [url,
+const jsonSha256 = createHash('sha256').update(jsonBody).digest('hex');
+const jsonUrls = ['/left.json', '/right.json'];
+const bodyHashes = new Map(jsonUrls.map((url) => [url,
   createHash('sha256').update(jsonBody).digest('base64url').slice(0, 8)]));
-const bodySizes = new Map(verifiedFamily.urls.map((url) => [url, 2]));
+const bodySizes = new Map(jsonUrls.map((url) => [url, 2]));
 const bodyPolicy = {cacheNamePrefix:'proof-',hashedAssetPrefix:'/assets/'};
 assert.equal(precacheFingerprint(bodyPolicy, bodyHashes, bodySizes).split(' ').length, 5);
-for (const unexported of ['runtime/web/pwa/verifiedJsonBody', 'web/pwa/verifiedJsonBody',
-  'runtime/web/pwa/buildRecords', 'runtime/web/pwa/dom/verifiedJsonSource',
-  'runtime/web/pwa/precacheManifest', 'runtime/web/pwa/updateReady',
-  'runtime/web/pwa/downloadProgress', 'runtime/web/pwa/serviceWorkerUrl',
-  'runtime/web/pwa/dom/offlinePlay', 'runtime/web/pwa/dom/updateReady',
-  'runtime/web/pwa/assetGroups', 'runtime/web/pwa/precacheGroups',
+for (const unexported of ['runtime/web/pwa/buildRecords',
   'build/rgbaImage', 'art/rgbaImage', 'runtime/art/rgbaImage',
   'runtime/web/view/graphicsStatus']) {
   assert.throws(() => import.meta.resolve('@andornaut/game-kit/' + unexported), {
@@ -178,7 +166,7 @@ import {
 import { BUILD_POINTER_URL, buildManifestUrl } from '@andornaut/game-kit/runtime/web/pwa/buildContract';
 const builtManifest = createBuildManifest({
   boot: ['/play/'], buildId: UNKNOWN_COMMIT,
-  files: [{ byteSize: 2, sha256: verifiedFamily.sha256, url: '/play/' }],
+  files: [{ byteSize: 2, sha256: jsonSha256, url: '/play/' }],
   sounds: {}, version: '0123456789abcdef',
 });
 assert.deepEqual(createBuildPointer(builtManifest), {
@@ -206,31 +194,17 @@ assert.equal(BUILD_POINTER_URL, '/.game-kit/build.json');
 import * as launchExports from '@andornaut/game-kit/runtime/web/pwa/dom/launch';
 assert.equal(typeof launchExports.createLaunch, 'function');
 assert.equal(typeof launchExports.prepareBrowserLaunch, 'function');
-assert.equal('browserLaunchContext' in launchExports, false);
 import { validateLayoutTree } from '@andornaut/game-kit/runtime/ui/layoutTree';
 import { mountLoadingFailure } from '@andornaut/game-kit/runtime/web/progress/dom/loadingFailure';
 validateLayoutTree({}, {kind:'columns',key:'columns',gap:0,padding:0,sizing:{mode:'equal'},children:[]});
 assert.equal(typeof mountLoadingFailure, 'function');
 assert.equal(isBuildId('a'.repeat(40)), true);
 assert.equal(isBuildId('a'.repeat(40) + String.fromCharCode(10)), false);
-for (const [canonical, legacy] of [
-  ['runtime/numbers', 'numbers'],
-  ['runtime/save/storage', 'save/storage'],
-  ['runtime/web/buildLabel', 'web/build/buildLabel'],
-  ['build/buildVersion', 'web/build/buildVersion'],
-  ['build/phaserBuild', 'web/build/phaserBuild'],
-  ['build/securityHeaders', 'web/headers/securityHeaders'],
-  ['build/precacheList', 'web/pwa/precacheList'],
-  ['test/storageFixture', 'testing/storageFixture'],
-  ['test/dom/failingLocalStorage', 'testing/dom/failingLocalStorage'],
-  ['runtime/web/view/layoutViews', 'testing/layoutViews'],
-  ['test/phaser/loaderStub', 'testing/phaser/loaderStub'],
-  ['test/phaser/sceneStub', 'testing/phaser/sceneStub'],
-]) {
-  await import('@andornaut/game-kit/' + canonical);
-  assert.throws(() => import.meta.resolve('@andornaut/game-kit/' + legacy), {
-    code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
-  });
+for (const subpath of ['runtime/numbers', 'runtime/save/storage', 'runtime/web/buildLabel',
+  'build/buildVersion', 'build/phaserBuild', 'build/securityHeaders', 'build/precacheList',
+  'test/storageFixture', 'test/dom/failingLocalStorage', 'runtime/web/view/layoutViews',
+  'test/phaser/loaderStub', 'test/phaser/sceneStub']) {
+  await import('@andornaut/game-kit/' + subpath);
 }
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -242,12 +216,6 @@ const css = import.meta.resolve('@andornaut/game-kit/runtime/web/crash/dom/crash
 assert.ok(css.endsWith('/dist/web/crash/dom/crash.css'), css);
 assert.ok(readFileSync(fileURLToPath(css), 'utf8').includes('.crash {'));
 assert.throws(() => import.meta.resolve('@andornaut/game-kit/build/buildInfo'), {
-  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
-});
-assert.throws(() => import.meta.resolve('@andornaut/game-kit/web/build/vite/buildInfo'), {
-  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
-});
-assert.throws(() => import.meta.resolve('@andornaut/game-kit/web/crash/dom/crash.css'), {
   code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
 });
 assert.equal(clamp(0,1,2), 1);
@@ -337,21 +305,11 @@ import type {
   BuildManifest, LaunchProgress, NetworkPlayNotice, UpdateOffer, UpdateState,
 } from '@andornaut/game-kit/runtime/web/pwa/buildContract';
 import { runServiceWorker } from '@andornaut/game-kit/runtime/web/pwa/dom/serviceWorker';
-type VerifiedFamily = NonNullable<BuildManifest['verifiedJsonBodies']>[number];
-export const verifiedFamily: VerifiedFamily = {
-  byteSize: 2, sha256: '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a',
-  urls: ['/left.json', '/right.json'],
-};
-export const profiledFamily: VerifiedFamily = {
-  ...verifiedFamily, responseProfile:'fetch-json-data-v1',
-};
 import { storageFixture } from '@andornaut/game-kit/test/storageFixture';
 export const manifest: BuildManifest = {
   boot: [], buildId: 'unknown', files: [], schema: 1, sounds: {}, version: 'proof',
 };
 export function bootWorker(policy: Parameters<typeof runServiceWorker>[0]):void { runServiceWorker(policy); }
-export const familyManifest: BuildManifest = { ...manifest, verifiedJsonBodies: [verifiedFamily] };
-export const profiledManifest: BuildManifest = { ...manifest, verifiedJsonBodies: [profiledFamily] };
 export const fixture = storageFixture();
 import { type LayoutView, layoutViews } from '@andornaut/game-kit/runtime/web/view/layoutViews';
 export const phone: LayoutView = layoutViews('landscape', { height: 360, width: 720 })[1];

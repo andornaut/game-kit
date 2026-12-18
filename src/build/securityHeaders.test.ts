@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ACTIVE_RECORD_PATH,
-  BUILD_ARCHIVE_PART_BYTES,
   BUILD_POINTER_URL,
-  buildArchivePartUrl,
   buildGroupUrl,
   buildManifestUrl,
   buildPackUrl,
@@ -209,8 +207,7 @@ describe("headersFile", () => {
 
 describe("TRANSPORT_FILE_RULES", () => {
   const sha256 = "0123456789abcdef".repeat(4);
-  const archive = { byteSize: 2 * BUILD_ARCHIVE_PART_BYTES + 1, schema: 1, sha256 } as const;
-  const group = { ...archive, encodedByteSize: 9, encoding: "gzip" } as const;
+  const group = { byteSize: 1, encodedByteSize: 9, encoding: "gzip", schema: 1, sha256 } as const;
   // The game rules beside which the transport rules are spread.
   const gameRules: HeadersRule[] = [
     COMMON_HEADERS_RULE,
@@ -233,7 +230,6 @@ describe("TRANSPORT_FILE_RULES", () => {
       "/.game-kit/manifest-*.json",
       "/.game-kit/pack-*.bin",
       "/.game-kit/group-*.bin",
-      "/.game-kit/archive-*.bin",
     ]);
   });
 
@@ -246,8 +242,6 @@ describe("TRANSPORT_FILE_RULES", () => {
     ],
     ["a pack", buildPackUrl(sha256), opaque],
     ["a gzip group", buildGroupUrl(group), opaque],
-    ["a decoded group", buildGroupUrl(archive), opaque],
-    ["a later archive part", buildArchivePartUrl(archive, 2), opaque],
   ])("gives %s exactly its own headers", (_, path, headers) => {
     expect(headersAt(path)).toEqual([...COMMON_HEADERS_RULE.headers, ...headers]);
   });

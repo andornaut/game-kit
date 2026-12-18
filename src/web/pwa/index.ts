@@ -11,7 +11,6 @@ export {
   BUILD_ARCHIVE_PART_BYTES,
   BUILD_HASH_HEADER,
   BUILD_POINTER_URL,
-  buildArchivePartUrl,
   type BuildArchiveReference,
   buildCacheName,
   type BuildFile,
@@ -44,20 +43,21 @@ export {
 export { BUILD_FILES_PREFIX } from "./buildFilesPrefix.ts";
 export { isBuildId } from "./buildIdentity.ts";
 export {
+  type BuildGroupIdentity,
   installedManifest,
   installedPointer,
   isBuildVersion,
   packContentType,
-  parseBuildArchiveReference,
   parseBuildManifest,
   parseBuildPointer,
+  parseRecordedBuildPointer,
   parseVersionRecord,
   readBuildPacks,
   RECORD_CONTENT_TYPE,
+  type RecordedBuildPointer,
   soundFormatOf,
   urlExtension,
   validateBuildPacks,
-  verifiedJsonFamilies,
   versionRecordText,
 } from "./buildRecords.ts";
 export { cacheKeyFor, type CachePolicy, isHashedAssetUrl } from "./cachePolicy.ts";
@@ -106,4 +106,3 @@ export {
   settledPins,
 } from "./routerRules.ts";
 export { UPDATE_OFFER_TEXT, type UpdateOfferText } from "./updateOfferText.ts";
-export { validateVerifiedJsonBodies, type VerifiedJsonBody } from "./verifiedJsonBody.ts";

@@ -158,14 +158,9 @@ const DIRECT_MODULES = {
   "web/ui/dom/dialogs": ["modalCard", "modalFrame", "modalLayer"],
   "web/ui/dom/layout": [],
   "web/pwa/dom": ["backReloadTail", "pageBackNavigation", "visibility"],
-  "web/pwa/dom/storage": ["buildArchiveStore", "buildGroupStore", "buildStore"],
-  "web/pwa/dom/transfer": [
-    "buildArchiveDownload",
-    "buildInstaller",
-    "sha256",
-    "verifiedJsonSource",
-  ],
-  "web/pwa/dom/routing": ["buildArchiveRouter"],
+  "web/pwa/dom/storage": ["buildGroupStore", "buildStore"],
+  "web/pwa/dom/transfer": ["buildArchiveDownload", "buildInstaller", "sha256"],
+  "web/pwa/dom/routing": [],
   "web/pwa/dom/launch": [],
 };
 

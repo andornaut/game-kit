@@ -26,7 +26,6 @@ function manifest(): Record<string, unknown> {
     ],
     schema: 1,
     sounds: { "/art/a": ["/art/a.ogg", "/art/a.mp3"] },
-    verifiedJsonBodies: [{ byteSize: 2, sha256: JSON_SHA, urls: ["/b.json", "/a.json"] }],
     version: VERSION,
   };
 }
@@ -67,22 +66,28 @@ describe("validateBuildPointer", () => {
     expect(() => validateBuildPointer(value)).toThrow(error);
   });
 
-  const GROUP = { byteSize: 40, schema: 1, sha256: "c".repeat(64) };
-  const GZIP = { ...GROUP, encodedByteSize: 30, encoding: "gzip", sha256: "d".repeat(64) };
+  const GROUP = {
+    byteSize: 40,
+    encodedByteSize: 30,
+    encoding: "gzip",
+    schema: 1,
+    sha256: "c".repeat(64),
+  };
   const TAGGED = { ...GROUP, sha256: "e".repeat(64), soundFormat: "ogg" };
 
-  it.each<[string, Record<string, unknown>]>([
-    ["a whole-build archive", { archive: { byteSize: 9, schema: 1, sha256: "f".repeat(64) } }],
-    ["a grouped first install", { groupedFirstInstall: true, groups: [GROUP, GZIP, TAGGED] }],
-  ])("accepts %s, as the producer emits it", (_, fields) => {
-    const input = { ...pointer(), ...fields, buildId: UNKNOWN_BUILD_ID };
+  it("accepts a grouped first install, as the producer emits it", () => {
+    const input = {
+      ...pointer(),
+      buildId: UNKNOWN_BUILD_ID,
+      groupedFirstInstall: true,
+      groups: [GROUP, TAGGED],
+    };
     const result = validateBuildPointer(input);
     expect(result).toEqual(input);
     expect(Object.isFrozen(result)).toBe(true);
   });
 
   it.each<[string, Record<string, unknown>, ErrorConstructor]>([
-    ["both an archive and groups", { archive: GROUP, groups: [GZIP] }, TypeError],
     ["a grouped first install without groups", { groupedFirstInstall: true }, TypeError],
     ["a false grouped first install", { groupedFirstInstall: false, groups: [GROUP] }, TypeError],
     ["no groups", { groups: [] }, RangeError],
@@ -91,10 +96,13 @@ describe("validateBuildPointer", () => {
     ["an extra group key", { groups: [{ ...GROUP, url: "/x" }] }, TypeError],
     ["an oversized group", { groups: [{ ...GROUP, byteSize: 24 * 1024 * 1024 + 1 }] }, RangeError],
     ["an empty sound format", { groups: [{ ...GROUP, soundFormat: "" }] }, RangeError],
-    ["another encoding", { groups: [{ ...GZIP, encoding: "br" }] }, RangeError],
-    ["an encoding without its size", { groups: [{ ...GROUP, encoding: "gzip" }] }, TypeError],
-    ["a size without its encoding", { groups: [{ ...GROUP, encodedByteSize: 3 }] }, TypeError],
-    ["an empty transport", { groups: [{ ...GZIP, encodedByteSize: 0 }] }, RangeError],
+    ["another encoding", { groups: [{ ...GROUP, encoding: "br" }] }, RangeError],
+    [
+      "a group without its transport",
+      { groups: [without(without(GROUP, "encoding"), "encodedByteSize")] },
+      TypeError,
+    ],
+    ["an empty transport", { groups: [{ ...GROUP, encodedByteSize: 0 }] }, RangeError],
     ["an uppercase digest", { groups: [{ ...GROUP, sha256: "C".repeat(64) }] }, RangeError],
   ])("rejects %s", (_, fields, error) => {
     expect(() => validateBuildPointer({ ...pointer(), ...fields })).toThrow(error);
@@ -102,20 +110,14 @@ describe("validateBuildPointer", () => {
 });
 
 describe("validateBuildManifest", () => {
-  it("returns a frozen copy with canonical verified families", () => {
+  it("returns a frozen copy", () => {
     const input = manifest();
     const result = validateBuildManifest(input);
     expect(result.files).toEqual(input.files);
     expect(result.sounds).toEqual(input.sounds);
-    expect(result.verifiedJsonBodies).toEqual([
-      { byteSize: 2, sha256: JSON_SHA, urls: ["/a.json", "/b.json"] },
-    ]);
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result.files[0])).toBe(true);
     expect(Object.isFrozen(result.sounds["/art/a"])).toBe(true);
-    expect(validateBuildManifest(without(input, "verifiedJsonBodies"))).not.toHaveProperty(
-      "verifiedJsonBodies",
-    );
   });
 
   const files = manifest().files as Record<string, unknown>[];
@@ -153,35 +155,6 @@ describe("validateBuildManifest", () => {
     ["non-array sounds", { ...manifest(), sounds: [] }, TypeError],
     ["an unlisted boot file", { ...manifest(), boot: ["/missing.png"] }, RangeError],
     ["a repeated boot file", { ...manifest(), boot: ["/", "/"] }, RangeError],
-    [
-      "a family hash differing from its files",
-      {
-        ...manifest(),
-        verifiedJsonBodies: [{ byteSize: 2, sha256: "c".repeat(64), urls: ["/a.json", "/b.json"] }],
-      },
-      RangeError,
-    ],
-    [
-      "a family size differing from its files",
-      {
-        ...manifest(),
-        verifiedJsonBodies: [{ byteSize: 3, sha256: JSON_SHA, urls: ["/a.json", "/b.json"] }],
-      },
-      RangeError,
-    ],
-    [
-      "a family with an extra key",
-      {
-        ...manifest(),
-        verifiedJsonBodies: [{ byteSize: 2, extra: 1, sha256: JSON_SHA, urls: ["/a.json"] }],
-      },
-      TypeError,
-    ],
-    [
-      "a family with string URLs",
-      { ...manifest(), verifiedJsonBodies: [{ byteSize: 2, sha256: JSON_SHA, urls: "/a.json" }] },
-      TypeError,
-    ],
   ])("rejects %s", (_, value, error) => {
     expect(() => validateBuildManifest(value)).toThrow(error);
   });

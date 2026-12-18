@@ -6,17 +6,17 @@ import {
 import {
   BUILD_FILES_PREFIX,
   BUILD_HASH_HEADER,
-  buildArchivePartUrl,
   type BuildArchiveReference,
   buildCacheName,
-  type BuildGroupReference,
+  type BuildGroupIdentity,
   type BuildPointer,
   type BuildPolicy,
   GROUP_ARCHIVE_IDENTITY,
   isBuildVersion,
-  parseBuildPointer,
+  parseRecordedBuildPointer,
   PLAY_HEADERS_PREFIX,
   RECORD_CONTENT_TYPE,
+  type RecordedBuildPointer,
   recordsCacheName,
   soundFormatOf,
 } from "../../index.ts";
@@ -24,7 +24,7 @@ import { withBuildStateLock } from "./buildStore.ts";
 
 // The pointer launch installs on this device (buildRecords' installedPointer), so the marker,
 // completeness and the router name only the groups of the device's sound format.
-type GroupedPointer = BuildPointer & { readonly groups: readonly BuildGroupReference[] };
+type GroupedPointer = RecordedBuildPointer & { readonly groups: readonly BuildGroupIdentity[] };
 
 export interface BuildGroupFile {
   readonly blob: Blob;
@@ -83,11 +83,16 @@ export function activeGroupFormat(
 
 const GROUP_ID = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
 
-// The stored form keeps each group's decoded identity and drops its transport, so a build staged
-// from either transport, such as by an earlier kit from decoded archives, matches its pointer.
+// The path a group's decoded archive is stored under in a build cache, which installed devices
+// already hold.
+export function storedGroupPath(group: Pick<BuildArchiveReference, "sha256">): string {
+  return `${BUILD_FILES_PREFIX}archive-${group.sha256}-0.bin`;
+}
+
+// The stored form keeps each group's decoded identity and drops its transport.
 function groupedPointer(value: unknown): GroupedPointer {
   const { buildId, groupedFirstInstall, groups, manifest, schema, version } =
-    parseBuildPointer(value);
+    parseRecordedBuildPointer(value);
   if (groups === undefined) {
     throw new TypeError("Missing build groups");
   }
@@ -106,24 +111,23 @@ function groupedPointer(value: unknown): GroupedPointer {
   };
 }
 
-const sameGroup = (a: BuildGroupReference, b: BuildGroupReference) =>
+const sameGroup = (a: BuildGroupIdentity, b: BuildGroupIdentity) =>
   a.schema === b.schema &&
   a.byteSize === b.byteSize &&
   a.sha256 === b.sha256 &&
   a.soundFormat === b.soundFormat;
 
-const sameGroups = (a: readonly BuildGroupReference[], b: readonly BuildGroupReference[]) =>
+const sameGroups = (a: readonly BuildGroupIdentity[], b: readonly BuildGroupIdentity[]) =>
   a.length === b.length && a.every((group, i) => sameGroup(group, b[i]!));
 
-const sameBuild = (a: GroupedPointer, b: BuildPointer) =>
+const sameBuild = (a: GroupedPointer, b: RecordedBuildPointer) =>
   a.schema === b.schema &&
   a.version === b.version &&
   a.buildId === b.buildId &&
   a.manifest === b.manifest &&
-  a.groupedFirstInstall === b.groupedFirstInstall &&
-  b.archive === undefined;
+  a.groupedFirstInstall === b.groupedFirstInstall;
 
-function samePointer(a: GroupedPointer, b: BuildPointer): boolean {
+function samePointer(a: GroupedPointer, b: RecordedBuildPointer): boolean {
   return sameBuild(a, b) && b.groups !== undefined && sameGroups(a.groups, b.groups);
 }
 
@@ -187,7 +191,7 @@ export function createBuildGroupStore({
   }
   const records = recordsCacheName(policy);
   const buildPrefix = buildCacheName(policy, "");
-  const groupKey = (group: BuildArchiveReference) => origin + buildArchivePartUrl(group, 0);
+  const groupKey = (group: BuildArchiveReference) => origin + storedGroupPath(group);
   const recordKey = (version: string) => {
     if (!isBuildVersion(version)) {
       throw new TypeError("Invalid build group version");

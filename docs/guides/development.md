@@ -146,12 +146,11 @@ The CI workflow skips browser tests, unit tests and the release build when its c
 
 `npm run test:e2e` runs the browser install and update check, `tests/e2e/run.ts`, through `tests/container/e2e` in the `mcr.microsoft.com/playwright` image whose version equals the exact `playwright-core` pin. The container has an open-file limit of 4096, since Chromium's Cache Storage fails writes under 256 (`CHECK_NOFILE` sets it). The check builds a fixture game with `precachePlugin`, serves it with Cloudflare's HTTP/3 `priority` and `server-timing` headers, throttles every page and service worker to 1.6 Mbit/s with 300 ms latency and every page to a 4x slower CPU over CDP, and drives Chromium through a first install that resumes after a reload, a worker stop and a redeploy, offline play, a delta update with its in-session offer and dismissal, silent launch promotion, `updateNow` and a failed background update. The harness rejects unknown flags, positional arguments and combinations of modes before building fixtures.
 
-| Command                             | Mode                                                               | CI  |
-| ----------------------------------- | ------------------------------------------------------------------ | --- |
-| `npm run test:e2e`                  | Per-file updates, fewer than 100 files                             | Yes |
-| `npm run test:e2e -- --grouped`     | Grouped updates                                                    | Yes |
-| `npm run test:e2e -- --whole-build` | The whole-build archive                                            | No  |
-| `npm run test:e2e:long`             | Per-file with larger fixtures (about 68 MB), installing past 5 min | No  |
+| Command                         | Mode                                                               | CI  |
+| ------------------------------- | ------------------------------------------------------------------ | --- |
+| `npm run test:e2e`              | Per-file updates, fewer than 100 files                             | Yes |
+| `npm run test:e2e -- --grouped` | Grouped updates                                                    | Yes |
+| `npm run test:e2e:long`         | Per-file with larger fixtures (about 68 MB), installing past 5 min | No  |
 
 Every script in `scripts/` prints its usage for `--help` or `-h` without starting
 work, and refuses unknown or extra arguments with its usage and exit status 2.

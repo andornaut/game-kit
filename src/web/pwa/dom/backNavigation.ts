@@ -103,7 +103,7 @@ const MARKER_PREFIX = "game-kit-back:";
 const markerToken = (stateKey: string, state: unknown): unknown =>
   (state as Record<string, unknown> | null)?.[stateKey];
 const isMarkerToken = (token: unknown) =>
-  token === true || (typeof token === "string" && token.startsWith(MARKER_PREFIX));
+  typeof token === "string" && token.startsWith(MARKER_PREFIX);
 
 function keyedNavigation(target: EventTarget): KeyedNavigation | undefined {
   const navigation = (target as { navigation?: KeyedNavigation }).navigation;

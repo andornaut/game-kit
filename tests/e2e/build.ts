@@ -2,23 +2,20 @@
 // in VARIANTS changes a known set of files from the one before it, so the runner can predict
 // which files an update fetches.
 import { createHash } from "node:crypto";
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build, type Plugin } from "vite";
 
 import { validateBuildManifest, validateBuildPointer } from "../../src/build/buildManifest.ts";
-import { archiveFiles } from "../../src/build/vite/precache/buildArchiveFiles.ts";
 import {
   precachePlugin,
   type PrecachePluginOptions,
 } from "../../src/build/vite/precache/precachePlugin.ts";
 import {
   BUILD_POINTER_URL,
-  buildArchivePartUrl,
   type BuildManifest,
-  buildManifestUrl,
   type BuildPointer,
 } from "../../src/web/pwa/buildContract.ts";
 import { parseBuildPointer } from "../../src/web/pwa/buildRecords.ts";
@@ -166,8 +163,6 @@ export async function buildDeployment(
     readonly outRoot: string;
     readonly size: FixtureSize;
     readonly updateGroup?: PrecachePluginOptions["updateGroup"];
-    readonly legacyArchive?: true;
-    readonly legacyVerifiedJson?: true;
   },
   variant: Variant,
 ): Promise<Deployment> {
@@ -211,58 +206,5 @@ export async function buildDeployment(
     publicDir: false,
     root: FIXTURE,
   });
-  if (context.legacyVerifiedJson === true) {
-    emitLegacyVerifiedJson(readDeployment(variant, directory));
-  }
-  if (context.legacyArchive === true) {
-    emitLegacyArchive(readDeployment(variant, directory));
-  }
   return readDeployment(variant, directory);
-}
-
-// Supply a legacy manifest to the runtime without enabling family authoring in precachePlugin.
-function emitLegacyVerifiedJson({ directory, manifest, pointer }: Deployment): void {
-  const shared = manifest.files.filter(({ url }) => SHARED_JSON.includes(url));
-  const first = shared[0];
-  if (
-    first === undefined ||
-    shared.length !== SHARED_JSON.length ||
-    shared.some(({ byteSize, sha256 }) => byteSize !== first.byteSize || sha256 !== first.sha256)
-  ) {
-    throw new Error("Expected identical legacy JSON fixture files");
-  }
-  const verifiedJsonBodies = [
-    { byteSize: first.byteSize, sha256: first.sha256, urls: SHARED_JSON },
-  ];
-  const version = createHash("sha256")
-    .update(manifest.version)
-    .update(JSON.stringify(verifiedJsonBodies))
-    .digest("hex")
-    .slice(0, 16);
-  const manifestUrl = buildManifestUrl(version);
-  writeFileSync(
-    join(directory, manifestUrl),
-    JSON.stringify({ ...manifest, verifiedJsonBodies, version }),
-  );
-  writeFileSync(
-    join(directory, BUILD_POINTER_URL),
-    JSON.stringify({ ...pointer, manifest: manifestUrl, version }),
-  );
-  unlinkSync(join(directory, pointer.manifest));
-}
-
-// Give the browser a historical whole-archive deployment while exercising today's readers.
-function emitLegacyArchive({ directory, manifest, pointer }: Deployment): void {
-  const urls = manifest.files.map(({ url }) => url);
-  const listed = new Map(
-    urls.map((url) => [
-      url,
-      readFileSync(join(directory, url.endsWith("/") ? `${url}index.html` : url)),
-    ]),
-  );
-  const { archive, parts } = archiveFiles(manifest, listed, urls);
-  parts.forEach((part, index) => {
-    writeFileSync(join(directory, buildArchivePartUrl(archive, index)), part);
-  });
-  writeFileSync(join(directory, BUILD_POINTER_URL), JSON.stringify({ ...pointer, archive }));
 }

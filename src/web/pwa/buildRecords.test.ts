@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   BUILD_ARCHIVE_PART_BYTES,
-  buildArchivePartUrl,
   buildGroupTransferBytes,
   buildGroupUrl,
   type BuildManifest,
@@ -13,9 +12,9 @@ import {
   installedPointer,
   parseBuildManifest,
   parseBuildPointer,
+  parseRecordedBuildPointer,
   parseVersionRecord,
   soundFormatOf,
-  verifiedJsonFamilies,
   versionRecordText,
 } from "./buildRecords.ts";
 
@@ -58,52 +57,12 @@ describe("parseBuildPointer", () => {
     }
   });
 
-  it("derives a large archive's part URLs from one verified identity", () => {
-    const archive = {
-      byteSize: BUILD_ARCHIVE_PART_BYTES + 1,
-      schema: 1,
-      sha256: sha("a"),
-    } as const;
-    const pointer = parseBuildPointer({
-      archive,
-      buildId: "id",
-      manifest: buildManifestUrl("v1"),
-      schema: 1,
-      version: "v1",
-    });
-    expect(pointer.archive).toEqual(archive);
-    expect([0, 1].map((index) => buildArchivePartUrl(archive, index))).toEqual([
-      `/.game-kit/archive-${sha("a")}-0.bin`,
-      `/.game-kit/archive-${sha("a")}-1.bin`,
-    ]);
-    expect(() => buildArchivePartUrl(archive, 2)).toThrow(RangeError);
-  });
-
-  it("rejects an archive reference that cannot verify a complete build", () => {
-    const archive = { byteSize: 100, schema: 1, sha256: sha("a") };
-    for (const invalid of [
-      null,
-      { ...archive, byteSize: 0 },
-      { ...archive, byteSize: Number.MAX_SAFE_INTEGER + 1 },
-      { ...archive, schema: 2 },
-      { ...archive, sha256: sha("A") },
-    ]) {
-      expect(() =>
-        parseBuildPointer({
-          archive: invalid,
-          buildId: "id",
-          manifest: buildManifestUrl("v1"),
-          schema: 1,
-          version: "v1",
-        }),
-      ).toThrow(TypeError);
-    }
-  });
-
   it("accepts 100 independent groups and rejects ambiguous or oversized sets", () => {
     const pointer = { buildId: "id", manifest: buildManifestUrl("v1"), schema: 1, version: "v1" };
     const groups = Array.from({ length: 100 }, (_, index) => ({
       byteSize: 10,
+      encodedByteSize: 5,
+      encoding: "gzip",
       schema: 1,
       sha256: index.toString(16).padStart(64, "0"),
     }));
@@ -119,7 +78,6 @@ describe("parseBuildPointer", () => {
       { groups: [...groups, { ...groups[0], sha256: sha("f") }] },
       { groups: [groups[0], groups[0]] },
       { groups: [{ ...groups[0], byteSize: BUILD_ARCHIVE_PART_BYTES + 1 }] },
-      { archive: groups[0], groups: [groups[0]] },
       { groups: [{ ...groups[0], soundFormat: "" }] },
       { groups: [{ ...groups[0], soundFormat: 1 }] },
     ]) {
@@ -127,9 +85,8 @@ describe("parseBuildPointer", () => {
     }
   });
 
-  it("accepts compressed groups beside decoded ones and checks their transport size", () => {
+  it("accepts gzip groups and checks their transport size", () => {
     const pointer = { buildId: "id", manifest: buildManifestUrl("v1"), schema: 1, version: "v1" };
-    const decoded = { byteSize: 10, schema: 1, sha256: sha("a") };
     const gzip = {
       byteSize: 90,
       encodedByteSize: 20,
@@ -137,25 +94,34 @@ describe("parseBuildPointer", () => {
       schema: 1,
       sha256: sha("b"),
     };
-    const groups = [decoded, gzip, { ...gzip, sha256: sha("c"), soundFormat: "ogg" }];
+    const groups = [gzip, { ...gzip, sha256: sha("c"), soundFormat: "ogg" }];
     const parsed = parseBuildPointer({ ...pointer, groupedFirstInstall: true, groups });
     expect(parsed.groups).toEqual(groups);
     expect(parsed.groups!.map(buildGroupUrl)).toEqual([
-      `/.game-kit/archive-${sha("a")}-0.bin`,
       `/.game-kit/group-${sha("b")}.bin`,
       `/.game-kit/group-${sha("c")}.bin`,
     ]);
-    expect(parsed.groups!.map(buildGroupTransferBytes)).toEqual([10, 20, 20]);
+    expect(parsed.groups!.map(buildGroupTransferBytes)).toEqual([20, 20]);
     for (const invalid of [
       { ...gzip, encoding: "br" },
+      { ...gzip, encoding: undefined },
       { ...gzip, encodedByteSize: undefined },
-      { ...decoded, encodedByteSize: 5 },
       { ...gzip, encodedByteSize: 0 },
       { ...gzip, encodedByteSize: 2.5 },
       { ...gzip, encodedByteSize: BUILD_ARCHIVE_PART_BYTES + 1 },
     ]) {
       expect(() => parseBuildPointer({ ...pointer, groups: [invalid] })).toThrow(TypeError);
     }
+  });
+
+  it("reads a recorded pointer whose groups carry only their decoded identity", () => {
+    const pointer = { buildId: "id", manifest: buildManifestUrl("v1"), schema: 1, version: "v1" };
+    const groups = [{ byteSize: 10, schema: 1, sha256: sha("a"), soundFormat: "ogg" }];
+    expect(parseRecordedBuildPointer({ ...pointer, groups }).groups).toEqual(groups);
+    expect(() => parseBuildPointer({ ...pointer, groups })).toThrow(TypeError);
+    expect(() =>
+      parseRecordedBuildPointer({ ...pointer, groups: [{ ...groups[0], encodedByteSize: 5 }] }),
+    ).toThrow(TypeError);
   });
 });
 
@@ -164,9 +130,23 @@ describe("installedPointer", () => {
     buildId: "id",
     groupedFirstInstall: true,
     groups: [
-      { byteSize: 10, schema: 1, sha256: sha("a") },
-      { byteSize: 10, schema: 1, sha256: sha("b"), soundFormat: "m4a" },
-      { byteSize: 10, schema: 1, sha256: sha("c"), soundFormat: "ogg" },
+      { byteSize: 10, encodedByteSize: 5, encoding: "gzip", schema: 1, sha256: sha("a") },
+      {
+        byteSize: 10,
+        encodedByteSize: 5,
+        encoding: "gzip",
+        schema: 1,
+        sha256: sha("b"),
+        soundFormat: "m4a",
+      },
+      {
+        byteSize: 10,
+        encodedByteSize: 5,
+        encoding: "gzip",
+        schema: 1,
+        sha256: sha("c"),
+        soundFormat: "ogg",
+      },
     ],
     manifest: buildManifestUrl("v1"),
     schema: 1,
@@ -203,30 +183,9 @@ describe("parseBuildManifest", () => {
       { ...valid, files: [...valid.files, ...valid.files] },
       { ...valid, boot: undefined },
       { ...valid, boot: ["/missing.js"] },
-      { ...valid, verifiedJsonBodies: {} },
     ]) {
       expect(() => parseBuildManifest(invalid)).toThrow(TypeError);
     }
-  });
-});
-
-describe("verifiedJsonFamilies", () => {
-  it("maps each member URL to its family", () => {
-    const family = { byteSize: 2, sha256: sha("b"), urls: ["/b.json", "/c.json"] };
-    const families = verifiedJsonFamilies({ ...valid, verifiedJsonBodies: [family] });
-    expect([...families.keys()]).toEqual(["/b.json", "/c.json"]);
-    expect(families.get("/c.json")).toEqual(family);
-    expect(verifiedJsonFamilies(valid).size).toBe(0);
-  });
-
-  it("rejects a family whose digest differs from its files", () => {
-    expect(() =>
-      verifiedJsonFamilies({
-        ...valid,
-        files: [...valid.files.slice(0, 2), { byteSize: 2, sha256: sha("c"), url: "/c.json" }],
-        verifiedJsonBodies: [{ byteSize: 2, sha256: sha("b"), urls: ["/b.json", "/c.json"] }],
-      }),
-    ).toThrow(RangeError);
   });
 });
 
@@ -274,17 +233,5 @@ describe("installedManifest", () => {
     } as BuildManifest);
     expect(all).toEqual(withSounds);
     expect(all).not.toHaveProperty("soundFormat");
-  });
-
-  it("leaves left-out alternatives out of verified JSON families", () => {
-    const family = { byteSize: 2, sha256: sha("b"), urls: ["/b.json", "/s/c.json"] };
-    const json: BuildManifest = {
-      ...valid,
-      files: [...valid.files.slice(0, 2), { byteSize: 2, sha256: sha("b"), url: "/s/c.json" }],
-      sounds: { "/s/c": ["/s/c.json"] },
-      verifiedJsonBodies: [family],
-    };
-    expect(installedManifest("ogg", json).verifiedJsonBodies).toEqual([]);
-    expect(installedManifest("json", json).verifiedJsonBodies).toEqual([family]);
   });
 });

@@ -2,8 +2,7 @@
 
 The page downloads, verifies and stages every build, and the service worker only routes each
 window to its pinned or active build. Paths are relative to `src/web/pwa/` unless shown
-otherwise. The [0.59.0 migration](../reference/migrations.md#migration-to-0590) lists the
-integration changes, and [gk-0006](../work/gk-0006.md), [gk-0007](../work/gk-0007.md),
+otherwise. [gk-0006](../work/gk-0006.md), [gk-0007](../work/gk-0007.md),
 [gk-0008](../work/gk-0008.md) and [gk-0009](../work/gk-0009.md) record the baseline evidence,
 rollout and decisions.
 
@@ -87,7 +86,7 @@ Serve the emitted gzip envelope as `application/octet-stream` with identity HTTP
 
 ### Group transport
 
-A static group's pointer entry keeps `byteSize` and `sha256` of the decoded archive, which names the group, keys its cache entry and drives reuse, and adds `encoding: "gzip"` and `encodedByteSize`. The producer emits one deterministic gzip member (level 9, zero timestamp, unknown OS byte) at `/.game-kit/group-<sha256>.bin`. The page reads exactly `encodedByteSize` bytes, decodes them with `DecompressionStream("gzip")` into exactly `byteSize` bytes, verifies the SHA-256 and only then stores the decoded archive, so the router, reuse and the group marker are unchanged. Progress counts transport bytes. The marker omits the transport, so a build staged from either transport matches its pointer. Serve the files like packs. Pages from before the transport read the decoded copies that [Grouped updates](../reference/pwa-integration.md#grouped-updates) describes.
+A static group's pointer entry keeps `byteSize` and `sha256` of the decoded archive, which names the group, keys its cache entry and drives reuse, and adds `encoding: "gzip"` and `encodedByteSize`. The producer emits one deterministic gzip member (level 9, zero timestamp, unknown OS byte) at `/.game-kit/group-<sha256>.bin`. The page reads exactly `encodedByteSize` bytes, decodes them with `DecompressionStream("gzip")` into exactly `byteSize` bytes, verifies the SHA-256 and only then stores the decoded archive, so the router, reuse and the group marker are unchanged. Progress counts transport bytes. The marker omits the transport, so a build staged from either transport matches its pointer. Serve the files like packs.
 
 ### Transfer qualification
 

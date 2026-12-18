@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { parseBuildArchiveIndex } from "../../../web/pwa/archive/buildArchive.ts";
 import {
   BUILD_ARCHIVE_PART_BYTES,
-  buildArchivePartUrl,
   GROUP_ARCHIVE_IDENTITY,
 } from "../../../web/pwa/buildContract.ts";
 import { encodeGroupArchive } from "./groupArchive.ts";
@@ -32,7 +31,6 @@ describe("encodeGroupArchive", () => {
       sha256: digest(archive),
     });
     expect(encoded.path).toBe(`/.game-kit/group-${group.sha256}.bin`);
-    expect(encoded.path).not.toBe(buildArchivePartUrl(group, 0));
     expect(Buffer.from(gunzipSync(encoded.encoded)).equals(Buffer.from(archive))).toBe(true);
     expect(encoded.encoded.byteLength).toBeLessThan(archive.byteLength / 4);
     // Portable header: no timestamp and the unknown OS byte.

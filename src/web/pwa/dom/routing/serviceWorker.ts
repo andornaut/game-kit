@@ -1,6 +1,6 @@
 // The router service worker. A game's worker entry calls runServiceWorker with its cache policy,
 // and build/vite/precache/precachePlugin builds the entry to one classic script. The page downloads, verifies
-// and stores each build's archive or manifest and files, and writes the active and staged records
+// and stores each build's groups or manifest and files, and writes the active and staged records
 // (buildContract). The worker downloads nothing: it serves each window the build its pin names,
 // or the active build, from that build's cache, and deletes the pins of closed clients, so the
 // page's reclaim keeps only builds a live window runs. The worker runs in a
@@ -31,24 +31,11 @@ import {
   routesRequest,
   settledPins,
   STAGED_RECORD_PATH,
-  type VerifiedJsonBody,
   versionRecordText,
 } from "../../index.ts";
-import { createBuildArchiveStore } from "../storage/buildArchiveStore.ts";
 import { type BuildGroupFile, createBuildGroupStore } from "../storage/buildGroupStore.ts";
 import { readCachedVersion, withBuildStateLock } from "../storage/buildStore.ts";
 import { sha256Hex } from "../transfer/sha256.ts";
-import {
-  isDataProfile,
-  isDataRequest,
-  safeJsonSource,
-  safeStoredJson,
-} from "../transfer/verifiedJsonSource.ts";
-import {
-  BUILD_ARCHIVE_ROUTER_PROBE,
-  BUILD_GROUP_REPAIR_ROUTER_PROBE,
-  BUILD_GROUP_ROUTER_PROBE,
-} from "./buildArchiveRouter.ts";
 
 interface LifecycleEvent extends Event {
   waitUntil(promise: Promise<unknown>): void;
@@ -71,7 +58,6 @@ interface WorkerScope {
   };
   addEventListener(type: "activate" | "install", listener: (event: LifecycleEvent) => void): void;
   addEventListener(type: "fetch", listener: (event: FetchRequestEvent) => void): void;
-  addEventListener(type: "message", listener: (event: MessageEvent<unknown>) => void): void;
   readonly location: { readonly origin: string };
   skipWaiting(): Promise<void>;
 }
@@ -91,7 +77,6 @@ export { PIN_PRUNE_MS } from "../../index.ts";
 
 interface RoutedArchive {
   readonly files: ReadonlyMap<string, BuildGroupFile>;
-  readonly grouped?: true;
   readonly playHeaders?: PlayResponseHeaders;
 }
 
@@ -127,13 +112,6 @@ async function groupedPlayHeaders(
   return headers;
 }
 
-const JSON_HEADERS = {
-  "content-type": "application/json; charset=utf-8",
-  "x-content-type-options": "nosniff",
-};
-
-const jsonResponse = (body: ArrayBuffer) => new Response(body, { headers: JSON_HEADERS });
-
 // The entry stored for a verified network body. The body is already decoded, so the transfer
 // headers are dropped, and the digest header records the verification.
 function storedCopy(file: BuildFile, body: ArrayBuffer, source: Response): Response {
@@ -158,7 +136,6 @@ async function readVersion(records: Cache, url: string): Promise<string | undefi
 // navigation.
 export function runServiceWorker(policy: BuildPolicy): void {
   const worker = self as unknown as WorkerScope;
-  let archiveStore: ReturnType<typeof createBuildArchiveStore> | undefined;
   let groupStore: ReturnType<typeof createBuildGroupStore> | undefined;
   // Manifests are immutable per version, and a pin never changes for its client.
   const builds = new Map<string, Promise<RouterBuild | undefined>>();
@@ -174,27 +151,12 @@ export function runServiceWorker(policy: BuildPolicy): void {
       builds.delete(version);
       throw new TypeError(`Build groups unavailable for ${version}`);
     }
-    if (grouped.kind === "ready") {
-      builds.delete(version);
-      const playHeaders = await groupedPlayHeaders(grouped.files);
-      return { files: grouped.files, grouped: true, ...(playHeaders ? { playHeaders } : {}) };
-    }
-    archiveStore ??= createBuildArchiveStore({ caches, origin: worker.location.origin, policy });
-    const stored = await archiveStore.read(version);
-    if (stored.kind === "unknown") {
+    if (grouped.kind === "unknown") {
       return undefined;
     }
-    if (stored.kind === "unavailable") {
-      throw new TypeError(`Build archive unavailable for ${version}`);
-    }
-    return {
-      files: new Map(
-        stored.index.files.map(({ byteSize, contentType, offset, url }) => [
-          url,
-          { blob: stored.blob, byteSize, contentType, offset },
-        ]),
-      ),
-    };
+    builds.delete(version);
+    const playHeaders = await groupedPlayHeaders(grouped.files);
+    return { files: grouped.files, ...(playHeaders ? { playHeaders } : {}) };
   };
 
   // Keep recent verified snapshots, including concurrent reads of the same version. Only
@@ -372,69 +334,6 @@ export function runServiceWorker(policy: BuildPolicy): void {
     });
   };
 
-  // A verified JSON network response: credentials omitted, redirects refused, and its source,
-  // headers, size and full SHA-256 checked before it answers or is stored.
-  const fetchVerifiedJson = async (
-    cache: Cache,
-    family: VerifiedJsonBody,
-    file: BuildFile,
-    request: Request,
-  ): Promise<{ body: ArrayBuffer; response: Response }> => {
-    const response = await fetch(new Request(request, { credentials: "omit", redirect: "error" }));
-    if (!safeJsonSource(worker.location.origin, family, file.url, response)) {
-      throw new TypeError("Unsafe verified JSON response semantics");
-    }
-    const body = await response.clone().arrayBuffer();
-    if (body.byteLength !== file.byteSize || (await sha256Hex(body)) !== file.sha256) {
-      throw new TypeError(`Response does not match the build for ${file.url}`);
-    }
-    await cache.put(file.url, storedCopy(file, body, response)).catch(() => undefined);
-    return { body, response };
-  };
-
-  // A stored verified JSON entry whose headers and full identity still check out.
-  const storedJson = async (
-    cache: Cache,
-    family: VerifiedJsonBody,
-    file: BuildFile,
-  ): Promise<{ body: ArrayBuffer; response: Response } | undefined> => {
-    const response = await cache.match(file.url);
-    if (response === undefined || !safeStoredJson(family, response)) {
-      return undefined;
-    }
-    const body = await response.clone().arrayBuffer();
-    return body.byteLength === file.byteSize && (await sha256Hex(body)) === file.sha256
-      ? { body, response }
-      : undefined;
-  };
-
-  // Legacy families serve their verified response in every context. A fetch-json-data-v1 body
-  // answers only an exact canonical guarded data request, with the canonical JSON headers;
-  // every other context gets its own original response from the network.
-  const serveVerifiedJson = async (
-    cache: Cache,
-    family: VerifiedJsonBody,
-    file: BuildFile,
-    request: Request,
-  ): Promise<Response> => {
-    if (!isDataProfile(family)) {
-      return (
-        (await storedJson(cache, family, file)) ??
-        (await fetchVerifiedJson(cache, family, file, request))
-      ).response;
-    }
-    if (request.url !== new URL(file.url, worker.location.origin).href) {
-      throw new TypeError("Profile JSON requires its exact canonical URL");
-    }
-    if (!isDataRequest(request)) {
-      return (await fetchVerifiedJson(cache, family, file, request)).response;
-    }
-    const { body } =
-      (await storedJson(cache, family, file)) ??
-      (await fetchVerifiedJson(cache, family, file, request));
-    return jsonResponse(body);
-  };
-
   // A stored entry is served by presence and its digest header. A missing one, such as an
   // evicted file, is served and stored only after verifying the network response.
   const serve = async (
@@ -443,10 +342,6 @@ export function runServiceWorker(policy: BuildPolicy): void {
     file: BuildFile,
   ): Promise<Response> => {
     const cache = await caches.open(buildCacheName(policy, build.version));
-    const family = build.families.get(file.url);
-    if (family !== undefined) {
-      return serveVerifiedJson(cache, family, file, event.request);
-    }
     const stored = await cache.match(file.url);
     if (stored?.headers.get(BUILD_HASH_HEADER) === file.sha256) {
       return stored;
@@ -487,7 +382,7 @@ export function runServiceWorker(policy: BuildPolicy): void {
     // sound group for this same pinned version since the snapshot was loaded.
     const entry =
       archive?.files.get(path) ??
-      (archive?.grouped === true && !navigation
+      (archive !== undefined && !navigation
         ? await groupStore?.readSound(version, path).catch(() => undefined)
         : undefined);
     const file = build?.files.get(path);
@@ -523,15 +418,6 @@ export function runServiceWorker(policy: BuildPolicy): void {
   worker.addEventListener("activate", (event) =>
     event.waitUntil(worker.clients.claim().then(() => prune(true))),
   );
-  worker.addEventListener("message", (event) => {
-    if (
-      event.data === BUILD_ARCHIVE_ROUTER_PROBE ||
-      event.data === BUILD_GROUP_ROUTER_PROBE ||
-      event.data === BUILD_GROUP_REPAIR_ROUTER_PROBE
-    ) {
-      event.ports[0]?.postMessage(event.data);
-    }
-  });
   worker.addEventListener("fetch", (event) => {
     const { request } = event;
     const { cache, method, url } = request;

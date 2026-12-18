@@ -3,7 +3,6 @@ import type { Plugin, ResolvedConfig } from "vite";
 import { mapLimit, READ_LIMIT } from "../../../mapLimit.ts";
 import {
   BUILD_POINTER_URL,
-  buildArchivePartUrl,
   buildGroupUrl,
   type BuildManifest,
   buildManifestUrl,
@@ -100,10 +99,6 @@ export interface PrecachePluginOptions {
     ) => boolean;
     readonly deferDynamicImports?: true;
   };
-  // Omit the decoded archive-<sha256>-0.bin copy of each compressed group, which only pages on
-  // GameKit 0.72.0 and earlier read. Set once no live client predates the compressed transport.
-  // Requires updateGroup.
-  readonly omitDecodedGroupCopies?: true;
   // The hashed files beyond what the page links, read once the bundle is written: bundleFile
   // gives a build output file's bytes by its URL. Throws to fail the build.
   hashedFiles?: (bundleFile: (url: string) => Uint8Array | undefined) => HashedFiles;
@@ -274,13 +269,12 @@ function packFiles(
 //
 // Games serve these files with build/securityHeaders' TRANSPORT_FILE_RULES: the pointer with
 // Cache-Control: no-store, so every launch and resume reads the deployed build, and each
-// manifest, pack, group and archive part as immutable, since its name changes with its content.
+// manifest, pack and group as immutable, since its name changes with its content.
 export function precachePlugin({
   boot,
   buildId,
   groupedFirstInstall,
   hashedFiles = () => ({ sounds: {}, urls: [] }),
-  omitDecodedGroupCopies,
   packs,
   pageHtmlFile,
   policy,
@@ -305,9 +299,6 @@ export function precachePlugin({
     ) {
       throw new TypeError("precache: groupedFirstInstall needs archiveOnly or deferDynamicImports");
     }
-  }
-  if (omitDecodedGroupCopies === true && updateGroup === undefined) {
-    throw new TypeError("precache: omitDecodedGroupCopies requires updateGroup");
   }
   let root: string;
   let config: ResolvedConfig;
@@ -697,23 +688,12 @@ export function precachePlugin({
         const manifest = createManifest();
         const updateAssets: { fileName: string; source: Uint8Array; type: "asset" }[] = [];
         if (grouped !== undefined) {
-          for (const { archive, decoded, encoded } of grouped) {
+          for (const { archive, encoded } of grouped) {
             updateAssets.push({
               fileName: buildGroupUrl(archive).slice(1),
               source: encoded,
               type: "asset",
             });
-            // CLEANUP (added 2026-11-25): pages on GameKit 0.72.0 and earlier stage groups only
-            // from the decoded archive at this path. A game sets omitDecodedGroupCopies once its
-            // installed devices have staged a build from GameKit 0.73.0 or later. Remove this copy
-            // and the option, in a minor release, once every grouped game sets it.
-            if (omitDecodedGroupCopies !== true) {
-              updateAssets.push({
-                fileName: buildArchivePartUrl(archive, 0).slice(1),
-                source: decoded,
-                type: "asset",
-              });
-            }
           }
         }
         const manifestFileName = buildManifestUrl(manifest.version).slice(1);

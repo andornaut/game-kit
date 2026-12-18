@@ -7,10 +7,8 @@ import { type Browser, chromium, type Page, type Response } from "playwright-cor
 
 import {
   ACTIVE_RECORD_PATH,
-  BUILD_ARCHIVE_PART_BYTES,
   BUILD_HASH_HEADER,
   BUILD_POINTER_URL,
-  buildArchivePartUrl,
   buildCacheName,
   buildGroupUrl,
   type BuildPointer,
@@ -18,22 +16,20 @@ import {
   STAGED_RECORD_PATH,
 } from "../../src/web/pwa/buildContract.ts";
 import { installedPointer } from "../../src/web/pwa/buildRecords.ts";
+import { storedGroupPath } from "../../src/web/pwa/dom/storage/buildGroupStore.ts";
 import { buildDeployment, type Deployment } from "./build.ts";
 import { connectBrowserNetwork } from "./cdp.ts";
 import type { E2eState } from "./fixture/play/main.ts";
 import { POLICY, SAVE_MS } from "./fixture/policy.ts";
 import { type FixtureServer, type RequestRecord, startServer } from "./server.ts";
 
-const BODY_PATH = "/.game-kit/records/archive-body";
 const ROUTER_PATH = "/sw.js";
-const ARCHIVE_ROUTER_PROBE = "game-kit:archive-router:1";
-const GROUP_ROUTER_PROBE = "game-kit:group-router:1";
 const WAIT = 45_000;
 const CDP_PORT = 9334;
 
 declare global {
   interface Window {
-    wholeBuildCacheWrites: string[];
+    groupedCacheWrites: string[];
   }
 }
 
@@ -87,21 +83,17 @@ const devicePointer = (deployment: Deployment) =>
   installedPointer(SOUND_FORMAT, deployment.pointer);
 
 // The group marker records each group's decoded identity without its transport.
-const storedPointer = (pointer: BuildPointer) =>
-  pointer.groups === undefined
-    ? pointer
-    : {
-        ...pointer,
-        groups: pointer.groups.map(({ byteSize, schema, sha256, soundFormat }) => ({
-          byteSize,
-          schema,
-          sha256,
-          ...(soundFormat === undefined ? {} : { soundFormat }),
-        })),
-      };
+const storedPointer = (pointer: BuildPointer) => ({
+  ...pointer,
+  groups: pointer.groups!.map(({ byteSize, schema, sha256, soundFormat }) => ({
+    byteSize,
+    schema,
+    sha256,
+    ...(soundFormat === undefined ? {} : { soundFormat }),
+  })),
+});
 
-const isTransport = (path: string) =>
-  path.startsWith("/.game-kit/archive-") || path.startsWith("/.game-kit/group-");
+const isTransport = (path: string) => path.startsWith("/.game-kit/group-");
 
 // Wire bytes against decoded archive bytes for the groups a device downloaded.
 function compressedTransfer(requests: readonly RequestRecord[], groups: BuildPointer["groups"]) {
@@ -113,22 +105,14 @@ function compressedTransfer(requests: readonly RequestRecord[], groups: BuildPoi
 
 async function verifyStoredTransport(page: Page, deployment: Deployment): Promise<void> {
   const pointer = devicePointer(deployment);
-  const { archive, groups, version } = pointer;
-  assert(archive ?? groups);
-  const bodies = groups?.map((group) => ({
+  const { groups, version } = pointer;
+  assert(groups);
+  const bodies = groups.map((group) => ({
     byteSize: group.byteSize,
-    path: buildArchivePartUrl(group, 0),
+    path: storedGroupPath(group),
     sha256: group.sha256,
     stamped: group.sha256,
-  })) ?? [
-    {
-      byteSize: archive!.byteSize,
-      path: BODY_PATH,
-      sha256: archive!.sha256,
-      stamped: archive!.sha256,
-    },
-  ];
-  const markerKind = groups === undefined ? "archive" : "group";
+  }));
   const stored = await page.evaluate(
     async ({ cacheName, hashHeader, marker, paths, recordsName }) => {
       if (!(await caches.has(cacheName))) {
@@ -139,7 +123,7 @@ async function verifyStoredTransport(page: Page, deployment: Deployment): Promis
         paths.map(async (path) => {
           const response = await cache.match(path);
           if (response === undefined) {
-            throw new Error(`Missing verified archive body at ${path}`);
+            throw new Error(`Missing verified group body at ${path}`);
           }
           const bytes = await response.arrayBuffer();
           const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -160,7 +144,7 @@ async function verifyStoredTransport(page: Page, deployment: Deployment): Promis
     {
       cacheName: buildCacheName(POLICY, version),
       hashHeader: BUILD_HASH_HEADER,
-      marker: `/.game-kit/${markerKind}-record-${encodeURIComponent(version)}.json`,
+      marker: `/.game-kit/group-record-${encodeURIComponent(version)}.json`,
       paths: bodies.map(({ path }) => path),
       recordsName: recordsCacheName(POLICY),
     },
@@ -183,19 +167,13 @@ async function stage(
 ): Promise<E2eState> {
   const { offline, page, requests, server } = context;
   const before = await playing(page, active);
-  const { archive, groups, version } = devicePointer(candidate);
-  assert(archive ?? groups);
+  const { groups, version } = devicePointer(candidate);
+  assert(groups);
   const activeGroups = new Set(devicePointer(active).groups?.map(({ sha256 }) => sha256));
-  const reused = groups?.filter(({ sha256 }) => activeGroups.has(sha256)) ?? [];
-  const parts =
-    groups === undefined
-      ? Array.from({ length: Math.ceil(archive!.byteSize / BUILD_ARCHIVE_PART_BYTES) }, (_, i) =>
-          buildArchivePartUrl(archive!, i),
-        )
-      : groups.filter(({ sha256 }) => !activeGroups.has(sha256)).map(buildGroupUrl);
-  if (groups !== undefined && active.pointer.groups !== undefined) {
-    assert(reused.length > 0 && parts.length > 0, "Fixture must reuse and change groups");
-  }
+  const reused = groups.filter(({ sha256 }) => activeGroups.has(sha256));
+  const downloaded = groups.filter(({ sha256 }) => !activeGroups.has(sha256));
+  const parts = downloaded.map(buildGroupUrl);
+  assert(reused.length > 0 && parts.length > 0, "Fixture must reuse and change groups");
   assert(
     candidate.manifest.files.some((file) =>
       active.manifest.files.some(({ sha256, url }) => url === file.url && sha256 === file.sha256),
@@ -208,35 +186,9 @@ async function stage(
     server.origin + ROUTER_PATH,
     { timeout: WAIT },
   );
-  const answersProbe = await page.evaluate(
-    ({ probe, router }) =>
-      new Promise<boolean>((resolve) => {
-        const controller = navigator.serviceWorker.controller;
-        if (controller?.scriptURL !== router || controller.state !== "activated") {
-          resolve(false);
-          return;
-        }
-        const { port1, port2 } = new MessageChannel();
-        const finish = (ok: boolean) => {
-          clearTimeout(timer);
-          port1.close();
-          resolve(ok);
-        };
-        const timer = setTimeout(() => finish(false), 5000);
-        port1.onmessage = (event) => {
-          finish(event.data === probe && navigator.serviceWorker.controller === controller);
-        };
-        controller.postMessage(probe, [port2]);
-      }),
-    {
-      probe: groups === undefined ? ARCHIVE_ROUTER_PROBE : GROUP_ROUTER_PROBE,
-      router: server.origin + ROUTER_PATH,
-    },
-  );
-  assert(answersProbe, "Current controlling router must acknowledge the selected transport");
   const logStart = server.log.length;
   const requestsStart = requests.length;
-  const writesStart = await page.evaluate(() => window.wholeBuildCacheWrites.length);
+  const writesStart = await page.evaluate(() => window.groupedCacheWrites.length);
   server.deploy(candidate.directory);
   if (fromInstalledLaunch) {
     await page.reload();
@@ -290,30 +242,16 @@ async function stage(
   );
   const paths = [...requests.slice(requestsStart), ...network.map(({ path }) => path)];
   // Grouped staging reads the manifest to verify the stored groups.
-  assert.equal(
-    paths.includes(candidate.pointer.manifest),
-    groups !== undefined,
-    "Manifest request does not match the staging transport",
+  assert(paths.includes(candidate.pointer.manifest), "Grouped staging skipped the manifest");
+  const skipped = candidate.pointer.groups!.filter(
+    ({ sha256 }) => !groups.some((group) => group.sha256 === sha256),
   );
-  const skipped = (candidate.pointer.groups ?? []).filter(
-    ({ sha256 }) => !groups?.some((group) => group.sha256 === sha256),
-  );
-  // Neither transport of a skipped or reused group is requested.
-  const transports = (group: NonNullable<BuildPointer["groups"]>[number]) => [
-    buildGroupUrl(group),
-    buildArchivePartUrl(group, 0),
-  ];
+  // The transport of a skipped or reused group is never requested.
   for (const group of skipped) {
-    assert(!transports(group).some((url) => paths.includes(url)), "Other format group requested");
+    assert(!paths.includes(buildGroupUrl(group)), "Other format group requested");
   }
   for (const group of reused) {
-    assert(!transports(group).some((url) => paths.includes(url)), "Unchanged group requested");
-  }
-  if (groups !== undefined) {
-    assert(
-      partRequests.every(({ path }) => path.startsWith("/.game-kit/group-")),
-      "Grouped staging requested a decoded archive",
-    );
+    assert(!paths.includes(buildGroupUrl(group)), "Unchanged group requested");
   }
   assert.deepEqual(
     (fromInstalledLaunch ? network.map(({ path }) => path) : paths).filter((path) =>
@@ -323,7 +261,7 @@ async function stage(
     "Per-file request while staging",
   );
   const writes = await page.evaluate(
-    (start) => window.wholeBuildCacheWrites.slice(start),
+    (start) => window.groupedCacheWrites.slice(start),
     writesStart,
   );
   assert.deepEqual(
@@ -332,11 +270,9 @@ async function stage(
     "Per-file copy while staging",
   );
   assert.equal(await pinnedVariant(page), active.variant);
-  const downloaded = groups?.filter(({ sha256 }) => !activeGroups.has(sha256));
-  const wire = downloaded === undefined ? "" : `, ${compressedTransfer(partRequests, downloaded)}`;
   console.log(
-    `PASS ${active.variant} → ${candidate.variant} staged once via ${parts.length} archive part(s), ` +
-      `${reused.length} group(s) reused${wire}`,
+    `PASS ${active.variant} → ${candidate.variant} staged once via ${parts.length} group(s), ` +
+      `${reused.length} reused, ${compressedTransfer(partRequests, downloaded)}`,
   );
   return offered;
 }
@@ -367,7 +303,7 @@ async function offlineFiles(
     async (urls) =>
       Promise.all(
         urls.map(async (url) => {
-          // The archive router handles reload mode, which bypasses the browser HTTP cache.
+          // The router handles reload mode, which bypasses the browser HTTP cache.
           const response = await fetch(url, { cache: "reload" });
           const body = await response.arrayBuffer();
           const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
@@ -425,43 +361,34 @@ async function unsupportedLaunch(
   }
 }
 
-export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): Promise<number> {
-  const outRoot = join(process.env.TMPDIR ?? "/scratch", `e2e-${mode}`);
+export async function runGroupedAcceptance(): Promise<number> {
+  const outRoot = join(process.env.TMPDIR ?? "/scratch", "e2e-grouped");
   mkdirSync(outRoot, { recursive: true });
-  const build = {
-    legacyVerifiedJson: true as const,
-    outRoot,
-    size: { fileBytes: 2000, files: 40 },
-  };
   const archiveOnly = (url: string) => /^\/(?:assets\/[fs]\/|data\/)/.test(url);
   // Sound bodies and URLs stay fixed while the page, code and data change between deployments.
-  const transport: Partial<Parameters<typeof buildDeployment>[0]> =
-    mode === "grouped"
-      ? {
-          // Compressible assets show the group transport's compression.
-          compressible: true as const,
-          groupedFirstInstall: { archiveOnly: (_classification, url) => archiveOnly(url) },
-          updateGroup: (_classification, url) => (url.startsWith("/assets/s/") ? "audio" : "game"),
-        }
-      : { legacyArchive: true as const };
-  const baseline = await buildDeployment(
-    mode === "grouped" ? { ...build, ...transport } : build,
-    "a",
-  );
-  const accepted = await buildDeployment({ ...build, ...transport }, "b");
-  const canceled = await buildDeployment({ ...build, ...transport }, "c");
-  assert.equal(baseline.pointer.archive, undefined);
-  assert.equal(baseline.pointer.groupedFirstInstall, mode === "grouped" ? true : undefined);
-  if (mode === "grouped") {
-    for (const { directory, manifest } of [baseline, accepted, canceled]) {
-      const hidden = manifest.files.filter(({ url }) => archiveOnly(url));
-      assert(hidden.length > 0);
-      assert(hidden.every(({ url }) => !existsSync(join(directory, url))));
-    }
+  const build = {
+    // Compressible assets show the group transport's compression.
+    compressible: true as const,
+    groupedFirstInstall: {
+      archiveOnly: (_classification: unknown, url: string) => archiveOnly(url),
+    },
+    outRoot,
+    size: { fileBytes: 2000, files: 40 },
+    updateGroup: (_classification: unknown, url: string) =>
+      url.startsWith("/assets/s/") ? "audio" : "game",
+  };
+  const baseline = await buildDeployment(build, "a");
+  const accepted = await buildDeployment(build, "b");
+  const canceled = await buildDeployment(build, "c");
+  assert.equal(baseline.pointer.groupedFirstInstall, true);
+  for (const { directory, manifest } of [baseline, accepted, canceled]) {
+    const hidden = manifest.files.filter(({ url }) => archiveOnly(url));
+    assert(hidden.length > 0);
+    assert(hidden.every(({ url }) => !existsSync(join(directory, url))));
   }
 
   const browser = await chromium.launch({
-    args: mode === "grouped" ? [`--remote-debugging-port=${CDP_PORT}`] : [],
+    args: [`--remote-debugging-port=${CDP_PORT}`],
     channel: "chromium",
     headless: true,
   });
@@ -471,10 +398,10 @@ export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): 
       const context = await browser.newContext();
       await context.addInitScript(() => {
         const put = Cache.prototype.put;
-        window.wholeBuildCacheWrites = [];
+        window.groupedCacheWrites = [];
         Cache.prototype.put = function (request, response) {
           const url = request instanceof Request ? request.url : request;
-          window.wholeBuildCacheWrites.push(new URL(url, location.origin).pathname);
+          window.groupedCacheWrites.push(new URL(url, location.origin).pathname);
           return put.call(this, request, response);
         };
       });
@@ -492,11 +419,9 @@ export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): 
       };
       const url = `${server.origin}/play/`;
       server.deploy(baseline.directory);
-      if (mode === "grouped") {
-        await unsupportedLaunch(browser, server, "caches");
-        await unsupportedLaunch(browser, server, "serviceWorker");
-        console.log("PASS missing browser capabilities show an actionless error before install");
-      }
+      await unsupportedLaunch(browser, server, "caches");
+      await unsupportedLaunch(browser, server, "serviceWorker");
+      console.log("PASS missing browser capabilities show an actionless error before install");
       const firstInstallStart = server.log.length;
       await page.goto(url);
       await playing(page, baseline);
@@ -504,69 +429,57 @@ export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): 
         active: baseline.pointer.version,
         staged: undefined,
       });
-      const legacyKeys = await page.evaluate(
+      const keys = await page.evaluate(
         async (name) =>
           (await (await caches.open(name)).keys()).map((entry) => new URL(entry.url).pathname),
         buildCacheName(POLICY, baseline.pointer.version),
       );
-      if (mode === "grouped") {
-        await verifyStoredTransport(page, baseline);
-        const partRequests = server.log
-          .slice(firstInstallStart)
-          .filter(({ path }) => isTransport(path));
-        const deviceGroups = devicePointer(baseline).groups!;
-        assert(
-          deviceGroups.length < baseline.pointer.groups!.length,
-          "Fixture must skip another sound format's group",
-        );
-        assert.deepEqual(
-          partRequests.map(({ path }) => path),
-          deviceGroups.map(buildGroupUrl),
-        );
-        assert(partRequests.every(({ status }) => status === 200));
-        console.log(
-          `PASS first install sends compressed groups: ${compressedTransfer(partRequests, deviceGroups)}`,
-        );
-        assert(!server.log.some(({ path }) => archiveOnly(path)));
-        assert(!legacyKeys.some(archiveOnly));
-      } else {
-        assert(legacyKeys.includes("/play/") && legacyKeys.some((path) => path.endsWith(".ogg")));
-      }
-      assert(!legacyKeys.includes(BODY_PATH));
+      await verifyStoredTransport(page, baseline);
+      const partRequests = server.log
+        .slice(firstInstallStart)
+        .filter(({ path }) => isTransport(path));
+      const deviceGroups = devicePointer(baseline).groups!;
+      assert(
+        deviceGroups.length < baseline.pointer.groups!.length,
+        "Fixture must skip another sound format's group",
+      );
+      assert.deepEqual(
+        partRequests.map(({ path }) => path),
+        deviceGroups.map(buildGroupUrl),
+      );
+      assert(partRequests.every(({ status }) => status === 200));
+      console.log(
+        `PASS first install sends compressed groups: ${compressedTransfer(partRequests, deviceGroups)}`,
+      );
+      assert(!server.log.some(({ path }) => archiveOnly(path)));
+      assert(!keys.some(archiveOnly));
       await offline(true);
       const firstOffline = await page.reload();
       await playing(page, baseline);
-      if (mode === "grouped") {
-        assert(firstOffline);
-        await offlineFiles(page, firstOffline, baseline);
-        console.log("PASS cold install and offline reload use prebuilt archive-only members");
-      }
+      assert(firstOffline);
+      await offlineFiles(page, firstOffline, baseline);
+      console.log("PASS cold install and offline reload use prebuilt archive-only members");
 
       const lane = { offline, page, requests, server };
-      if (mode === "grouped") {
-        // Let the current offline document discover the unchanged deployment before measuring
-        // an installed launch in a fresh document of this same profile.
-        const samePointer = page.waitForResponse(
-          (response) => new URL(response.url()).pathname === BUILD_POINTER_URL,
-        );
-        await offline(false);
-        await samePointer;
-      }
+      // Let the current offline document discover the unchanged deployment before measuring
+      // an installed launch in a fresh document of this same profile.
+      const samePointer = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === BUILD_POINTER_URL,
+      );
+      await offline(false);
+      await samePointer;
       // Grouped timing uses the same slow mobile profile as the default fixture runner.
-      const network =
-        mode === "grouped"
-          ? await connectBrowserNetwork(
-              { cpuSlowdown: 4, port: CDP_PORT },
-              {
-                downloadThroughput: 200_000,
-                latency: 300,
-                offline: false,
-                uploadThroughput: 100_000,
-              },
-            )
-          : undefined;
-      const offered = await stage(lane, baseline, accepted, mode === "grouped").finally(() => {
-        network?.close();
+      const network = await connectBrowserNetwork(
+        { cpuSlowdown: 4, port: CDP_PORT },
+        {
+          downloadThroughput: 200_000,
+          latency: 300,
+          offline: false,
+          uploadThroughput: 100_000,
+        },
+      );
+      const offered = await stage(lane, baseline, accepted, true).finally(() => {
+        network.close();
       });
       assert.equal(offered.lastSave, undefined);
       await offline(true);
@@ -586,23 +499,21 @@ export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): 
         active: accepted.pointer.version,
         staged: undefined,
       });
-      if (mode === "grouped") {
-        const resumed = switched.updateProgress;
-        assert.deepEqual(resumed[0], { phase: "booting", version: accepted.pointer.version });
-        assert.deepEqual(resumed.at(-1), { phase: "applied", version: accepted.pointer.version });
-        assert(
-          resumed.every(
-            (report) => "version" in report && report.version === accepted.pointer.version,
-          ),
-        );
-        const appliedAt = switched.lastSave.appliedAt;
-        assert(appliedAt && switched.appliedAt && switched.playingAt);
-        const ms = (at: number) => `${(at - appliedAt).toFixed(1)} ms`;
-        console.log(
-          `Apply to navigation ${ms(switched.timeOrigin)}, boot ready ${ms(switched.appliedAt)}, ` +
-            `playing ${ms(switched.playingAt)}`,
-        );
-      }
+      const resumed = switched.updateProgress;
+      assert.deepEqual(resumed[0], { phase: "booting", version: accepted.pointer.version });
+      assert.deepEqual(resumed.at(-1), { phase: "applied", version: accepted.pointer.version });
+      assert(
+        resumed.every(
+          (report) => "version" in report && report.version === accepted.pointer.version,
+        ),
+      );
+      const appliedAt = switched.lastSave.appliedAt;
+      assert(appliedAt && switched.appliedAt && switched.playingAt);
+      const ms = (at: number) => `${(at - appliedAt).toFixed(1)} ms`;
+      console.log(
+        `Apply to navigation ${ms(switched.timeOrigin)}, boot ready ${ms(switched.appliedAt)}, ` +
+          `playing ${ms(switched.playingAt)}`,
+      );
       await offlineFiles(page, updatedPage, accepted);
 
       const again = await stage(lane, accepted, canceled);
@@ -618,8 +529,8 @@ export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): 
       });
       await offline(true);
       // Keep the previous grouped document open while an unpinned navigation promotes the stage.
-      const coldPage = mode === "grouped" ? await context.newPage() : page;
-      const cold = mode === "grouped" ? await coldPage.goto(url) : await coldPage.reload();
+      const coldPage = await context.newPage();
+      const cold = await coldPage.goto(url);
       assert(cold);
       const promoted = await playing(coldPage, canceled);
       assert(promoted.timeOrigin > dismissed.timeOrigin);
@@ -630,11 +541,9 @@ export async function runWholeBuildAcceptance(mode: "grouped" | "whole-build"): 
         staged: undefined,
       });
       await offlineFiles(coldPage, cold, canceled);
-      if (coldPage !== page) {
-        assert.equal((await playing(page, accepted)).timeOrigin, dismissed.timeOrigin);
-        assert.equal(await pinnedVariant(page), accepted.variant);
-        console.log("PASS the older grouped document still serves its pinned data offline");
-      }
+      assert.equal((await playing(page, accepted)).timeOrigin, dismissed.timeOrigin);
+      assert.equal(await pinnedVariant(page), accepted.variant);
+      console.log("PASS the older grouped document still serves its pinned data offline");
       console.log(
         "PASS dismiss retains the running build and the next offline launch promotes the stage",
       );

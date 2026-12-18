@@ -29,7 +29,7 @@ import {
 } from "../../index.ts";
 
 const PIN_PREFIX = pinRecordPath("");
-const BUILD_RECORD_PATH = /^\/\.game-kit\/(?:manifest|archive-record|group-record)-([^/]+)\.json$/;
+const BUILD_RECORD_PATH = /^\/\.game-kit\/(?:manifest|group-record)-([^/]+)\.json$/;
 
 // How many entries a metadata scan reads at once.
 const SCAN_CONCURRENCY = 32;

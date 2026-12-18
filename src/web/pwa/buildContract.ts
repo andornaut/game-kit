@@ -2,7 +2,6 @@
 // launch module (docs/design/install-and-update.md). Each side implements its part in its own module.
 import { BUILD_FILES_PREFIX } from "./buildFilesPrefix.ts";
 import type { CachePolicy } from "./cachePolicy.ts";
-import type { VerifiedJsonBody } from "./verifiedJsonBody.ts";
 
 // The no-store pointer the page fetches at launch and resume to discover the deployed build.
 export const BUILD_POINTER_URL = `${BUILD_FILES_PREFIX}build.json` as const;
@@ -17,8 +16,8 @@ export function buildManifestUrl(version: string): string {
   return `${BUILD_FILES_PREFIX}manifest-${encodeURIComponent(version)}.json`;
 }
 
-// Transport parts are byte ranges of one archive. The checksum covers their concatenation.
-// Keep emitted static assets below the 25 MiB deployment limit.
+// The cap on a group's decoded archive and on its transport, below the 25 MiB deployment limit.
+// Keep emitted static assets below that limit as well.
 export const BUILD_ARCHIVE_PART_BYTES = 24 * 1024 * 1024;
 
 export const MAX_UPDATE_UNITS = 100;
@@ -32,38 +31,25 @@ export interface BuildArchiveReference {
   readonly sha256: string;
 }
 
-export function buildArchivePartUrl(archive: BuildArchiveReference, index: number): string {
-  if (
-    !Number.isSafeInteger(index) ||
-    index < 0 ||
-    index >= Math.ceil(archive.byteSize / BUILD_ARCHIVE_PART_BYTES)
-  ) {
-    throw new RangeError("Invalid build archive part index");
-  }
-  return `${BUILD_FILES_PREFIX}archive-${archive.sha256}-${index}.bin`;
-}
-
 // One update group. byteSize and sha256 describe the decoded archive, which names the group and is
 // what devices store and reuse. A group with soundFormat holds only sound alternatives in that
-// format, so a device that plays another format skips it (buildRecords' installedPointer). With
-// encoding, the transport at buildGroupUrl is the archive in one deterministic gzip member of
-// exactly encodedByteSize bytes. Without it, the transport is the decoded archive itself.
+// format, so a device that plays another format skips it (buildRecords' installedPointer). The
+// transport at buildGroupUrl is the archive in one deterministic gzip member of exactly
+// encodedByteSize bytes.
 export interface BuildGroupReference extends BuildArchiveReference {
   readonly soundFormat?: string;
-  readonly encoding?: "gzip";
-  readonly encodedByteSize?: number;
+  readonly encoding: "gzip";
+  readonly encodedByteSize: number;
 }
 
 // The URL a group's transport is served at.
 export function buildGroupUrl(group: BuildGroupReference): string {
-  return group.encoding === "gzip"
-    ? `${BUILD_FILES_PREFIX}group-${group.sha256}.bin`
-    : buildArchivePartUrl(group, 0);
+  return `${BUILD_FILES_PREFIX}group-${group.sha256}.bin`;
 }
 
 // The bytes a group's transport sends, which progress counts.
 export function buildGroupTransferBytes(group: BuildGroupReference): number {
-  return group.encoding === "gzip" ? group.encodedByteSize! : group.byteSize;
+  return group.encodedByteSize;
 }
 
 export interface BuildPointer {
@@ -72,7 +58,6 @@ export interface BuildPointer {
   readonly buildId: string;
   // buildManifestUrl(version).
   readonly manifest: string;
-  readonly archive?: BuildArchiveReference;
   readonly groups?: readonly BuildGroupReference[];
   // Install from groups even on a fresh browser. Some member URLs may only exist in the router.
   readonly groupedFirstInstall?: true;
@@ -111,7 +96,6 @@ export interface BuildManifest {
   // Files the game reads while booting, after install, counted into the one progress total.
   readonly boot: readonly string[];
   readonly packs?: readonly BuildPack[];
-  readonly verifiedJsonBodies?: readonly VerifiedJsonBody[];
 }
 
 // The manifest the page saves for a build it installs on this device (buildRecords'

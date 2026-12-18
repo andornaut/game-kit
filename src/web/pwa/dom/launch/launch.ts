@@ -13,7 +13,6 @@ import type { ForegroundInput } from "../../../ui/dom/foregroundInput.ts";
 import {
   bootBytesOf,
   BUILD_POINTER_URL,
-  type BuildArchiveReference,
   type BuildGroupReference,
   type BuildManifest,
   type BuildPointer,
@@ -46,15 +45,9 @@ import {
   type UpdateState,
 } from "../../index.ts";
 import { browserLaunchLocation } from "../backReloadTail.ts";
-import {
-  BUILD_GROUP_REPAIR_ROUTER_PROBE,
-  BUILD_GROUP_ROUTER_PROBE,
-  supportsBuildArchive,
-} from "../routing/buildArchiveRouter.ts";
-import { type BuildArchiveStore, createBuildArchiveStore } from "../storage/buildArchiveStore.ts";
 import { type BuildGroupStore, createBuildGroupStore } from "../storage/buildGroupStore.ts";
 import { type BuildStore, createBuildStore, withBuildStateLock } from "../storage/buildStore.ts";
-import { downloadBuildArchive, downloadBuildGroup } from "../transfer/buildArchiveDownload.ts";
+import { downloadBuildGroup } from "../transfer/buildArchiveDownload.ts";
 import {
   BACKGROUND_INSTALL,
   FOREGROUND_INSTALL,
@@ -75,10 +68,7 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 // The service worker container, as far as launch uses it.
 export interface LaunchContainer extends EventTarget {
-  readonly controller: {
-    readonly scriptURL: string;
-    postMessage?(message: string, transfer: MessagePort[]): void;
-  } | null;
+  readonly controller: { readonly scriptURL: string } | null;
   register(url: string, options: { scope: string; updateViaCache: "none" }): Promise<unknown>;
 }
 
@@ -110,7 +100,6 @@ export interface LaunchPage {
 }
 
 export interface LaunchContext {
-  readonly archiveStore?: BuildArchiveStore;
   readonly groupStore?: BuildGroupStore;
   readonly installBuild: typeof installBuild;
   readonly page: LaunchPage;
@@ -307,9 +296,8 @@ function contextForBrowser(
   };
   const origin = window.location.origin;
   const store = createBuildStore({ caches, origin }, policy);
-  const archiveStore = createBuildArchiveStore({ caches, origin, policy });
   const groupStore = createBuildGroupStore({ caches, origin, policy });
-  return { archiveStore, groupStore, installBuild, page, policy, store };
+  return { groupStore, installBuild, page, policy, store };
 }
 
 type BrowserFailurePresentation = LoadingFailurePresentation<number | "content">;
@@ -592,7 +580,6 @@ export function createLaunch(
     clearTimeout: (handle: unknown) => page.timers.clearTimeout(handle),
     fetch: page.fetch,
     now: () => page.timers.now(),
-    origin: new URL(page.location.href).origin,
     policy,
     setTimeout: (handler: () => void, ms: number) => page.timers.setTimeout(handler, ms),
     storage: page.storage.manager,
@@ -819,35 +806,10 @@ export function createLaunch(
 
   let switching: Promise<void> | undefined;
 
-  const archiveRouterReady = async (probe?: string) => {
-    const controller = page.container.controller;
-    if (
-      controller?.scriptURL !== routerUrl ||
-      controller.postMessage === undefined ||
-      typeof MessageChannel === "undefined"
-    ) {
-      return false;
-    }
-    const ready = await supportsBuildArchive(
-      {
-        clearTimeout: (handle) => page.timers.clearTimeout(handle),
-        probe,
-        setTimeout: (callback, ms) => page.timers.setTimeout(callback, ms),
-        signal: aborts.signal,
-        timeoutMs: CONTROL_WAIT_MS,
-      },
-      { postMessage: (message, transfer) => controller.postMessage!(message, transfer) },
-    );
-    return ready && page.container.controller === controller;
-  };
-
   const completeBuild = async (version: string): Promise<boolean> => {
     const grouped = await context.groupStore?.read(version);
     if (grouped !== undefined && grouped.kind !== "unknown") {
-      return grouped.kind === "ready" && (await archiveRouterReady(BUILD_GROUP_ROUTER_PROBE));
-    }
-    if ((await context.archiveStore?.complete(version)) === true && (await archiveRouterReady())) {
-      return true;
+      return grouped.kind === "ready" && controlledByRouter();
     }
     const manifest = await store.readManifest(version);
     return manifest !== undefined && (await store.complete(manifest));
@@ -952,9 +914,8 @@ export function createLaunch(
   ): Promise<void> => {
     const published = await withBuildStateLock(policy, async () => {
       if (
-        (pointer?.archive !== undefined &&
-          !(await context.archiveStore?.complete(version, pointer))) ||
-        (pointer?.groups !== undefined && !(await context.groupStore?.complete(version, pointer)))
+        pointer?.groups !== undefined &&
+        !(await context.groupStore?.complete(version, pointer))
       ) {
         return false;
       }
@@ -981,27 +942,27 @@ export function createLaunch(
     }
   };
 
-  let resumeArchiveTransfer: (() => void) | undefined;
-  const waitForArchiveTransfer = (signal: AbortSignal): Promise<void> => {
+  let resumeGroupTransfer: (() => void) | undefined;
+  const waitForGroupTransfer = (signal: AbortSignal): Promise<void> => {
     if (visible || signal.aborted) {
       return Promise.resolve();
     }
     return new Promise((resolve) => {
       const resume = () => {
         signal.removeEventListener("abort", resume);
-        resumeArchiveTransfer = undefined;
+        resumeGroupTransfer = undefined;
         resolve();
       };
-      resumeArchiveTransfer = resume;
+      resumeGroupTransfer = resume;
       signal.addEventListener("abort", resume, { once: true });
     });
   };
 
-  const archiveDownload = (
+  const groupDownload = (
     onBytes: (received: number, total: number) => void,
     foregroundFetch?: FetchLike,
   ) => ({
-    ...(foregroundFetch === undefined ? { beforePart: waitForArchiveTransfer } : {}),
+    ...(foregroundFetch === undefined ? { beforeTransfer: waitForGroupTransfer } : {}),
     clearTimeout: installContext.clearTimeout,
     fetch: foregroundFetch ?? installContext.fetch,
     inactivityMs: FOREGROUND_INSTALL.inactivityMs,
@@ -1010,56 +971,18 @@ export function createLaunch(
     setTimeout: installContext.setTimeout,
     signal: aborts.signal,
   });
-  const downloadArchive = (
-    archive: BuildArchiveReference,
-    onBytes: (received: number, total: number) => void,
-  ) => downloadBuildArchive(archiveDownload(onBytes), archive);
   // Downloads a group's transport and returns its verified decoded archive.
   const downloadGroup = (
     group: BuildGroupReference,
     onBytes: (received: number, total: number) => void,
     foregroundFetch?: FetchLike,
-  ) => downloadBuildGroup(archiveDownload(onBytes, foregroundFetch), group);
-
-  const stageArchive = async (
-    pointer: BuildPointer,
-    state: BuildState,
-    revalidatePointer: boolean,
-  ): Promise<"complete" | "changed"> => {
-    const archiveStore = context.archiveStore;
-    const { archive, version } = pointer;
-    if (archiveStore === undefined || archive === undefined || !(await archiveRouterReady())) {
-      throw new LaunchError("verification", "The controlling worker cannot serve build archives");
-    }
-    const complete = await archiveStore.complete(version, pointer);
-    let body: Blob | undefined;
-    if (!complete) {
-      reportUpdate({ phase: "staging", value: 0, version });
-      body = await downloadArchive(archive, (received, total) => {
-        reportUpdate({ phase: "staging", value: received / total, version });
-        reportTransfer(version, received, total);
-      });
-    }
-    reportUpdateProgress({ phase: "verifying", version });
-    // A content-addressed transfer can finish even after a later release deploys.
-    if (!complete || revalidatePointer) {
-      const deployed = await readPointer();
-      if (deployed.version !== version || deployed.archive?.sha256 !== archive.sha256) {
-        return "changed";
-      }
-    }
-    if (body !== undefined) {
-      await archiveStore.put(pointer, body, aborts.signal);
-    }
-    await publishStaged(state, version, pointer);
-    return "complete";
-  };
+  ) => downloadBuildGroup(groupDownload(onBytes, foregroundFetch), group);
 
   // Grouped builds (launchGroups).
   const groups: LaunchGroupsContext = {
     downloadGroup,
     fetch: installContext.fetch,
-    groupRouterReady: () => archiveRouterReady(BUILD_GROUP_ROUTER_PROBE),
+    groupRouterReady: async () => controlledByRouter(),
     groupStore: context.groupStore,
     policy,
     readDeployedManifest,
@@ -1106,7 +1029,6 @@ export function createLaunch(
   };
   const groupedRepair: LaunchGroupsContext = {
     ...groups,
-    groupRouterReady: () => archiveRouterReady(BUILD_GROUP_REPAIR_ROUTER_PROBE),
     readDeployedManifest: (pointer) =>
       readRepairMetadata((signal) => readDeployedManifest(pointer, signal)),
     readPointer: () => readRepairMetadata(readPointer),
@@ -1192,12 +1114,8 @@ export function createLaunch(
       delete attempt.version;
       return stageDeployed(next, attempt);
     };
-    if (pointer.archive !== undefined || pointer.groups !== undefined) {
-      const result =
-        pointer.groups !== undefined
-          ? await stageGroups(groupedStaging, state, pointer, prefetched)
-          : await stageArchive(pointer, state, prefetched);
-      if (result === "changed") {
+    if (pointer.groups !== undefined) {
+      if ((await stageGroups(groupedStaging, state, pointer, prefetched)) === "changed") {
         await restart();
       }
       return;
@@ -1413,7 +1331,7 @@ export function createLaunch(
         cancelEarlyPointer();
         return;
       }
-      resumeArchiveTransfer?.();
+      resumeGroupTransfer?.();
       if (required || retryMs !== 0) {
         if (!check(false)) {
           armRetry();

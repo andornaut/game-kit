@@ -1,8 +1,7 @@
 // The pure decisions behind the router worker (dom/serviceWorker): which requests it answers,
 // the build a saved manifest describes, and which client pins a prune may delete.
 import { type BuildFile, pinRecordPath } from "./buildContract.ts";
-import { parseBuildManifest, verifiedJsonFamilies } from "./buildRecords.ts";
-import type { VerifiedJsonBody } from "./verifiedJsonBody.ts";
+import { parseBuildManifest } from "./buildRecords.ts";
 
 // The shortest time between pin prunes that navigations start. A pin this worker wrote within it
 // is never pruned, because a navigation's client is not listed until its document runs.
@@ -14,8 +13,6 @@ export interface RouterBuild {
   readonly version: string;
   // Each file by its logical URL.
   readonly files: ReadonlyMap<string, BuildFile>;
-  // The verified JSON family of each member URL.
-  readonly families: ReadonlyMap<string, VerifiedJsonBody>;
 }
 
 /** The build of a saved manifest, or undefined where it is missing, invalid or another version's. */
@@ -26,7 +23,6 @@ export function routerBuild(version: string, value: unknown): RouterBuild | unde
       return undefined;
     }
     return {
-      families: verifiedJsonFamilies(manifest),
       files: new Map(manifest.files.map((file) => [file.url, file])),
       version,
     };

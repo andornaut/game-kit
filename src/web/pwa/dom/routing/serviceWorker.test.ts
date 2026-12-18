@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { encodeBuildArchiveIndex } from "../../archive/buildArchive.ts";
 import {
   BUILD_HASH_HEADER,
-  buildArchivePartUrl,
   buildCacheName,
   type BuildGroupReference,
   type BuildManifest,
@@ -17,28 +16,20 @@ import {
 } from "../../buildContract.ts";
 import { installedManifest, installedPointer } from "../../buildRecords.ts";
 import { playHeadersUrl } from "../../playResponseHeaders.ts";
-import type { VerifiedJsonBody } from "../../verifiedJsonBody.ts";
 import {
   type GroupedInstallContext,
   type GroupedStagingContext,
   installGrouped,
   stageGroups,
 } from "../launch/launchGroups.ts";
-import { createBuildArchiveStore } from "../storage/buildArchiveStore.ts";
-import { createBuildGroupStore } from "../storage/buildGroupStore.ts";
+import { createBuildGroupStore, storedGroupPath } from "../storage/buildGroupStore.ts";
 import { createBuildStore } from "../storage/buildStore.ts";
-import {
-  BUILD_ARCHIVE_ROUTER_PROBE,
-  BUILD_GROUP_REPAIR_ROUTER_PROBE,
-  BUILD_GROUP_ROUTER_PROBE,
-} from "./buildArchiveRouter.ts";
 import { PIN_PRUNE_MS, runServiceWorker } from "./serviceWorker.ts";
 
 const ORIGIN = "https://game.test";
 const POLICY: BuildPolicy = { cacheNamePrefix: "game-", hashedAssetPrefix: "/assets/" };
 const RECORDS = recordsCacheName(POLICY);
 const ACTIVE = "/.game-kit/records/active";
-const ARCHIVE_BODY = "/.game-kit/records/archive-body";
 const STAGED = "/.game-kit/records/staged";
 const pinKey = (id: string) => `/.game-kit/records/pin/${encodeURIComponent(id)}`;
 
@@ -131,11 +122,7 @@ class FakeServer {
   }
 }
 
-const manifestOf = (
-  version: string,
-  files: Record<string, string>,
-  verifiedJsonBodies?: VerifiedJsonBody[],
-): BuildManifest => ({
+const manifestOf = (version: string, files: Record<string, string>): BuildManifest => ({
   boot: [],
   buildId: "a".repeat(40),
   files: Object.entries(files).map(([url, text]) => ({
@@ -146,7 +133,6 @@ const manifestOf = (
   schema: 1,
   sounds: {},
   version,
-  ...(verifiedJsonBodies === undefined ? {} : { verifiedJsonBodies }),
 });
 
 const record = (version: string) => new Response(JSON.stringify({ version }));
@@ -268,45 +254,6 @@ function startWorker(server: FakeServer, storage = new FakeCaches()) {
 const V1 = { "/app.js": "app v1", "/play/": "page v1", "/sound/hit.ogg": "hit" };
 const V2 = { "/app.js": "app v2", "/play/": "page v2", "/sound/hit.ogg": "hit" };
 
-const ARCHIVED_FILES = {
-  "/app.js": ["text/javascript; charset=utf-8", "app from archive"],
-  "/play/": ["text/html; charset=utf-8", "<p>Archive</p>"],
-  "/sound/hit.ogg": ["audio/ogg", "hit from archive"],
-  "/style.css": ["text/css; charset=utf-8", "body { color: black; }"],
-} as const;
-
-async function saveArchive(storage: FakeCaches, version: string, script?: string) {
-  const buildId = "a".repeat(40);
-  const files = Object.entries({
-    ...ARCHIVED_FILES,
-    "/app.js": [ARCHIVED_FILES["/app.js"][0], script ?? ARCHIVED_FILES["/app.js"][1]] as const,
-  });
-  const index = encodeBuildArchiveIndex({
-    buildId,
-    files: files.map(([url, [type, text]]) => [url, Buffer.byteLength(text), type]),
-    version,
-  });
-  const buffer = Buffer.concat([index, ...files.map(([, [, text]]) => Buffer.from(text))]);
-  await createBuildArchiveStore({
-    caches: storage as unknown as CacheStorage,
-    origin: ORIGIN,
-    policy: POLICY,
-  }).put(
-    {
-      archive: {
-        byteSize: buffer.byteLength,
-        schema: 1,
-        sha256: createHash("sha256").update(buffer).digest("hex"),
-      },
-      buildId,
-      manifest: buildManifestUrl(version),
-      schema: 1,
-      version,
-    },
-    new Blob([buffer]),
-  );
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -335,6 +282,8 @@ function groupMembers(
     blob: new Blob([bytes]),
     reference: {
       byteSize: bytes.byteLength,
+      encodedByteSize: bytes.byteLength,
+      encoding: "gzip" as const,
       schema: 1 as const,
       sha256: createHash("sha256").update(bytes).digest("hex"),
     },
@@ -353,6 +302,35 @@ function groupedBuild(version: string, ...groups: ReturnType<typeof groupOf>[]):
 
 const groupRecord = (version: string) => `/.game-kit/group-record-${version}.json`;
 
+// The pointer as the group store records it: each group by its decoded identity.
+const recorded = (pointer: BuildPointer) => ({
+  ...pointer,
+  groups: pointer.groups!.map((group) => ({
+    byteSize: group.byteSize,
+    schema: group.schema,
+    sha256: group.sha256,
+    ...(group.soundFormat === undefined ? {} : { soundFormat: group.soundFormat }),
+  })),
+});
+
+async function sealGroups(
+  worker: ReturnType<typeof startWorker>,
+  version: string,
+  ...groups: ReturnType<typeof groupOf>[]
+) {
+  const store = createBuildGroupStore({
+    caches: worker.storage as unknown as CacheStorage,
+    origin: ORIGIN,
+    policy: POLICY,
+  });
+  const pointer = groupedBuild(version, ...groups);
+  for (const group of groups) {
+    // eslint-disable-next-line no-await-in-loop
+    await store.put(pointer, group.reference, group.blob);
+  }
+  await store.seal(pointer);
+}
+
 describe("grouped Play response policy", () => {
   const MIME = "text/html; charset=utf-8";
   const JSON_TYPE_NAME = "application/json";
@@ -365,28 +343,13 @@ describe("grouped Play response policy", () => {
     ]);
   }
 
-  async function seal(
-    worker: ReturnType<typeof startWorker>,
-    version: string,
-    group: ReturnType<typeof groupOf>,
-  ) {
-    const store = createBuildGroupStore({
-      caches: worker.storage as unknown as CacheStorage,
-      origin: ORIGIN,
-      policy: POLICY,
-    });
-    const pointer = groupedBuild(version, group);
-    await store.put(pointer, group.reference, group.blob);
-    await store.seal(pointer);
-  }
-
   it("serves a canonical alternate Play path online and offline with the pinned policy", async () => {
     const server = new FakeServer({ "/game": "unmatched path" });
     const worker = startWorker(server);
     const a = "script-src 'self'";
     const b = "script-src 'none'";
-    await seal(worker, "v1", documentGroup("/game/", "<p>A</p>", a));
-    await seal(worker, "v2", documentGroup("/game/", "<p>B</p>", b));
+    await sealGroups(worker, "v1", documentGroup("/game/", "<p>A</p>", a));
+    await sealGroups(worker, "v2", documentGroup("/game/", "<p>B</p>", b));
     await worker.setRecord(ACTIVE, "v1");
     const digest = vi.spyOn(crypto.subtle, "digest");
     const expectPage = async (response: Response, csp: string, text: string) => {
@@ -417,7 +380,7 @@ describe("grouped Play response policy", () => {
     const server = new FakeServer({});
     server.offline = true;
     const worker = startWorker(server);
-    await seal(worker, "v1", groupOf("/play/", MIME, "<p>legacy</p>"));
+    await sealGroups(worker, "v1", groupOf("/play/", MIME, "<p>legacy</p>"));
     await worker.setRecord(ACTIVE, "v1");
     const digest = vi.spyOn(crypto.subtle, "digest");
     const response = (await worker.navigate("/play/index.html"))!;
@@ -432,10 +395,10 @@ describe("grouped Play response policy", () => {
   it("rejects a removed policy member even with a valid-looking cached size and digest header", async () => {
     const worker = startWorker(new FakeServer(V1));
     const protectedGroup = documentGroup("/play/", "<p>protected</p>", "script-src 'self'");
-    await seal(worker, "v1", protectedGroup);
+    await sealGroups(worker, "v1", protectedGroup);
     await worker.setRecord(ACTIVE, "v1");
     const cache = await worker.storage.open(buildCacheName(POLICY, "v1"));
-    const path = buildArchivePartUrl(protectedGroup.reference, 0);
+    const path = storedGroupPath(protectedGroup.reference);
     const stored = (await cache.match(path))!;
     const withoutPolicy = (padding: number) =>
       groupMembers([
@@ -455,8 +418,8 @@ describe("grouped Play response policy", () => {
 
   it("rejects mismatched document policy before promoting a staged group", async () => {
     const worker = startWorker(new FakeServer(V1));
-    await seal(worker, "v1", groupOf("/play/", MIME, "<p>legacy</p>"));
-    await seal(
+    await sealGroups(worker, "v1", groupOf("/play/", MIME, "<p>legacy</p>"));
+    await sealGroups(
       worker,
       "v2",
       documentGroup("/play/", "<p>wrong</p>", "script-src 'self'", sha256("elsewhere")),
@@ -497,7 +460,7 @@ describe("group storage and routing", () => {
     await store.seal(target);
     expect(await store.complete(target.version, target)).toBe(true);
     expect(await store.complete(target.version, { ...target, buildId: "other" })).toBe(false);
-    const key = buildArchivePartUrl(group.reference, 0);
+    const key = storedGroupPath(group.reference);
     const cached = await worker.storage.open(buildCacheName(POLICY, target.version));
     expect([...cached.entries.keys()]).toEqual([key]);
     const copied = await cached.match(key);
@@ -515,7 +478,7 @@ describe("group storage and routing", () => {
     expect(await store.reuse(target, group.reference)).toBe(true);
   });
 
-  it("keeps decoded identities, so groups staged from either transport match and are reused", async () => {
+  it("records decoded identities, so a group's transport does not affect matching or reuse", async () => {
     const worker = startWorker(new FakeServer({}));
     const store = createBuildGroupStore({
       caches: worker.storage as unknown as CacheStorage,
@@ -523,24 +486,19 @@ describe("group storage and routing", () => {
       policy: POLICY,
     });
     const group = groupOf("/app.js", "text/javascript", "kept");
-    const gzip = { ...group.reference, encodedByteSize: 20, encoding: "gzip" as const };
-    const compressed = (pointer: BuildPointer): BuildPointer => ({ ...pointer, groups: [gzip] });
-    // An earlier kit staged v1 from the decoded archive and wrote its marker without a transport.
-    const earlier = groupedBuild("v1", group);
-    await store.put(earlier, group.reference, group.blob);
-    await store.seal(earlier);
-    expect(await store.complete("v1", compressed(earlier))).toBe(true);
-    const next = compressed(groupedBuild("v2", group));
-    expect(await store.reuse(next, gzip)).toBe(true);
+    const moved = { ...group.reference, encodedByteSize: 20 };
+    const transported = (pointer: BuildPointer): BuildPointer => ({ ...pointer, groups: [moved] });
+    const first = groupedBuild("v1", group);
+    await store.put(first, group.reference, group.blob);
+    await store.seal(first);
+    expect(await store.complete("v1", transported(first))).toBe(true);
+    const marker = await (await worker.records()).match(groupRecord("v1"));
+    expect(await marker?.json()).toEqual(recorded(first));
+    const next = transported(groupedBuild("v2", group));
+    expect(await store.reuse(next, moved)).toBe(true);
     await store.seal(next);
-    expect(await store.complete("v2", next)).toBe(true);
     expect(await store.complete("v2", groupedBuild("v2", group))).toBe(true);
-    const marker = await (await worker.records()).match(groupRecord("v2"));
-    expect(await marker?.json()).toEqual(groupedBuild("v2", group));
-    const third = compressed(groupedBuild("v3", group));
-    await store.put(third, gzip, group.blob);
-    await store.seal(third);
-    expect((await store.read("v3")).kind).toBe("ready");
+    expect((await store.read("v2")).kind).toBe("ready");
   });
 
   it("refuses a group with the wrong identity and never seals missing or overlapping bodies", async () => {
@@ -585,7 +543,7 @@ describe("group storage and routing", () => {
     await store.put(installed, ogg.reference, ogg.blob);
     await store.seal(installed);
     const records = await worker.records();
-    expect(JSON.parse((await records.text(groupRecord("v1")))!)).toEqual(installed);
+    expect(JSON.parse((await records.text(groupRecord("v1")))!)).toEqual(recorded(installed));
     expect(await store.complete("v1", installed)).toBe(true);
     expect(await store.complete("v1", groupedBuild("v1", page, ogg))).toBe(false);
     await worker.setRecord(ACTIVE, "v1");
@@ -597,9 +555,9 @@ describe("group storage and routing", () => {
     );
   });
 
-  it("promotes groups, serves their typed bodies and keeps an older archive pin", async () => {
+  it("promotes groups, serves their typed bodies and keeps an older document's pin", async () => {
     const worker = startWorker(new FakeServer({ "/api/state": "network" }));
-    await saveArchive(worker.storage, "v1");
+    await worker.saveBuild(manifestOf("v1", V1), V1);
     await worker.setRecord(ACTIVE, "v1");
     const store = createBuildGroupStore({
       caches: worker.storage as unknown as CacheStorage,
@@ -613,7 +571,7 @@ describe("group storage and routing", () => {
     await store.put(pointer, script.reference, script.blob);
     await store.seal(pointer);
     await worker.setRecord(STAGED, "v2");
-    expect(await (await worker.get("/app.js", "old"))!.text()).toBe(ARCHIVED_FILES["/app.js"][1]);
+    expect(await (await worker.get("/app.js", "old"))!.text()).toBe(V1["/app.js"]);
     const response = (await worker.navigate("/play/index.html", "new"))!;
     expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(await response.text()).toBe("<p>grouped</p>");
@@ -621,7 +579,7 @@ describe("group storage and routing", () => {
     expect(await worker.readRecord(STAGED)).toBeUndefined();
     expect(await worker.readRecord(pinKey("new"))).toBe("v2");
     expect(await (await worker.get("/app.js", "new"))!.text()).toBe("grouped script");
-    expect(await (await worker.get("/app.js", "old"))!.text()).toBe(ARCHIVED_FILES["/app.js"][1]);
+    expect(await (await worker.get("/app.js", "old"))!.text()).toBe(V1["/app.js"]);
     expect(await (await worker.get("/api/state", "new"))!.text()).toBe("network");
     expect(worker.fetches).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ url: `${ORIGIN}/api/state` }),
@@ -642,7 +600,7 @@ describe("group storage and routing", () => {
     await store.put(pointer, page.reference, page.blob);
     await store.seal(pointer);
     const cache = await worker.storage.open(buildCacheName(POLICY, "v2"));
-    await cache.delete(buildArchivePartUrl(page.reference, 0));
+    await cache.delete(storedGroupPath(page.reference));
     expect(await store.complete("v2", pointer)).toBe(false);
     expect(await store.read("v2")).toEqual({ kind: "unavailable" });
     await worker.setRecord(ACTIVE, "v1");
@@ -672,7 +630,7 @@ describe("group storage after a sound format change", () => {
   const stored = async (worker: ReturnType<typeof startWorker>) =>
     [...(await worker.storage.open(buildCacheName(POLICY, "v1"))).entries.keys()].sort();
   const keys = (...groups: ReturnType<typeof groupOf>[]) =>
-    groups.map(({ reference }) => buildArchivePartUrl(reference, 0)).sort();
+    groups.map(({ reference }) => storedGroupPath(reference)).sort();
 
   // An earlier session sealed v1 for Ogg.
   async function sealedForOgg(worker: ReturnType<typeof startWorker>, cold = false) {
@@ -791,66 +749,11 @@ describe("group storage after a sound format change", () => {
   );
 });
 
-describe("archive routing", () => {
-  it("promotes an archive, serves its typed slices and keeps an old document pinned", async () => {
-    const server = new FakeServer({ "/api/state": "network state" });
-    const worker = startWorker(server);
-    await worker.saveBuild(manifestOf("v1", V1), V1);
-    await saveArchive(worker.storage, "v2");
-    await worker.setRecord(ACTIVE, "v1");
-    await worker.setRecord(STAGED, "v2");
-    expect(await (await worker.get("/app.js", "old"))!.text()).toBe(V1["/app.js"]);
-    const cache = await worker.storage.open(buildCacheName(POLICY, "v2"));
-    const read = vi.spyOn(cache, "match");
-    const digest = vi.spyOn(crypto.subtle, "digest");
+describe("group snapshots", () => {
+  const script = (version: string) =>
+    groupOf("/app.js", "text/javascript; charset=utf-8", `app for ${version}`);
 
-    const page = (await worker.navigate("/play/index.html", "new"))!;
-    expect(await worker.readRecord(ACTIVE)).toBe("v2");
-    expect(await worker.readRecord(STAGED)).toBeUndefined();
-    expect(await worker.readRecord(pinKey("new"))).toBe("v2");
-    await Promise.all(
-      Object.entries(ARCHIVED_FILES).map(async ([url, [type, text]]) => {
-        const response = url === "/play/" ? page : (await worker.get(url, "new"))!;
-        expect(response.status).toBe(200);
-        expect(response.headers.get("content-type")).toBe(type);
-        expect(response.headers.get("content-length")).toBe(String(Buffer.byteLength(text)));
-        expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-        expect(await response.text()).toBe(text);
-      }),
-    );
-    expect(await (await worker.get("/app.js", "old"))!.text()).toBe(V1["/app.js"]);
-    expect(await (await worker.get("/api/state", "new"))!.text()).toBe("network state");
-    expect(server.fetched).toEqual(["/api/state"]);
-    expect(read).toHaveBeenCalledOnce();
-    expect(digest).not.toHaveBeenCalled();
-  });
-
-  it("leaves an incomplete archive staged even with a complete same-version legacy cache", async () => {
-    const server = new FakeServer(V2);
-    const worker = startWorker(server);
-    await worker.saveBuild(manifestOf("v1", V1), V1);
-    await worker.saveBuild(manifestOf("v2", V2), V2);
-    await saveArchive(worker.storage, "v2");
-    const cache = await worker.storage.open(buildCacheName(POLICY, "v2"));
-    await cache.delete(ARCHIVE_BODY);
-    await worker.setRecord(ACTIVE, "v1");
-    await worker.setRecord(STAGED, "v2");
-    await worker.setRecord(pinKey("archive"), "v2");
-    await expect(worker.get("/app.js", "archive")).rejects.toThrow("Build archive unavailable");
-
-    expect(await (await worker.navigate("/play/", "new"))!.text()).toBe(V1["/play/"]);
-    expect(await worker.readRecord(ACTIVE)).toBe("v1");
-    expect(await worker.readRecord(STAGED)).toBe("v2");
-    await expect(worker.get("/app.js", "archive")).rejects.toThrow("Build archive unavailable");
-    await expect(worker.get("/api/state", "archive")).rejects.toThrow("Build archive unavailable");
-    expect(server.fetched).toEqual([]);
-    await saveArchive(worker.storage, "v2");
-    expect(await (await worker.get("/app.js", "archive"))!.text()).toBe(
-      ARCHIVED_FILES["/app.js"][1],
-    );
-  });
-
-  it("fails closed when reading a selected version's archive marker rejects", async () => {
+  it("fails closed when reading a selected version's group marker rejects", async () => {
     const server = new FakeServer(V2);
     const worker = startWorker(server);
     await worker.saveBuild(manifestOf("v1", V1), V1);
@@ -862,7 +765,7 @@ describe("archive routing", () => {
     expect(await worker.readRecord(pinKey("doc"))).toBeUndefined();
   });
 
-  it("does not look up archive markers for every file in a pinned legacy document", async () => {
+  it("does not look up group markers for every file in a pinned per-file document", async () => {
     const server = new FakeServer(V2);
     const worker = startWorker(server);
     await worker.saveBuild(manifestOf("v1", V1), V1);
@@ -875,15 +778,16 @@ describe("archive routing", () => {
     expect(server.fetched).toEqual([]);
   });
 
-  it("does not use a retained snapshot as evidence that a staged archive is complete", async () => {
+  it("does not use a retained snapshot as evidence that a staged build is complete", async () => {
     const worker = startWorker(new FakeServer(V2));
     await worker.saveBuild(manifestOf("v1", V1), V1);
-    await saveArchive(worker.storage, "v2");
-    await worker.setRecord(pinKey("archive"), "v2");
-    expect(await (await worker.get("/app.js", "archive"))!.text()).toBe(
-      ARCHIVED_FILES["/app.js"][1],
-    );
-    await (await worker.storage.open(buildCacheName(POLICY, "v2"))).delete(ARCHIVE_BODY);
+    const group = script("v2");
+    await sealGroups(worker, "v2", group);
+    await worker.setRecord(pinKey("pinned"), "v2");
+    expect(await (await worker.get("/app.js", "pinned"))!.text()).toBe("app for v2");
+    await (
+      await worker.storage.open(buildCacheName(POLICY, "v2"))
+    ).delete(storedGroupPath(group.reference));
     await worker.setRecord(ACTIVE, "v1");
     await worker.setRecord(STAGED, "v2");
 
@@ -892,11 +796,11 @@ describe("archive routing", () => {
     expect(await worker.readRecord(ACTIVE)).toBe("v1");
   });
 
-  it("evicts the least recently used archive snapshot without changing its client's pin", async () => {
+  it("evicts the least recently used snapshot without changing its client's pin", async () => {
     const worker = startWorker(new FakeServer(V1));
     await Promise.all(
       ["v1", "v2", "v3"].map(async (version) => {
-        await saveArchive(worker.storage, version, `app for ${version}`);
+        await sealGroups(worker, version, script(version));
         await worker.setRecord(pinKey(version), version);
       }),
     );
@@ -909,27 +813,13 @@ describe("archive routing", () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect(await worker.readRecord(pinKey("v1"))).toBe("v1");
   });
-
-  it.each([BUILD_ARCHIVE_ROUTER_PROBE, BUILD_GROUP_REPAIR_ROUTER_PROBE, BUILD_GROUP_ROUTER_PROBE])(
-    "echoes the exact capability token %s only to its transferred port",
-    (token) => {
-      const worker = startWorker(new FakeServer(V1));
-      const listen = worker.listeners.get("message")!;
-      const reply = vi.fn();
-      listen({ data: { token }, ports: [{ postMessage: reply }] });
-      listen({ data: token, ports: [] });
-      expect(reply).not.toHaveBeenCalled();
-      listen({ data: token, ports: [{ postMessage: reply }] });
-      expect(reply).toHaveBeenCalledExactlyOnceWith(token);
-    },
-  );
 });
 
 describe("runServiceWorker's lifecycle", () => {
   it("takes over at once on install and activate and downloads nothing", async () => {
     const server = new FakeServer(V1);
     const worker = startWorker(server);
-    expect([...worker.listeners.keys()]).toEqual(["install", "activate", "message", "fetch"]);
+    expect([...worker.listeners.keys()]).toEqual(["install", "activate", "fetch"]);
     await worker.lifecycle("install");
     expect(worker.skipWaiting).toHaveBeenCalledOnce();
     await worker.lifecycle("activate");
@@ -1366,141 +1256,5 @@ describe("evicted files", () => {
     cache.entries.set("/app.js", new Response("stale"));
     expect(await (await worker.get("/app.js", "doc"))!.text()).toBe("app v1");
     expect(server.fetched).toEqual(["/app.js"]);
-  });
-});
-
-describe("legacy caches", () => {
-  // CLEANUP (added 2026-11-18): remove once all three games deploy the router.
-  it("never reads, serves or deletes an earlier worker's caches and routing records", async () => {
-    const server = new FakeServer(V1);
-    const worker = startWorker(server);
-    const legacy = await worker.storage.open("game-0123456789abcdef");
-    await legacy.put("/play/", new Response("legacy page"));
-    const routing = await worker.storage.open("game-kit-routing:game-");
-    await routing.put("/.game-kit-routing/selection/game-0123456789abcdef", new Response("x"));
-    await worker.lifecycle("install");
-    await worker.lifecycle("activate");
-    expect(await (await worker.navigate("/play/", "doc"))!.text()).toBe("page v1");
-    expect(await (await worker.get("/play/", "legacy-doc"))!.text()).toBe("page v1");
-    expect(await legacy.text("/play/")).toBe("legacy page");
-    expect(routing.entries.size).toBe(1);
-    expect([...worker.storage.named.keys()]).toContain("game-0123456789abcdef");
-  });
-});
-
-describe("verified JSON", () => {
-  const BODY = '{"level":1}';
-  const DATA = { "/data/a.json": BODY, "/data/b.json": BODY, "/play/": "page" };
-  const family = (profile: boolean): VerifiedJsonBody => ({
-    byteSize: BODY.length,
-    sha256: sha256(BODY),
-    urls: ["/data/a.json", "/data/b.json"],
-    ...(profile ? { responseProfile: "fetch-json-data-v1" as const } : {}),
-  });
-  const start = async (
-    profile: boolean,
-    options?: Parameters<ReturnType<typeof startWorker>["saveBuild"]>[2],
-  ) => {
-    const server = new FakeServer(DATA);
-    const worker = startWorker(server);
-    await worker.saveBuild(manifestOf("v1", DATA, [family(profile)]), DATA, options);
-    await worker.setRecord(ACTIVE, "v1");
-    return { server, worker };
-  };
-
-  it("answers a guarded data request from the cache with the canonical JSON headers", async () => {
-    const { server, worker } = await start(true);
-    const response = (await worker.get("/data/b.json", "doc"))!;
-    expect(response.url).toBe("");
-    expect([...response.headers.keys()].sort()).toEqual(["content-type", "x-content-type-options"]);
-    expect(await response.text()).toBe(BODY);
-    expect(server.fetched).toEqual([]);
-  });
-
-  it("answers a profile URL's nondata request with its own original from the network", async () => {
-    const { server, worker } = await start(true);
-    server.headers.set("/data/a.json", { ...JSON_TYPE, "referrer-policy": "no-referrer" });
-    const script = new Request(`${ORIGIN}/data/a.json`);
-    Object.defineProperty(script, "destination", { value: "script" });
-    const response = (await worker.respondTo(script, "doc"))!;
-    expect(response.url).toBe(`${ORIGIN}/data/a.json`);
-    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-    const range = (await worker.get("/data/a.json", "doc", { headers: { range: "bytes=0-1" } }))!;
-    expect(range.url).toBe(`${ORIGIN}/data/a.json`);
-    expect(server.fetched).toEqual(["/data/a.json", "/data/a.json"]);
-  });
-
-  it("refuses a profile URL with a query before any fetch", async () => {
-    const { server, worker } = await start(true);
-    await expect(worker.get("/data/a.json?variant=1", "doc")).rejects.toThrow(
-      "exact canonical URL",
-    );
-    expect(server.fetched).toEqual([]);
-  });
-
-  it("refetches a stored entry whose headers change its body's meaning", async () => {
-    const { server, worker } = await start(true, {
-      headers: { "content-disposition": "attachment" },
-    });
-    expect(await (await worker.get("/data/a.json", "doc"))!.text()).toBe(BODY);
-    expect(server.fetched).toEqual(["/data/a.json"]);
-  });
-
-  it.each([
-    "clear-site-data",
-    "content-disposition",
-    "content-location",
-    "content-range",
-    "refresh",
-    "set-cookie",
-  ])("rejects a network response carrying %s", async (name) => {
-    const { server, worker } = await start(false, { omit: ["/data/a.json"] });
-    server.headers.set("/data/a.json", { ...JSON_TYPE, [name]: "x" });
-    await expect(worker.get("/data/a.json", "doc")).rejects.toThrow("Unsafe verified JSON");
-  });
-
-  it("accepts network headers without body semantics and stores the decoded body", async () => {
-    const { server, worker } = await start(false, { omit: ["/data/a.json"] });
-    server.headers.set("/data/a.json", {
-      ...JSON_TYPE,
-      connection: "keep-alive",
-      "content-encoding": "gzip",
-      priority: "u=3,i",
-      "server-timing": "cfExtPri",
-    });
-    expect(await (await worker.get("/data/a.json", "doc"))!.text()).toBe(BODY);
-    const cache = await worker.storage.open(buildCacheName(POLICY, "v1"));
-    const stored = cache.entries.get("/data/a.json")!;
-    expect(stored.headers.get(BUILD_HASH_HEADER)).toBe(sha256(BODY));
-    expect(stored.headers.has("content-encoding")).toBe(false);
-  });
-
-  it.each([
-    ["a legacy family, no response URL", false, ""],
-    ["a legacy family, its cache key as the response URL", false, `${ORIGIN}/data/a.json`],
-    ["a data profile, no response URL", true, ""],
-    ["a data profile, its cache key as the response URL", true, `${ORIGIN}/data/a.json`],
-  ])(
-    "serves a stored entry the installer wrote, with only its type and digest, for %s",
-    async (_name, profile, url) => {
-      const { server, worker } = await start(profile);
-      const cache = await worker.storage.open(buildCacheName(POLICY, "v1"));
-      const stored = new Response(BODY, {
-        headers: { [BUILD_HASH_HEADER]: sha256(BODY), "content-type": "application/json" },
-      });
-      Object.defineProperty(stored, "url", { value: url });
-      cache.entries.set("/data/a.json", stored);
-      expect(await (await worker.get("/data/a.json", "doc"))!.text()).toBe(BODY);
-      expect(server.fetched).toEqual([]);
-    },
-  );
-
-  it("serves a legacy family's stored response and rejects mismatched network bytes", async () => {
-    const { server, worker } = await start(false, { omit: ["/data/b.json"] });
-    expect(await (await worker.get("/data/a.json", "doc"))!.text()).toBe(BODY);
-    server.files["/data/b.json"] = '{"level":2}';
-    await expect(worker.get("/data/b.json", "doc")).rejects.toThrow("does not match");
-    const cache = await worker.storage.open(buildCacheName(POLICY, "v1"));
-    expect(cache.entries.has("/data/b.json")).toBe(false);
   });
 });

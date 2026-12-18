@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,14 +10,10 @@ import { gunzipSync } from "node:zlib";
 import { build, type Plugin } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  parseBuildArchiveIndex,
-  readBuildArchivePrefixSize,
-} from "../../../web/pwa/archive/buildArchive.ts";
+import { parseBuildArchiveIndex } from "../../../web/pwa/archive/buildArchive.ts";
 import {
   BUILD_ARCHIVE_PART_BYTES,
   BUILD_POINTER_URL,
-  buildArchivePartUrl,
   buildGroupUrl,
   type BuildManifest,
   buildManifestUrl,
@@ -44,7 +40,6 @@ import {
 } from "../../precacheGraph.ts";
 import { gitBuildMetadata, gitHead } from "../gitHead.ts";
 import { securityHeadersPlugin } from "../securityHeadersPlugin.ts";
-import { archiveFiles } from "./buildArchiveFiles.ts";
 import { assertClassicWorker } from "./classicWorker.ts";
 import { precachePlugin, type PrecachePluginOptions } from "./precachePlugin.ts";
 
@@ -120,7 +115,6 @@ interface Build {
   // Files a plugin before the precache writes into the build output, by file name.
   readonly emitted?: Readonly<Record<string, string | Uint8Array>>;
   readonly hashedFiles?: PrecachePluginOptions["hashedFiles"];
-  readonly omitDecodedGroupCopies?: PrecachePluginOptions["omitDecodedGroupCopies"];
   // A public file to delete from the site before building.
   readonly missing?: string;
   // Files to add to the public directory before building, by path under it.
@@ -161,6 +155,14 @@ function fileMap(manifest: BuildManifest) {
   return new Map(manifest.files.map((file) => [file.url, file]));
 }
 
+// A group's decoded archive, from its emitted gzip transport.
+function decodedGroup(
+  output: ReadonlyMap<string, Uint8Array>,
+  group: NonNullable<BuildPointer["groups"]>[number],
+): Uint8Array {
+  return new Uint8Array(gunzipSync(output.get(buildGroupUrl(group).slice(1))!));
+}
+
 // Builds the site in memory and returns the emitted pointer and manifest, validated.
 async function precache({
   assetsDir,
@@ -173,7 +175,6 @@ async function precache({
   hashedFiles,
   lateEmitted = {},
   missing,
-  omitDecodedGroupCopies,
   packs,
   pageHtmlFile = "index.html",
   policy = POLICY,
@@ -223,7 +224,6 @@ async function precache({
         buildId,
         ...(groupedFirstInstall === undefined ? {} : { groupedFirstInstall }),
         ...(hashedFiles === undefined ? {} : { hashedFiles }),
-        ...(omitDecodedGroupCopies === undefined ? {} : { omitDecodedGroupCopies }),
         pageHtmlFile,
         ...(packs === undefined ? {} : { packs }),
         policy,
@@ -649,7 +649,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     });
   });
 
-  it("encodes bounded legacy archive parts covering every manifest file", async () => {
+  it("archives every manifest file in a group with its media type and digest", async () => {
     const root = site("icon");
     writeFileSync(
       join(root, "index.html"),
@@ -667,7 +667,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       "assets/extra.json": JSON.stringify({ value: "a".repeat(200) }),
       "assets/font.woff2": "font",
       "assets/layout.css": "body { color: black; }",
-      "assets/spanning.bin": new Uint8Array(BUILD_ARCHIVE_PART_BYTES + 1).fill(0xa5),
     };
     const options: Build = {
       boot: () => ["/assets/data.json"],
@@ -678,30 +677,23 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
           .filter((name) => name.startsWith("assets/"))
           .map((name) => `/${name}`),
       }),
-      packs: { maxBytes: 1024 },
       root,
+      updateGroup: () => "all",
     };
     const { manifest, output, pointer } = await precache(options);
-    expect(pointer).not.toHaveProperty("archive");
-    expect(manifest.packs?.length).toBeGreaterThan(0);
-    const urls = manifest.files.map(({ url }) => url);
-    const listed = new Map(
-      urls.map((url) => {
-        const fileName = (url.endsWith("/") ? `${url}index.html` : url).slice(1);
-        return [url, output.get(fileName) ?? readFileSync(join(root, "public", fileName))];
-      }),
-    );
-    const { archive, parts } = archiveFiles(manifest, listed, urls);
-    expect(parts.map((part) => part.byteLength)).toEqual([
-      BUILD_ARCHIVE_PART_BYTES,
-      archive.byteSize - BUILD_ARCHIVE_PART_BYTES,
-    ]);
-    const bytes = Buffer.concat(parts);
-    expect(archive).toEqual({ byteSize: bytes.byteLength, schema: 1, sha256: sha256(bytes) });
-    const prefixSize = readBuildArchivePrefixSize(bytes.byteLength, bytes);
-    const index = parseBuildArchiveIndex(pointer, bytes.byteLength, bytes.subarray(0, prefixSize));
-    expect(index.files.map(({ url }) => url)).toEqual(manifest.files.map(({ url }) => url));
-    const media = new Map(index.files.map(({ contentType, url }) => [url, contentType]));
+    const identity = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
+    const files = fileMap(manifest);
+    const indexed = pointer.groups!.flatMap((group) => {
+      const bytes = decodedGroup(output, group);
+      const index = parseBuildArchiveIndex(identity, bytes.byteLength, bytes);
+      return index.files.map(({ byteSize, contentType, offset, url }) => {
+        const digest = sha256(bytes.subarray(offset, offset + byteSize));
+        expect({ byteSize, sha256: digest, url }).toEqual(files.get(url));
+        return [url, contentType] as const;
+      });
+    });
+    expect(indexed.map(([url]) => url).sort()).toEqual([...files.keys()].sort());
+    const media = new Map(indexed);
     expect(Object.fromEntries(media)).toMatchObject({
       "/": "text/html; charset=utf-8",
       "/art/hit.m4a": "audio/mp4",
@@ -713,14 +705,8 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       "/guide/": "text/html; charset=utf-8",
       "/manifest.webmanifest": "application/manifest+json",
     });
-    const script = index.files.find(({ url }) => url.endsWith(".js"))!;
-    expect(script.contentType).toBe("text/javascript; charset=utf-8");
-    const files = fileMap(manifest);
-    for (const { byteSize, offset, url } of index.files) {
-      expect({ byteSize, sha256: sha256(bytes.subarray(offset, offset + byteSize)), url }).toEqual(
-        files.get(url),
-      );
-    }
+    const script = [...media].find(([url]) => url.endsWith(".js"))!;
+    expect(script[1]).toBe("text/javascript; charset=utf-8");
   });
 
   it("emits a sorted, complete group partition and reuses unchanged bytes across build IDs", async () => {
@@ -745,12 +731,11 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     });
     expect(initial.pointer.buildId).not.toBe(next.pointer.buildId);
     expect(initial.pointer.version).not.toBe(next.pointer.version);
-    expect(initial.pointer).not.toHaveProperty("archive");
     expect(next.manifest.packs?.flatMap(({ members }) => members)).toEqual(
       expect.arrayContaining(["/art/a.svg", "/art/z.svg"]),
     );
     const bytesOf = ({ output }: Built, group: NonNullable<BuildPointer["groups"]>[number]) =>
-      output.get(buildArchivePartUrl(group, 0).slice(1))!;
+      decodedGroup(output, group);
     const [core, art] = next.pointer.groups!;
     expect(next.pointer.groups).toHaveLength(2);
     expect(core).not.toEqual(initial.pointer.groups?.[0]);
@@ -807,7 +792,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     const groups = pointer.groups!;
     expect(
       groups.map((group) => {
-        const bytes = output.get(buildArchivePartUrl(group, 0).slice(1))!;
+        const bytes = decodedGroup(output, group);
         const { files } = parseBuildArchiveIndex(identity, bytes.byteLength, bytes);
         return { soundFormat: group.soundFormat, urls: files.map(({ url }) => url) };
       }),
@@ -838,7 +823,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     const first = await precache(options);
     for (const group of first.pointer.groups!) {
       const encoded = first.output.get(buildGroupUrl(group).slice(1))!;
-      const decoded = first.output.get(buildArchivePartUrl(group, 0).slice(1))!;
+      const decoded = decodedGroup(first.output, group);
       expect(group).toEqual({
         byteSize: decoded.byteLength,
         encodedByteSize: encoded.byteLength,
@@ -846,7 +831,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
         schema: 1,
         sha256: sha256(decoded),
       });
-      expect(gunzipSync(encoded).equals(Buffer.from(decoded))).toBe(true);
+      expect(encoded.byteLength).toBeLessThan(decoded.byteLength);
     }
     // An unchanged group keeps its digest, transport size and bytes in another build.
     const again = await precache({ ...options, root: site("other icon") });
@@ -856,31 +841,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       first.output.get(buildGroupUrl(art).slice(1)),
     );
     expect(art.encodedByteSize).toBeLessThan(art.byteSize / 10);
-  });
-
-  it("omits only the decoded group copies when asked, keeping pointer and manifest", async () => {
-    const options: Build = {
-      emitted: { "art/level.json": JSON.stringify({ tiles: "grass ".repeat(2000) }) },
-      groupedFirstInstall: { archiveOnly: (_classification, url) => url === "/art/level.json" },
-      hashedFiles: () => ({ sounds: {}, urls: ["/art/level.json"] }),
-      root: site("icon"),
-      updateGroup: (_classification, url) => (url.startsWith("/art/") ? "art" : "core"),
-    };
-    const kept = await precache(options);
-    const omitted = await precache({ ...options, omitDecodedGroupCopies: true });
-    expect(omitted.pointer).toEqual(kept.pointer);
-    expect(omitted.manifest).toEqual(kept.manifest);
-    const decodedNames = kept.pointer.groups!.map((group) =>
-      buildArchivePartUrl(group, 0).slice(1),
-    );
-    expect(decodedNames.every((name) => kept.output.has(name))).toBe(true);
-    expect([...omitted.output.keys()].sort()).toEqual(
-      [...kept.output.keys()].filter((name) => !decodedNames.includes(name)).sort(),
-    );
-    for (const group of omitted.pointer.groups!) {
-      const name = buildGroupUrl(group).slice(1);
-      expect(omitted.output.get(name)).toEqual(kept.output.get(name));
-    }
   });
 
   it("uses the same full groups for first install and omits selected loose outputs", async () => {
@@ -930,10 +890,10 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
 
     const identity = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
     const archived = cold.pointer.groups!.flatMap((group) => {
-      const name = buildArchivePartUrl(group, 0).slice(1);
-      const bytes = cold.output.get(name)!;
+      const name = buildGroupUrl(group).slice(1);
       expect(existsSync(join(root, "dist", name))).toBe(true);
-      expect(bytes).toEqual(plain.output.get(name));
+      expect(cold.output.get(name)).toEqual(plain.output.get(name));
+      const bytes = decodedGroup(cold.output, group);
       expect(sha256(bytes)).toBe(group.sha256);
       return parseBuildArchiveIndex(identity, bytes.byteLength, bytes).files.map(
         ({ byteSize, offset, url }) => ({
@@ -960,7 +920,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     expect(moreDirect.manifest.files).toEqual(cold.manifest.files);
     expect(moreDirect.output.get("art/archive.png")).toEqual(plain.output.get("art/archive.png"));
     for (const group of cold.pointer.groups!) {
-      const name = buildArchivePartUrl(group, 0).slice(1);
+      const name = buildGroupUrl(group).slice(1);
       expect(moreDirect.output.get(name)).toEqual(cold.output.get(name));
     }
   });
@@ -1264,7 +1224,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       lateEmitted: { "a.json": text, "b.json": text },
       root: site("icon"),
     });
-    expect(manifest).not.toHaveProperty("verifiedJsonBodies");
     const files = fileMap(manifest);
     for (const url of ["/a.json", "/b.json"]) {
       expect(files.get(url)).toEqual({
@@ -1505,11 +1464,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       "grouped first install that selects nothing",
       { groupedFirstInstall: {}, updateGroup: () => "group" },
       "precache: groupedFirstInstall needs archiveOnly or deferDynamicImports",
-    ],
-    [
-      "omitted decoded group copies without update groups",
-      { omitDecodedGroupCopies: true },
-      "precache: omitDecodedGroupCopies requires updateGroup",
     ],
     [
       "an archive file with an unknown media type",

@@ -26,7 +26,6 @@ describe("routerBuild", () => {
     const build = routerBuild("v1", manifest);
     expect(build?.version).toBe("v1");
     expect([...(build?.files.keys() ?? [])]).toEqual(["/a.js"]);
-    expect(build?.families.size).toBe(0);
   });
 
   it("rejects another version's manifest and an invalid one", () => {

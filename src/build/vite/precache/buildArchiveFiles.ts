@@ -58,12 +58,11 @@ function archiveContentType(url: string): string {
   return contentType;
 }
 
-export function archiveFiles(
+function archiveFiles(
   identity: BuildArchiveIdentity,
   listed: ReadonlyMap<string, Uint8Array>,
   urls: readonly string[],
-  maxBytes?: number,
-): { archive: BuildArchiveReference; files: readonly BuildArchiveFile[]; parts: Uint8Array[] } {
+): { archive: BuildArchiveReference; bytes: Uint8Array; files: readonly BuildArchiveFile[] } {
   const files = urls.map((url): BuildArchiveFile => [
     url,
     listed.get(url)!.byteLength,
@@ -75,34 +74,23 @@ export function archiveFiles(
   });
   const bodies = urls.map((url) => listed.get(url)!);
   const byteSize = bodies.reduce((size, bytes) => size + bytes.byteLength, prefix.byteLength);
-  if (maxBytes !== undefined && byteSize > maxBytes) {
-    throw new RangeError(`archive exceeds ${maxBytes} bytes including its index. Split the group`);
+  if (byteSize > BUILD_ARCHIVE_PART_BYTES) {
+    throw new RangeError(
+      `archive exceeds ${BUILD_ARCHIVE_PART_BYTES} bytes including its index. Split the group`,
+    );
   }
-  const hash = createHash("sha256");
-  const parts: Uint8Array[] = [];
+  const bytes = new Uint8Array(byteSize);
   let offset = 0;
-  for (const bytes of [prefix, ...bodies]) {
-    hash.update(bytes);
-    for (let start = 0; start < bytes.byteLength;) {
-      const index = Math.floor(offset / BUILD_ARCHIVE_PART_BYTES);
-      const partOffset = offset % BUILD_ARCHIVE_PART_BYTES;
-      let part = parts[index];
-      if (part === undefined) {
-        part = new Uint8Array(Math.min(BUILD_ARCHIVE_PART_BYTES, byteSize - offset));
-        parts.push(part);
-      }
-      const length = Math.min(bytes.byteLength - start, part.byteLength - partOffset);
-      part.set(bytes.subarray(start, start + length), partOffset);
-      start += length;
-      offset += length;
-    }
+  for (const body of [prefix, ...bodies]) {
+    bytes.set(body, offset);
+    offset += body.byteLength;
   }
-  return { archive: { byteSize, schema: 1, sha256: hash.digest("hex") }, files, parts };
+  return { archive: { byteSize, schema: 1, sha256: sha256Hex(bytes) }, bytes, files };
 }
 
 const GROUP_ID = { buildId: GROUP_ARCHIVE_IDENTITY, version: GROUP_ARCHIVE_IDENTITY };
 
-// A group's decoded bytes identify both its gzip transport and its compatibility copy.
+// A group's decoded bytes identify its gzip transport.
 export function archiveGroup(
   context: { readonly soundFormat: string | undefined },
   listed: ReadonlyMap<string, Uint8Array>,
@@ -117,13 +105,7 @@ export function archiveGroup(
   if (soundFormat === "") {
     throw new RangeError("A group sound format must not be empty");
   }
-  const { archive, files, parts } = archiveFiles(
-    GROUP_ID,
-    listed,
-    sortedUrls,
-    BUILD_ARCHIVE_PART_BYTES,
-  );
-  const decoded = parts[0]!;
+  const { archive, bytes: decoded, files } = archiveFiles(GROUP_ID, listed, sortedUrls);
   const encoded = deterministicGzip(decoded);
   if (encoded.byteLength > BUILD_ARCHIVE_PART_BYTES) {
     throw new RangeError(

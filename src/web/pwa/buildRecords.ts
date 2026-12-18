@@ -8,6 +8,7 @@ import {
   BUILD_ARCHIVE_PART_BYTES,
   type BuildArchiveReference,
   type BuildFile,
+  type BuildGroupReference,
   type BuildManifest,
   buildManifestUrl,
   type BuildPack,
@@ -15,7 +16,6 @@ import {
   type InstalledManifest,
   MAX_UPDATE_UNITS,
 } from "./buildContract.ts";
-import { validateVerifiedJsonBodies, type VerifiedJsonBody } from "./verifiedJsonBody.ts";
 
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 
@@ -56,8 +56,26 @@ export function parseVersionRecord(value: unknown): string | undefined {
   return isBuildVersion(version) ? version : undefined;
 }
 
+// A group's decoded identity, which the group store records without the transport.
+export type BuildGroupIdentity = Omit<BuildGroupReference, "encodedByteSize" | "encoding">;
+
+// A pointer as the group store records it: each group by its decoded identity.
+export type RecordedBuildPointer = Omit<BuildPointer, "groups"> & {
+  readonly groups?: readonly BuildGroupIdentity[];
+};
+
 // Checks a pointer fetched from BUILD_POINTER_URL. Throws TypeError.
 export function parseBuildPointer(value: unknown): BuildPointer {
+  return parsePointer(value, true) as BuildPointer;
+}
+
+// Checks a pointer the group store recorded, whose groups may omit their transport. Throws
+// TypeError.
+export function parseRecordedBuildPointer(value: unknown): RecordedBuildPointer {
+  return parsePointer(value, false);
+}
+
+function parsePointer(value: unknown, transport: boolean): RecordedBuildPointer {
   const pointer = value as Partial<BuildPointer> | null;
   if (
     typeof pointer !== "object" ||
@@ -69,9 +87,6 @@ export function parseBuildPointer(value: unknown): BuildPointer {
   ) {
     throw new TypeError("Invalid build pointer");
   }
-  if (pointer.archive !== undefined) {
-    parseBuildArchiveReference(pointer.archive);
-  }
   if (
     pointer.groupedFirstInstall !== undefined &&
     (pointer.groupedFirstInstall !== true || pointer.groups === undefined)
@@ -80,7 +95,6 @@ export function parseBuildPointer(value: unknown): BuildPointer {
   }
   if (pointer.groups !== undefined) {
     if (
-      pointer.archive !== undefined ||
       !Array.isArray(pointer.groups) ||
       pointer.groups.length < 1 ||
       pointer.groups.length > MAX_UPDATE_UNITS
@@ -99,19 +113,18 @@ export function parseBuildPointer(value: unknown): BuildPointer {
         group.byteSize > BUILD_ARCHIVE_PART_BYTES ||
         seen.has(group.sha256) ||
         (soundFormat !== undefined && (typeof soundFormat !== "string" || soundFormat === "")) ||
-        !(encoding === undefined
-          ? encodedByteSize === undefined
-          : encoding === "gzip" && isTransferSize(encodedByteSize))
+        ((transport || encoding !== undefined || encodedByteSize !== undefined) &&
+          (encoding !== "gzip" || !isTransferSize(encodedByteSize)))
       ) {
         throw new TypeError("Invalid or duplicate build group");
       }
       seen.add(group.sha256);
     }
   }
-  return pointer as BuildPointer;
+  return pointer as RecordedBuildPointer;
 }
 
-// A static transport body's byte length: positive and within one hosted part.
+// A group transport's byte length: positive and at most BUILD_ARCHIVE_PART_BYTES.
 function isTransferSize(value: unknown): value is number {
   return (
     typeof value === "number" &&
@@ -121,7 +134,7 @@ function isTransferSize(value: unknown): value is number {
   );
 }
 
-export function parseBuildArchiveReference(value: unknown): BuildArchiveReference {
+function parseBuildArchiveReference(value: unknown): BuildArchiveReference {
   const archive = value as Partial<BuildArchiveReference> | null;
   if (
     typeof archive !== "object" ||
@@ -145,14 +158,13 @@ export function packContentType(url: string): string | undefined {
 
 export function validateBuildPacks(
   files: readonly BuildFile[],
-  families: readonly VerifiedJsonBody[] | undefined,
   value: unknown,
 ): readonly BuildPack[] {
   if (!Array.isArray(value)) {
     throw new TypeError("Build packs must be an array");
   }
   const sizes = new Map(files.map(({ byteSize, url }) => [url, byteSize]));
-  const used = new Set(families?.flatMap((family) => family.urls) ?? []);
+  const used = new Set<string>();
   const urls = new Set<string>();
   return Object.freeze(
     value.map((entry: Partial<BuildPack> | null) => {
@@ -208,7 +220,7 @@ export function readBuildPacks(manifest: BuildManifest): readonly BuildPack[] | 
     return undefined;
   }
   try {
-    return validateBuildPacks(manifest.files, manifest.verifiedJsonBodies, manifest.packs);
+    return validateBuildPacks(manifest.files, manifest.packs);
   } catch {
     return undefined;
   }
@@ -228,8 +240,7 @@ export function parseBuildManifest(value: unknown): BuildManifest {
     !Array.isArray(manifest.files) ||
     typeof manifest.sounds !== "object" ||
     manifest.sounds === null ||
-    !Array.isArray(manifest.boot) ||
-    (manifest.verifiedJsonBodies !== undefined && !Array.isArray(manifest.verifiedJsonBodies))
+    !Array.isArray(manifest.boot)
   ) {
     throw new TypeError("Invalid build manifest");
   }
@@ -263,32 +274,6 @@ export function parseBuildManifest(value: unknown): BuildManifest {
   return manifest;
 }
 
-// Each verified JSON URL's family, after checking that the families describe the manifest's own
-// files and digests. Throws RangeError.
-export function verifiedJsonFamilies(manifest: BuildManifest): Map<string, VerifiedJsonBody> {
-  const byUrl = new Map<string, VerifiedJsonBody>();
-  if (manifest.verifiedJsonBodies === undefined) {
-    return byUrl;
-  }
-  const files = new Map(manifest.files.map((file) => [file.url, file]));
-  const families = validateVerifiedJsonBodies(
-    {
-      byteSizes: Object.fromEntries(manifest.files.map((file) => [file.url, file.byteSize])),
-      urls: [...files.keys()],
-    },
-    manifest.verifiedJsonBodies,
-  );
-  for (const family of families) {
-    for (const url of family.urls) {
-      if (files.get(url)?.sha256 !== family.sha256) {
-        throw new RangeError(`Verified JSON digest differs from the manifest for ${url}`);
-      }
-      byUrl.set(url, family);
-    }
-  }
-  return byUrl;
-}
-
 // The extension of a URL's last segment, such as "ogg" for /assets/hit-1a2b3c4d.ogg, or undefined
 // where the segment has none.
 export function urlExtension(url: string): string | undefined {
@@ -304,10 +289,10 @@ export function soundFormatOf(url: string): string | undefined {
 
 // The manifest the page installs and saves for a build on this device, given the sound format the
 // page plays. With soundFormat, each sound keeps only its alternatives in that format, and a sound
-// with none keeps no alternative; files and verified JSON families leave the other alternatives
-// out, and a boot file that is a left-out alternative becomes its sound's kept one. Without
-// soundFormat, every alternative stays. The router serves only the saved manifest's files, so a
-// left-out alternative requested later goes to the network.
+// with none keeps no alternative; files and packs leave the other alternatives out, and a boot
+// file that is a left-out alternative becomes its sound's kept one. Without soundFormat, every
+// alternative stays. The router serves only the saved manifest's files, so a left-out alternative
+// requested later goes to the network.
 export function installedManifest(
   soundFormat: string | undefined,
   manifest: BuildManifest,
@@ -336,9 +321,6 @@ export function installedManifest(
     const kept = leftOut.get(url);
     return kept === undefined ? [] : [kept];
   });
-  const families = manifest.verifiedJsonBodies
-    ?.map((family) => ({ ...family, urls: family.urls.filter((url) => !leftOut.has(url)) }))
-    .filter((family) => family.urls.length > 1);
   const packs = manifest.packs?.filter((pack) => pack.members.every((url) => !leftOut.has(url)));
   return {
     boot: [...new Set(boot)],
@@ -348,7 +330,6 @@ export function installedManifest(
     sounds,
     version: manifest.version,
     ...(packs === undefined ? {} : { packs }),
-    ...(families === undefined ? {} : { verifiedJsonBodies: families }),
     ...(soundFormat === undefined ? {} : { soundFormat }),
   };
 }

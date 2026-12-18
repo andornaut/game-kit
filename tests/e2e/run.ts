@@ -27,13 +27,9 @@ function readMode() {
       options: {
         grouped: { type: "boolean" },
         long: { type: "boolean" },
-        "whole-build": { type: "boolean" },
       },
     });
-    if (values.grouped && values["whole-build"]) {
-      throw new Error("Choose either --grouped or --whole-build.");
-    }
-    if (values.long && (values.grouped || values["whole-build"])) {
+    if (values.long && values.grouped) {
       throw new Error("--long is supported only in per-file mode.");
     }
     return values;
@@ -45,7 +41,7 @@ function readMode() {
 
 const mode = readMode();
 const LONG = mode.long === true;
-const ARCHIVE_MODE = mode.grouped ? "grouped" : mode["whole-build"] ? "whole-build" : undefined;
+const GROUPED = mode.grouped === true;
 const SIZE: FixtureSize = LONG
   ? { fileBytes: 850_000, files: 80 }
   : { fileBytes: 16_000, files: 80 };
@@ -203,10 +199,7 @@ async function main(): Promise<number> {
   for (const variant of VARIANTS) {
     // Builds run in turn; each is a whole Vite build.
     // eslint-disable-next-line no-await-in-loop
-    deployments[variant] = await buildDeployment(
-      { legacyVerifiedJson: true, outRoot, size: SIZE },
-      variant,
-    );
+    deployments[variant] = await buildDeployment({ outRoot, size: SIZE }, variant);
   }
   const { a, a2, b, c, d } = deployments;
   const buildMs = Date.now() - started;
@@ -540,12 +533,9 @@ async function main(): Promise<number> {
   return failedCount;
 }
 
-const run =
-  ARCHIVE_MODE === undefined
-    ? (LONG ? Promise.resolve() : import("./switch-status-canvas.ts")).then(main)
-    : import("./wholeBuild.ts").then(({ runWholeBuildAcceptance }) =>
-        runWholeBuildAcceptance(ARCHIVE_MODE),
-      );
+const run = GROUPED
+  ? import("./grouped.ts").then(({ runGroupedAcceptance }) => runGroupedAcceptance())
+  : (LONG ? Promise.resolve() : import("./switch-status-canvas.ts")).then(main);
 run.then(
   (failedCount) => {
     process.exitCode = failedCount === 0 ? 0 : 1;
@@ -557,7 +547,7 @@ run.then(
       console.error(`Stopped: ${error.message}`);
     }
     const failedCount = results.filter((r) => !r.ok).length;
-    if (ARCHIVE_MODE === undefined) {
+    if (!GROUPED) {
       console.log(
         `e2e ${LONG ? "long" : "short"}: stopped after ${results.length - failedCount} passed, ${failedCount} failed`,
       );
