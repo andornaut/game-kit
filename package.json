@@ -21,7 +21,7 @@
     "build": "node scripts/package-source.ts .claude/release-output && node scripts/release-artifact.ts .claude/release-output/game-kit-$npm_package_version.tgz"
   },
   "devDependencies": {
-    "@cloudflare/config": "1.0.0",
+    "@cloudflare/config": "1.1.1",
     "@cloudflare/vite-plugin": "2.0.1",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
