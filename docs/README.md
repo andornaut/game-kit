@@ -12,4 +12,4 @@
 - Use Art Kit to build and validate game assets.
   [Art Kit build runner](https://github.com/andornaut/art-kit/blob/main/docs/reference/build-runner.md)
 - Use Delivery Kit to configure a game's checks and deployment.
-  [Delivery Kit single-app setup](https://github.com/andornaut/delivery-kit/blob/main/docs/guides/single-app.md)
+  [Delivery Kit getting started](https://github.com/andornaut/delivery-kit/blob/main/docs/guides/getting-started.md)
