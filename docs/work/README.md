@@ -11,8 +11,7 @@ to the [documentation index](../README.md).
 Front matter, sections, owner resolution and AI review follow the Coordination Kit
 [work-file reference](https://github.com/andornaut/coordination-kit/blob/main/docs/reference/work-files.md).
 Game Kit work IDs are `gk-` and a zero-padded sequence (`gk-0001`), allocated in order of
-recording. `design` names an area in `docs/design/`, and `shipment` is `source`, `release` or
-`deployment`.
+recording. `design` names an area in `docs/design/`.
 
 For new items, include Scope, Criteria, Decisions, References, Verification and Outcome. Link the
 design and related work in References. Summarize each decision and its reason in Decisions. At
