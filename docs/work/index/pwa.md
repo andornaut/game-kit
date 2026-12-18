@@ -41,3 +41,4 @@ Work items for the [PWA design area](../../design/pwa.md). See the [work item gu
 | gk-0096 | Preserve platform Back across Firefox and first-install reload              | [gk-0096.md](../gk-0096.md) |
 | gk-0134 | Validate build inputs and share build file helpers                          | [gk-0134.md](../gk-0134.md) |
 | gk-0140 | Ask for persistent storage at boot in every context                         | [gk-0140.md](../gk-0140.md) |
+| gk-0145 | Remove retired build formats, old-page update support and past migration entries | [gk-0145.md](../gk-0145.md) |
