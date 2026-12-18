@@ -7,7 +7,3 @@ type and colours follow the uiTheme text roles and slots where the game sets the
 panel can draw a bevel highlight row under its top border.
 
 See [Required loading failures](../reference/loading.md#required-loading-failures) for the integration contract.
-
-## Work items
-
-See the [Loading work index](../work/index/loading.md).

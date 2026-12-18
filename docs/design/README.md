@@ -1,7 +1,6 @@
 # Design
 
-Each area records design boundaries and decisions and links its work index under
-`docs/work/index/`. Follow the reference links for API contracts and procedures,
+Each area records design boundaries and decisions. Follow the reference links for API contracts and procedures,
 or see the [documentation index](../README.md). Use the [work item guide](../work/README.md) to
 read the records.
 

@@ -13,7 +13,3 @@ activation, scrolling and hold routing keep their own paths.
 
 See [Explicit pointer-release actions](../reference/ui-controls.md#explicit-pointer-release-actions)
 and [List drag guard](../reference/ui-controls.md#list-drag-guard).
-
-## Work items
-
-See the [Input work index](../work/index/input.md).

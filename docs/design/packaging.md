@@ -66,7 +66,3 @@ import Phaser or the DOM. Nothing in `src/` imports `scripts/` or `tests/`.
 ESLint uses `SOURCE_BANDS` and `DIRECT_MODULES` in `eslint.config.mjs` to reject imports into
 later layers, into private modules of another area, or into `scripts/` or `tests/`. This
 includes type-only imports and re-exports. The config requires one area per shipped module.
-
-## Work items
-
-See the [Packaging work index](../work/index/packaging.md).

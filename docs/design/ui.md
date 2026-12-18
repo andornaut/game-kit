@@ -187,7 +187,3 @@ The DOM part in `src/web/ui/dom/controls/slider.ts` uses `slider.css` in the for
   colours. A refused slider keeps its focus and value and plays the shared refusal cue, restarted
   on each refusal, or the game's refuse callback in its place on every press, drag and step key,
   whose replay and stopping the game owns.
-
-## Work items
-
-See the [UI work index](../work/index/ui.md).

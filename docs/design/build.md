@@ -309,7 +309,3 @@ The first two register the source and every file its evaluation read as watch fi
 server a change to one reloads the stylesheet module in every environment. With `stubStylesheetImports: true`,
 evaluation loads `.css` imports as empty modules, because Vite's CSS transform needs state only
 its build start sets, while `?raw` imports keep their text.
-
-## Work items
-
-See the [Build work index](../work/index/build.md).

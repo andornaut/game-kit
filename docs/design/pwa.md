@@ -26,7 +26,3 @@ only checks the storage estimate.
 See the [install and update design](install-and-update.md#design).
 
 See [PWA integration](../reference/pwa-integration.md) for build output, startup and update configuration.
-
-## Work items
-
-See the [PWA work index](../work/index/pwa.md).
