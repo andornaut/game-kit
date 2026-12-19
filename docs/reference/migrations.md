@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Version 1.0.0
+
+- 1.0.0 carries the 0.182.0 interface unchanged. From 1.0.0 on, an incompatible change is a major
+  version with a note here.
+- Development pins move to `@cloudflare/vite-plugin` 2.2.0 and `@cloudflare/config` 1.3.0, which
+  the peer ranges `^2.0.1` and `^1.0.0` already allow.
+
 ## Boolean option defaults in 0.182.0
 
 An omitted Boolean option now means false; see

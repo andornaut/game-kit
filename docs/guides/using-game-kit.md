@@ -66,6 +66,6 @@ Modules take data and callbacks only. They never depend on a game's types, contr
 
 Omitted Boolean options mean false; see [Interface conventions](development.md#interface-conventions).
 
-Compatible fixes are patch versions and additions are minor versions. Incompatible changes are major versions after 1.0, and minor versions with a [migration note](../reference/migrations.md) before 1.0. Update the manifest and lockfile together. Documentation-only changes need no version bump.
+Compatible fixes are patch versions and additions are minor versions. Incompatible changes are major versions with a [migration note](../reference/migrations.md). Update the manifest and lockfile together. Documentation-only changes need no version bump.
 
 The kit's own tests define each module's contract. Release consumer proof uses pinned Archie and Chibi revisions and Ada's separate pinned check. Use adoption revisions for incompatible changes. See [Release artifacts and consumer proof](development.md#release-artifacts-and-consumer-proof).
