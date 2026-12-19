@@ -89,9 +89,11 @@ Each compilation rejects the other environments' ambient globals, and ESLint enf
 
 ## Interface conventions
 
+Dependency and context parameters come before the subject. TypeScript accepts only erasable syntax (`erasableSyntaxOnly`), so no enums, namespaces or parameter properties.
+
 An omitted Boolean means false. This covers every Boolean a caller can leave out: optional parameters, option-object keys, optional props and fields, config, CLI options and environment variables. A call site may still pass true.
 
-- Where true is the wanted default, keep the name and pass true at the call sites that need it, name the other state positively (`flat` for `lit: true`, `hidden` for `visible: true`, `manual` for `auto: true`), or use an enum.
+- Where true is the wanted default, keep the name and pass true at the call sites that need it, name the other state positively (`flat` for `lit: true`, `hidden` for `visible: true`, `manual` for `auto: true`), or use a string union.
 - Names take no `no`, `disable`, `skip`, `omit` or `without` prefix and no double negative.
 - Required Booleans, computed values, predicate callbacks, state with no omission case and external schemas (TypeScript, npm, Phaser, Cloudflare, DOM) are out of scope.
 - Saved data (player settings, save files, stored records) keeps its stored names or ships with a migration.
@@ -146,8 +148,6 @@ The Makefile exports these variables to the runner. `CHECK_CPUS`, `CHECK_MEMORY`
 Use the container runner for local checks. Inside a prepared check container, run a focused suite with `node scripts/container-check.ts test src/terrain/movementMap.test.ts`. `vitest.config.ts` sets the limit of four test workers, and the dispatcher refuses worker overrides.
 
 The check containers run the lint npm scripts and call Vitest directly. CI runs the npm scripts. `npm run format` applies Prettier and ESLint fixes. `npm run check` runs lint, test and the release build.
-
-TypeScript accepts only erasable syntax (`erasableSyntaxOnly`), so no enums, namespaces or parameter properties.
 
 For `npm run build`, use a clean Git checkout and set `SOURCE_COMMIT` to its full HEAD and `SOURCE_DATE_EPOCH` to the commit timestamp. The builder compiles from that commit's Git archive and proves `.claude/release-output/game-kit-<version>.tgz` with `SHA256SUMS` and `SOURCE_COMMIT`. See [release artifacts](#release-artifacts-and-consumer-proof) for upload conditions.
 
