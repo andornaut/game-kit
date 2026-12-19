@@ -148,7 +148,7 @@ The Makefile exports these variables to the runner. `CHECK_CPUS`, `CHECK_MEMORY`
 
 Use the container runner for local checks. Inside a prepared check container, run a focused suite with `node scripts/container-check.ts test src/terrain/movementMap.test.ts`. `vitest.config.ts` sets the limit of four test workers, and the dispatcher refuses worker overrides.
 
-The check containers run the lint npm scripts and call Vitest directly. CI runs the npm scripts. `npm run format` applies Prettier and ESLint fixes. `npm run check` runs lint, test and the release build.
+The check containers run the lint npm scripts and call Vitest directly. CI runs `make lint` and `make test` in the same containers, and packages the release on the runner with `npm run build`. `npm run format` applies Prettier and ESLint fixes. `npm run check` runs lint, test and the release build.
 
 For `npm run build`, use a clean Git checkout and set `SOURCE_COMMIT` to its full HEAD and `SOURCE_DATE_EPOCH` to the commit timestamp. The builder compiles from that commit's Git archive and proves `.claude/release-output/game-kit-<version>.tgz` with `SHA256SUMS` and `SOURCE_COMMIT`. See [release artifacts](#release-artifacts-and-consumer-proof) for upload conditions.
 

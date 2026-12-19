@@ -92,8 +92,10 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
+      # The local test runner, so tests run in the same container and admission as local checks.
+      - run: make test
+      # Release packaging leaves its archive on the runner for upload, so it runs on the host.
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
       - name: Build and prove the release artifact
         run: SOURCE_COMMIT="$GITHUB_SHA" SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)" npm run build
       - name: Resolve release package handoff

@@ -16,3 +16,11 @@ it("lints in CI through the local runner and its digest-pinned ShellCheck image"
   const manifest = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
   expect(Object.values(manifest.scripts).join("\n")).not.toContain("shellcheck");
 });
+
+it("tests in CI through the local runner and packages on the runner", () => {
+  const workflow = read(".github/workflows/test.yml");
+  const verify = /\n {2}verify:\n([\s\S]*?)(?:\n {2}\S|$)/.exec(workflow)?.[1] ?? "";
+  expect(verify).toMatch(/\n {6}- run: make test$/m);
+  expect(verify).not.toMatch(/- run: npm (?:run )?test\b/);
+  expect(verify).toContain("npm run build");
+});
