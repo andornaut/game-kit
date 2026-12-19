@@ -205,6 +205,44 @@ describe("automatic footer grid fallback", () => {
     layer.dispose();
   });
 
+  it("takes the grid from a visible action count where the row fits", () => {
+    const { buttons, frame, parts } = menu();
+    const wide = { ...context, families: { medium: 612 + 32 } };
+    const fallbackGrid = { ...parts.footer.fallbackGrid, from: 4 };
+    const counted = { ...parts, footer: { ...parts.footer, fallbackGrid } };
+    const faces = () =>
+      buttons.map((button) =>
+        ["x", "y", "width", "height"].map((field) => value(button, `--ui-action-${field}`)),
+      );
+    buttons[3]!.hidden = true;
+    expect(frame.layout(wide, parts).footer?.axis).toBe("row");
+    const grid = frame.layout(wide, counted);
+    expect(grid.footer).toBeUndefined();
+    expect(grid.frame.footer?.height).toBe(104);
+    expect(frame.footer.element.dataset.uiActionAxis).toBe("grid");
+    expect(faces()).toEqual([
+      ["0", "0", "298", "48"],
+      ["314", "0", "298", "48"],
+      ["0", "56", "298", "48"],
+      ["", "", "", ""],
+      ["415", "56", "95", "48"],
+    ]);
+    buttons[2]!.hidden = true;
+    const row = frame.layout(wide, counted);
+    expect(row.footer?.axis).toBe("row");
+    expect(row.frame.footer?.height).toBe(48);
+    expect(frame.footer.element.dataset.uiActionAxis).toBe("row");
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])("refuses a footer grid from of %s", (from) => {
+    const { frame, parts } = menu();
+    const fallbackGrid = { ...parts.footer.fallbackGrid, from };
+    const lay = () =>
+      frame.layout(context, { ...parts, footer: { ...parts.footer, fallbackGrid } });
+    expect(lay).toThrow(RangeError);
+    expect(lay).toThrow(/from must be a positive integer/);
+  });
+
   it("keeps the default stack and refuses an oversized fallback before grid placement", () => {
     const { frame, parts } = menu();
     const normal = { ...parts, footer: { actions: parts.footer.actions } };

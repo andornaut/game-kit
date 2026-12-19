@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Footer grid by action count in 1.1.0
+
+- `ModalFrameParts.footer.fallbackGrid` takes an optional `from`: at or above that many visible
+  actions the footer uses the grid even when its row fits. The change is compatible; omitting
+  `from` keeps the previous layout, so no action is needed.
+
 ## Version 1.0.0
 
 - 1.0.0 carries the 0.182.0 interface unchanged. From 1.0.0 on, an incompatible change is a major

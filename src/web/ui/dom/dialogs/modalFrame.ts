@@ -110,7 +110,11 @@ export interface ModalFrameParts {
         readonly actions: readonly ArrangeAction[];
         readonly context?: ModalFooterContext;
         // Replace the automatic stack with a grid. Only for ordinary rows without edges or a middle.
-        readonly fallbackGrid?: Pick<DomActionGridContext, "columns" | "cellWidth">;
+        // from, a positive integer, also takes the grid while at least that many actions are
+        // visible, even when the row fits.
+        readonly fallbackGrid?: Pick<DomActionGridContext, "columns" | "cellWidth"> & {
+          readonly from?: number;
+        };
       }
     | { readonly height: number };
   // The title's insets and ink offset, and its height in units where the game owns its content
@@ -312,6 +316,10 @@ function measureFooter(
       "A footer grid fallback requires automatic layout without edges or a middle slot",
     );
   }
+  const from = fallbackGrid?.from;
+  if (from !== undefined && !(Number.isInteger(from) && from > 0)) {
+    throw new RangeError("A footer grid fallback's from must be a positive integer");
+  }
   const items = actions.map((action) => ({
     hidden: action.element.hidden !== false,
     key: action.element,
@@ -324,7 +332,8 @@ function measureFooter(
     { ...rest, ...(middle === undefined ? {} : { middle: middle.size }), variant: "footer", width },
     items,
   );
-  if (fallbackGrid !== undefined && arrangement.axis === "stack") {
+  const counted = from !== undefined && items.filter((item) => !item.hidden).length >= from;
+  if (fallbackGrid !== undefined && (counted || arrangement.axis === "stack")) {
     const { cellWidth, columns } = fallbackGrid;
     const grid = { ...rest, columns, ...(cellWidth === undefined ? {} : { cellWidth }), width };
     return {

@@ -383,6 +383,11 @@ primary last, with the same gap and press settings. A single final action is cen
 The grid can reduce its column count to fit. Check that the header and pinned footer
 still fit together at the narrowest supported width. Only the body scrolls.
 
+`fallbackGrid.from`, a positive integer, also takes the grid while at least that many
+actions are visible, even when the row fits; hidden actions do not count. Use it for a
+footer whose faces fit one row in only some states, such as Ada's
+`{ columns: 2, cellWidth: "fill", from: 4 }`, so the footer keeps one arrangement.
+
 Use this option only with the automatic axis, without edge alignment, action edges or a
 middle slot. Keep explicit stacks and pager layouts on their existing paths. Read the
 pinned box from `layout().frame.footer` or its unprojected counterpart `layout().units.footer`.
