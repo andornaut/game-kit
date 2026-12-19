@@ -118,6 +118,8 @@ _stock_container() {
         chmod 1777 -- "${STOCK_OUTPUT_DIR}"
         mounts+=(--mount "type=bind,source=${STOCK_OUTPUT_DIR},target=/outputs")
     fi
+    # The shared admission exits 75 under load, which ends the run with that status.
+    "${CHECK_ADMISSION:-${checkout}/tests/container/admit}" >&2 || return
     stock_remove_container
     docker run --rm \
         --cidfile "${cidfile}" --user 19001:19001 --cpus "${cpus}" --memory "${memory}" \

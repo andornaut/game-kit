@@ -1,12 +1,12 @@
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { mkdtempSync, statSync, writeFileSync } from "node:fs";
-import { loadavg, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { beforeEach, expect, it, vi } from "vitest";
 
 import {
-  admitContainer,
   containerLimits,
   containerOptions,
   nodeImage,
@@ -14,18 +14,12 @@ import {
   runContainer,
 } from "./runtime.ts";
 
-vi.mock("node:os", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("node:os")>()),
-  loadavg: vi.fn(() => [0, 0, 0]),
-}));
-
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   return { ...actual, spawnSync: vi.fn(actual.spawnSync) };
 });
 
 beforeEach(() => {
-  vi.mocked(loadavg).mockReset().mockReturnValue([0, 0, 0]);
   vi.mocked(spawnSync).mockReset();
 });
 
@@ -33,14 +27,23 @@ function exited(status: number, stdout = "", signal: NodeJS.Signals | null = nul
   return { pid: 0, output: [], stdout, stderr: "", status, signal } as SpawnSyncReturns<string>;
 }
 
+const ADMISSION = fileURLToPath(new URL("../tests/container/admit", import.meta.url));
+
 /**
  * Record every child command and answer Docker as a container that ran to `state`, with `start`
- * as the attached client's own result.
+ * as the attached client's own result and `admission` as the admission command's.
  */
-function fakeDocker(state = "false 0", start: Partial<SpawnSyncReturns<string>> = {}) {
+function fakeDocker(
+  state = "false 0",
+  start: Partial<SpawnSyncReturns<string>> = {},
+  admission: Partial<SpawnSyncReturns<string>> = {},
+) {
   const calls: string[][] = [];
   vi.mocked(spawnSync).mockImplementation(((command: string, args: string[]) => {
     calls.push([command, ...args]);
+    if (command !== "docker") {
+      return { ...exited(0), ...admission };
+    }
     if (args[0] === "start") {
       return { ...exited(0), ...start };
     }
@@ -98,20 +101,36 @@ it.each(["0", "0.0", "-1", "4.5", "5", ".5", "4.", "1e0", "two"])(
   },
 );
 
-it("creates each container with the shared limits after load admission", () => {
+it("creates each container with the shared limits after the kit's admission admits it", () => {
   const calls = fakeDocker();
   runContainer({}, {}, ["--network", "none", "image", "true"]);
+  expect(calls[0]).toEqual([ADMISSION]);
   const create = calls.find((call) => call[1] === "create")!;
   expect(create.slice(2)).toEqual([...containerLimits({}), "--network", "none", "image", "true"]);
-  expect(vi.mocked(loadavg)).toHaveBeenCalledOnce();
   expect(calls.at(-1)).toEqual(["docker", "rm", "--force", "--volumes", "fixture"]);
 });
 
-it("refuses an oversized memory override before load admission or Docker", () => {
+it("admits through the command CHECK_ADMISSION names", () => {
+  const calls = fakeDocker();
+  runContainer({ CHECK_ADMISSION: "fixture-admission" }, {}, ["image"]);
+  expect(calls[0]).toEqual(["fixture-admission"]);
+  expect(calls[1]?.[1]).toBe("create");
+});
+
+it.each([
+  ["refuses under load", { status: 75 }, 75],
+  ["fails on any other admission status", { status: 2 }, 1],
+  ["stops on an interrupted admission", { signal: "SIGINT" as const, status: null }, 130],
+])("%s with status %i before Docker", (_, admission, status) => {
+  const calls = fakeDocker("false 0", {}, admission);
+  expect(() => runContainer({}, {}, ["image"])).toThrow(expect.objectContaining({ status }));
+  expect(calls).toEqual([[ADMISSION]]);
+});
+
+it("refuses an oversized memory override before admission or Docker", () => {
   const calls = fakeDocker();
   expect(() => runContainer({ CHECK_MEMORY: "5g" }, {}, ["image"])).toThrow(/4 GiB/);
   expect(calls).toEqual([]);
-  expect(vi.mocked(loadavg)).not.toHaveBeenCalled();
 });
 
 it("limits the attached client in Node, with no timeout command between it and an interrupt", () => {
@@ -166,24 +185,4 @@ it("reports an interrupted run when Docker returns while the container still run
     expect.objectContaining({ message: "Container run was interrupted.", status: 130 }),
   );
   expect(calls.at(-1)).toEqual(["docker", "rm", "--force", "--volumes", "fixture"]);
-});
-
-it("waits for load below 20 before a container start", () => {
-  vi.mocked(loadavg)
-    .mockReturnValueOnce([20, 0, 0])
-    .mockReturnValueOnce([25, 0, 0])
-    .mockReturnValueOnce([15, 0, 0]);
-  const calls = fakeDocker();
-  admitContainer();
-  expect(calls).toEqual([
-    ["sleep", "10"],
-    ["sleep", "10"],
-  ]);
-});
-
-it("stops waiting for load when the wait is interrupted", () => {
-  vi.mocked(loadavg).mockReturnValue([30, 0, 0]);
-  vi.mocked(spawnSync).mockReturnValue(exited(0, "", "SIGINT"));
-  expect(() => admitContainer()).toThrow(expect.objectContaining({ status: 130 }));
-  expect(spawnSync).toHaveBeenCalledOnce();
 });

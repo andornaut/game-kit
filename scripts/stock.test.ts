@@ -19,6 +19,7 @@ const SCRIPT = 'source "$1"; stock_begin "$2"; stock_run_image image -- true';
 /**
  * A Docker stand-in that records each argument of every call in `args` and each call on one line
  * in `calls`. `run` writes its cidfile, records `started`, then runs for `RUN_SECONDS` (default 0).
+ * Admission passes unless `CHECK_ADMISSION` names `refuse-admission`, which exits 75.
  */
 function standIn(env: NodeJS.ProcessEnv) {
   const root = mkdtempSync(join(tmpdir(), "kit-stock-"));
@@ -44,12 +45,19 @@ fi
 `,
     { mode: 0o755 },
   );
+  writeFileSync(join(bin, "refuse-admission"), "#!/bin/sh\nexit 75\n", { mode: 0o755 });
   const read = (path: string) =>
     existsSync(path) ? readFileSync(path, "utf8").trim().split("\n") : [];
   return {
     args: () => read(capture),
     calls: () => read(calls),
-    env: { ...process.env, ...env, PATH: `${bin}${delimiter}${process.env.PATH}`, TMPDIR: temp },
+    env: {
+      ...process.env,
+      CHECK_ADMISSION: "true",
+      ...env,
+      PATH: `${bin}${delimiter}${process.env.PATH}`,
+      TMPDIR: temp,
+    },
     temp,
   };
 }
@@ -119,6 +127,12 @@ it.each(["0", "0.0", "-1", "4.5", "5", ".5", "4.", "two"])(
     expect(args.filter((arg) => arg === "run")).toEqual([]);
   },
 );
+
+it("ends with the admission's status 75 before Docker starts", () => {
+  const { args, result } = runStock({ CHECK_ADMISSION: "refuse-admission" });
+  expect(result.status).toBe(75);
+  expect(args).toEqual([]);
+});
 
 it.each(["0", "0.0", "-1", ".5", "1.", "1e3", " 1", "ten"])(
   "refuses a time limit of %j seconds before Docker starts",

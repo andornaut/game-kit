@@ -34,6 +34,7 @@ function run(...args: string[]) {
     env: {
       ...process.env,
       CAPTURE: capture,
+      CHECK_ADMISSION: "true",
       GAME_KIT_NPM_CACHE: "kit-cache",
       PATH: `${root}/bin:${process.env.PATH}`,
     },

@@ -210,6 +210,7 @@ function verify(env: NodeJS.ProcessEnv, checkout: string, options: CheckMode): v
               "-x",
               "-P",
               "SCRIPTDIR",
+              "tests/container/admit",
               "tests/container/stock",
               "tests/container/check-stock",
               "tests/container/node",

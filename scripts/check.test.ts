@@ -213,7 +213,12 @@ esac
   // A process group of its own stands in for the terminal's foreground group.
   const child = spawn(process.execPath, [driver, root], {
     detached: true,
-    env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, TMPDIR: temp },
+    env: {
+      ...process.env,
+      CHECK_ADMISSION: "true",
+      PATH: `${bin}${delimiter}${process.env.PATH}`,
+      TMPDIR: temp,
+    },
     stdio: ["ignore", "ignore", "pipe"],
   });
   let stderr = "";

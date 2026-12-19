@@ -1,7 +1,6 @@
 // Shared host policy for the containers that verify, package and prove the kit.
 import { execFileSync, spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { loadavg } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,9 +9,9 @@ export const CONTAINER_UID = 19001;
 export const DEFAULT_NPM_CACHE_VOLUME = "game-kit-npm-cache";
 // Mounted where the image holds a sticky world-writable directory, which a new volume inherits.
 export const NPM_CACHE_MOUNT = "/var/tmp";
-/** Containers start only below this one-minute load average. */
-export const LOAD_LIMIT = 20;
-const ADMISSION_MINUTES = 15;
+// Admits a container start with status 0 and refuses it under load with status 75.
+const ADMISSION = fileURLToPath(new URL("../tests/container/admit", import.meta.url));
+const REFUSED = 75;
 // The status a shell reports for an interrupted command.
 const INTERRUPTED = 130;
 // The status GNU timeout reports for a command that ran out of time.
@@ -124,31 +123,24 @@ export function deferSignals<T>(body: () => T): T {
   }
 }
 
-/** Wait up to 15 minutes for the one-minute load average to fall below `LOAD_LIMIT`. */
-export function admitContainer(): void {
-  let load = loadavg()[0]!;
-  if (!(load < LOAD_LIMIT)) {
-    const deadline = performance.now() + ADMISSION_MINUTES * 60_000;
-    console.log(`Waiting for one-minute load below ${LOAD_LIMIT} (current ${load}).`);
-    while (!(load < LOAD_LIMIT)) {
-      const remaining = deadline - performance.now();
-      if (remaining <= 0) {
-        throw new ScriptError(
-          `One-minute load stayed at or above ${LOAD_LIMIT} for ${ADMISSION_MINUTES} minutes (current ${load}).`,
-        );
-      }
-      // A child sleep, unlike an in-process wait, ends on a terminal interrupt.
-      const pause = spawnSync("sleep", [String(Math.min(remaining, 10_000) / 1000)]);
-      if (pause.error) {
-        throw pause.error;
-      }
-      if (pause.signal !== null) {
-        throw new ScriptError("Interrupted while waiting for load to fall.", INTERRUPTED);
-      }
-      load = loadavg()[0]!;
-    }
+/**
+ * Run the admission command once, `CHECK_ADMISSION` or the kit's `tests/container/admit`. Status 0
+ * admits the container start; 75 refuses it under load, and the run ends with that status.
+ */
+function admitContainer(env: NodeJS.ProcessEnv): void {
+  const result = spawnSync(env.CHECK_ADMISSION || ADMISSION, [], { stdio: ["ignore", 2, 2] });
+  if (result.error) {
+    throw result.error;
   }
-  console.log(`Starting container at one-minute load ${load}.`);
+  if (result.signal !== null) {
+    throw new ScriptError("Interrupted during resource admission.", INTERRUPTED);
+  }
+  if (result.status !== 0) {
+    throw new ScriptError(
+      `Resource admission exited with status ${result.status}.`,
+      result.status === REFUSED ? REFUSED : 1,
+    );
+  }
 }
 
 export interface ContainerRun {
@@ -180,8 +172,8 @@ function docker(args: string[], options: SpawnSyncOptions = {}): string {
 }
 
 /**
- * Run one container with the shared limits once load admits it, copy its results out as the host
- * user, then remove it with its volumes, also after an interrupt.
+ * Run one container with the shared limits once admission allows it, copy its results out as the
+ * host user, then remove it with its volumes, also after an interrupt.
  */
 export function runContainer(
   env: NodeJS.ProcessEnv,
@@ -190,7 +182,7 @@ export function runContainer(
 ): void {
   const limits = containerLimits(env);
   const limit = timeout === undefined ? undefined : timeoutMilliseconds(timeout);
-  admitContainer();
+  admitContainer(env);
   deferSignals(() => {
     const create = input === undefined ? ["create"] : ["create", "--interactive"];
     const id = docker([...create, ...limits, ...args], { stdio: ["ignore", "pipe", "inherit"] });

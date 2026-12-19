@@ -115,6 +115,7 @@ esac
           GAME_KIT_PROOF_DIRECTORY: output,
           ...cacheEnv,
           CAPTURE: capture,
+          CHECK_ADMISSION: "true",
           FORBIDDEN_CACHE: forbiddenCache,
           PATH: `${root}/bin:${process.env.PATH}`,
         },
