@@ -335,6 +335,68 @@ describe("arrangeActions", () => {
     expect(arrangeActions({ variant: "footer", width: 146 }, items).axis).toBe("row");
   });
 
+  describe("footer align centre", () => {
+    const centre = (width: number) => ({ align: "centre", variant: "footer", width }) as const;
+    const four = [
+      action("ok", "primary", 70),
+      action("a", "secondary", 40),
+      action("b", "navigation", 50),
+      action("c", "secondary", 60),
+    ];
+    const xs = (result: { actions: readonly unknown[] }, keys: readonly string[]) =>
+      keys.map((key) => placed(result, key).face.x);
+
+    it("centres three actions as a group the row gap apart, the primary rightmost", () => {
+      const result = arrangeActions(centre(300), [
+        action("ok", "primary", 70),
+        action("back", "secondary", 60),
+        action("help", "navigation", 50),
+      ]);
+      expect(result.axis).toBe("row");
+      // 212 wide in 300: 44 either side.
+      expect(xs(result, ["back", "help", "ok"])).toEqual([44, 120, 186]);
+      expect(["back", "help", "ok"].map((key) => placed(result, key).order)).toEqual([0, 1, 2]);
+      expect(placed(result, "back").outset).toEqual({ bottom: 12, left: 12, right: 8, top: 12 });
+      expect(placed(result, "ok").outset).toEqual({ bottom: 12, left: 8, right: 12, top: 12 });
+    });
+
+    it("centres four actions, secondaries in caller order, as a centred group does", () => {
+      const result = arrangeActions(centre(301), four);
+      // 268 wide in 301: 16 before, the odd unit after.
+      expect(xs(result, ["a", "b", "c", "ok"])).toEqual([16, 72, 138, 214]);
+      expect(["a", "b", "c", "ok"].map((key) => placed(result, key).order)).toEqual([0, 1, 2, 3]);
+      expect(result.actions).toEqual(arrangeActions({ width: 301 }, four).actions);
+    });
+
+    it("stacks a row that does not fit", () => {
+      expect(arrangeActions(centre(268), four).axis).toBe("row");
+      const result = arrangeActions(centre(267), four);
+      expect(result.axis).toBe("stack");
+      expect(placed(result, "a").face).toEqual({ height: 48, width: 70, x: 98, y: 0 });
+      expect(placed(result, "ok").face).toEqual({ height: 48, width: 70, x: 98, y: 168 });
+    });
+
+    it("refuses a middle slot or a visible action edge", () => {
+      expect(() =>
+        arrangeActions({ ...centre(400), middle: { height: 48, width: 80 } }, four),
+      ).toThrow(/centred footer takes no middle slot or action edges/);
+      expect(() =>
+        arrangeActions(centre(400), [
+          ...four,
+          action("next", "secondary", 60, 48, { edge: "end" }),
+        ]),
+      ).toThrow(/centred footer takes no middle slot or action edges/);
+    });
+
+    it("ignores the edge of a hidden action", () => {
+      const result = arrangeActions(centre(301), [
+        action("next", "secondary", 60, 48, { edge: "end", hidden: true }),
+        ...four,
+      ]);
+      expect(result.actions.slice(1)).toEqual(arrangeActions(centre(301), four).actions);
+    });
+  });
+
   it("stacks a footer that does not fit, middle slot first and the primary last", () => {
     const result = arrangeActions(
       { middle: { height: 48, width: 80 }, variant: "footer", width: 150 },
@@ -613,7 +675,8 @@ describe("arrangeActions", () => {
     ["a middle slot outside a footer", { middle: { height: 1, width: 1 }, width: 100 }, []],
     ["an align outside a footer", { align: "edges", width: 100 }, []],
     ["an auto align outside a footer", { align: "auto", variant: "group", width: 100 }, []],
-    ["an unknown align", { align: "centre" as "auto", variant: "footer", width: 100 }, []],
+    ["an unknown align", { align: "center" as "auto", variant: "footer", width: 100 }, []],
+    ["a centre align outside a footer", { align: "centre", width: 100 }, []],
     ["a fractional press margin", { press: { margin: 1.5 }, width: 100 }, []],
     ["an unknown role", { width: 100 }, [action("a", "other" as ButtonRole, 40)]],
     [

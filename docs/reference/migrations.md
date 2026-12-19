@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Centred footer rows in 1.2.0
+
+- `ActionFooterAlign` takes `"centre"`: a footer row without a middle slot or a visible action
+  edge centres every visible action as one group, the primary on the right, at any count. The
+  change is compatible, so no action is needed; a game selects `align: "centre"` where its policy
+  centres footer rows.
+
 ## Footer grid by action count in 1.1.0
 
 - `ModalFrameParts.footer.fallbackGrid` takes an optional `from`: at or above that many visible

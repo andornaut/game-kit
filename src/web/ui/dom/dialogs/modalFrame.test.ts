@@ -234,6 +234,26 @@ describe("automatic footer grid fallback", () => {
     expect(frame.footer.element.dataset.uiActionAxis).toBe("row");
   });
 
+  it("centres the row under align centre and takes the grid where it does not fit", () => {
+    const { buttons, frame, parts } = menu();
+    const centred = {
+      ...parts,
+      footer: { ...parts.footer, context: { align: "centre" } },
+    } as const;
+    const fit = (width: number) =>
+      frame.layout({ ...context, families: { medium: width + 32 } }, centred);
+    const row = fit(612);
+    expect(row.footer?.axis).toBe("row");
+    // 605 wide in 612: 3 before and 4 after, moved half a unit onto the card's midpoint.
+    expect(buttons.map((button) => Number(value(button, "--ui-action-x")))).toEqual([
+      3.5, 160.5, 262.5, 374.5, 513.5,
+    ]);
+    const grid = fit(604);
+    expect(grid.footer).toBeUndefined();
+    expect(grid.frame.footer?.height).toBe(160);
+    expect(frame.footer.element.dataset.uiActionAxis).toBe("grid");
+  });
+
   it.each([0, -1, 1.5, Number.NaN])("refuses a footer grid from of %s", (from) => {
     const { frame, parts } = menu();
     const fallbackGrid = { ...parts.footer.fallbackGrid, from };
@@ -553,6 +573,30 @@ describe("createModalFrame", () => {
         footer: { actions, context: { align: "middle" as "auto" } },
       }),
     ).toThrow(RangeError);
+  });
+
+  it("centres three actions under align centre on the card midpoint, pinned under auto", () => {
+    const { frame, leave, stay } = page();
+    const help = document.createElement("button");
+    frame.footer.element.prepend(leave, help);
+    const actions = [
+      { element: leave, role: "primary", size: { height: 48, width: 80 } },
+      { element: stay, role: "secondary", size: { height: 48, width: 76 } },
+      { element: help, role: "navigation", size: { height: 48, width: 60 } },
+    ] as const;
+    const sizes = { body: 100, title: { height: 28 } };
+    const xs = () => [stay, help, leave].map((button) => Number(value(button, "--ui-action-x")));
+    const { footer, frame: layout } = frame.layout(ODD_FOOTER, {
+      ...sizes,
+      footer: { actions, context: { align: "centre" } },
+    });
+    expect(footer?.axis).toBe("row");
+    // 248 wide in the 465 room, moved half a unit onto the card's midpoint.
+    expect(xs()).toEqual([108.5, 200.5, 276.5]);
+    expect(layout.footer!.x + (108.5 + 276.5 + 80) / 2).toBe(layout.card.x + layout.card.width / 2);
+    expect([...frame.footer.element.children]).toEqual([stay, help, leave]);
+    frame.layout(ODD_FOOTER, { ...sizes, footer: { actions } });
+    expect(xs()).toEqual([0, 92, 385]);
   });
 
   it("passes footer edges through, pinning Previous left and Next right in Tab order", () => {

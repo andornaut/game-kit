@@ -259,7 +259,7 @@ function centerFooter(
   const visible = actions.filter(({ element }) => !element.hidden);
   if (
     visible.length === 0 ||
-    visible.length > (align === "edges" ? 1 : 2) ||
+    (align !== "centre" && visible.length > (align === "edges" ? 1 : 2)) ||
     visible.some(({ edge }) => edge !== undefined)
   ) {
     return arrangement;

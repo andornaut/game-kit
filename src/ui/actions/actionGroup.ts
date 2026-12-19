@@ -18,8 +18,9 @@ import { BUTTON_GAP, SMALL_BUTTON_GAP, STACK_BUTTON_GAP } from "./spacing.ts";
 export type ActionAxis = "row" | "stack";
 
 // group: a centred row or stack. footer: pinned edges, secondary actions from the left edge, the
-// primary at the right edge and an optional middle slot (a pager) centred between them; with align
-// auto, two actions and no middle slot are centred as a group. A footer action may take an edge.
+// primary at the right edge and an optional middle slot (a pager) centred between them; without a
+// middle slot, align auto centres two actions as a group and align centre any count. A footer
+// action may take an edge.
 export type ActionVariant = "group" | "footer";
 
 // A footer action's own edge, whatever its role and count: start runs from the left edge and end
@@ -29,8 +30,10 @@ export type ActionEdge = "start" | "end";
 
 // A footer's placement without a middle slot or a visible edge. auto: one or two actions centred
 // as a group, the primary on the right, and three or more at pinned edges. edges: pinned edges for
-// two or more, a sole action centred. With a middle slot or an edge every action is at its edge.
-export type ActionFooterAlign = "auto" | "edges";
+// two or more, a sole action centred. centre: every action centred as a group, the primary on the
+// right, at any count; it takes no middle slot or visible edge. With a middle slot or an edge
+// every action is at its edge.
+export type ActionFooterAlign = "auto" | "centre" | "edges";
 
 // The gaps between neighbouring faces side by side (row) and stacked (stack). A game names an
 // override for an exempt layout, so every exception stays explicit and searchable. These are
@@ -321,7 +324,7 @@ function placeRow(
     variant === "group" ||
     (middle === undefined &&
       !edged &&
-      (actions.length <= 1 || (align === "auto" && actions.length === 2)));
+      (actions.length <= 1 || align === "centre" || (align === "auto" && actions.length === 2)));
   let entries: Entry[];
   if (centred) {
     const total =
@@ -487,10 +490,11 @@ function measuredOutset(face: Rect, bounds: Rect): ActionOutset {
 // Arranges actions as a row when they fit in context.width at full size, otherwise as a stack.
 // Secondary actions keep the caller's order and the primary goes last: rightmost in a row, at the
 // bottom of a stack. A sole visible action is centred, including in a footer without a middle
-// slot, and so are two in a footer without a middle slot unless align is edges. In a footer, start
-// actions come first and end actions last, and any visible edge pins the row's edges whatever
-// align. A stacked footer puts the middle slot first. At most one visible action is primary.
-// Invalid input, a forced row that does not fit, or a stack wider than its room throws RangeError.
+// slot, and so are two in a footer without a middle slot unless align is edges, and any count
+// with align centre. In a footer, start actions come first and end actions last, and any visible
+// edge pins the row's edges with align auto or edges. A stacked footer puts the middle slot first.
+// At most one visible action is primary. Invalid input, align centre with a middle slot or a
+// visible edge, a forced row that does not fit, or a stack wider than its room throws RangeError.
 export function arrangeActions<K, T = never>(
   context: ActionGroupContext<K, T>,
   items: readonly ArrangeItem<K>[],
@@ -522,7 +526,7 @@ export function arrangeActions<K, T = never>(
   if (pressOverlap !== "clamp" && pressOverlap !== "nearest") {
     throw new RangeError("Unknown press overlap");
   }
-  if (align !== "auto" && align !== "edges") {
+  if (align !== "auto" && align !== "centre" && align !== "edges") {
     throw new RangeError("Unknown footer align");
   }
   if (context.align !== undefined && variant !== "footer") {
@@ -538,6 +542,12 @@ export function arrangeActions<K, T = never>(
   const gap = resolveGap(context.gap ?? "standard");
   validatePress(press);
   const ordered = orderItems(variant === "footer", items);
+  if (
+    align === "centre" &&
+    (middle !== undefined || ordered.some((item) => item.edge !== undefined))
+  ) {
+    throw new RangeError("A centred footer takes no middle slot or action edges");
+  }
   let placedAxis: ActionAxis = "row";
   let entries =
     axis === "stack"
