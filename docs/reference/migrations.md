@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Modal touch compatibility in 1.2.1
+
+- The shared action and backdrop press guards retain touch ownership across modal changes.
+  Games keep their existing scope and admission rules and can remove duplicate compatibility
+  click suppression after native input verification. No new action-root option is required.
+
 ## Centred footer rows in 1.2.0
 
 - `ActionFooterAlign` takes `"centre"`: a footer row without a middle slot or a visible action

@@ -169,6 +169,12 @@ The returned root has these members:
 
 **Click guard.** The root's `guardClicks(context.guard, root)` is the click guard of its whole subtree, root-built, bound and late-bound controls alike, and its hold dispatcher is the only one for those controls. It replaces a game's own `guardClicks`, a native input guard that composes it, and any hold adapter on the root or inside it: remove those rather than stacking them, since a second hold dispatcher fires a hold twice and a second click guard follows each press again. Pass the game's admission as `current` and `guard`, a contact admission as `holdGuard`, and a press the game must end as a hold fires as `beforeHold`. Game gestures that are not discrete actions, such as drags, keep their own pointer listeners. A nested root guards its subtree with its own gate in addition to the roots above it, which is the admission rule, not a second guard of the same gate.
 
+Touch compatibility events retain the original gesture's guard across action roots and modal
+changes. The root ancestry is read at pointerdown, including roots created detached and attached
+before use. If an original guard invalidates or its root is removed, the compatibility sequence
+cannot activate a newly exposed control. Keep the game's scope and readiness subscriptions. Remove
+any duplicate touch-release compatibility guard after checking the consumer's native input routes.
+
 ```ts
 const actions = createActionRoot(
   {
