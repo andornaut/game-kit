@@ -128,10 +128,13 @@ it.each(["0", "0.0", "-1", "4.5", "5", ".5", "4.", "two"])(
   },
 );
 
-it("ends with the admission's status 75 before Docker starts", () => {
-  const { args, result } = runStock({ CHECK_ADMISSION: "refuse-admission" });
+it("ends the E2E launcher with admission status 75 before Docker starts", () => {
+  const docker = standIn({ CHECK_ADMISSION: "refuse-admission" });
+  const launcher = fileURLToPath(new URL("../tests/container/e2e", import.meta.url));
+  const result = spawnSync("bash", ["--norc", launcher], { encoding: "utf8", env: docker.env });
   expect(result.status).toBe(75);
-  expect(args).toEqual([]);
+  expect(docker.args()).toEqual([]);
+  expect(readdirSync(docker.temp)).toEqual([]);
 });
 
 it.each(["0", "0.0", "-1", ".5", "1.", "1e3", " 1", "ten"])(

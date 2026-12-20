@@ -12,6 +12,8 @@ export CHECK_TIMEOUT_SECONDS=${CHECK_TIMEOUT_SECONDS:-3600}
 export CHECK_SCRATCH_SIZE=${CHECK_SCRATCH_SIZE:-1500m}
 # Chromium's Cache Storage fails writes under the default 256 descriptors.
 export CHECK_NOFILE=${CHECK_NOFILE:-4096}
+# Admission occurs before the helper creates scratch or starts Docker.
+"${CHECK_ADMISSION:-${checkout}/tests/container/admit}"
 stock_begin "${checkout}"
 image=
 stock_image image "${PLAYWRIGHT_IMAGE}"
