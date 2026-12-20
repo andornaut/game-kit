@@ -174,20 +174,27 @@ describe("setTextureFilters", () => {
     const gl = {
       LINEAR: 0x2601,
       NEAREST: 0x2600,
+      RGBA: 0x1908,
       TEXTURE_2D: 0x0de1,
       TEXTURE_MAG_FILTER: 0x2800,
       TEXTURE_MIN_FILTER: 0x2801,
+      UNSIGNED_BYTE: 0x1401,
       bindTexture: (_: number, texture: unknown) => bound.push(texture),
+      createTexture: () => ({}),
       isContextLost: () => false,
       texImage2D: vi.fn(),
       texParameteri: vi.fn(),
     };
     const previous = { webGLTexture: "previous" };
-    // Phaser's own unit binding, over a renderer with only what bind reads.
-    const units = Object.assign(Object.create(UnitsWrapper.prototype) as object, {
-      renderer: { gl, glWrapper: { updateBindingsActiveTexture: vi.fn() } },
-      units: [previous],
-    });
+    // Use Phaser's constructor to initialize its unit binding state.
+    const units = new UnitsWrapper({
+      gl,
+      glWrapper: { updateBindingsActiveTexture: vi.fn() },
+      maxTextures: 1,
+    } as unknown as Renderer.WebGL.WebGLRenderer);
+    units.bind(previous as unknown as Renderer.WebGL.Wrappers.WebGLTextureWrapper, 0);
+    bound.length = 0;
+    gl.texImage2D.mockClear();
     const renderer = { gl, glTextureUnits: units };
     const image = { height: 24, width: 24 };
     const glTexture = {
@@ -214,6 +221,7 @@ describe("setTextureFilters", () => {
       [gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR],
     ]);
     expect(bound).toEqual(["svg", "previous"]);
+    expect(units.units[0]).toBe(previous);
     expect(svg).toMatchObject({
       glTexture: { magFilter: gl.LINEAR, minFilter: gl.LINEAR, pixels: image },
       scaleMode: FilterMode.LINEAR,

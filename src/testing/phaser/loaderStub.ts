@@ -6,7 +6,7 @@ import type { Loader, Scenes, Types } from "phaser";
 import { LOADER_CONFIG } from "../../load/index.ts";
 import { emitter, type StubEmitter } from "./emitter.ts";
 
-// Phaser 4.2.1's Loader.Events and Scenes.Events names. Spread into a vi.mock("phaser") factory's
+// Phaser 4.3.0's Loader.Events and Scenes.Events names. Spread into a vi.mock("phaser") factory's
 // module, imported there with await import, so the Kit's Phaser adapters such as watchLoader
 // listen for the events a loaderStub or sceneStub emits.
 export const PHASER_EVENTS = {
@@ -18,6 +18,7 @@ export const PHASER_EVENTS = {
       FILE_KEY_COMPLETE: "filecomplete-",
       FILE_LOAD: "load",
       FILE_LOAD_ERROR: "loaderror",
+      FILE_LOAD_RETRY: "loadretry",
       FILE_PROGRESS: "fileprogress",
       POST_PROCESS: "postprocess",
       PROGRESS: "progress",
