@@ -332,6 +332,12 @@ The kit screens outside the UI layer follow the same roles and slots where a gam
 
 ## Modal frame
 
+Use Cancel for a cancellable action confirmation, Back for an inspection that returns to its
+parent, and Close for a standalone inspection. Give a detail frame the inspected entity's
+name as its title, omit description or body copy that repeats it, and keep action buttons
+separate from dismissal. Route the X and allowed backdrop dismissal through the same close
+callback so the modal stack restores focus and the suspended parent view.
+
 `runtime/ui/modalFrame` places a modal frame in whole game units, every length measured from the card's outer edge, so a skin never moves content. `modalFrameRooms(context)` gives the widths the game lays its parts out in (`card`, `title`, `body`, `footer`). `placeModalFrame(context, sizes)` places the `card`, `header`, `title`, optional `start` slot, scroll `body` with its `bodyInset`, optional `footer` room and `close` face, press target and outsets, and reports whether the body `scrolls`. Invalid input throws `RangeError`.
 
 - **Card.** `families` (the game's width families as data, such as `{ large: 688, medium: 500, small: 400 }`) and `family` set the width, clamped inside `margin` (16) of the game's `content` rect. Height follows content up to the content rect less the margin above and below, past which the body scrolls. The card is centred both ways. The odd unit goes right and below.
