@@ -19,6 +19,7 @@ import { buildDeployment, type Deployment, type FixtureSize, VARIANTS } from "./
 import { connectBrowserNetwork, type NetworkConditions } from "./cdp.ts";
 import type { E2eState } from "./fixture/play/main.ts";
 import { POLICY, SAVE_MS } from "./fixture/policy.ts";
+import { checkModalTouch } from "./modal-touch.ts";
 import { type RequestRecord, startServer } from "./server.ts";
 
 function readMode() {
@@ -27,8 +28,12 @@ function readMode() {
       options: {
         grouped: { type: "boolean" },
         long: { type: "boolean" },
+        "modal-touch": { type: "boolean" },
       },
     });
+    if (values["modal-touch"] && (values.long || values.grouped)) {
+      throw new Error("--modal-touch is a standalone mode.");
+    }
     if (values.long && values.grouped) {
       throw new Error("--long is supported only in per-file mode.");
     }
@@ -192,6 +197,12 @@ async function ticking(page: Page): Promise<boolean> {
 
 // Runs every step and returns how many checks failed.
 async function main(): Promise<number> {
+  if (!GROUPED && !LONG) {
+    await checkModalTouch();
+  }
+  if (mode["modal-touch"]) {
+    return 0;
+  }
   const started = Date.now();
   const outRoot = join(process.env.TMPDIR ?? "/scratch", "e2e");
   mkdirSync(outRoot, { recursive: true });
@@ -535,7 +546,9 @@ async function main(): Promise<number> {
 
 const run = GROUPED
   ? import("./grouped.ts").then(({ runGroupedAcceptance }) => runGroupedAcceptance())
-  : (LONG ? Promise.resolve() : import("./switch-status-canvas.ts")).then(main);
+  : (LONG || mode["modal-touch"] ? Promise.resolve() : import("./switch-status-canvas.ts")).then(
+      main,
+    );
 run.then(
   (failedCount) => {
     process.exitCode = failedCount === 0 ? 0 : 1;

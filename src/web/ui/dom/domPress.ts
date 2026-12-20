@@ -68,9 +68,152 @@ function followFirstPointer(handlers: FollowedPress, element: HTMLElement): () =
   };
 }
 
+// Touch compatibility events can land on a different root after a pointerup changes the modal.
+// Keep the originating guard at document scope, including after its registration is removed.
+interface TouchPress {
+  readonly pointerId: number;
+  readonly accepted: () => boolean;
+  identifier?: number;
+  release?: { readonly x: number; readonly y: number };
+}
+
+const touchGuards = new WeakMap<Document, Map<HTMLElement, Set<PressGuard>>>();
+
+function registerTouchGuard(guard: PressGuard, root: HTMLElement): () => void {
+  const document = root.ownerDocument;
+  let guards = touchGuards.get(document);
+  if (guards === undefined) {
+    const registered = new Map<HTMLElement, Set<PressGuard>>();
+    touchGuards.set(document, registered);
+    guards = registered;
+    let press: TouchPress | undefined;
+    const clear = () => {
+      press = undefined;
+    };
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (event.pointerType === "touch" && !event.isPrimary) {
+          return;
+        }
+        clear();
+        if (event.pointerType !== "touch" || event.button !== 0) {
+          return;
+        }
+        for (const target of event.composedPath()) {
+          const element = target as HTMLElement;
+          const candidates = registered.get(element);
+          if (candidates !== undefined) {
+            const checks = [...candidates].map((candidate) => {
+              const check = capturePressGuard(candidate, event.timeStamp);
+              return () => candidates.has(candidate) && element.isConnected && check();
+            });
+            press = {
+              accepted: () => checks.every((check) => check()),
+              pointerId: event.pointerId,
+            };
+            break;
+          }
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      "pointerup",
+      (event) => {
+        if (press?.pointerId === event.pointerId) {
+          press.release = { x: Math.round(event.clientX), y: Math.round(event.clientY) };
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      "pointercancel",
+      (event) => {
+        if (press?.pointerId === event.pointerId) {
+          clear();
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      "touchstart",
+      (event) => {
+        if (press !== undefined && event.touches.length === 1) {
+          press.identifier = event.touches[0]!.identifier;
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      "touchend",
+      (event) => {
+        if (
+          press !== undefined &&
+          Array.from(event.changedTouches).some(
+            (touch) => touch.identifier === press?.identifier,
+          ) &&
+          !press.accepted()
+        ) {
+          // Suppress the browser's compatibility sequence before it can move focus or click.
+          event.preventDefault();
+        }
+      },
+      { capture: true, passive: false },
+    );
+    document.addEventListener("touchcancel", clear, true);
+    document.addEventListener("visibilitychange", clear);
+    document.defaultView?.addEventListener("blur", clear);
+    const compatibility = (
+      event: MouseEvent & {
+        readonly sourceCapabilities?: { readonly firesTouchEvents: boolean };
+      },
+    ) => {
+      if (
+        press?.release === undefined ||
+        event.button !== 0 ||
+        (event.type === "click" && event.detail === 0) ||
+        !(
+          event.sourceCapabilities?.firesTouchEvents === true ||
+          ("pointerType" in event &&
+            event.pointerType === "touch" &&
+            "pointerId" in event &&
+            event.pointerId === press.pointerId)
+        ) ||
+        Math.round(event.clientX) !== press.release.x ||
+        Math.round(event.clientY) !== press.release.y
+      ) {
+        return;
+      }
+      if (!press.accepted()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      if (event.type === "click") {
+        clear();
+      }
+    };
+    for (const type of ["mousedown", "mouseup", "click"] as const) {
+      document.addEventListener(type, compatibility, true);
+    }
+  }
+  const candidates = guards.get(root) ?? new Set<PressGuard>();
+  guards.set(root, candidates);
+  // Each registration has its own lifetime, even when callers reuse the same guard object.
+  const registration = { ...guard };
+  candidates.add(registration);
+  return () => {
+    candidates.delete(registration);
+    if (candidates.size === 0 && guards.get(root) === candidates) {
+      guards.delete(root);
+    }
+  };
+}
+
 // Stops every click inside root that the guard refuses before any listener under root sees it.
 // Returns a function that removes the listeners.
 export function guardClicks(guard: PressGuard, root: HTMLElement): () => void {
+  const stopTouch = registerTouchGuard(guard, root);
   const presses = new Map<number, () => boolean>();
   // The check of the press whose pointerup came last, which the click that follows completes.
   let released: (() => boolean) | undefined;
@@ -100,6 +243,7 @@ export function guardClicks(guard: PressGuard, root: HTMLElement): () => void {
   };
   root.addEventListener("click", onClick, true);
   return () => {
+    stopTouch();
     stopFollowing();
     root.removeEventListener("click", onClick, true);
   };
@@ -122,7 +266,8 @@ export function listenOutsideTaps(
       press.outside = outsidePressMove(press.maxDistance, point(event), press.outside);
     }
   };
-  return followFirstPointer(
+  const stopTouch = registerTouchGuard(guard, backdrop);
+  const stopFollowing = followFirstPointer(
     {
       down(event) {
         press =
@@ -153,4 +298,8 @@ export function listenOutsideTaps(
     },
     backdrop,
   );
+  return () => {
+    stopTouch();
+    stopFollowing();
+  };
 }

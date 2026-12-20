@@ -160,3 +160,74 @@ describe("listenOutsideTaps", () => {
     expect(onTap).not.toHaveBeenCalled();
   });
 });
+
+describe("touch dismissal across independent roots", () => {
+  it("blocks retargeted compatibility events after the originating root closes", () => {
+    stop = guardClicks({ gate: scope }, root);
+    const other = document.createElement("button");
+    document.body.append(other);
+    const activate = vi.fn();
+    other.addEventListener("mousedown", activate);
+    other.addEventListener("click", activate);
+    const touch = { pointerType: "touch", isPrimary: true, clientX: 8, clientY: 8 };
+    pointer("pointerdown", button, touch);
+    pointer("pointerup", button, touch);
+    scope.close();
+    stop();
+    root.remove();
+    try {
+      const compatibility = new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 8,
+        clientY: 8,
+      });
+      Object.defineProperty(compatibility, "sourceCapabilities", {
+        value: { firesTouchEvents: true },
+      });
+      other.dispatchEvent(compatibility);
+      expect(compatibility.defaultPrevented).toBe(true);
+      expect(pointer("click", other, { ...touch, detail: 1 }).defaultPrevented).toBe(true);
+      expect(activate).not.toHaveBeenCalled();
+      other.click();
+      expect(activate).toHaveBeenCalledOnce();
+    } finally {
+      other.remove();
+    }
+  });
+});
+
+it.each(["open", "replace"] as const)(
+  "blocks a touch crossing modal %s and admits a fresh gesture",
+  (change) => {
+    stop = guardClicks({ gate: scope }, root);
+    const target = document.createElement("button");
+    document.body.append(target);
+    const touch = { pointerType: "touch", isPrimary: true, clientX: 8, clientY: 8 };
+    pointer("pointerdown", button, touch);
+    pointer("pointerup", button, touch);
+    if (change === "replace") {
+      scope.close();
+    }
+    const next = gate.open();
+    const stopNext = guardClicks({ gate: next }, target);
+    try {
+      expect(pointer("click", target, { ...touch, detail: 1 }).defaultPrevented).toBe(true);
+      pointer("pointerdown", target, touch);
+      pointer("pointerup", target, touch);
+      expect(pointer("click", target, { ...touch, detail: 1 }).defaultPrevented).toBe(false);
+      pointer("pointerdown", target, touch);
+      pointer("pointercancel", target, touch);
+      expect(pointer("click", target, { ...touch, detail: 1 }).defaultPrevented).toBe(true);
+      pointer("pointerdown", target, { pointerType: "mouse" });
+      pointer("pointerup", target, { pointerType: "mouse" });
+      expect(pointer("click", target, { pointerType: "mouse", detail: 1 }).defaultPrevented).toBe(
+        false,
+      );
+    } finally {
+      stopNext();
+      next.close();
+      target.remove();
+    }
+  },
+);
