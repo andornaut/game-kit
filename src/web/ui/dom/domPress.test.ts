@@ -231,3 +231,73 @@ it.each(["open", "replace"] as const)(
     }
   },
 );
+
+it.each(["open", "replace"] as const)(
+  "fences a nested touch after parent-only %s with an unchanged child guard",
+  (change) => {
+    const parentGate = createModalInputGate();
+    const childGate = createModalInputGate();
+    const child = document.createElement("section");
+    const origin = document.createElement("button");
+    child.append(origin);
+    const stopChild = guardClicks({ gate: childGate }, child);
+    root.append(child);
+    const outer = parentGate.open();
+    stop = guardClicks({ gate: outer }, root);
+    const destination = document.createElement("button");
+    const activated = vi.fn();
+    destination.addEventListener("click", activated);
+    document.body.append(destination);
+    const touch = { pointerType: "touch", isPrimary: true, clientX: 8, clientY: 8 };
+    try {
+      pointer("pointerdown", origin, touch);
+      pointer("pointerup", origin, touch);
+      if (change === "replace") {
+        outer.close();
+      }
+      const next = parentGate.open();
+      expect(childGate.accepts()).toBe(true);
+      expect(pointer("click", destination, { ...touch, detail: 1 }).defaultPrevented).toBe(true);
+      expect(activated).not.toHaveBeenCalled();
+      next.close();
+      destination.click();
+      expect(activated).toHaveBeenCalledOnce();
+    } finally {
+      stopChild();
+      outer.close();
+      destination.remove();
+    }
+  },
+);
+
+it("admits backdrop release independently and ignores backdrop guards on descendants", () => {
+  const backdrop = document.createElement("div");
+  backdrop.style.setProperty("--ui-unit", "1");
+  root.append(backdrop);
+  const outerGate = createModalInputGate();
+  const covered = outerGate.open();
+  stop = guardClicks({ gate: outerGate }, root);
+  const dismissed = vi.fn();
+  const backdropGate = createModalInputGate();
+  const stopOutside = listenOutsideTaps({ gate: backdropGate }, 10, dismissed, backdrop);
+  const touch = { pointerType: "touch", isPrimary: true, clientX: 8, clientY: 8 };
+  try {
+    pointer("pointerdown", backdrop, touch);
+    pointer("pointerup", backdrop, touch);
+    expect(dismissed).toHaveBeenCalledOnce();
+    covered.close();
+    const coverBackdrop = backdropGate.open();
+    backdrop.append(button);
+    try {
+      pointer("pointerdown", button, touch);
+      pointer("pointerup", button, touch);
+      expect(pointer("click", button, { ...touch, detail: 1 }).defaultPrevented).toBe(false);
+      expect(clicked).toHaveBeenCalledOnce();
+    } finally {
+      coverBackdrop.close();
+    }
+  } finally {
+    stopOutside();
+    covered.close();
+  }
+});

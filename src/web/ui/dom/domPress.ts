@@ -77,13 +77,18 @@ interface TouchPress {
   release?: { readonly x: number; readonly y: number };
 }
 
-const touchGuards = new WeakMap<Document, Map<HTMLElement, Set<PressGuard>>>();
+interface TouchGuardRegistration {
+  readonly guard: PressGuard;
+  readonly selfOnly: boolean;
+}
 
-function registerTouchGuard(guard: PressGuard, root: HTMLElement): () => void {
+const touchGuards = new WeakMap<Document, Map<HTMLElement, Set<TouchGuardRegistration>>>();
+
+function registerTouchGuard(registration: TouchGuardRegistration, root: HTMLElement): () => void {
   const document = root.ownerDocument;
   let guards = touchGuards.get(document);
   if (guards === undefined) {
-    const registered = new Map<HTMLElement, Set<PressGuard>>();
+    const registered = new Map<HTMLElement, Set<TouchGuardRegistration>>();
     touchGuards.set(document, registered);
     guards = registered;
     let press: TouchPress | undefined;
@@ -100,20 +105,29 @@ function registerTouchGuard(guard: PressGuard, root: HTMLElement): () => void {
         if (event.pointerType !== "touch" || event.button !== 0) {
           return;
         }
+        // All ancestor action roots admit native actions. Resolve ancestry at press time,
+        // so a root registered while detached captures its actual parent after attachment.
+        const checks: (() => boolean)[] = [];
         for (const target of event.composedPath()) {
           const element = target as HTMLElement;
           const candidates = registered.get(element);
-          if (candidates !== undefined) {
-            const checks = [...candidates].map((candidate) => {
-              const check = capturePressGuard(candidate, event.timeStamp);
-              return () => candidates.has(candidate) && element.isConnected && check();
-            });
-            press = {
-              accepted: () => checks.every((check) => check()),
-              pointerId: event.pointerId,
-            };
-            break;
+          if (candidates === undefined) {
+            continue;
           }
+          for (const candidate of candidates) {
+            // An outside tap guard owns only a press on the backdrop itself.
+            if (candidate.selfOnly && event.target !== element) {
+              continue;
+            }
+            const check = capturePressGuard(candidate.guard, event.timeStamp);
+            checks.push(() => candidates.has(candidate) && element.isConnected && check());
+          }
+        }
+        if (checks.length > 0) {
+          press = {
+            accepted: () => checks.every((check) => check()),
+            pointerId: event.pointerId,
+          };
         }
       },
       true,
@@ -197,10 +211,9 @@ function registerTouchGuard(guard: PressGuard, root: HTMLElement): () => void {
       document.addEventListener(type, compatibility, true);
     }
   }
-  const candidates = guards.get(root) ?? new Set<PressGuard>();
+  const candidates = guards.get(root) ?? new Set<TouchGuardRegistration>();
   guards.set(root, candidates);
   // Each registration has its own lifetime, even when callers reuse the same guard object.
-  const registration = { ...guard };
   candidates.add(registration);
   return () => {
     candidates.delete(registration);
@@ -213,7 +226,7 @@ function registerTouchGuard(guard: PressGuard, root: HTMLElement): () => void {
 // Stops every click inside root that the guard refuses before any listener under root sees it.
 // Returns a function that removes the listeners.
 export function guardClicks(guard: PressGuard, root: HTMLElement): () => void {
-  const stopTouch = registerTouchGuard(guard, root);
+  const stopTouch = registerTouchGuard({ guard, selfOnly: false }, root);
   const presses = new Map<number, () => boolean>();
   // The check of the press whose pointerup came last, which the click that follows completes.
   let released: (() => boolean) | undefined;
@@ -266,7 +279,7 @@ export function listenOutsideTaps(
       press.outside = outsidePressMove(press.maxDistance, point(event), press.outside);
     }
   };
-  const stopTouch = registerTouchGuard(guard, backdrop);
+  const stopTouch = registerTouchGuard({ guard, selfOnly: true }, backdrop);
   const stopFollowing = followFirstPointer(
     {
       down(event) {

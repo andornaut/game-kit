@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
+import type { ModalInputScope } from "../../src/input/modalInput.ts";
+
 export async function checkModalTouch(): Promise<void> {
   const server = await createServer({
     configFile: false,
@@ -47,13 +49,53 @@ export async function checkModalTouch(): Promise<void> {
         button.addEventListener("mousedown", () => mouseDowns++);
         const context = { current: () => true, holdMs: 500, slopPx: () => 8 };
         const parent = button.parentElement!;
+        const parentGate = createModalInputGate();
+        let parentScope: ModalInputScope | undefined;
+        const activeParent = () => parentScope ?? parentGate;
         const actions = createActionRoot(
-          { ...context, guard: { gate: createModalInputGate() } },
+          {
+            ...context,
+            guard: {
+              gate: {
+                accepts: () => activeParent().accepts(),
+                capture: () => activeParent().capture(),
+              },
+            },
+          },
           parent,
         );
         actions.bind({ activate: () => count++, available: () => true }, button);
         return {
           counts: () => ({ count, mouseDowns }),
+          openParentChange(replace: boolean) {
+            const modal = document.createElement("section");
+            const target = document.createElement("button");
+            target.id = "backdrop";
+            modal.append(target);
+            const stableGate = createModalInputGate();
+            const nested = createActionRoot({ ...context, guard: { gate: stableGate } }, modal);
+            // Register detached, then attach under the independently guarded parent.
+            parent.append(modal);
+            parentScope = replace ? parentGate.open() : undefined;
+            // The parent guard follows the current scope via its gate. An epoch change alone
+            // is enough to invalidate the captured press even when the child stays connected.
+            target.addEventListener(
+              "pointerup",
+              () => {
+                const previous = parentScope;
+                parentScope = parentGate.open();
+                previous?.close();
+                target.remove();
+              },
+              { once: true },
+            );
+            return () => {
+              parentScope?.close();
+              parentScope = undefined;
+              nested.dispose();
+              modal.remove();
+            };
+          },
           open(backdrop: boolean) {
             const modal = document.createElement("div");
             const target = document.createElement(backdrop ? "div" : "button");
@@ -91,6 +133,21 @@ export async function checkModalTouch(): Promise<void> {
         {
           closeCounts: { count: 0, mouseDowns: 0 },
           backdropCounts: { count: 0, mouseDowns: 0 },
+        },
+      );
+      const removeOpened = await fixture.evaluateHandle((value) => value.openParentChange(false));
+      await page.touchscreen.tap(100, 100);
+      const parentOpenCounts = await fixture.evaluate((value) => value.counts());
+      await removeOpened.evaluate((remove) => remove());
+      const removeReplaced = await fixture.evaluateHandle((value) => value.openParentChange(true));
+      await page.touchscreen.tap(100, 100);
+      const parentReplaceCounts = await fixture.evaluate((value) => value.counts());
+      await removeReplaced.evaluate((remove) => remove());
+      assert.deepEqual(
+        { parentOpenCounts, parentReplaceCounts },
+        {
+          parentOpenCounts: { count: 0, mouseDowns: 0 },
+          parentReplaceCounts: { count: 0, mouseDowns: 0 },
         },
       );
       await page.touchscreen.tap(100, 100);
