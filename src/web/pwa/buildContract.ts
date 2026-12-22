@@ -162,7 +162,7 @@ export interface NetworkPlayNotice {
   readonly reason: "quota" | "unsupported";
 }
 
-// Background updates never show Loading failed or pause play (K3).
+// Background updates never show Loading failed or pause play.
 export type UpdateState =
   | { readonly phase: "idle" }
   | { readonly phase: "staging"; readonly version: string; readonly value: number }

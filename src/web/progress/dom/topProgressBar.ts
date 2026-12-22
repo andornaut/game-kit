@@ -1,7 +1,7 @@
 // The single top loading bar: createDomProgressBar in a host along the top of the page or the
 // play area, below the top safe-area inset (ui.css --ui-edge-offset-top), stretched to its
-// parent's width, named for assistive technology, following a
-// progress source and optionally repainted in dimmed colours, such as under a modal window.
+// parent's width, named for assistive technology, following a progress source and optionally
+// repainted in dimmed colours, such as under a modal window.
 import type { ProgressSource } from "../../../progressState.ts";
 import {
   createDomProgressBar,

@@ -27,8 +27,14 @@ export interface PixelFontAtlas {
 
 // Unknown characters advance as spaces; clients supply any text normalization.
 export function glyphAdvance(context: PixelFontContext, char: string): number {
-  const widths = new Map(context.glyphs.map(({ char, width }) => [char, width]));
-  return (widths.get(char) ?? context.spaceWidth) + context.spacing;
+  // The last glyph listed for a character gives its width.
+  let width = context.spaceWidth;
+  for (const glyph of context.glyphs) {
+    if (glyph.char === char) {
+      width = glyph.width;
+    }
+  }
+  return width + context.spacing;
 }
 
 // Glyphs occupy one row with supplied spacing after each glyph, including the last.

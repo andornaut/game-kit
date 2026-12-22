@@ -1,7 +1,8 @@
 // Runtime reading of the build pointer, manifests and version records (buildContract), shared by
-// the page (dom/buildStore, dom/launch) and the router (dom/serviceWorker), and the choice of the
-// sound alternatives a device installs. Each parser checks the fields this kit reads and ignores
-// any other, so a pointer, manifest or record that a later kit version wrote stays readable.
+// the page (dom/storage/buildStore, dom/launch) and the router (dom/routing/serviceWorker), and
+// the choice of the sound alternatives a device installs. Each parser checks the fields this kit
+// reads and ignores any other, so a pointer, manifest or record that a later kit version wrote
+// stays readable.
 // buildManifest's validators are the strict build-time checks.
 import { asRecord } from "../../json.ts";
 import {

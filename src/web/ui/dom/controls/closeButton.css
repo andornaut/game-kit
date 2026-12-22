@@ -1,15 +1,15 @@
-/* Opt-in close buttons (closeButton). Every rule matches through :where(), with zero
-   specificity, so a game's skin class always wins; import it after uiTheme.css. The button's box
-   is its face, sized by its placement (a modal frame writes the face rect). Idle, the face is
-   clear and the glyph takes --ui-close-ink, else the theme's primary text. Keyboard focus takes
-   controls.css's ring around the face, following its border radius. Press uses the pressed
-   slots, then the theme root's button focus colours, then the system highlight pair. The
-   glyph takes the matching text colour at full opacity. No other state adds an outline, border
-   or shadow. A disabled glyph takes the disabled text slot. The face never dips. A game sets
-   --ui-close-disc (base px, default 0) for a resting disc that size across centred on the face,
-   under its fills and glyph in every state, in --ui-close-disc-colour (default clear) and under
-   keyboard focus, unless pressed, in --ui-close-disc-focus-colour (default the resting colour), such as a map's
-   close X on a HUD disc's face; forced colours draw it ButtonFace, focus showing as the ring. */
+/* Opt-in close buttons (closeButton). Every rule matches through :where(), with zero specificity,
+   so a game's skin class always wins; import it after uiTheme.css. The button's box is its face,
+   sized by its placement (a modal frame writes the face rect). Idle, the face is clear and the
+   glyph takes --ui-close-ink, else the theme's primary text. Keyboard focus takes controls.css's
+   ring around the face, following its border radius. Press uses the pressed slots, else the system
+   highlight pair. The glyph takes the matching text colour at full opacity. No other state adds an
+   outline, border or shadow. A disabled glyph takes the disabled text slot. The face never dips. A
+   game sets --ui-close-disc (base px, default 0) for a resting disc that size across centred on
+   the face, under its fills and glyph in every state, in --ui-close-disc-colour (default clear)
+   and under keyboard focus, unless pressed, in --ui-close-disc-focus-colour (default the resting
+   colour), such as a map's close X on a HUD disc's face; forced colours draw it ButtonFace, focus
+   showing as the ring. */
 
 :where(.ui-close-button) {
   appearance: none;

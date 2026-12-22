@@ -22,9 +22,9 @@ export interface TimerHost {
 export interface BackNavigationContext {
   // Called on each back the guard keeps on the game, for the game to decide what back means.
   readonly onBack: () => void;
-  // The key the guard entry's history state sets true, which tells the entry from any other
-  // state, a page reloaded on it included. Unique to the game, as its history is shared with
-  // other pages.
+  // The key under which the guard entry's history state holds its marker token, which tells a
+  // guard entry from any other state, one an earlier document left included. Unique to the game,
+  // as its history is shared with other pages.
   readonly stateKey: string;
   readonly timer: TimerHost;
   readonly createCloseWatcher: DestroyableCloseWatcherFactory | undefined;
@@ -314,15 +314,16 @@ export function createBackNavigationGuard(
     return entries?.[index]?.id === entry.id ? entries[index + direction] : undefined;
   };
 
+  // Whether the marker is the current entry, directly after its base.
+  const markerOnBase = (marker: Marker) =>
+    currentMarker(marker) && adjacent(marker.entry, -1)?.id === marker.base.id;
+
   const unwind = (marker: Marker) => {
-    if (unwinding || !currentMarker(marker) || adjacent(marker.entry, -1)?.id !== marker.base.id) {
+    if (unwinding || !markerOnBase(marker)) {
       return undefined;
     }
     unwinding = true;
-    return travel(
-      marker.base,
-      () => currentMarker(marker) && adjacent(marker.entry, -1)?.id === marker.base.id,
-    ).finally(() => {
+    return travel(marker.base, () => markerOnBase(marker)).finally(() => {
       unwinding = false;
     });
   };
@@ -371,10 +372,7 @@ export function createBackNavigationGuard(
     ) {
       return { host: app, kind: "close" };
     }
-    if (
-      marker !== undefined &&
-      (!currentMarker(marker) || adjacent(marker.entry, -1)?.id !== marker.base.id)
-    ) {
+    if (marker !== undefined && !markerOnBase(marker)) {
       return undefined;
     }
     const base = marker?.base ?? lastMarker?.base ?? navigation?.currentEntry;

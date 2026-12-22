@@ -5,7 +5,7 @@ import { main, ScriptError } from "./runtime.ts";
 
 export const ENVIRONMENTS = ["pure", "phaser", "dom", "vite"] as const;
 
-export const PROJECTS = [[], ...ENVIRONMENTS.map((name) => ["-p", `tsconfig.${name}.json`])];
+const PROJECTS = [[], ...ENVIRONMENTS.map((name) => ["-p", `tsconfig.${name}.json`])];
 
 export interface TypeCheck {
   args: string[];

@@ -2163,6 +2163,7 @@ describe("background updates", () => {
     const unverified = await offer.updateNow(save).catch((error: unknown) => error);
     expect(unverified).toBeInstanceOf(Error);
     expect(unverified).not.toBeInstanceOf(ObsoleteUpdateOfferError);
+    expect((unverified as Error).message).toContain("could not be verified");
 
     f.store.completeVersions.add("bbbb");
     const failure = new Error("active record write failed");

@@ -848,6 +848,16 @@ describe("arrangeActions", () => {
       expect(pressedAction(result, { x: 35.6, y: 10 })).toBe("dot");
     });
 
+    it("holds the cut to the later face's start where the centres' midpoint lies past it", () => {
+      // Faces at 0..4 and 28..128: centres 2 and 78, midpoint 40, past the later face's start.
+      const result = arrangeActions({ gap: "small", pressOverlap: "nearest", width: 128 }, [
+        action("dot", "secondary", 4, 20),
+        action("wide", "secondary", 100, 20),
+      ]);
+      expect(placed(result, "dot").outset.right).toBe(22);
+      expect(placed(result, "wide").outset.left).toBe(0);
+    });
+
     it("routes along a stack, and clamps toward a footer's middle slot", () => {
       const stack = arrangeActions(
         { axis: "stack", gap: "small", pressOverlap: "nearest", width: 20 },
@@ -1067,10 +1077,12 @@ describe("separatePressAreas", () => {
   });
 
   it("keeps each group's own clamping and nearest routing", () => {
-    const pair = arrangeActions({ gap: "small", pressOverlap: "nearest", width: 90 }, [
-      action("a", "secondary", 33, 33),
-      action("b", "secondary", 33, 33),
+    // Faces small enough that each press area reaches past its drawn cut.
+    const pair = arrangeActions({ gap: "small", pressOverlap: "nearest", width: 64 }, [
+      action("a", "secondary", 20, 20),
+      action("b", "secondary", 20, 20),
     ]);
+    expect(placed(pair, "a").press.width).toBeGreaterThan(20 + 14 + placed(pair, "a").outset.right);
     const [same] = separatePressAreas([pair]);
     expect(same).toEqual(pair);
   });

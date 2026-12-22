@@ -104,26 +104,34 @@ export interface LoadingFailurePresentationView extends LoadingFailureView {
   setPresentation(next: Presentation): void;
 }
 
+// Sets each property on node's inline style as !important, in the record's order.
+function styles(properties: Record<string, string>, node: HTMLElement): void {
+  for (const [name, value] of Object.entries(properties)) {
+    node.style.setProperty(name, value, "important");
+  }
+}
+
 // CSSOM fallback styling works without a stylesheet, custom font or game artwork. System
 // colours and native font sizing preserve readability independently of the failed UI assets.
 function fallback(element: HTMLElement): void {
-  for (const [name, value] of Object.entries({
-    all: "revert",
-    "background-color": "Canvas",
-    color: "CanvasText",
-    font: "medium sans-serif",
-    "overflow-wrap": "anywhere",
-    "pointer-events": "auto",
-    "user-select": "none",
-    "white-space": "normal",
-  })) {
-    element.style.setProperty(name, value, "important");
-  }
+  styles(
+    {
+      all: "revert",
+      "background-color": "Canvas",
+      color: "CanvasText",
+      font: "medium sans-serif",
+      "overflow-wrap": "anywhere",
+      "pointer-events": "auto",
+      "user-select": "none",
+      "white-space": "normal",
+    },
+    element,
+  );
 }
 
 // The uiTheme text roles and colour slots a game sets on an ancestor, such as the document root,
 // replace the renderer's type and colours; each var() falls back to the renderer's own value, so a
-// page that sets none renders as before. A role's lengths are base px at --ui-unit. Each
+// page that sets none keeps the renderer's look. A role's lengths are base px at --ui-unit. Each
 // --loading-failure-<role>-* length is invalid while its role is unset, which selects the
 // fallback.
 type CardRole = Extract<TextRole, "body" | "heading" | "label">;
@@ -334,6 +342,181 @@ function checkedPresentation(value: Presentation | undefined): Presentation | un
   };
 }
 
+// The alert's nodes: contents is the title, the body and, when there is one, Retry.
+interface Card {
+  readonly body: HTMLElement;
+  readonly contents: readonly HTMLElement[];
+  readonly element: HTMLElement;
+  readonly retry: HTMLButtonElement | undefined;
+  readonly title: HTMLElement;
+}
+
+// The native fallback's colours and type, under the uiTheme slots and roles.
+function styleNative(card: Card): void {
+  const { body, element, retry, title } = card;
+  const native = { family: "sans-serif", lineHeight: "normal", size: "medium", weight: "normal" };
+  for (const node of [element, title, body]) {
+    styles(
+      {
+        "background-color": slot("cardFace", "Canvas"),
+        color: slot("textPrimary", "CanvasText"),
+      },
+      node,
+    );
+  }
+  styles(roleFont("heading", native), title);
+  styles(roleFont("body", native), body);
+  if (retry !== undefined) {
+    styles(
+      {
+        "background-color": actionFace("Canvas"),
+        color: actionText("CanvasText"),
+        ...roleFont("label", native),
+      },
+      retry,
+    );
+  }
+}
+
+// The native fallback's spacing and Retry's minimum size and alignment.
+function styleLayout(card: Card, layout: LoadingFailureLayout): void {
+  const { contents, element, retry } = card;
+  styles(
+    {
+      "box-sizing": "border-box",
+      "flex-direction": "column",
+      gap: `${layout.gapPx}px`,
+      padding: `${layout.paddingPx}px`,
+    },
+    element,
+  );
+  for (const node of contents) {
+    styles({ margin: "0" }, node);
+  }
+  if (retry !== undefined) {
+    styles(
+      {
+        "align-items": "center",
+        "align-self": { center: "center", end: "flex-end", start: "flex-start" }[
+          layout.actionAlign
+        ],
+        "box-sizing": "border-box",
+        display: "flex",
+        "flex-shrink": "0",
+        "justify-content": "center",
+        "min-height": `${layout.minActionSizePx}px`,
+        "min-width": `${layout.minActionSizePx}px`,
+        "text-align": "center",
+      },
+      retry,
+    );
+  }
+}
+
+// The configured panel, text and Retry, in next's sizes and colours.
+function stylePresentation(card: Card, next: Presentation): void {
+  const { body, contents, element, retry, title } = card;
+  const { action, palette, panel, text } = next;
+  const font = (
+    role: CardRole,
+    style: LoadingFailureTextStyle,
+    colour: string,
+    node: HTMLElement,
+  ) => {
+    styles(
+      {
+        color: colour,
+        ...roleFont(role, {
+          family: "system-ui, sans-serif",
+          lineHeight: `${style.lineHeight}`,
+          size: `${style.sizePx}px`,
+          weight: `${style.weight}`,
+        }),
+        "text-align": "center",
+      },
+      node,
+    );
+  };
+  // The frame slot goes in border-color itself: a longhand of a shorthand holding var() reads as
+  // empty, and Retry's focus paint saves and restores border-color.
+  const border = slot("frame", palette.border);
+  styles(
+    {
+      "align-items": "center",
+      "background-color": slot("cardFace", palette.panel),
+      border: `${panel.borderWidthPx}px solid`,
+      "border-color": border,
+      "box-shadow": [
+        ...(panel.highlightHeightPx === undefined
+          ? []
+          : [`inset 0 ${panel.highlightHeightPx}px 0 ${palette.panelHighlight}`]),
+        `inset 0 -${panel.lipHeightPx}px 0 ${palette.lip}`,
+        `${panel.shadowOffsetPx}px ${panel.shadowOffsetPx}px 0 ${palette.shadow}`,
+      ].join(", "),
+      "box-sizing": "border-box",
+      "flex-direction": "column",
+      margin: "0",
+      "max-height": `calc(100% - ${panel.safeInsetPx * 2}px)`,
+      "max-width": `${panel.maxWidthPx}px`,
+      overflow: "auto",
+      padding: `${panel.paddingTopPx}px ${panel.paddingXPx}px ${panel.paddingBottomPx}px`,
+      width: `calc(100% - ${panel.safeInsetPx * 2}px)`,
+    },
+    element,
+  );
+  for (const node of contents) {
+    styles({ "box-sizing": "border-box", flex: "none", margin: "0" }, node);
+  }
+  for (const node of [title, body]) {
+    styles({ "background-color": "transparent", "max-width": "100%" }, node);
+  }
+  font("heading", text.title, slot("textPrimary", palette.text), title);
+  font("body", text.body, slot("textPrimary", palette.text), body);
+  styles(
+    {
+      margin: `${panel.titleBodyGapPx}px 0 ${retry === undefined ? 0 : panel.bodyActionGapPx}px`,
+      "text-wrap": "balance",
+    },
+    body,
+  );
+  if (retry === undefined) {
+    return;
+  }
+  font("label", text.action, actionText(palette.actionText), retry);
+  if (text.action.synthesis === undefined) {
+    retry.style.removeProperty("font-synthesis");
+  } else {
+    retry.style.setProperty("font-synthesis", text.action.synthesis, "important");
+  }
+  if (action.widthPx === "content") {
+    retry.style.setProperty("max-width", "100%", "important");
+  } else {
+    retry.style.removeProperty("max-width");
+  }
+  styles(
+    {
+      "align-items": "center",
+      "background-color": actionFace(palette.action),
+      border: `${action.borderWidthPx}px solid`,
+      "border-color": border,
+      "border-radius": "0",
+      "box-shadow": [
+        `inset 0 ${action.highlightHeightPx}px 0 ${palette.highlight}`,
+        `inset 0 -${action.shadeHeightPx}px 0 ${palette.shade}`,
+      ].join(", "),
+      cursor: "pointer",
+      display: "flex",
+      height: `${action.heightPx}px`,
+      "justify-content": "center",
+      "min-height": "0",
+      "min-width": "0",
+      padding: `0 ${action.paddingXPx}px ${action.paddingBottomPx}px`,
+      width: action.widthPx === "content" ? "max-content" : `${action.widthPx}px`,
+    },
+    retry,
+  );
+}
+
 // Mount in a visible, non-inert caller-owned parent outside any font/art reveal gate. The
 // caller wires update to onState and onRetry to retry, retaining its existing single top bar.
 export function mountLoadingFailure(
@@ -377,161 +560,15 @@ export function mountLoadingFailure(
     fallback(node);
   }
   roleLengths(element);
-  const styles = (properties: Record<string, string>, node: HTMLElement) => {
-    for (const [name, value] of Object.entries(properties)) {
-      node.style.setProperty(name, value, "important");
-    }
-  };
+  const card: Card = { body, contents, element, retry, title };
   if (presentation === undefined) {
-    const native = { family: "sans-serif", lineHeight: "normal", size: "medium", weight: "normal" };
-    for (const node of [element, title, body]) {
-      styles(
-        {
-          "background-color": slot("cardFace", "Canvas"),
-          color: slot("textPrimary", "CanvasText"),
-        },
-        node,
-      );
-    }
-    styles(roleFont("heading", native), title);
-    styles(roleFont("body", native), body);
-    if (retry !== undefined) {
-      styles(
-        {
-          "background-color": actionFace("Canvas"),
-          color: actionText("CanvasText"),
-          ...roleFont("label", native),
-        },
-        retry,
-      );
-    }
+    styleNative(card);
   }
   if (layout !== undefined) {
-    for (const [name, value] of Object.entries({
-      "box-sizing": "border-box",
-      "flex-direction": "column",
-      gap: `${layout.gapPx}px`,
-      padding: `${layout.paddingPx}px`,
-    })) {
-      element.style.setProperty(name, value, "important");
-    }
-    for (const node of contents) {
-      node.style.setProperty("margin", "0", "important");
-    }
-    for (const [name, value] of Object.entries({
-      "align-items": "center",
-      "align-self": { center: "center", end: "flex-end", start: "flex-start" }[layout.actionAlign],
-      "box-sizing": "border-box",
-      display: "flex",
-      "flex-shrink": "0",
-      "justify-content": "center",
-      "min-height": `${layout.minActionSizePx}px`,
-      "min-width": `${layout.minActionSizePx}px`,
-      "text-align": "center",
-    })) {
-      retry?.style.setProperty(name, value, "important");
-    }
+    styleLayout(card, layout);
   }
   const applyPresentation = (next: Presentation) => {
-    const { action, palette, panel, text } = next;
-    const font = (
-      role: CardRole,
-      style: LoadingFailureTextStyle,
-      colour: string,
-      node: HTMLElement,
-    ) => {
-      styles(
-        {
-          color: colour,
-          ...roleFont(role, {
-            family: "system-ui, sans-serif",
-            lineHeight: `${style.lineHeight}`,
-            size: `${style.sizePx}px`,
-            weight: `${style.weight}`,
-          }),
-          "text-align": "center",
-        },
-        node,
-      );
-    };
-    // The frame slot goes in border-color itself: a longhand of a shorthand holding var() reads as
-    // empty, and Retry's focus paint saves and restores border-color.
-    const border = slot("frame", palette.border);
-    styles(
-      {
-        "align-items": "center",
-        "background-color": slot("cardFace", palette.panel),
-        border: `${panel.borderWidthPx}px solid`,
-        "border-color": border,
-        "box-shadow": [
-          ...(panel.highlightHeightPx === undefined
-            ? []
-            : [`inset 0 ${panel.highlightHeightPx}px 0 ${palette.panelHighlight}`]),
-          `inset 0 -${panel.lipHeightPx}px 0 ${palette.lip}`,
-          `${panel.shadowOffsetPx}px ${panel.shadowOffsetPx}px 0 ${palette.shadow}`,
-        ].join(", "),
-        "box-sizing": "border-box",
-        "flex-direction": "column",
-        margin: "0",
-        "max-height": `calc(100% - ${panel.safeInsetPx * 2}px)`,
-        "max-width": `${panel.maxWidthPx}px`,
-        overflow: "auto",
-        padding: `${panel.paddingTopPx}px ${panel.paddingXPx}px ${panel.paddingBottomPx}px`,
-        width: `calc(100% - ${panel.safeInsetPx * 2}px)`,
-      },
-      element,
-    );
-    for (const node of contents) {
-      styles({ "box-sizing": "border-box", flex: "none", margin: "0" }, node);
-    }
-    for (const node of [title, body]) {
-      styles({ "background-color": "transparent", "max-width": "100%" }, node);
-    }
-    font("heading", text.title, slot("textPrimary", palette.text), title);
-    font("body", text.body, slot("textPrimary", palette.text), body);
-    styles(
-      {
-        margin: `${panel.titleBodyGapPx}px 0 ${retry === undefined ? 0 : panel.bodyActionGapPx}px`,
-        "text-wrap": "balance",
-      },
-      body,
-    );
-    if (retry === undefined) {
-      return;
-    }
-    font("label", text.action, actionText(palette.actionText), retry);
-    if (text.action.synthesis === undefined) {
-      retry.style.removeProperty("font-synthesis");
-    } else {
-      retry.style.setProperty("font-synthesis", text.action.synthesis, "important");
-    }
-    if (action.widthPx === "content") {
-      retry.style.setProperty("max-width", "100%", "important");
-    } else {
-      retry.style.removeProperty("max-width");
-    }
-    styles(
-      {
-        "align-items": "center",
-        "background-color": actionFace(palette.action),
-        border: `${action.borderWidthPx}px solid`,
-        "border-color": border,
-        "border-radius": "0",
-        "box-shadow": [
-          `inset 0 ${action.highlightHeightPx}px 0 ${palette.highlight}`,
-          `inset 0 -${action.shadeHeightPx}px 0 ${palette.shade}`,
-        ].join(", "),
-        cursor: "pointer",
-        display: "flex",
-        height: `${action.heightPx}px`,
-        "justify-content": "center",
-        "min-height": "0",
-        "min-width": "0",
-        padding: `0 ${action.paddingXPx}px ${action.paddingBottomPx}px`,
-        width: action.widthPx === "content" ? "max-content" : `${action.widthPx}px`,
-      },
-      retry,
-    );
+    stylePresentation(card, next);
   };
   if (presentation !== undefined) {
     applyPresentation(presentation);

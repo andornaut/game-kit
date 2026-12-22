@@ -159,8 +159,8 @@ describe("progressBarMarkup", () => {
 });
 
 describe("progressBarMarkup in a caller unit", () => {
-  // Ada the Navigator's boot bar: its 720 x 2 track and band with the caller's rule below, the
-  // vertical unit fitting 720 x 360 into the view and the bar stretched to the view's width.
+  // A boot bar: its 720 x 2 track and band with the caller's rule below, the vertical unit
+  // fitting 720 x 360 into the view and the bar stretched to the view's width.
   const adaStyle: ProgressBarStyle = {
     border: 0,
     fills: [0xf4e8c8],
@@ -215,8 +215,8 @@ describe("progressBarMarkup in a caller unit", () => {
   });
 });
 
-// Chibi's Way Home's pre-script bar generator (src/build/loadingHtml.ts), verbatim but for its
-// constants, which come in as arguments: the oracle the shared markup must render as.
+// A hand-written pre-script bar generator with its constants as arguments: the oracle the shared
+// markup must render as.
 const chibiLoading = (
   style: ProgressBarStyle,
   PROGRESS_RECT: Rect,
@@ -273,20 +273,20 @@ ${layout.fills
     'role="progressbar" aria-labelledby="game" aria-valuemin="0"',
     `aria-valuemax="1"><div></div>${bands}</div></div>`,
   ].join(" ");
-  // The wrapper rules Chibi keeps once the shared markup replaces its own.
+  // The wrapper rules a caller keeps once the shared markup replaces its own.
   const wrapperCss = LOADING_CSS.slice(0, LOADING_CSS.indexOf(`#game-loading > .`));
   return { css: LOADING_CSS, html, wrapperCss };
 };
 
-describe("progressBarMarkup for Chibi's Way Home", () => {
+describe("progressBarMarkup under a caller's wrapper", () => {
   const chibiStyle = { border: 0, fills: [0x5fcde4], frame: 0x3f3f74, track: 0x3f3f74 };
   const chibiRect = { height: 2, width: 720, x: 0, y: 0 };
   const chibiTiming = { cycleMs: 1500, fadeMs: 150, fullMs: 250, segment: 0.25 };
 
   it.each([
-    ["Chibi's bar", chibiStyle, chibiRect],
+    ["a borderless one-band bar", chibiStyle, chibiRect],
     ["a bordered two-band bar", { ...style, frameAlpha: 1 }, { ...frame, x: 0, y: 0 }],
-  ])("renders %s as Chibi's own markup does", (_name, barStyle, barRect) => {
+  ])("renders %s as hand-written rules for the same bar do", (_name, barStyle, barRect) => {
     const chibi = chibiLoading(barStyle, barRect, chibiTiming);
     const shared = progressBarMarkup({
       frame: barRect,
@@ -295,7 +295,7 @@ describe("progressBarMarkup for Chibi's Way Home", () => {
       style: barStyle,
       timing: chibiTiming,
     });
-    // Chibi's bar inherits the wrapper's pointer-events, which happy-dom does not compute.
+    // The hand-written bar inherits the wrapper's pointer-events, which happy-dom does not compute.
     const page = (css: string, html: string) =>
       render(
         css,

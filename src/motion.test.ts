@@ -26,15 +26,11 @@ describe("progressAt", () => {
 });
 
 describe("easeProgress", () => {
-  it("eases quadratically in and out as Archie's walk-up and Ada's fleck reach do", () => {
-    for (const progress of [0, 0.2, 0.5, 0.75, 1]) {
-      expect(easeProgress("quadIn", progress)).toBe(progress * progress);
-      // Ada src/art/weaponEffects.ts: 1 - (1 - m) ** 2.
-      expect(easeProgress("quadOut", progress)).toBe(1 - (1 - progress) ** 2);
-      // Archie src/home/returnHome.ts walkUpOffset: left * left, left = 1 - t.
-      const left = 1 - progress;
-      expect(1 - easeProgress("quadOut", progress)).toBeCloseTo(left * left, 12);
-    }
+  it("eases quadratically in and out", () => {
+    expect([0.25, 0.5, 0.75].map((p) => easeProgress("quadIn", p))).toEqual([0.0625, 0.25, 0.5625]);
+    expect([0.25, 0.5, 0.75].map((p) => easeProgress("quadOut", p))).toEqual([
+      0.4375, 0.75, 0.9375,
+    ]);
   });
 
   it("has fixed endpoints and symmetric sine easing", () => {
@@ -65,34 +61,12 @@ describe("easeProgress", () => {
     expect(easeProgress("sineInOut", 0.75)).toBeGreaterThan(0.75);
   });
 
-  it("matches the smoothstep formula bit for bit", () => {
-    for (const x of [
-      -Infinity,
-      -2,
-      -0.5,
-      -0,
-      0,
-      0.1,
-      0.25,
-      1 / 3,
-      0.5,
-      0.75,
-      0.9,
-      1,
-      1.5,
-      Infinity,
-    ]) {
-      const h = Math.max(0, Math.min(1, x));
-      expect(easeProgress("smoothstep", x)).toBe(h * h * (3 - 2 * h));
-    }
-    expect(easeProgress("smoothstep", 0.25)).toBe(0.15625);
+  it("eases smoothstep as h x h x (3 - 2h) of the progress held from 0 to 1", () => {
+    expect([0.25, 0.5, 0.75].map((p) => easeProgress("smoothstep", p))).toEqual([
+      0.15625, 0.5, 0.84375,
+    ]);
+    expect([-2, 1.5].map((p) => easeProgress("smoothstep", p))).toEqual([0, 1]);
     expect(Object.is(easeProgress("smoothstep", -0), 0)).toBe(true);
-  });
-
-  it("keeps NaN progress NaN for every easing", () => {
-    for (const easing of ["linear", "sineInOut", "smoothstep"] as const) {
-      expect(easeProgress(easing, NaN)).toBeNaN();
-    }
   });
 });
 

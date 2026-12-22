@@ -57,6 +57,58 @@ function cspHash(text: string): string {
   return sha256Source(createHash("sha256").update(text, "utf8").digest("base64"));
 }
 
+// The HTML pages the build ships: the bundle's HTML assets, then the public directory's HTML
+// files.
+async function readPages(
+  context: SecurityHeaderContext,
+  bundle: Rolldown.OutputBundle,
+): Promise<HtmlPage[]> {
+  const { publicDir } = context.environment.config;
+  const decoder = new TextDecoder();
+  const readPublic = async (path: string): Promise<string> =>
+    decoder.decode(await context.fs.readFile(`${publicDir}/${path}`));
+
+  // The public directory's HTML files, depth first in directory order, listing one
+  // directory at a time.
+  const publicHtml = async (dir: string): Promise<string[]> => {
+    const entries = await context.fs.readdir(`${publicDir}/${dir}`, { withFileTypes: true });
+    const found: string[] = [];
+    for (const entry of entries) {
+      const path = dir === "" ? entry.name : `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        // eslint-disable-next-line no-await-in-loop
+        found.push(...(await publicHtml(path)));
+      } else if (entry.isFile() && path.endsWith(".html")) {
+        found.push(path);
+      }
+    }
+    return found;
+  };
+
+  // Vite resolves a disabled public directory to "", and keeps the path of a missing one.
+  const publicFiles =
+    publicDir === ""
+      ? []
+      : await publicHtml("").catch((error: unknown) => {
+          if ((error as { code?: unknown } | undefined)?.code === "ENOENT") {
+            return [];
+          }
+          throw error;
+        });
+  return [
+    ...Object.values(bundle).flatMap((file) =>
+      file.type === "asset" && file.fileName.endsWith(".html") && typeof file.source === "string"
+        ? [{ fileName: file.fileName, html: file.source }]
+        : [],
+    ),
+    ...(await mapLimit(
+      READ_LIMIT,
+      async (fileName) => ({ fileName, html: await readPublic(fileName) }),
+      publicFiles,
+    )),
+  ];
+}
+
 // Writes _headers for Cloudflare into the build output: the file rules, then a
 // Content-Security-Policy per page rule with the hashes of every inline <script> and <style> in
 // the built pages and the pages copied from the public directory. Fails the build for a page
@@ -66,52 +118,6 @@ export function securityHeadersPlugin(options: SecurityHeadersOptions): Plugin {
   const base = options.base ?? GAME_BASE_DIRECTIVES;
   const hashedAssetPath = options.hashedAssetPath ?? HASHED_ASSET_PATH;
   const hashedName = options.hashedName ?? VITE_HASHED_NAME;
-  const readPages = async (context: SecurityHeaderContext, bundle: Rolldown.OutputBundle) => {
-    const { publicDir } = context.environment.config;
-    const decoder = new TextDecoder();
-    const readPublic = async (path: string): Promise<string> =>
-      decoder.decode(await context.fs.readFile(`${publicDir}/${path}`));
-
-    // The public directory's HTML files, depth first in directory order, listing one
-    // directory at a time.
-    const publicHtml = async (dir: string): Promise<string[]> => {
-      const entries = await context.fs.readdir(`${publicDir}/${dir}`, { withFileTypes: true });
-      const found: string[] = [];
-      for (const entry of entries) {
-        const path = dir === "" ? entry.name : `${dir}/${entry.name}`;
-        if (entry.isDirectory()) {
-          // eslint-disable-next-line no-await-in-loop
-          found.push(...(await publicHtml(path)));
-        } else if (entry.isFile() && path.endsWith(".html")) {
-          found.push(path);
-        }
-      }
-      return found;
-    };
-
-    // Vite resolves a disabled public directory to "", and keeps the path of a missing one.
-    const publicFiles =
-      publicDir === ""
-        ? []
-        : await publicHtml("").catch((error: unknown) => {
-            if ((error as { code?: unknown } | undefined)?.code === "ENOENT") {
-              return [];
-            }
-            throw error;
-          });
-    return [
-      ...Object.values(bundle).flatMap((file) =>
-        file.type === "asset" && file.fileName.endsWith(".html") && typeof file.source === "string"
-          ? [{ fileName: file.fileName, html: file.source }]
-          : [],
-      ),
-      ...(await mapLimit(
-        READ_LIMIT,
-        async (fileName) => ({ fileName, html: await readPublic(fileName) }),
-        publicFiles,
-      )),
-    ] satisfies HtmlPage[];
-  };
   const resolveRules = (pages: readonly HtmlPage[]) => {
     const needs = new Map<string, PageNeeds>(
       pages.map(({ fileName, html }) => {

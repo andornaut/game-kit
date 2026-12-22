@@ -166,8 +166,8 @@ export interface LaunchOptions {
 export interface Launch {
   // Once at document boot, before game construction or save access. "reloading" means the
   // caller must not start the game. A first install that fails on the network or verification
-  // stays pending until onFailure's retry succeeds; one that fails as unsupported or on quota
-  // resolves "play" after onNetworkPlay.
+  // stays pending until onFailure's retry succeeds; a per-file one that fails as unsupported or
+  // on quota resolves "play" after onNetworkPlay, and a grouped one reports onFailure instead.
   run(): Promise<LaunchResult>;
   // The boot loader's settled reads, in any unit, counted into the same progress value.
   bootProgress(done: number, total: number): void;
@@ -368,8 +368,9 @@ export function prepareBrowserLaunch(
 // Call run() once at document boot. With no active build it installs the deployed build in the
 // foreground and reports onProgress, or onFailure with a resuming retry, or onNetworkPlay where
 // the device cannot install; each later launch tries the install again. With an active build it
-// plays after any optional codec repair, then checks build.json at launch and on resume and stages a newer
-// build in the background, retrying a failed staging while the page stays visible. Staging never
+// plays, then checks build.json at launch and on resume, repairs the active build's sound groups
+// after a sound format change and stages a newer build in the background, retrying a failed
+// staging while the page stays visible. Staging never
 // activates: a staged build becomes active through Update now, requireNewer, or the router's
 // promotion at the next launch navigation.
 export function createLaunch(
@@ -451,8 +452,8 @@ export function createLaunch(
     let response: Response;
     try {
       response = await page.fetch(url, init);
-    } catch {
-      throw new LaunchError("network", `Could not fetch ${url}`);
+    } catch (error) {
+      throw new LaunchError("network", `Could not fetch ${url}`, { cause: error });
     }
     if (!response.ok) {
       if (response.status === 404) {
@@ -462,8 +463,8 @@ export function createLaunch(
     }
     try {
       return await response.json();
-    } catch {
-      throw new LaunchError("verification", `Invalid JSON at ${url}`);
+    } catch (error) {
+      throw new LaunchError("verification", `Invalid JSON at ${url}`, { cause: error });
     }
   };
 
@@ -475,8 +476,8 @@ export function createLaunch(
     });
     try {
       return installedPointer(options.soundFormat, parseBuildPointer(value));
-    } catch {
-      throw new LaunchError("verification", "Invalid build pointer");
+    } catch (error) {
+      throw new LaunchError("verification", "Invalid build pointer", { cause: error });
     }
   };
 
@@ -498,13 +499,18 @@ export function createLaunch(
       },
     );
     let manifest: BuildManifest | undefined;
+    let invalid: unknown;
     try {
       manifest = parseBuildManifest(value);
-    } catch {
-      manifest = undefined;
+    } catch (error) {
+      invalid = error;
     }
     if (manifest?.version !== pointer.version || manifest.buildId !== pointer.buildId) {
-      throw new LaunchError("verification", `Invalid build manifest for ${pointer.version}`);
+      throw new LaunchError(
+        "verification",
+        `Invalid build manifest for ${pointer.version}`,
+        invalid === undefined ? undefined : { cause: invalid },
+      );
     }
     if (missingManifest === pointer.manifest) {
       missingManifest = undefined;
@@ -591,13 +597,7 @@ export function createLaunch(
   // session storage it always reloads: the reloaded document boots from that build, so it reloads
   // again only after another deploy.
   const claimReload = (version: string): boolean => {
-    let target: string | null | undefined;
-    try {
-      target = session?.getItem(LAUNCH_RELOAD_KEY);
-    } catch {
-      target = undefined;
-    }
-    if (target === version) {
+    if (readSession(session, LAUNCH_RELOAD_KEY) === version) {
       return false;
     }
     writeSession(session, LAUNCH_RELOAD_KEY, version);
@@ -731,7 +731,7 @@ export function createLaunch(
     return "play";
   };
 
-  // Discovery can read ahead, but staging waits for K4 reclaim. Reclaim keeps the active and
+  // Discovery can read ahead, but staging waits for reclaim. Reclaim keeps the active and
   // staged builds, each build a live window's pin names and this document's build.
   const afterLaunch = async () => {
     try {
@@ -867,7 +867,11 @@ export function createLaunch(
         return true;
       });
       if (!accepted) {
-        throw new Error(`Build ${version} is no longer available for this update offer`);
+        throw new Error(
+          verified
+            ? `Build ${version} was not activated: the launch is ending or a required update took over`
+            : `Build ${version} was not activated: its staged files could not be verified`,
+        );
       }
       if (!disposed && !reloading) {
         applying("reload");
@@ -1172,7 +1176,7 @@ export function createLaunch(
       if (disposed || reloading || (canceled && attempt.version === undefined)) {
         return;
       }
-      // K3: a failed update is retried while the page stays visible and at the next check, and
+      // A failed update is retried while the page stays visible and at the next check, and
       // never shows Loading failed.
       console.warn("Background update failed.", error);
       if (attempt.version !== undefined) {

@@ -35,7 +35,7 @@ export function webManifestIconUrls(manifestJson: unknown): string[] {
 }
 
 // The text a version hash is computed over: each URL with its content hash, in URL order.
-// Legacy hashed assets need no content hash because their name changes with their content.
+// Hashed assets need no content hash because their name changes with their content.
 // Optional byte sizes must cover exactly those URLs and become part of the version fingerprint.
 export function precacheFingerprint(
   policy: CachePolicy,

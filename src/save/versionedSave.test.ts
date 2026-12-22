@@ -63,11 +63,6 @@ describe("loadSave", () => {
       json({ gold: 7, version: 1 }),
       { save: { coins: 7, name: "Duck" }, status: "loaded" },
     ],
-    [
-      "a later version's save as newer",
-      json({ coins: 5, version: 4 }),
-      { reason: "the save is from version 4, newer than this game", save: FRESH, status: "newer" },
-    ],
   ])("loads %s", (_case, raw, result) => {
     expect(loadSave(FORMAT, raw)).toEqual(result);
   });

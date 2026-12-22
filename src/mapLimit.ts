@@ -35,7 +35,7 @@ export async function mapOrdered<T, R>(
         return;
       }
       const result = mapper(items[index] as T, index);
-      // A synchronous throw above stops only its own worker, as before.
+      // A synchronous throw above stops only its own worker.
       if (context.failure === "stop") {
         // Record rejection before peers resume from their chained promises.
         // eslint-disable-next-line no-await-in-loop

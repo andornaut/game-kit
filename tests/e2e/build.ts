@@ -146,7 +146,7 @@ function fixtureFiles(
   };
 }
 
-export function readDeployment(variant: Variant, directory: string): Deployment {
+function readDeployment(variant: Variant, directory: string): Deployment {
   const json = (url: string): unknown => JSON.parse(readFileSync(join(directory, url), "utf8"));
   const emitted = json(BUILD_POINTER_URL);
   // The strict build-time validator and the runtime parser accept every emitted pointer.

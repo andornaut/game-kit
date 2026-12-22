@@ -6,7 +6,7 @@ export interface Point {
   readonly y: number;
 }
 
-// Placed by its top-left corner, in screen pixels.
+// Placed by its top-left corner, in the caller's coordinate units.
 export interface Rect {
   height: number;
   width: number;

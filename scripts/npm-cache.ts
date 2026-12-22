@@ -26,7 +26,7 @@ function volumeOptions(cache: string, writable: boolean): string[] {
   ];
 }
 
-export function npmCache(env: NodeJS.ProcessEnv, root: string, args: string[]): void {
+function npmCache(env: NodeJS.ProcessEnv, root: string, args: string[]): void {
   const [action, directory] = args;
   if (args.length !== 2 || directory === undefined || (action !== "load" && action !== "save")) {
     throw new ScriptError(USAGE, 2);

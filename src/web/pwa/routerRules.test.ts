@@ -42,7 +42,7 @@ describe("routesRequest", () => {
     origin,
   });
 
-  it("answers same-origin GETs other than no-store ones", () => {
+  it("answers same-origin GETs in the default and no-cache modes", () => {
     expect(routesRequest(ORIGIN, request(ORIGIN))).toBe(true);
     expect(routesRequest(ORIGIN, request(ORIGIN, "GET", "no-cache"))).toBe(true);
   });

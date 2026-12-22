@@ -36,7 +36,7 @@ describe("parseBitmapFont", () => {
     expect(parseBitmapFont(FNT.replace('base="8"', `base="${baseline}"`)).baseline).toBe(baseline);
   });
 
-  it("preserves the original output shape when common has no baseline", () => {
+  it("leaves baseline out when common has none", () => {
     const font = parseBitmapFont(FNT.replace(' base="8"', ""));
     expect(font).toEqual({ glyphs: FONT.glyphs, kernings: FONT.kernings, lineHeight: 11 });
     expect(Object.keys(font)).toEqual(["glyphs", "kernings", "lineHeight"]);

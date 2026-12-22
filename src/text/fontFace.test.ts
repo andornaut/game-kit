@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { capTop } from "./fontFace.ts";
 
-// Liberation Sans's metrics, as Ada and Chibi give them.
+// Liberation Sans's metrics.
 const FACE = { ascent: 1854 / 2048, capHeight: 1409 / 2048, descent: 434 / 2048 };
 
 describe("capTop", () => {

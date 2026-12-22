@@ -2,6 +2,7 @@ import { isNonnegativeSafeInteger } from "../json.ts";
 import { insideWithin, overlapsWithin, type Rect } from "../rect.ts";
 import {
   box,
+  requireValid,
   siblingSteps,
   stepKernel,
   supports,
@@ -125,14 +126,17 @@ function findKernel<Id>(
   world?: SearchWorld<Id>,
 ): TraversalResult<Id> {
   validate(context, request.start, request.timeSeconds);
-  if (
-    !validRect(request.goal) ||
-    ![request.horizonSteps, request.maxStates, request.maxSteps].every(isNonnegativeSafeInteger) ||
-    request.maxStates < 1 ||
-    !Number.isFinite(request.timeSeconds + request.horizonSteps * context.dtSeconds)
-  ) {
-    throw new RangeError("Invalid traversal search domain");
-  }
+  requireValid(
+    "Invalid traversal search domain",
+    (!validRect(request.goal) && "goal") ||
+      (![request.horizonSteps, request.maxStates, request.maxSteps].every(
+        isNonnegativeSafeInteger,
+      ) &&
+        "horizonSteps, maxStates or maxSteps") ||
+      (request.maxStates < 1 && "maxStates") ||
+      (!Number.isFinite(request.timeSeconds + request.horizonSteps * context.dtSeconds) &&
+        "timeSeconds + horizonSteps * dtSeconds"),
+  );
   const commands = request.preferredInputs;
   if (commands !== undefined) {
     if (!Array.isArray(commands) || commands.length > request.horizonSteps) {
@@ -201,7 +205,8 @@ function findKernel<Id>(
       (state.vy === 0 ? Math.max(0, request.goal.y - b.y) : 0)
     );
   };
-  // Stable sort followed by pop selects the latest insertion on an exact tie.
+  // The frontier is a heap led by the least distance to the goal, then the greater depth, then
+  // the latest insertion.
   // Cache only scores derived from immutable states and the fixed request goal.
   const preferred = (a: Node, b: Node) =>
     (b.score - a.score || a.depth - b.depth || a.order - b.order) > 0;

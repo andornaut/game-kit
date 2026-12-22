@@ -385,6 +385,132 @@ export function sceneStub<Overrides extends object = Record<never, never>>(
   };
   stub.cache = { bitmapFont: cache(), json: cache() };
 
+  stub.cameras = cameraManager(fake);
+  const objects = gameObjects(fake, stub);
+  stub.children = objects.children;
+  stub.add = objects.add;
+  stub.make = objects.make;
+
+  stub.events = emitter({});
+
+  const statuses = new Map<string, "paused" | "running">([[key, "running"]]);
+  const named = (scene: unknown = key) =>
+    typeof scene === "string" ? scene : String((scene as { scene?: { key?: unknown } }).scene?.key);
+  const plugin = { key } as SceneStub["scene"];
+  const status = (to: "paused" | "running" | undefined) =>
+    fake((scene?: unknown) => {
+      if (to === undefined) {
+        statuses.delete(named(scene));
+      } else {
+        statuses.set(named(scene), to);
+      }
+      return plugin;
+    });
+  const isActive = fake<(scene?: unknown) => boolean>(
+    (scene?: unknown) => statuses.get(named(scene)) === "running",
+  );
+  const isPaused = fake<(scene?: unknown) => boolean>(
+    (scene?: unknown) => statuses.get(named(scene)) === "paused",
+  );
+  Object.assign(plugin, {
+    get: fake((scene: unknown) => (named(scene) === key ? stub : null)),
+    isActive,
+    isPaused,
+    launch: status("running"),
+    moveAbove: fake(() => plugin),
+    pause: status("paused"),
+    resume: status("running"),
+    setVisible: fake(() => plugin),
+    start: status("running"),
+    stop: status(undefined),
+  });
+  stub.scene = plugin;
+  stub.sys = {
+    isActive: fake(() => isActive(key)),
+    isPaused: fake(() => isPaused(key)),
+    settings: { key },
+  };
+
+  stub.game = {
+    canvas: { style: {} } as HTMLCanvasElement,
+    events: emitter({}),
+    loop: { delta: 0, now: 0, time: 0 },
+    renderer: {} as SceneStub["game"]["renderer"],
+    scene: {
+      getScenes: fake((active = true) =>
+        !active || statuses.get(key) === "running" ? [stub] : [],
+      ),
+    },
+  };
+  stub.game.renderer.snapshotArea = fake(() => stub.game.renderer);
+
+  const input = emitter({
+    enabled: true,
+    keyboard: emitter({ enabled: true }),
+    manager: { pointers: [] },
+  }) as unknown as SceneStub["input"];
+  input.stopPropagation = fake(() => input);
+  stub.input = input;
+
+  const load = emitter({
+    baseURL: "",
+    list: new Set<Loader.File>(),
+    maxRetries: LOADER_CONFIG.maxRetries,
+    path: "",
+    prefix: "",
+    totalComplete: 0,
+    totalFailed: 0,
+    totalToLoad: 0,
+    xhr: { timeout: LOADER_CONFIG.timeout },
+  }) as unknown as SceneStub["load"];
+  for (const name of ["bitmapFont", "image", "json", "setPath"] as const) {
+    load[name] = fake(() => load);
+  }
+  load.isLoading = fake(() => false);
+  load.start = fake();
+  stub.load = load;
+
+  stub.scale = emitter({
+    gameSize: { height: GAME_HEIGHT, width: GAME_WIDTH },
+    height: GAME_HEIGHT,
+    width: GAME_WIDTH,
+  }) as unknown as SceneStub["scale"];
+
+  stub.textures = textureManager(fake, options);
+
+  stub.time = {
+    addEvent: fake((config: Types.Time.TimerEventConfig) => timerEvent(fake, config)),
+    delayedCall: fake((delay: number, callback: () => void, args?: unknown[], scope?: unknown) =>
+      timerEvent(fake, { args: args ?? [], callback, callbackScope: scope, delay }),
+    ),
+    now: 0,
+  };
+
+  stub.tweens = {
+    add: fake((config: { targets?: unknown }) => {
+      const tween = emitter({ isPlaying: () => false, targets: [config.targets ?? []].flat() });
+      for (const name of ["destroy", "pause", "remove", "resume", "stop"] as const) {
+        Object.assign(tween, { [name]: fake(() => tween) });
+      }
+      return tween;
+    }),
+  };
+
+  for (const [name, value] of Object.entries(overrides ?? {})) {
+    const own = (stub as unknown as Record<string, unknown>)[name];
+    if (isPlain(value) && typeof own === "object" && own !== null && !Array.isArray(own)) {
+      Object.defineProperties(own, Object.getOwnPropertyDescriptors(value));
+    } else {
+      (stub as unknown as Record<string, unknown>)[name] = value;
+    }
+  }
+  return stub as unknown as SceneStubWith<Overrides>;
+}
+
+type Fake = <F>(impl?: (...args: never[]) => unknown) => F;
+
+// The main camera and the cameras added since, in a camera manager.
+function cameraManager(fake: Fake): SceneStub["cameras"] {
   const camera = (x = 0, y = 0, width = GAME_WIDTH, height = GAME_HEIGHT): StubCamera => {
     const self = {
       height,
@@ -426,7 +552,7 @@ export function sceneStub<Overrides extends object = Record<never, never>>(
   };
   const main = camera();
   const cameraList = [main];
-  stub.cameras = {
+  return {
     add: fake((x?: number, y?: number, width?: number, height?: number) => {
       const added = camera(x, y, width, height);
       cameraList.push(added);
@@ -445,9 +571,11 @@ export function sceneStub<Overrides extends object = Record<never, never>>(
       return before - cameraList.length;
     }),
   } as unknown as SceneStub["cameras"];
+}
 
+// The add and make factories and the display list their objects join.
+function gameObjects(fake: Fake, stub: SceneStub): Pick<SceneStub, "add" | "children" | "make"> {
   const displayList: StubGameObject[] = [];
-  stub.children = { list: displayList };
   const takeOff = (object: StubGameObject) => {
     const index = displayList.indexOf(object);
     if (index >= 0) {
@@ -587,7 +715,7 @@ export function sceneStub<Overrides extends object = Record<never, never>>(
     fake((x = 0, y = 0, texture = "__DEFAULT", frame: string | number = "__BASE") =>
       added(gameObject(type, { frame: { name: String(frame) }, texture: { key: texture }, x, y })),
     );
-  stub.add = {
+  const add = {
     bitmapText: fake((x = 0, y = 0, font = "", text: string | string[] = "") =>
       added(gameObject("BitmapText", { font, text: [text].flat().join("\n"), x, y })),
     ),
@@ -623,127 +751,11 @@ export function sceneStub<Overrides extends object = Record<never, never>>(
     ),
     sprite: textured("Sprite"),
   } as unknown as SceneStub["add"];
-  stub.make = {
+  const make = {
     graphics: fake(() => gameObject("Graphics", {})),
   } as unknown as SceneStub["make"];
-
-  stub.events = emitter({});
-
-  const statuses = new Map<string, "paused" | "running">([[key, "running"]]);
-  const named = (scene: unknown = key) =>
-    typeof scene === "string" ? scene : String((scene as { scene?: { key?: unknown } }).scene?.key);
-  const plugin = { key } as SceneStub["scene"];
-  const status = (to: "paused" | "running" | undefined) =>
-    fake((scene?: unknown) => {
-      if (to === undefined) {
-        statuses.delete(named(scene));
-      } else {
-        statuses.set(named(scene), to);
-      }
-      return plugin;
-    });
-  const isActive = fake<(scene?: unknown) => boolean>(
-    (scene?: unknown) => statuses.get(named(scene)) === "running",
-  );
-  const isPaused = fake<(scene?: unknown) => boolean>(
-    (scene?: unknown) => statuses.get(named(scene)) === "paused",
-  );
-  Object.assign(plugin, {
-    get: fake((scene: unknown) => (named(scene) === key ? stub : null)),
-    isActive,
-    isPaused,
-    launch: status("running"),
-    moveAbove: fake(() => plugin),
-    pause: status("paused"),
-    resume: status("running"),
-    setVisible: fake(() => plugin),
-    start: status("running"),
-    stop: status(undefined),
-  });
-  stub.scene = plugin;
-  stub.sys = {
-    isActive: fake(() => isActive(key)),
-    isPaused: fake(() => isPaused(key)),
-    settings: { key },
-  };
-
-  stub.game = {
-    canvas: { style: {} } as HTMLCanvasElement,
-    events: emitter({}),
-    loop: { delta: 0, now: 0, time: 0 },
-    renderer: {} as SceneStub["game"]["renderer"],
-    scene: {
-      getScenes: fake((active = true) =>
-        !active || statuses.get(key) === "running" ? [stub] : [],
-      ),
-    },
-  };
-  stub.game.renderer.snapshotArea = fake(() => stub.game.renderer);
-
-  const input = emitter({
-    enabled: true,
-    keyboard: emitter({ enabled: true }),
-    manager: { pointers: [] },
-  }) as unknown as SceneStub["input"];
-  input.stopPropagation = fake(() => input);
-  stub.input = input;
-
-  const load = emitter({
-    baseURL: "",
-    list: new Set<Loader.File>(),
-    maxRetries: LOADER_CONFIG.maxRetries,
-    path: "",
-    prefix: "",
-    totalComplete: 0,
-    totalFailed: 0,
-    totalToLoad: 0,
-    xhr: { timeout: LOADER_CONFIG.timeout },
-  }) as unknown as SceneStub["load"];
-  for (const name of ["bitmapFont", "image", "json", "setPath"] as const) {
-    load[name] = fake(() => load);
-  }
-  load.isLoading = fake(() => false);
-  load.start = fake();
-  stub.load = load;
-
-  stub.scale = emitter({
-    gameSize: { height: GAME_HEIGHT, width: GAME_WIDTH },
-    height: GAME_HEIGHT,
-    width: GAME_WIDTH,
-  }) as unknown as SceneStub["scale"];
-
-  stub.textures = textureManager(fake, options);
-
-  stub.time = {
-    addEvent: fake((config: Types.Time.TimerEventConfig) => timerEvent(fake, config)),
-    delayedCall: fake((delay: number, callback: () => void, args?: unknown[], scope?: unknown) =>
-      timerEvent(fake, { args: args ?? [], callback, callbackScope: scope, delay }),
-    ),
-    now: 0,
-  };
-
-  stub.tweens = {
-    add: fake((config: { targets?: unknown }) => {
-      const tween = emitter({ isPlaying: () => false, targets: [config.targets ?? []].flat() });
-      for (const name of ["destroy", "pause", "remove", "resume", "stop"] as const) {
-        Object.assign(tween, { [name]: fake(() => tween) });
-      }
-      return tween;
-    }),
-  };
-
-  for (const [name, value] of Object.entries(overrides ?? {})) {
-    const own = (stub as unknown as Record<string, unknown>)[name];
-    if (isPlain(value) && typeof own === "object" && own !== null && !Array.isArray(own)) {
-      Object.defineProperties(own, Object.getOwnPropertyDescriptors(value));
-    } else {
-      (stub as unknown as Record<string, unknown>)[name] = value;
-    }
-  }
-  return stub as unknown as SceneStubWith<Overrides>;
+  return { add, children: { list: displayList }, make };
 }
-
-type Fake = <F>(impl?: (...args: never[]) => unknown) => F;
 
 function timerEvent(fake: Fake, config: Types.Time.TimerEventConfig): Time.TimerEvent {
   const event = {

@@ -252,6 +252,31 @@ export interface FormRowsGeometry {
   readonly rows: readonly PlacedFormRow[];
 }
 
+// The rule centred in the projected interval between two rows' painted bounds, thickness units
+// thick where it fits, across the projected span. Undefined where the projected interval is empty.
+function dividerBetween(
+  project: ActionProjection,
+  across: { from: number; to: number },
+  down: { from: number; to: number },
+  thickness: number,
+): Rect | undefined {
+  const start = project.y(down.from);
+  const gap = project.y(down.to) - start;
+  if (gap <= 0) {
+    return undefined;
+  }
+  const preferred = Math.max(1, project.y(down.from + thickness) - start);
+  // Match interval parity to keep the clearances equal on the projected grid.
+  const ruleHeight = Math.min(gap, preferred + (Math.abs(gap - preferred) % 2));
+  const x = project.x(across.from);
+  return {
+    height: ruleHeight,
+    width: project.x(across.to) - x,
+    x,
+    y: start + (gap - ruleHeight) / 2,
+  };
+}
+
 // Places a list's rows as formRow.css lays them out, for a caller that places every part on its
 // own grid: rows exactly their own heights, each its gap below the one before (the layout's row gap
 // by default); the padding, then the icon slot, the label column and the value column, columnGap
@@ -397,24 +422,12 @@ export function formRowsGeometry(
       if ((entry.gap ?? listGap) < dividerThickness) {
         throw new RangeError("A form divider must fit between rows");
       }
-      const start = project.y(origin.y + previousPaintedBottom);
-      const end = project.y(origin.y + y + top);
-      const gap = end - start;
-      if (gap > 0) {
-        const preferred = Math.max(
-          1,
-          project.y(origin.y + previousPaintedBottom + dividerThickness) - start,
-        );
-        // Match interval parity to keep the clearances equal on the projected grid.
-        const ruleHeight = Math.min(gap, preferred + (Math.abs(gap - preferred) % 2));
-        const x = project.x(origin.x + pad.left);
-        dividerBefore = {
-          height: ruleHeight,
-          width: project.x(origin.x + width - pad.right) - x,
-          x,
-          y: start + (gap - ruleHeight) / 2,
-        };
-      }
+      dividerBefore = dividerBetween(
+        project,
+        { from: origin.x + pad.left, to: origin.x + width - pad.right },
+        { from: origin.y + previousPaintedBottom, to: origin.y + y + top },
+        dividerThickness,
+      );
     }
     const dip = entry.pressDip;
     placed.push({

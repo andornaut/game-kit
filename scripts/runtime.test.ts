@@ -118,10 +118,10 @@ it("admits through the command CHECK_ADMISSION names", () => {
 });
 
 it.each([
-  ["refuses under load", { status: 75 }, 75],
-  ["fails on any other admission status", { status: 2 }, 1],
-  ["stops on an interrupted admission", { signal: "SIGINT" as const, status: null }, 130],
-])("%s with status %i before Docker", (_, admission, status) => {
+  ["refuses under load", 75, { status: 75 }],
+  ["fails on any other admission status", 1, { status: 2 }],
+  ["stops on an interrupted admission", 130, { signal: "SIGINT" as const, status: null }],
+])("%s with status %i before Docker", (_, status, admission) => {
   const calls = fakeDocker("false 0", {}, admission);
   expect(() => runContainer({}, {}, ["image"])).toThrow(expect.objectContaining({ status }));
   expect(calls).toEqual([[ADMISSION]]);

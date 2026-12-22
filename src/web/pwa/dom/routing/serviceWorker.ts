@@ -24,17 +24,15 @@ import {
   PLAY_HEADERS_PREFIX,
   playHeadersUrl,
   type PlayResponseHeaders,
-  RECORD_CONTENT_TYPE,
   recordsCacheName,
   type RouterBuild,
   routerBuild,
   routesRequest,
   settledPins,
   STAGED_RECORD_PATH,
-  versionRecordText,
 } from "../../index.ts";
 import { type BuildGroupFile, createBuildGroupStore } from "../storage/buildGroupStore.ts";
-import { readCachedVersion, withBuildStateLock } from "../storage/buildStore.ts";
+import { readCachedVersion, versionRecord, withBuildStateLock } from "../storage/buildStore.ts";
 import { sha256Hex } from "../transfer/sha256.ts";
 
 interface LifecycleEvent extends Event {
@@ -61,13 +59,6 @@ interface WorkerScope {
   readonly location: { readonly origin: string };
   skipWaiting(): Promise<void>;
 }
-
-// The page writes the active and staged records and each build's manifest; the worker writes one
-// pin per client (buildContract).
-const versionRecord = (version: string) =>
-  new Response(versionRecordText(version), {
-    headers: { "content-type": RECORD_CONTENT_TYPE },
-  });
 
 // How many cache entries a completeness check reads at once.
 const CHECK_CONCURRENCY = 16;

@@ -44,7 +44,7 @@ describe("lineParts", () => {
     ]);
   });
 
-  // Chibi and Ada reject unknown names, so a malformed one must reach them.
+  // A caller that rejects unknown names must be handed a malformed one.
   it("takes any brace token by default so malformed names stay detectable", () => {
     expect(lineParts({ names: "any" }, "Go {Two Words}!")).toEqual([
       { kind: "text", text: "Go " },
@@ -56,7 +56,7 @@ describe("lineParts", () => {
     );
   });
 
-  // Archie matches the placeholders pattern, so other braces stay text.
+  // Only the placeholders pattern counts as a name, so other braces stay text.
   it("takes only word names with names: word, as placeholders does", () => {
     const line = "{owner} met {Two Words} at {place}";
     expect(lineParts({ names: "word" }, line)).toEqual([
@@ -168,7 +168,7 @@ describe("groupedCount", () => {
   });
 });
 
-// Ada's pill: whole below 10,000, thousands to a rounded tenth below 100k, rounded whole
+// A pill count: whole below 10,000, thousands to a rounded tenth below 100k, rounded whole
 // thousands to 9999k, then rounded millions to at most 9999m.
 const PILL: CompactCountOptions = {
   from: 10_000,
@@ -180,7 +180,7 @@ const PILL: CompactCountOptions = {
   ],
 };
 
-// Archie's short dollars: at most three digits, rounded down, one decimal under ten of a unit.
+// Short dollars: at most three digits, rounded down, one decimal under ten of a unit.
 const SHORT_DOLLARS: CompactCountOptions = {
   from: 1000,
   rounding: "floor",
@@ -193,7 +193,7 @@ const SHORT_DOLLARS: CompactCountOptions = {
   ],
 };
 
-// The games' own forms, as oracles for the sweep below.
+// Each form written by hand, as oracles for the sweep below.
 function pillCount(whole: number): string {
   if (whole < 10_000) {
     return String(whole);
@@ -230,7 +230,7 @@ describe("compactCount", () => {
     [9_999_499, "9999k"],
     [9_999_500, "10m"],
     [20_000_000_000, "9999m"],
-  ])("writes Ada's pill count %i as %s", (count, text) => {
+  ])("writes the rounded pill count %i as %s", (count, text) => {
     expect(compactCount(PILL, count)).toBe(text);
   });
 
@@ -244,11 +244,11 @@ describe("compactCount", () => {
     [123_456_789, "123M"],
     [1_200_000_000, "1.2B"],
     [1_234_000_000_000_000, "1234T"],
-  ])("writes Archie's short dollars %i as %s", (count, text) => {
+  ])("writes the floored short dollars %i as %s", (count, text) => {
     expect(compactCount(SHORT_DOLLARS, count)).toBe(text);
   });
 
-  it("matches both games' forms across their ranges", () => {
+  it("matches a hand-written form of each across its range", () => {
     for (let count = 0; count < 3e10; count = Math.floor(count * 1.013) + 7) {
       expect(compactCount(PILL, count)).toBe(pillCount(count));
       expect(compactCount(SHORT_DOLLARS, count)).toBe(shortDollars(count));

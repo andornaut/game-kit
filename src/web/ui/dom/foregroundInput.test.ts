@@ -1251,3 +1251,16 @@ it.each(["microtask", "microtask without window.queueMicrotask", "keyup"])(
     expect(heard).not.toHaveBeenCalled();
   },
 );
+
+it("refuses a surface registered twice, from another document or after disposal", () => {
+  const { input, root } = fixture();
+  const surface = { root };
+  const stop = input.register(surface);
+  expect(() => input.register(surface)).toThrow("already registered");
+  stop();
+  input.register(surface)();
+  const foreign = document.implementation.createHTMLDocument().body;
+  expect(() => input.register({ root: foreign })).toThrow("another document");
+  input.dispose();
+  expect(() => input.register(surface)).toThrow("disposed router");
+});

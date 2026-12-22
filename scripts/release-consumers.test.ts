@@ -175,16 +175,23 @@ it("validates argument count and checksum shape", () => {
   expect(result.stderr).toContain("64 lowercase hex digits");
 });
 
-it("requires an owned proof location and operation before launching Docker", () => {
+it.each<[string, string | undefined]>([
+  ["GAME_KIT_PROOF_OPERATION", undefined],
+  ["GAME_KIT_PROOF_OPERATION", "gk/fixture"],
+  ["GAME_KIT_PROOF_OWNER", undefined],
+  ["GAME_KIT_PROOF_OWNER", "Game-Kit"],
+  ["GAME_KIT_PROOF_DIRECTORY", undefined],
+  ["GAME_KIT_PROOF_DIRECTORY", "relative/proof"],
+])("names %s when it is %j, before launching Docker", (name, value) => {
   const { capture, root, run } = fixture("@andornaut/game-kit");
   const cache = join(root, ".claude/cache");
   const result = run(undefined, {
     GAME_KIT_ARCHIE_CACHE: cache,
     GAME_KIT_CHIBI_CACHE: cache,
-    GAME_KIT_PROOF_OPERATION: undefined,
+    [name]: value,
   });
   expect(result.status).toBe(2);
-  expect(result.stderr).toContain("GAME_KIT_PROOF_OPERATION");
+  expect(result.stderr).toMatch(new RegExp(`^${name} must be `, "m"));
   expect(() => readFileSync(capture)).toThrow();
 });
 
@@ -194,8 +201,9 @@ it.each<[string, Record<string, string>]>([
 ])("requires both game caches before launching Docker: %s", (_, cacheEnv) => {
   const { capture, run } = fixture("@andornaut/game-kit");
   const result = run(undefined, cacheEnv);
+  const missing = "GAME_KIT_ARCHIE_CACHE" in cacheEnv ? "CHIBI" : "ARCHIE";
   expect(result.status).toBe(2);
-  expect(result.stderr).toContain("GAME_KIT_ARCHIE_CACHE and GAME_KIT_CHIBI_CACHE must name");
+  expect(result.stderr).toMatch(new RegExp(`^GAME_KIT_${missing}_CACHE must name `, "m"));
   expect(() => readFileSync(capture)).toThrow();
 });
 
@@ -337,6 +345,7 @@ it.each([
       return { status: fail && command === "npm" && args[0] === "ci" ? 1 : 0 };
     },
   }));
+  const reported = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     const { releaseConsumerJob } = await import("./release-consumer-job.ts");
     const args =
@@ -345,6 +354,11 @@ it.each([
         : ["--game", mode, hash, "source", "0.20.0", "selected-ref"];
     if (fail || mode === "invalid") {
       expect(() => releaseConsumerJob(args)).toThrow();
+      if (fail) {
+        expect(reported).toHaveBeenCalledWith(
+          expect.stringMatching(/^chibi release proof failed at selected-ref: npm ci .* status 1$/),
+        );
+      }
     } else {
       expect(() => releaseConsumerJob(args)).not.toThrow();
     }
@@ -366,6 +380,7 @@ it.each([
       );
     }
   } finally {
+    reported.mockRestore();
     vi.doUnmock("node:fs");
     vi.doUnmock("node:child_process");
     vi.resetModules();

@@ -181,21 +181,33 @@ export function focusRingProperties(
 export function textRoleProperties(roles: TextRoles): Record<string, number> {
   const properties: Record<string, number> = {};
   for (const [role, style] of Object.entries(roles)) {
-    const name = textRoleClass(role as TextRole).replace(/^ui-/, "--ui-");
-    for (const [field, value] of [
-      ["size", style.size],
-      ["line-height", style.lineHeight],
-    ] as const) {
-      if (!Number.isFinite(value) || value <= 0) {
-        throw new RangeError(`${role} ${field} must be finite and positive`);
-      }
-      properties[`${name}-${field}`] = value;
-    }
-    if (!Number.isInteger(style.weight) || style.weight < 1 || style.weight > 1000) {
-      throw new RangeError(`${role} weight must be a whole number from 1 to 1000`);
-    }
-    properties[`${name}-weight`] = style.weight;
+    const prefix = textRoleClass(role as TextRole).replace(/^ui-/, "--ui-");
+    Object.assign(properties, textStyleProperties(role, prefix, style));
   }
+  return properties;
+}
+
+// One role's size, line height and weight properties under prefix. Throws RangeError, naming
+// role, on a nonpositive length or a weight outside 1 to 1000.
+function textStyleProperties(
+  role: string,
+  prefix: string,
+  style: TextStyle,
+): Record<string, number> {
+  const properties: Record<string, number> = {};
+  for (const [field, value] of [
+    ["size", style.size],
+    ["line-height", style.lineHeight],
+  ] as const) {
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new RangeError(`${role} ${field} must be finite and positive`);
+    }
+    properties[`${prefix}-${field}`] = value;
+  }
+  if (!Number.isInteger(style.weight) || style.weight < 1 || style.weight > 1000) {
+    throw new RangeError(`${role} weight must be a whole number from 1 to 1000`);
+  }
+  properties[`${prefix}-weight`] = style.weight;
   return properties;
 }
 
@@ -223,11 +235,7 @@ function gameRolePrefix(role: string): string {
 export function gameTextRoleProperties(roles: GameTextRoles): Record<string, number> {
   const properties: Record<string, number> = {};
   for (const [role, style] of Object.entries(roles)) {
-    const prefix = gameRolePrefix(role);
-    const checked = textRoleProperties({ body: style });
-    for (const field of ["size", "line-height", "weight"]) {
-      properties[`${prefix}-${field}`] = checked[`--ui-text-body-${field}`]!;
-    }
+    Object.assign(properties, textStyleProperties(role, gameRolePrefix(role), style));
   }
   return properties;
 }

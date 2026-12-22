@@ -390,7 +390,7 @@ describe("airMapHash", () => {
   });
 });
 
-// Layouts whose hashes were recorded from the 0.16.0 build, before the build was restructured.
+// Layouts whose recorded hashes pin the build's output.
 const CAVES = ["c...#.....", "..#.#..c..", "..#...##..", "....c.....", "##..####..", ".........."];
 const tileBody = (x: number, y: number, width = TILE, height = TILE): Rect => ({
   height,

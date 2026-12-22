@@ -26,9 +26,8 @@ import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 // switch the state keeps for a retry ("retry") opens the card again with the failure title and its
 // controls enabled. Closing releases the dim, then the pause.
 //
-// An offer made while the game's required loading runs is held until that loading finishes
-// (game-coordinator Updates policy: if the game is still loading, the offer shows once loading
-// finishes). A held offer shows no card, pauses and dims nothing, takes no Back and cancels
+// An offer made while the game's required loading runs is held until that loading finishes.
+// A held offer shows no card, pauses and dims nothing, takes no Back and cancels
 // nothing. Once loading is ready the offer then current opens, so an offer withdrawn while held
 // never shows and a replaced one shows as its replacement. Required loading that starts again
 // closes an open card and keeps the offer, which opens again once loading finishes.
@@ -41,8 +40,8 @@ import type { UpdateOfferSnapshot, UpdateOfferState } from "./updateOffer.ts";
 // the card closed, Back is swallowed and the offer stays. A held offer takes no Back, so the game's
 // loading screen keeps its own Back. The follower's dismiss cancels on the same terms.
 //
-// The update offer card (mountUpdateOfferCard) is the shared card on the follower (game-coordinator
-// Updates policy): a modal card titled Update available with no body, secondary Cancel on the
+// The update offer card (mountUpdateOfferCard) is the shared card on the follower:
+// a modal card titled Update available with no body, secondary Cancel on the
 // left, primary Update now on the right and the close X last, over whatever screen shows. Cancel,
 // the X, Escape, P, back and, with outsideTap, a backdrop tap cancel the offer, and the card
 // closes, restores the focus and releases the pause. Update now passes the caller's save to the

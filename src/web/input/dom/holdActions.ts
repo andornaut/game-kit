@@ -1,9 +1,9 @@
 import {
-  guardPassed,
   type HoldPress,
   type HoldRule,
   moveHold,
   type PressGuard,
+  pressGuardPassed,
   startHold,
   tickHold,
 } from "../../../input/index.ts";
@@ -133,10 +133,7 @@ export function bindHoldActions(
   const now = () => view.performance.now();
   const inside = (element: HTMLElement, target: EventTarget | null) =>
     target instanceof view.Node && element.contains(target);
-  const passes = () => {
-    const { tapGuard } = options.guard;
-    return tapGuard === undefined || guardPassed(tapGuard.guardMs, tapGuard.drawnMs(), now());
-  };
+  const passes = () => pressGuardPassed(options.guard, now());
   const enabled = (element: HTMLElement) => {
     if (
       (releaseOptions !== undefined && document.hidden) ||

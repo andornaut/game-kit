@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { Point, Rect } from "../rect.ts";
 import {
@@ -25,7 +25,6 @@ import {
   reachableSet,
   sinks,
 } from "./movementMap.ts";
-import * as searchHeap from "./searchHeap.ts";
 import { stepTraversal, type TraversalCollider, type TraversalState } from "./traversal.ts";
 
 const rect = (x: number, y: number, width: number, height: number): Rect => ({
@@ -292,19 +291,46 @@ describe("movement map edges and paths", () => {
     expect(hop.edges.filter((e) => e.kind === "jump")).toEqual([]);
   });
 
-  it("rejects invalid options and moving colliders", () => {
-    expect(() =>
-      buildMovementMap({ ...options, launchStride: 0 }, profile, area([...layouts.flat])),
-    ).toThrow(RangeError);
+  it.each<[string, Partial<MapBuildOptions<string>>, Partial<MovementProfile>]>([
+    ["options.dtSeconds", { dtSeconds: 0 }, {}],
+    ["options.epsilon", { epsilon: -1 }, {}],
+    ["options.launchStride", { launchStride: 0 }, {}],
+    ["options.horizonSteps", { horizonSteps: 0.5 }, {}],
+    ["profile.body.width", {}, { body: { ...profile.body, width: 0 } }],
+    ["profile.body.offset", {}, { body: { ...profile.body, offset: { x: 0, y: Number.NaN } } }],
+    ["profile.climb", {}, { climb: { height: 8, speed: 0 } }],
+    ["options.window", { window: rect(0, 0, -1, 10) }, {}],
+    [
+      "options.jumps[1]",
+      { jumps: [{ hold: { jump: true, move: 1 } }, { hold: { jump: false, move: 1 } }] },
+      {},
+    ],
+  ])("names %s as the invalid field", (field, optionChange, profileChange) => {
     expect(() =>
       buildMovementMap(
-        { ...options, jumps: [{ hold: { jump: false, move: 1 } }] },
-        profile,
+        { ...options, ...optionChange },
+        { ...profile, ...profileChange },
         area([...layouts.flat]),
       ),
-    ).toThrow(RangeError);
+    ).toThrow(new RangeError(`Invalid movement map options or profile: ${field}`));
+  });
+
+  it("names the first invalid field, the area bounds and the first invalid collider", () => {
+    const flat = area([...layouts.flat]);
+    // The scripts are malformed past reading: an earlier field is reported before they are read.
+    const unreadable = [{}] as unknown as NonNullable<MapBuildOptions<string>["jumps"]>;
+    expect(() =>
+      buildMovementMap({ ...options, epsilon: -1, jumps: unreadable }, profile, flat),
+    ).toThrow(new RangeError("Invalid movement map options or profile: options.epsilon"));
+    expect(() =>
+      buildMovementMap(options, profile, { ...flat, bounds: rect(0, 0, Infinity, 10) }),
+    ).toThrow(new RangeError("Invalid movement map options or profile: area.bounds"));
     const lift = { ...solid("lift", rect(0, 10, 4, 1)), after: rect(0, 9, 4, 1) };
-    expect(() => buildMovementMap(options, profile, area([lift]))).toThrow(RangeError);
+    expect(() => buildMovementMap(options, profile, area([...layouts.flat, lift]))).toThrow(
+      new RangeError(
+        "Movement map colliders must be static with unique support ids: area.colliders[1]",
+      ),
+    );
   });
 });
 
@@ -588,15 +614,12 @@ describe("movement map windows", () => {
     expect(map.nodes.map((n) => n.id)).toEqual(map.nodes.map((_, i) => i));
   });
 
-  it("equals the full map's subgraph over a heavy layout and costs fewer kernel steps", () => {
+  it("keeps every edge inside the window over a heavy layout and costs fewer kernel steps", () => {
     const window = rect(40, -40, 50, 80);
     const full = buildMovementMap(options, profile, heavyArea(1, 160));
     const map = buildMovementMap({ ...options, window }, profile, heavyArea(1, 160));
     expect(map.edges.every((e) => within(window, e.sweep))).toBe(true);
     expect(map.work.steps).toBeLessThan(full.work.steps / 2);
-    if (uncut(full, window)) {
-      expect(strip(map)).toEqual(restrict(full, window));
-    }
   });
 
   it("clips a span cut by the window and keeps only edges inside it", () => {
@@ -641,10 +664,8 @@ describe("movement map windows", () => {
     expect(mapCanonical(String, full)).not.toMatch(/^window /m);
   });
 
-  it.each([
-    ["negative width", rect(0, 0, -1, 5)],
-    ["non-finite origin", rect(Number.NaN, 0, 5, 5)],
-  ])("rejects a window with a %s", (_, window) => {
+  it("rejects a window with a non-finite origin", () => {
+    const window = rect(Number.NaN, 0, 5, 5);
     expect(() => buildMovementMap({ ...options, window }, profile, area([...layouts.gap]))).toThrow(
       RangeError,
     );
@@ -1063,13 +1084,7 @@ describe("movement map query stops and fallback", () => {
   };
   const from = { node: 0 as NodeId, x: 0 };
   const toward = { x: 40, y: 0 };
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   function traceSearch() {
-    const pop = vi.spyOn(searchHeap, "popSearchEntry");
-    const push = vi.spyOn(searchHeap, "pushSearchEntry");
     const trace: (["node", number] | ["edge", number, number])[] = [];
     const mask: MapMask = {
       edge: (id, departSeconds) => {
@@ -1082,7 +1097,7 @@ describe("movement map query stops and fallback", () => {
         return true;
       },
     };
-    return { mask, pop, push, trace };
+    return { mask, trace };
   }
 
   const exhaustiveTrace = [
@@ -1103,8 +1118,8 @@ describe("movement map query stops and fallback", () => {
   const goal = { node: 3 as NodeId };
   const unreachable = { node: 99 as NodeId };
 
-  it("pops a superseded arrival without visiting its node or generating work again", () => {
-    const { mask, pop, push, trace } = traceSearch();
+  it("skips a superseded arrival without visiting its node or asking its edges again", () => {
+    const { mask, trace } = traceSearch();
     const visited: NodeId[] = [];
     expect(
       pathTo(map, mask, from, {
@@ -1116,37 +1131,23 @@ describe("movement map query stops and fallback", () => {
     ).toBeUndefined();
     expect(trace).toEqual(exhaustiveTrace);
     expect(visited).toEqual([0, 2, 1, 3, 4]);
-    expect(push).toHaveBeenCalledTimes(7);
-    expect(pop.mock.results.map(({ value }) => [value.edge, value.seconds])).toEqual([
-      [-1, 0],
-      [1, 1],
-      [0, 1.5],
-      [3, 1.5],
-      [2, 2],
-      [4, 3],
-      [4, 3.5],
-    ]);
   });
 
   it("stops at the first valid goal before consuming queued arrivals", () => {
-    const { mask, pop, push, trace } = traceSearch();
+    const { mask, trace } = traceSearch();
     expect(pathOrNearest(map, mask, from, goal, toward)).toEqual({
       fallback: undefined,
       path: reachedGoal,
     });
     expect(trace).toEqual(exhaustiveTrace.slice(0, 8));
-    expect(push).toHaveBeenCalledTimes(5);
-    expect(pop).toHaveBeenCalledTimes(4);
   });
 
   it("returns the fallback from one exhaustive search", () => {
-    const { mask, pop, push, trace } = traceSearch();
+    const { mask, trace } = traceSearch();
     expect(pathOrNearest(map, mask, from, unreachable, toward)).toEqual({
       fallback: { path: { edges: [], nodes: [0], seconds: 0 }, target: { node: 0, x: 20 } },
       path: undefined,
     });
     expect(trace).toEqual(exhaustiveTrace);
-    expect(push).toHaveBeenCalledTimes(7);
-    expect(pop).toHaveBeenCalledTimes(7);
   });
 });

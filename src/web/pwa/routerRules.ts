@@ -1,5 +1,5 @@
-// The pure decisions behind the router worker (dom/serviceWorker): which requests it answers,
-// the build a saved manifest describes, and which client pins a prune may delete.
+// The pure decisions behind the router worker (dom/routing/serviceWorker): which requests it
+// answers, the build a saved manifest describes, and which client pins a prune may delete.
 import { type BuildFile, pinRecordPath } from "./buildContract.ts";
 import { parseBuildManifest } from "./buildRecords.ts";
 

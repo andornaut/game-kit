@@ -1,10 +1,9 @@
 // The simulation steps at a fixed rate whatever the frame rate, so a seed and an input log
 // replay a run exactly. Each frame banks the wall-clock time since the last frame and runs
-// every whole step that fits, so a slow frame runs more steps and the walk keeps to real time.
-// A frame longer than maxFrameMs banks only maxFrameMs: after a stall the walk does not lurch
-// ahead, and a device too slow to run the steps cannot fall further and further behind.
-// timeScale multiplies the time each frame banks (1 when absent): the dev panel's movement
-// speed.
+// every whole step that fits, so a slow frame runs more steps and the simulation keeps to real
+// time. A frame longer than maxFrameMs banks only maxFrameMs: after a stall the simulation does
+// not lurch ahead, and a device too slow to run the steps cannot fall further and further behind.
+// timeScale multiplies the time each frame banks (1 when absent).
 export interface FixedStepLimits {
   readonly maxFrameMs: number;
   readonly stepMs: number;
@@ -25,7 +24,7 @@ interface FrameSteps {
   readonly steps: number;
 }
 
-// The game steps at 60 Hz.
+// One step of a 60 Hz simulation, in seconds.
 export const STEP_SECONDS = 1 / 60;
 
 // Fixed steps do not sum exactly to a tuned length (60 steps of 1/60 s fall short of 1 s by
@@ -49,7 +48,7 @@ export function frameSteps(limits: FixedStepLimits, timeMs: number, clock: StepC
   };
 }
 
-// Banked time is dropped while the walk is held, so it does not jump on when it goes again.
+// Banked time is dropped while the simulation is held, so it does not jump on when it resumes.
 export function holdStepClock(clock: StepClock): StepClock {
   return { ...clock, bankedMs: 0 };
 }

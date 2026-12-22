@@ -13,7 +13,7 @@ import {
   type TraversalState,
   type TraversalStepResult,
 } from "./traversal.ts";
-import { stepStaticTraversal, validGeometry } from "./traversalStep.ts";
+import { requireValid, stepStaticTraversal, validGeometry } from "./traversalStep.ts";
 
 // Branded indices into `MovementMap.nodes` and `MovementMap.edges`.
 export type NodeId = number & { readonly __brand: "NodeId" };
@@ -338,36 +338,44 @@ function validateBuild<Id>(
   const scripts = options.jumps ?? DEFAULT_JUMP_SCRIPTS;
   const command = (c: TraversalCommand) =>
     [-1, 0, 1].includes(c.move) && typeof c.jump === "boolean";
-  if (
-    !positive(options.dtSeconds) ||
-    !nonNegative(options.epsilon) ||
-    !positive(options.launchStride) ||
-    !count(options.horizonSteps) ||
-    !count(options.maxCollisionSteps) ||
-    !positive(body.width) ||
-    !positive(body.height) ||
-    !finite(body.offset.x, body.offset.y) ||
-    !positive(profile.gravity) ||
-    !positive(profile.maxFallSpeed) ||
-    !nonNegative(profile.walkSpeed) ||
-    !nonNegative(profile.jumpSpeed) ||
-    (climb !== undefined && (!nonNegative(climb.height) || !positive(climb.speed))) ||
-    !finite(area.bounds.x, area.bounds.y, area.bounds.width, area.bounds.height) ||
-    (window !== undefined &&
-      (!finite(window.x, window.y) || !nonNegative(window.width) || !nonNegative(window.height))) ||
-    !scripts.every(
-      (s) =>
-        (s.lead ?? []).every(command) &&
-        command(s.hold) &&
-        (s.afterApex === undefined || command(s.afterApex)) &&
-        (s.jumpSpeed === undefined || nonNegative(s.jumpSpeed)) &&
-        (s.lead?.[0] ?? s.hold).jump,
-    )
-  ) {
-    throw new RangeError("Invalid movement map options or profile");
-  }
+  const validScript = (s: MapJumpScript) =>
+    (s.lead ?? []).every(command) &&
+    command(s.hold) &&
+    (s.afterApex === undefined || command(s.afterApex)) &&
+    (s.jumpSpeed === undefined || nonNegative(s.jumpSpeed)) &&
+    (s.lead?.[0] ?? s.hold).jump;
+  const invalidScript = () => {
+    const index = scripts.findIndex((s) => !validScript(s));
+    return index >= 0 && `options.jumps[${index}]`;
+  };
+  requireValid(
+    "Invalid movement map options or profile",
+    (!positive(options.dtSeconds) && "options.dtSeconds") ||
+      (!nonNegative(options.epsilon) && "options.epsilon") ||
+      (!positive(options.launchStride) && "options.launchStride") ||
+      (!count(options.horizonSteps) && "options.horizonSteps") ||
+      (!count(options.maxCollisionSteps) && "options.maxCollisionSteps") ||
+      (!positive(body.width) && "profile.body.width") ||
+      (!positive(body.height) && "profile.body.height") ||
+      (!finite(body.offset.x, body.offset.y) && "profile.body.offset") ||
+      (!positive(profile.gravity) && "profile.gravity") ||
+      (!positive(profile.maxFallSpeed) && "profile.maxFallSpeed") ||
+      (!nonNegative(profile.walkSpeed) && "profile.walkSpeed") ||
+      (!nonNegative(profile.jumpSpeed) && "profile.jumpSpeed") ||
+      (climb !== undefined &&
+        (!nonNegative(climb.height) || !positive(climb.speed)) &&
+        "profile.climb") ||
+      (!finite(area.bounds.x, area.bounds.y, area.bounds.width, area.bounds.height) &&
+        "area.bounds") ||
+      (window !== undefined &&
+        (!finite(window.x, window.y) ||
+          !nonNegative(window.width) ||
+          !nonNegative(window.height)) &&
+        "options.window") ||
+      invalidScript(),
+  );
   const ids = new Set<Id>();
-  for (const c of area.colliders) {
+  for (const [index, c] of area.colliders.entries()) {
     const { after: a, before: b } = c;
     if (
       ids.has(c.supportId) ||
@@ -380,7 +388,9 @@ function validateBuild<Id>(
       b.width <= 0 ||
       b.height <= 0
     ) {
-      throw new RangeError("Movement map colliders must be static with unique support ids");
+      throw new RangeError(
+        `Movement map colliders must be static with unique support ids: area.colliders[${index}]`,
+      );
     }
     ids.add(c.supportId);
   }
@@ -556,6 +566,80 @@ interface Trace<Id> {
   readonly sweeps: (Rect | undefined)[];
   readonly airborne: boolean[];
   commands: readonly TraversalCommand[];
+}
+
+// The edges of a build: candidates with the same nodes, kind and commands merge into one edge
+// over their launch and landing ranges and the union of their sweeps, sorted by from, to, kind,
+// ranges and commands. A window keeps the edges whose merged sweep lies inside it, within epsilon.
+function mergedEdges<Id>(
+  e: number,
+  window: Readonly<Rect> | undefined,
+  area: Pick<MapArea<Id>, "deps">,
+  candidates: readonly Candidate[],
+): MapEdge<Id>[] {
+  const groups = new Map<string, Candidate[]>();
+  for (const c of candidates) {
+    const key = `${c.from}|${c.to}|${c.kind}|${commandCode(c.commands)}`;
+    const group = groups.get(key);
+    if (group) {
+      group.push(c);
+    } else {
+      groups.set(key, [c]);
+    }
+  }
+  const merged = [...groups.values()].flatMap((group) => {
+    const first = group[0]!;
+    let sweep: Rect | undefined;
+    for (const c of group) {
+      sweep = union(sweep, c.sweep);
+    }
+    if (window && !insideWithin(e, window, sweep!)) {
+      return [];
+    }
+    return [
+      {
+        code: commandCode(first.commands),
+        commands: first.commands,
+        from: first.from,
+        kind: first.kind,
+        land: {
+          left: Math.min(...group.map((c) => c.land)),
+          right: Math.max(...group.map((c) => c.land)),
+        },
+        launch: {
+          left: Math.min(...group.map((c) => c.launch)),
+          right: Math.max(...group.map((c) => c.launch)),
+        },
+        seconds: first.seconds,
+        sweep: sweep!,
+        to: first.to,
+      },
+    ];
+  });
+  const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  merged.sort(
+    (a, b) =>
+      a.from - b.from ||
+      a.to - b.to ||
+      text(a.kind, b.kind) ||
+      a.launch.left - b.launch.left ||
+      a.launch.right - b.launch.right ||
+      a.land.left - b.land.left ||
+      a.land.right - b.land.right ||
+      text(a.code, b.code),
+  );
+  return merged.map((m, i) => ({
+    commands: m.commands,
+    deps: area.deps(m.sweep),
+    from: m.from,
+    id: i as EdgeId,
+    kind: m.kind,
+    land: m.land,
+    launch: m.launch,
+    seconds: m.seconds,
+    sweep: m.sweep,
+    to: m.to,
+  }));
 }
 
 /**
@@ -1167,75 +1251,7 @@ export function buildMovementMap<Id>(
       }
     }
   }
-  const groups = new Map<string, Candidate[]>();
-  for (const c of candidates) {
-    const key = `${c.from}|${c.to}|${c.kind}|${commandCode(c.commands)}`;
-    const group = groups.get(key);
-    if (group) {
-      group.push(c);
-    } else {
-      groups.set(key, [c]);
-    }
-  }
-  // A window keeps the edges whose merged sweep lies inside it, within epsilon.
-  const kept = [...groups.values()].filter((group) => {
-    if (!window) {
-      return true;
-    }
-    let sweep: Rect | undefined;
-    for (const c of group) {
-      sweep = union(sweep, c.sweep);
-    }
-    return insideWithin(e, window, sweep!);
-  });
-  const merged = kept.map((group) => {
-    const first = group[0]!;
-    let sweep: Rect | undefined;
-    for (const c of group) {
-      sweep = union(sweep, c.sweep);
-    }
-    return {
-      code: commandCode(first.commands),
-      commands: first.commands,
-      from: first.from,
-      kind: first.kind,
-      land: {
-        left: Math.min(...group.map((c) => c.land)),
-        right: Math.max(...group.map((c) => c.land)),
-      },
-      launch: {
-        left: Math.min(...group.map((c) => c.launch)),
-        right: Math.max(...group.map((c) => c.launch)),
-      },
-      seconds: first.seconds,
-      sweep: sweep!,
-      to: first.to,
-    };
-  });
-  const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-  merged.sort(
-    (a, b) =>
-      a.from - b.from ||
-      a.to - b.to ||
-      text(a.kind, b.kind) ||
-      a.launch.left - b.launch.left ||
-      a.launch.right - b.launch.right ||
-      a.land.left - b.land.left ||
-      a.land.right - b.land.right ||
-      text(a.code, b.code),
-  );
-  const edges: MapEdge<Id>[] = merged.map((m, i) => ({
-    commands: m.commands,
-    deps: area.deps(m.sweep),
-    from: m.from,
-    id: i as EdgeId,
-    kind: m.kind,
-    land: m.land,
-    launch: m.launch,
-    seconds: m.seconds,
-    sweep: m.sweep,
-    to: m.to,
-  }));
+  const edges = mergedEdges(e, window, area, candidates);
   const outgoing: EdgeId[][] = nodes.map(() => []);
   for (const edge of edges) {
     outgoing[edge.from]!.push(edge.id);

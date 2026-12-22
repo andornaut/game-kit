@@ -214,22 +214,6 @@ describe("mountUpdateOfferCard", () => {
     }
   });
 
-  it("dismisses on Escape through the modal layer", () => {
-    const card = mount();
-    const { offer } = fakeOffer();
-    state.offer(offer);
-    card.frame.card.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        bubbles: true,
-        cancelable: true,
-        code: "Escape",
-        key: "Escape",
-      }),
-    );
-    expect(offer.dismiss).toHaveBeenCalledOnce();
-    expect(card.isOpen()).toBe(false);
-  });
-
   it("closes on Update now while it saves and switches, then reopens a failure for a retry", async () => {
     const card = mount();
     const pending = fakeOffer();

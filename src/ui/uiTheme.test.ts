@@ -98,10 +98,13 @@ describe("game text roles", () => {
     expect(() => gameTextRoleReferences(name)).toThrow(RangeError);
   });
 
-  it("refuses a style as a kit role does", () => {
+  it("names the game role in a refused style", () => {
     expect(() =>
       gameTextRoleProperties({ zone: { lineHeight: 0, size: 12, weight: 400 } }),
-    ).toThrow(RangeError);
+    ).toThrow("zone line-height must be finite and positive");
+    expect(() => gameTextRoleProperties({ zone: { lineHeight: 16, size: 12, weight: 0 } })).toThrow(
+      "zone weight must be a whole number from 1 to 1000",
+    );
   });
 });
 

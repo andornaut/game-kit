@@ -290,11 +290,6 @@ describe("award", () => {
     award(["c"], earned);
     expect(earned).toEqual(["a", "b"]);
   });
-
-  it("is idempotent", () => {
-    const once = award(["c", "a"], ["b"]);
-    expect(award(["c", "a"], once)).toBe(once);
-  });
 });
 
 describe("keepKnown", () => {

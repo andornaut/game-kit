@@ -11,7 +11,7 @@ import { POLICY, SAVE_MS } from "../policy.ts";
 
 declare const __VARIANT__: string;
 
-export const SAVE_KEY = "e2e-save";
+const SAVE_KEY = "e2e-save";
 
 export interface E2eState {
   // The build this document's code is from.

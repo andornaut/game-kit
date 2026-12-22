@@ -1,7 +1,7 @@
-// A production build's Phaser, bundled from Phaser's source by vite/phaserBuildPlugin: without
-// the namespaces the game reads nothing from, and with Phaser's feature flags replaced in each
-// `typeof <FLAG>` test of its source, so code behind a flag set false drops out. vite/phaserUses
-// checks that the game uses nothing the build leaves out.
+// A production build's Phaser, bundled from Phaser's source by vite/phaserBuild/phaserBuildPlugin:
+// without the namespaces the game reads nothing from, and with Phaser's feature flags replaced in
+// each `typeof <FLAG>` test of its source, so code behind a flag set false drops out.
+// vite/phaserBuild/phaserUses checks that the game uses nothing the build leaves out.
 export interface PhaserBuild {
   // Flags set apart from Phaser's own ESM build (PHASER_ESM_FLAGS), such as CANVAS_RENDERER:
   // false for a game that runs on WebGL alone.
@@ -65,7 +65,7 @@ function sourcePath(sourceDir: string, module: string): string {
 }
 
 // The entry as CommonJS, like Phaser's own: its namespaces less the omitted ones, and its
-// constants, each module named by its absolute path in sourceDir (vite/phaserSource).
+// constants, each module named by its absolute path in sourceDir (vite/phaserBuild/phaserSource).
 export function phaserEntrySource(
   omitted: readonly string[],
   sourceDir: string,

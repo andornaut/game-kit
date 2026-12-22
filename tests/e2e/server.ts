@@ -7,7 +7,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, normalize } from "node:path";
 
-export const CLOUDFLARE_H3_HEADERS = { priority: "u=3,i", "server-timing": "cfExtPri" } as const;
+const CLOUDFLARE_H3_HEADERS = { priority: "u=3,i", "server-timing": "cfExtPri" } as const;
 
 const CONTENT_TYPES: Record<string, string> = {
   ".bin": "application/octet-stream",

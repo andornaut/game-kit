@@ -96,33 +96,38 @@ export function box<Id>(
 const finite = Number.isFinite;
 const positive = (v: number) => Number.isFinite(v) && v > 0;
 const nonNegative = (v: number) => Number.isFinite(v) && v >= 0;
+// Throws a RangeError naming field, the first that failed a check, or returns when none did.
+export function requireValid(what: string, field: string | false): void {
+  if (field !== false) {
+    throw new RangeError(`${what}: ${field}`);
+  }
+}
 export function validate<Id>(
   context: Omit<TraversalContext<Id>, "sampleColliders" | "safe">,
   state: TraversalState<Id>,
   time: number,
 ): void {
   const { body, profile } = context;
-  if (
-    !validRect(context.bounds) ||
-    !validRect(box(context, state)) ||
-    !finite(state.vy) ||
-    !finite(state.fallFromY) ||
-    !finite(time) ||
-    !finite(body.offset.x) ||
-    !finite(body.offset.y) ||
-    !positive(context.dtSeconds) ||
-    !positive(profile.gravity) ||
-    !positive(profile.maxFallSpeed) ||
-    !nonNegative(context.epsilon) ||
-    !nonNegative(context.maxDrop) ||
-    !nonNegative(profile.walkSpeed) ||
-    !nonNegative(profile.jumpSpeed) ||
-    !Number.isSafeInteger(context.maxCollisionSteps) ||
-    context.maxCollisionSteps < 1 ||
-    !Number.isFinite(time + context.dtSeconds)
-  ) {
-    throw new RangeError("Invalid traversal configuration or state");
-  }
+  requireValid(
+    "Invalid traversal configuration or state",
+    (!validRect(context.bounds) && "bounds") ||
+      (!validRect(box(context, state)) && "body size or state position") ||
+      (!finite(state.vy) && "state.vy") ||
+      (!finite(state.fallFromY) && "state.fallFromY") ||
+      (!finite(time) && "timeSeconds") ||
+      (!finite(body.offset.x) && "body.offset.x") ||
+      (!finite(body.offset.y) && "body.offset.y") ||
+      (!positive(context.dtSeconds) && "dtSeconds") ||
+      (!positive(profile.gravity) && "profile.gravity") ||
+      (!positive(profile.maxFallSpeed) && "profile.maxFallSpeed") ||
+      (!nonNegative(context.epsilon) && "epsilon") ||
+      (!nonNegative(context.maxDrop) && "maxDrop") ||
+      (!nonNegative(profile.walkSpeed) && "profile.walkSpeed") ||
+      (!nonNegative(profile.jumpSpeed) && "profile.jumpSpeed") ||
+      ((!Number.isSafeInteger(context.maxCollisionSteps) || context.maxCollisionSteps < 1) &&
+        "maxCollisionSteps") ||
+      (!Number.isFinite(time + context.dtSeconds) && "timeSeconds + dtSeconds"),
+  );
 }
 function motions<Id>(
   time: number,
@@ -434,7 +439,7 @@ function startStep<Id>(
 }
 function validInput(input: TraversalInput): void {
   if (input.move !== -1 && input.move !== 0 && input.move !== 1) {
-    throw new RangeError("Invalid traversal input");
+    throw new RangeError(`Invalid traversal input: move is ${String(input.move)}`);
   }
 }
 

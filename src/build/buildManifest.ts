@@ -1,7 +1,7 @@
-// Construction and validation of the build pointer and manifest that vite/precachePlugin emits
-// and the page installer and router read (buildContract). Validation returns a frozen copy built
-// only from the checked fields, and throws TypeError for a wrong shape or type and RangeError for
-// a wrong value.
+// Construction and validation of the build pointer and manifest that vite/precache/precachePlugin
+// emits and the page installer and router read (buildContract). Validation returns a frozen copy
+// built only from the checked fields, and throws TypeError for a wrong shape or type and
+// RangeError for a wrong value.
 import { isNonnegativeSafeInteger, isRecord } from "../json.ts";
 import {
   BUILD_ARCHIVE_PART_BYTES,

@@ -902,8 +902,14 @@ export function bindForegroundInput(
     },
     refresh,
     register(surface) {
-      if (disposed || surface.root.ownerDocument !== document || surfaces.has(surface)) {
-        throw new RangeError("Foreground surface requires its document's active router");
+      if (disposed) {
+        throw new RangeError("Foreground surface registered on a disposed router");
+      }
+      if (surface.root.ownerDocument !== document) {
+        throw new RangeError("Foreground surface root belongs to another document's router");
+      }
+      if (surfaces.has(surface)) {
+        throw new RangeError("Foreground surface is already registered");
       }
       surfaces.add(surface);
       pending.add(surface);

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 /** The dedicated container identity, which owns nothing on the host. */
 export const CONTAINER_UID = 19001;
-export const DEFAULT_NPM_CACHE_VOLUME = "game-kit-npm-cache";
+const DEFAULT_NPM_CACHE_VOLUME = "game-kit-npm-cache";
 // Mounted where the image holds a sticky world-writable directory, which a new volume inherits.
 export const NPM_CACHE_MOUNT = "/var/tmp";
 // Admits a container start with status 0 and refuses it under load with status 75.

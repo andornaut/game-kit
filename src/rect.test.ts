@@ -14,6 +14,7 @@ import {
   rectAboveIn,
   rectContains,
   rectsOverlap,
+  ringRects,
   segmentDistance,
   spanInsideWithin,
   spansOverlapWithin,
@@ -109,6 +110,17 @@ describe("insetRect", () => {
   });
 });
 
+describe("ringRects", () => {
+  it("gives the top, bottom, left and right bands just inside the rect's edge", () => {
+    expect(ringRects(2, { height: 20, width: 10, x: 5, y: 40 })).toEqual([
+      { height: 2, width: 10, x: 5, y: 40 },
+      { height: 2, width: 10, x: 5, y: 58 },
+      { height: 20, width: 2, x: 5, y: 40 },
+      { height: 20, width: 2, x: 13, y: 40 },
+    ]);
+  });
+});
+
 describe("rectAboveIn", () => {
   const bounds = { height: 100, width: 60, x: 10, y: 20 };
   const size = { height: 10, width: 20 };
@@ -147,37 +159,6 @@ describe("clampInto", () => {
   });
 });
 
-// Verbatim game copies, the oracles, with Chibi's EDGE (src/core/geometry.ts) as a parameter.
-// Chibi src/rules/boss/behaviourIdle.ts, the reached test's box within goal.
-const chibiInside = (EDGE: number, goal: Rect, box: Rect) =>
-  box.x >= goal.x - EDGE &&
-  box.x + box.width <= goal.x + goal.width + EDGE &&
-  box.y >= goal.y - EDGE &&
-  box.y + box.height <= goal.y + goal.height + EDGE;
-// Chibi src/rules/boss/movementMaps.ts overlaps and touches.
-function chibiOverlaps(EDGE: number, a: Rect, b: Rect): boolean {
-  return (
-    a.x < b.x + b.width - EDGE &&
-    b.x < a.x + a.width - EDGE &&
-    a.y < b.y + b.height - EDGE &&
-    b.y < a.y + a.height - EDGE
-  );
-}
-function chibiTouches(EDGE: number, a: Rect, b: Rect): boolean {
-  return (
-    a.x < b.x + b.width - EDGE &&
-    b.x < a.x + a.width - EDGE &&
-    a.y <= b.y + b.height + EDGE &&
-    b.y <= a.y + a.height + EDGE
-  );
-}
-// Chibi src/rules/boss/flyLanding.ts fitsOn's span test, object width as at's rect width.
-const chibiFitsAcross = (EDGE: number, at: Rect, rect: Rect) =>
-  at.x >= rect.x - EDGE && at.x + at.width <= rect.x + rect.width + EDGE;
-
-const xSpan = (rect: Rect) => ({ length: rect.width, start: rect.x });
-const ySpan = (rect: Rect) => ({ length: rect.height, start: rect.y });
-
 // Rects around the 10x10 square at 0, 0, on and within 1e-6 of its edges, fractions included.
 function* rectPairs(): Generator<[Rect, Rect]> {
   const outer = { height: 10, width: 10, x: 0, y: 0 };
@@ -193,25 +174,38 @@ function* rectPairs(): Generator<[Rect, Rect]> {
 }
 
 describe("epsilon predicates", () => {
-  it("match Chibi's copies bit for bit", () => {
-    for (const epsilon of [0, 1e-6, 0.5]) {
-      for (const [a, b] of rectPairs()) {
-        for (const [p, q] of [
-          [a, b],
-          [b, a],
-        ] as const) {
-          expect(insideWithin(epsilon, p, q)).toBe(chibiInside(epsilon, p, q));
-          expect(overlapsWithin(epsilon, p, q)).toBe(chibiOverlaps(epsilon, p, q));
-          expect(
-            spansOverlapWithin(epsilon, xSpan(p), xSpan(q)) &&
-              spansTouchWithin(epsilon, ySpan(p), ySpan(q)),
-          ).toBe(chibiTouches(epsilon, p, q));
-          expect(spanInsideWithin(epsilon, xSpan(p), xSpan(q))).toBe(
-            chibiFitsAcross(epsilon, q, p),
-          );
-        }
-      }
+  const outer = { height: 10, width: 10, x: 0, y: 0 };
+  const span = { length: 10, start: 0 };
+
+  it("insideWithin grows outer by epsilon on every side, and shrinks it for a negative one", () => {
+    expect(insideWithin(0.5, outer, { height: 11, width: 11, x: -0.5, y: -0.5 })).toBe(true);
+    expect(insideWithin(0.5, outer, { height: 5, width: 5, x: -0.75, y: 0 })).toBe(false);
+    expect(insideWithin(0.5, outer, { height: 5, width: 5, x: 0, y: -0.75 })).toBe(false);
+    expect(insideWithin(0.5, outer, { height: 5, width: 10.75, x: 0, y: 0 })).toBe(false);
+    expect(insideWithin(0.5, outer, { height: 10.75, width: 5, x: 0, y: 0 })).toBe(false);
+    expect(insideWithin(-1, outer, { height: 8, width: 8, x: 1, y: 1 })).toBe(true);
+    expect(insideWithin(-1, outer, { height: 8, width: 8, x: 0.5, y: 1 })).toBe(false);
+  });
+
+  it("overlapsWithin needs more than epsilon shared on both axes, in either order", () => {
+    for (const [other, expected] of [
+      [{ height: 5, width: 5, x: 9.25, y: 0 }, true],
+      [{ height: 5, width: 5, x: 9.5, y: 0 }, false],
+      [{ height: 5, width: 5, x: 0, y: 9.25 }, true],
+      [{ height: 5, width: 5, x: 0, y: 9.5 }, false],
+    ] as const) {
+      expect(overlapsWithin(0.5, outer, other)).toBe(expected);
+      expect(overlapsWithin(0.5, other, outer)).toBe(expected);
     }
+  });
+
+  it("the span forms apply the same tolerance on one axis", () => {
+    expect(spanInsideWithin(0.5, span, { length: 11, start: -0.5 })).toBe(true);
+    expect(spanInsideWithin(0.5, span, { length: 5, start: -0.75 })).toBe(false);
+    expect(spanInsideWithin(0.5, span, { length: 4.75, start: 6 })).toBe(false);
+    expect(spansOverlapWithin(0.5, span, { length: 5, start: 9.25 })).toBe(true);
+    expect(spansOverlapWithin(0.5, span, { length: 5, start: 9.5 })).toBe(false);
+    expect(spansOverlapWithin(0.5, { length: 5, start: 9.5 }, span)).toBe(false);
   });
 
   it("are rectContains and rectsOverlap at zero epsilon", () => {
@@ -231,18 +225,9 @@ describe("epsilon predicates", () => {
   });
 });
 
-// Verbatim game copies, the oracles.
 type Vec = { readonly x: number; readonly y: number };
-// Ada src/model/spawn/planner/index.ts pointSegment.
-function adaPointSegment(point: Vec, a: Vec, b: Vec): number {
-  const along = { x: b.x - a.x, y: b.y - a.y };
-  const length = along.x * along.x + along.y * along.y;
-  const t =
-    length > 0 ? clamp01(((point.x - a.x) * along.x + (point.y - a.y) * along.y) / length) : 0;
-  return Math.hypot(point.x - a.x - t * along.x, point.y - a.y - t * along.y);
-}
-// Ada src/model/world/contacts.ts segmentDistance.
-function adaContactsSegmentDistance(point: Vec, start: Vec, end: Vec): number {
+// The distance to the segment's closest point, found before subtracting from point.
+function closestPointDistance(point: Vec, start: Vec, end: Vec): number {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const square = dx * dx + dy * dy;
@@ -250,13 +235,6 @@ function adaContactsSegmentDistance(point: Vec, start: Vec, end: Vec): number {
   const closest = { x: start.x + dx * t, y: start.y + dy * t };
   return Math.hypot(point.x - closest.x, point.y - closest.y);
 }
-// Ada art/tools/nose.ts segmentDistance, unguarded.
-type Point2 = readonly [number, number];
-const adaNoseSegmentDistance = ([px, py]: Point2, [ax, ay]: Point2, [bx, by]: Point2) => {
-  const [ex, ey] = [bx - ax, by - ay];
-  const t = Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey)));
-  return Math.hypot(px - ax - t * ex, py - ay - t * ey);
-};
 
 describe("segmentDistance", () => {
   const values = [-7.25, -1, 0, 0.1, 0.3, 1 / 3, 2, 5.5, 1e6 + 0.1];
@@ -280,70 +258,28 @@ describe("segmentDistance", () => {
     ],
   ] as const;
 
-  it("matches Ada's planner copy bit for bit, zero-length segments included", () => {
-    for (const [a, b] of segments) {
-      for (const point of points) {
-        expect(segmentDistance(a, b, point)).toBe(adaPointSegment(point, a, b));
-      }
-    }
-  });
-
-  it("matches the unguarded art tool copies on segments of nonzero length", () => {
-    for (const [a, b] of segments.slice(0, 3)) {
-      for (const point of points) {
-        expect(segmentDistance(a, b, point)).toBe(
-          adaNoseSegmentDistance([point.x, point.y], [a.x, a.y], [b.x, b.y]),
-        );
-      }
-    }
-  });
-
   it("measures to the segment's end and to the point of a zero-length segment", () => {
     expect(segmentDistance({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 13, y: 4 })).toBe(5);
     expect(segmentDistance({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 4, y: -2 })).toBe(2);
     expect(segmentDistance({ x: 2, y: 2 }, { x: 2, y: 2 }, { x: 5, y: 6 })).toBe(5);
   });
 
-  it("differs from Ada's contacts copy only by rounding, since it subtracts t x d last", () => {
+  it("agrees with the distance to the closest point to within rounding", () => {
     for (const [a, b] of segments) {
       for (const point of points) {
-        const contacts = adaContactsSegmentDistance(point, a, b);
-        expect(Math.abs(segmentDistance(a, b, point) - contacts)).toBeLessThanOrEqual(
-          1e-9 * Math.max(1, contacts),
+        const closest = closestPointDistance(point, a, b);
+        expect(Math.abs(segmentDistance(a, b, point) - closest)).toBeLessThanOrEqual(
+          1e-9 * Math.max(1, closest),
         );
       }
     }
   });
 });
 
-// Verbatim game copies, the oracles, with Point as Vec and Size as its two fields.
-// Ada src/ui/sticks.ts centredAt.
-function adaCentredAt(centre: Vec, frame: number): Vec {
-  return { x: centre.x - (frame - 1) / 2, y: centre.y - (frame - 1) / 2 };
-}
-// Chibi src/ui/chrome/touchControls.ts centredAt.
-function chibiCentredAt(centre: Vec, frame: { height: number; width: number }): Vec {
-  return { x: centre.x - (frame.width - 1) / 2, y: centre.y - (frame.height - 1) / 2 };
-}
-
 describe("centredAt", () => {
-  it("matches Ada's square and Chibi's sized copies", () => {
-    for (const centre of [
-      { x: 0, y: 0 },
-      { x: 40, y: 17 },
-      { x: 12.5, y: -3.25 },
-    ]) {
-      for (const width of [1, 2, 7, 31, 32.5]) {
-        for (const height of [1, 9, 30]) {
-          expect(centredAt({ height, width }, centre)).toStrictEqual(
-            chibiCentredAt(centre, { height, width }),
-          );
-        }
-        expect(centredAt({ height: width, width }, centre)).toStrictEqual(
-          adaCentredAt(centre, width),
-        );
-      }
-    }
+  it("puts the centre pixel on centre, whole for an odd size and half off for an even one", () => {
     expect(centredAt({ height: 5, width: 31 }, { x: 40, y: 17 })).toEqual({ x: 25, y: 15 });
+    expect(centredAt({ height: 1, width: 1 }, { x: 40, y: 17 })).toEqual({ x: 40, y: 17 });
+    expect(centredAt({ height: 4, width: 2 }, { x: 10, y: 10 })).toEqual({ x: 9.5, y: 8.5 });
   });
 });

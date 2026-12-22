@@ -349,7 +349,10 @@ function titleReserve(resolved: Resolved): number {
 // The widths of the frame's parts for context. Throws RangeError on invalid input or a title with
 // no room between the clearances.
 export function modalFrameRooms(context: ModalFrameContext): ModalFrameRooms {
-  const resolved = resolve(context);
+  return frameRooms(resolve(context));
+}
+
+function frameRooms(resolved: Resolved): ModalFrameRooms {
   const { gap, lead, side, width } = resolved;
   const title = width - 2 * titleReserve(resolved);
   const inner = width - 2 * side - (lead === undefined ? 0 : lead + gap);
@@ -359,29 +362,16 @@ export function modalFrameRooms(context: ModalFrameContext): ModalFrameRooms {
   return { body: inner, card: width, footer: inner, title };
 }
 
-// Places the frame for its parts' sizes. A card is its family's width, clamped inside the margin,
-// and as tall as its content up to the content rect's height less the margin above and below;
-// past that its body scrolls. It is centred both ways in the content rect. A full-screen frame or
-// page is the content rect, and its body takes the height the header and footer leave. The header
-// is as tall as the title box and its insets (without a title, the padding), at least reaches the
-// gap (plus bodyOutset) below the close target and holds start content with the padding above
-// and below it; the title box is centred in it, inside the mirrored clearances, then moved by
-// inkOffset. Start content sits the padding in from the card's left edge, centred down the
-// header. The body runs from the header to the gap above the footer, or to the card's bottom with
-// the bottom inset inside it; the footer sits the side inset in from the card's sides and the
-// bottom inset up from its bottom.
-// The close face and press target are placed from the card's top-right corner (full screen: the
-// view's) exactly as given. Throws RangeError on invalid input or a header and footer taller than
-// the room.
-export function placeModalFrame(
-  context: ModalFrameContext,
+// The frame's lengths down it for its parts' sizes: the header, the body's insets and height, the
+// footer's share below the body and the title box. Throws RangeError on invalid sizes or a header
+// and footer taller than the room.
+function frameHeights(
+  resolved: Resolved,
+  rooms: ModalFrameRooms,
+  contentHeight: number,
   sizes: ModalFrameSizes,
-): ModalFrameLayout {
-  const resolved = resolve(context);
-  const rooms = modalFrameRooms(context);
-  const { bleed, bottom, close, end, gap, lead, margin, padding, project, side, start, variant } =
-    resolved;
-  const { content } = context;
+) {
+  const { bleed, bottom, close, end, gap, lead, margin, padding, side, start, variant } = resolved;
   const { bodyOutset = 0, footer, title } = sizes;
   const {
     height: titleHeight = 0,
@@ -422,7 +412,7 @@ export function placeModalFrame(
   const below = footer === undefined ? 0 : gap + footer + bottom;
   const natural = bodyInset.top + sizes.body + bodyInset.bottom;
   const room =
-    (variant === "card" ? content.height - 2 * margin : content.height) - headerHeight - below;
+    (variant === "card" ? contentHeight - 2 * margin : contentHeight) - headerHeight - below;
   if (room < 0) {
     throw new RangeError("The modal frame's header and footer exceed its room");
   }
@@ -431,6 +421,51 @@ export function placeModalFrame(
     variant === "card"
       ? Math.min(Math.max(natural, lead === undefined ? 0 : leadHeight + bottom - below), room)
       : room;
+  return {
+    below,
+    bodyHeight,
+    bodyInset,
+    headerHeight,
+    inkOffset,
+    natural,
+    titleHeight,
+    titleWidth,
+  };
+}
+
+// Places the frame for its parts' sizes. A card is its family's width, clamped inside the margin,
+// and as tall as its content up to the content rect's height less the margin above and below;
+// past that its body scrolls. It is centred both ways in the content rect. A full-screen frame or
+// page is the content rect, and its body takes the height the header and footer leave. The header
+// is as tall as the title box and its insets (without a title, the padding), at least reaches the
+// gap (plus bodyOutset) below the close target and holds start content with the padding above
+// and below it; the title box is centred in it, inside the mirrored clearances, then moved by
+// inkOffset. Start content sits the padding in from the card's left edge, centred down the
+// header. The body runs from the header to the gap above the footer, or to the card's bottom with
+// the bottom inset inside it; the footer sits the side inset in from the card's sides and the
+// bottom inset up from its bottom.
+// The close face and press target are placed from the card's top-right corner (full screen: the
+// view's) exactly as given. Throws RangeError on invalid input or a header and footer taller than
+// the room.
+export function placeModalFrame(
+  context: ModalFrameContext,
+  sizes: ModalFrameSizes,
+): ModalFrameLayout {
+  const resolved = resolve(context);
+  const rooms = frameRooms(resolved);
+  const { bleed, bottom, close, end, gap, lead, padding, project, side, start, variant } = resolved;
+  const { content } = context;
+  const { footer } = sizes;
+  const {
+    below,
+    bodyHeight,
+    bodyInset,
+    headerHeight,
+    inkOffset,
+    natural,
+    titleHeight,
+    titleWidth,
+  } = frameHeights(resolved, rooms, content.height, sizes);
   const height = headerHeight + bodyHeight + below;
   const card: Rect =
     variant === "card"

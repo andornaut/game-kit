@@ -78,7 +78,6 @@ export {
   launchProgress,
   nextUpdateRetryMs,
   parseProgressCarry,
-  type ProgressCarry,
   progressCarryText,
   type ProgressCounts,
   requiredUpdateCandidate,

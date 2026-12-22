@@ -35,10 +35,11 @@ export interface FollowFrameTurnContext {
 // through the turn with pageToGame. gameSize is the game's size in game pixels, read on each
 // pointer, so a game whose size changes passes Phaser's own.
 //
-// Phaser measures the parent on window resizes only, but its size also changes without one: an
-// installed app learns its safe-area insets after the first layout, page UI can change its
-// height just after the game starts, the frame turns, and a page coming back from the
-// background can report sizes before it has laid itself out again. So it keeps
+// Phaser measures the parent on window resizes and, while the game steps, every resizeInterval
+// (500 ms by default), but its size also changes between those: an installed app learns its
+// safe-area insets after the first layout, page UI can change its height just after the game
+// starts, the frame turns, and a page coming back from the background can report sizes before
+// it has laid itself out again. So it keeps
 // PAGE_HEIGHT_PROPERTY at the visible area's height for the stylesheets, refits whenever parent
 // changes size, and on every signal that the visible area or the turn may have changed (a
 // resize, the visual viewport, the phone turning, fullscreen, a return from the background or

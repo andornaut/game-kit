@@ -1,6 +1,6 @@
 import type { Point, Rect } from "../../rect.ts";
+import { type ActionProjection, IDENTITY_PROJECTION, projectRect } from "../projection.ts";
 import { checkWholeUnits } from "../wholeUnits.ts";
-import type { ActionProjection } from "./actionGroup.ts";
 
 // HUD discs: round icon buttons whose face is the layout box, laid out and given press areas by
 // an action group (one disc alone is a group of one). A state changes only the face's fill and the
@@ -66,25 +66,12 @@ export function hudDiscGeometry(
   size: HudDiscSize,
   bearings: IconBearings = NO_BEARINGS,
 ): HudDiscGeometry {
-  const { origin = { x: 0, y: 0 }, project = { x: (edge) => edge, y: (edge) => edge } } = context;
+  const { origin = { x: 0, y: 0 }, project = IDENTITY_PROJECTION } = context;
   checkWholeUnits("origin.x", Number.MIN_SAFE_INTEGER, origin.x);
   checkWholeUnits("origin.y", Number.MIN_SAFE_INTEGER, origin.y);
   const offset = hudDiscIconOffset(size, bearings);
-  const place = (x: number, y: number, side: number): Rect => {
-    const left = project.x(x);
-    const top = project.y(y);
-    const right = project.x(x + side);
-    const bottom = project.y(y + side);
-    for (const edge of [left, top, right, bottom]) {
-      if (!Number.isInteger(edge)) {
-        throw new RangeError("A projection must map edges to whole numbers");
-      }
-    }
-    if (right < left || bottom < top) {
-      throw new RangeError("A projection must keep edges in order");
-    }
-    return { height: bottom - top, width: right - left, x: left, y: top };
-  };
+  const place = (x: number, y: number, side: number): Rect =>
+    projectRect(project, { height: side, width: side, x, y });
   return {
     face: place(origin.x, origin.y, size.face),
     icon: place(origin.x + offset.x, origin.y + offset.y, size.icon),

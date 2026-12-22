@@ -35,21 +35,46 @@ export function flagBlocks(flag: string, text: string): string[] {
 }
 
 const SYSTEM_HOLDERS: ReadonlySet<string> = new Set(["game", "scene", "sys"]);
+const FACTORY_HOLDERS: ReadonlySet<string> = new Set(["add", "make"]);
+const LOADER_HOLDERS: ReadonlySet<string> = new Set(["load"]);
+const GAME_OBJECT_HOLDERS: ReadonlySet<string> = new Set(["GameObjects"]);
 
-// Each use in a module's text of something names lacks, as the code reaches it: an import from
-// "phaser" by its name ("*" for a default, namespace or dynamic import or a re-export, which the
-// scan cannot follow), add.<factory> or make.<factory>, a plugin's name, a system's name,
-// load.<file type> and GameObjects.<class>.
-export function phaserUses(names: LackingNames, text: string): string[] {
-  const source = ts.createSourceFile("module.ts", text, ts.ScriptTarget.Latest, true);
-  const uses: string[] = [];
-  const isPhaser = (node: ts.Node | undefined) =>
-    node !== undefined && ts.isStringLiteral(node) && node.text === "phaser";
-  // The name an expression ends in: an identifier's, or a property access's last name.
-  const nameOf = (node: ts.Expression) =>
-    ts.isIdentifier(node) ? node.text : ts.isPropertyAccessExpression(node) ? node.name.text : "";
-  const named = (node: ts.Expression, wanted: ReadonlySet<string>) => wanted.has(nameOf(node));
-  // Bounded local receiver recognition, without resolving the game's imports or dependencies.
+const isPhaser = (node: ts.Node | undefined): boolean =>
+  node !== undefined && ts.isStringLiteral(node) && node.text === "phaser";
+
+// The name an expression ends in: an identifier's, or a property access's last name.
+const nameOf = (node: ts.Expression): string =>
+  ts.isIdentifier(node) ? node.text : ts.isPropertyAccessExpression(node) ? node.name.text : "";
+
+const named = (node: ts.Expression, wanted: ReadonlySet<string>): boolean =>
+  wanted.has(nameOf(node));
+
+const typeName = (node: ts.TypeNode | undefined): string =>
+  node && ts.isTypeReferenceNode(node)
+    ? ts.isIdentifier(node.typeName)
+      ? node.typeName.text
+      : node.typeName.right.text
+    : "";
+
+const extendsOneOf = (types: ReadonlySet<string>, node: ts.ClassLikeDeclaration): boolean =>
+  node.heritageClauses?.some(
+    (clause) =>
+      clause.token === ts.SyntaxKind.ExtendsKeyword &&
+      clause.types.some(({ expression }) => named(expression, types)),
+  ) ?? false;
+
+// The names a module gives Phaser's Scene and Game.
+interface PhaserNames {
+  // Game and each name it is imported as.
+  readonly gameTypes: ReadonlySet<string>;
+  // scene, sys and each parameter, variable and property declared with a scene type.
+  readonly sceneReceivers: ReadonlySet<string>;
+  // Scene, each name it is imported as and each class that extends one of them.
+  readonly sceneTypes: ReadonlySet<string>;
+}
+
+// Bounded local receiver recognition, without resolving the game's imports or dependencies.
+function phaserNames(source: ts.SourceFile): PhaserNames {
   const sceneTypes = new Set(["Scene"]);
   const gameTypes = new Set(["Game"]);
   const sceneReceivers = new Set(["scene", "sys"]);
@@ -81,47 +106,27 @@ export function phaserUses(names: LackingNames, text: string): string[] {
     ts.forEachChild(node, collect);
   };
   collect(source);
-  const extendsScene = (node: ts.ClassLikeDeclaration) =>
-    node.heritageClauses?.some(
-      (clause) =>
-        clause.token === ts.SyntaxKind.ExtendsKeyword &&
-        clause.types.some(({ expression }) => named(expression, sceneTypes)),
-    ) ?? false;
   for (let pass = 0; pass < classes.length; pass++) {
     for (const node of classes) {
-      if (node.name && extendsScene(node)) {
+      if (node.name && extendsOneOf(sceneTypes, node)) {
         sceneTypes.add(node.name.text);
       }
     }
   }
-  const typeName = (node: ts.TypeNode | undefined): string =>
-    node && ts.isTypeReferenceNode(node)
-      ? ts.isIdentifier(node.typeName)
-        ? node.typeName.text
-        : node.typeName.right.text
-      : "";
   for (const node of declarations) {
     if (ts.isIdentifier(node.name) && sceneTypes.has(typeName(node.type))) {
       sceneReceivers.add(node.name.text);
     }
   }
-  const sceneHolder = (node: ts.Expression): boolean => {
-    if (ts.isParenthesizedExpression(node)) {
-      return sceneHolder(node.expression);
-    }
-    if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
-      return sceneTypes.has(typeName(node.type));
-    }
-    if (node.kind === ts.SyntaxKind.ThisKeyword) {
-      for (let parent: ts.Node | undefined = node.parent; parent; parent = parent.parent) {
-        if (ts.isClassDeclaration(parent) || ts.isClassExpression(parent)) {
-          return extendsScene(parent);
-        }
-      }
-      return true;
-    }
-    return named(node, sceneReceivers);
-  };
+  return { gameTypes, sceneReceivers, sceneTypes };
+}
+
+// Whether an object literal is a Phaser game config: one passed to a game's constructor, directly
+// or through a variable or property the module passes to it, or one typed GameConfig.
+function gameConfigTest(
+  gameTypes: ReadonlySet<string>,
+  source: ts.SourceFile,
+): (object: ts.ObjectLiteralExpression) => boolean {
   const gameConfigs = new Set<string>();
   const collectConfigs = (node: ts.Node): void => {
     if (ts.isNewExpression(node) && named(node.expression, gameTypes)) {
@@ -134,7 +139,7 @@ export function phaserUses(names: LackingNames, text: string): string[] {
     ts.forEachChild(node, collectConfigs);
   };
   collectConfigs(source);
-  const gameConfig = (object: ts.ObjectLiteralExpression): boolean => {
+  return (object) => {
     let node: ts.Node = object;
     while (node.parent) {
       const parent = node.parent;
@@ -155,6 +160,34 @@ export function phaserUses(names: LackingNames, text: string): string[] {
       }
     }
     return false;
+  };
+}
+
+// Each use in a module's text of something names lacks, as the code reaches it: an import from
+// "phaser" by its name ("*" for a default, namespace or dynamic import or a re-export, which the
+// scan cannot follow), add.<factory> or make.<factory>, a plugin's name, a system's name,
+// load.<file type> and GameObjects.<class>.
+export function phaserUses(names: LackingNames, text: string): string[] {
+  const source = ts.createSourceFile("module.ts", text, ts.ScriptTarget.Latest, true);
+  const uses: string[] = [];
+  const { gameTypes, sceneReceivers, sceneTypes } = phaserNames(source);
+  const gameConfig = gameConfigTest(gameTypes, source);
+  const sceneHolder = (node: ts.Expression): boolean => {
+    if (ts.isParenthesizedExpression(node)) {
+      return sceneHolder(node.expression);
+    }
+    if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
+      return sceneTypes.has(typeName(node.type));
+    }
+    if (node.kind === ts.SyntaxKind.ThisKeyword) {
+      for (let parent: ts.Node | undefined = node.parent; parent; parent = parent.parent) {
+        if (ts.isClassDeclaration(parent) || ts.isClassExpression(parent)) {
+          return extendsOneOf(sceneTypes, parent);
+        }
+      }
+      return true;
+    }
+    return named(node, sceneReceivers);
   };
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && isPhaser(node.moduleSpecifier)) {
@@ -184,11 +217,11 @@ export function phaserUses(names: LackingNames, text: string): string[] {
     } else if (ts.isPropertyAccessExpression(node)) {
       const name = node.name.text;
       const holder = node.expression;
-      if (names.factories.has(name) && named(holder, new Set(["add", "make"]))) {
+      if (names.factories.has(name) && named(holder, FACTORY_HOLDERS)) {
         uses.push(`${nameOf(holder)}.${name}`);
-      } else if (names.loaders.has(name) && named(holder, new Set(["load"]))) {
+      } else if (names.loaders.has(name) && named(holder, LOADER_HOLDERS)) {
         uses.push(`load.${name}`);
-      } else if (names.gameObjects.has(name) && named(holder, new Set(["GameObjects"]))) {
+      } else if (names.gameObjects.has(name) && named(holder, GAME_OBJECT_HOLDERS)) {
         uses.push(`GameObjects.${name}`);
       } else if (
         names.systems.has(name) &&

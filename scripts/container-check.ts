@@ -15,7 +15,7 @@ const USAGE =
   "lint | test [vitest arguments] | build";
 
 // The parts of a working-tree check, in the order a full check runs them.
-export const WORKING_TREE_PARTS = ["lint", "test", "build"] as const;
+const WORKING_TREE_PARTS = ["lint", "test", "build"] as const;
 export type WorkingTreePart = (typeof WORKING_TREE_PARTS)[number];
 
 export function isWorkingTreePart(value: string): value is WorkingTreePart {
@@ -82,7 +82,7 @@ export function containerCheck(env: NodeJS.ProcessEnv, args: string[]): void {
     }
     run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...paths]);
   };
-  // ShellCheck, the rest of `npm run lint`, runs in its own image.
+  // ShellCheck is not among these: the host runner starts it in its own image.
   const lint = () => {
     for (const script of ["lint:types", "lint:node", "lint:markdown"]) {
       run("npm", ["run", script]);

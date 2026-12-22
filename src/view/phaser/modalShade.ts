@@ -80,7 +80,11 @@ export function addModalShade(scene: Scene, rect: Rect): GameObjects.Graphics {
 // revealing a modal once its shade is in the frame.
 export function onceBeforeRender(scene: Scene, then: () => void): void {
   const { events } = scene.game;
-  const forget = () => events.off(Core.Events.PRE_RENDER, then);
-  events.once(Core.Events.PRE_RENDER, then);
+  const run = () => {
+    scene.events.off(Scenes.Events.SHUTDOWN, forget);
+    then();
+  };
+  const forget = () => events.off(Core.Events.PRE_RENDER, run);
+  events.once(Core.Events.PRE_RENDER, run);
   scene.events.once(Scenes.Events.SHUTDOWN, forget);
 }

@@ -42,7 +42,8 @@ const sha256 = (path: string) => createHash("sha256").update(readFileSync(path))
 const commit = (root: string, revision: string) =>
   git(root, "rev-parse", "--verify", `${revision}^{commit}`);
 
-export function checkReleaseConsumers(env: NodeJS.ProcessEnv, kit: string, args: string[]): void {
+/** The validated arguments and environment of one proof, with every path and revision resolved. */
+function proofRequest(env: NodeJS.ProcessEnv, kit: string, args: string[]) {
   const single = args[0] === "--game";
   if (args.length !== 7 || (args[0]!.startsWith("--") && !single)) {
     throw new ScriptError(USAGE, 2);
@@ -61,7 +62,7 @@ export function checkReleaseConsumers(env: NodeJS.ProcessEnv, kit: string, args:
     const name = `GAME_KIT_${game.toUpperCase()}_CACHE`;
     const cache = env[name];
     if (!cache) {
-      throw new ScriptError(USAGE, 2);
+      throw new ScriptError(`${name} must name the game's populated npm cache.\n${USAGE}`, 2);
     }
     return cache;
   });
@@ -70,21 +71,31 @@ export function checkReleaseConsumers(env: NodeJS.ProcessEnv, kit: string, args:
     GAME_KIT_PROOF_OPERATION: operation,
     GAME_KIT_PROOF_OWNER: owner,
   } = env;
-  if (
-    !operation ||
-    !OPERATION.test(operation) ||
-    !owner ||
-    !OWNER.test(owner) ||
-    !directory ||
-    !isAbsolute(directory)
-  ) {
-    throw new ScriptError(USAGE, 2);
+  if (!operation || !OPERATION.test(operation)) {
+    throw new ScriptError(
+      `GAME_KIT_PROOF_OPERATION must be 1 to 128 letters, digits, ".", "_" or "-", ` +
+        `starting with a letter or digit.\n${USAGE}`,
+      2,
+    );
+  }
+  if (!owner || !OWNER.test(owner)) {
+    throw new ScriptError(
+      `GAME_KIT_PROOF_OWNER must be 1 to 80 lowercase letters, digits or "-", ` +
+        `starting with a letter or digit.\n${USAGE}`,
+      2,
+    );
+  }
+  if (!directory || !isAbsolute(directory)) {
+    throw new ScriptError(`GAME_KIT_PROOF_DIRECTORY must be an absolute path.\n${USAGE}`, 2);
   }
   const [artifactPath, hash, source] = args.slice(single ? 2 : 0, single ? 5 : 3) as [
     string,
     string,
     string,
   ];
+  if (!/^[0-9a-f]{64}$/.test(hash)) {
+    throw new ScriptError("Expected SHA256 must be 64 lowercase hex digits.", 2);
+  }
   const artifact = realpathSync(artifactPath);
   const sourceRevision = commit(kit, source);
   const version = committedVersion(kit, sourceRevision);
@@ -98,13 +109,51 @@ export function checkReleaseConsumers(env: NodeJS.ProcessEnv, kit: string, args:
       git: git(repository, "rev-parse", "--path-format=absolute", "--git-common-dir"),
     };
   });
-  const scope = single ? "incomplete-release-proof" : "archie-chibi-proof";
-  if (!/^[0-9a-f]{64}$/.test(hash)) {
-    throw new ScriptError("Expected SHA256 must be 64 lowercase hex digits.", 2);
-  }
   if (sha256(artifact) !== hash) {
     throw new ScriptError("Artifact SHA256 mismatch.");
   }
+  return {
+    artifact,
+    consumers,
+    directory,
+    game,
+    hash,
+    operation,
+    owner,
+    single,
+    sourceRevision,
+    version,
+  };
+}
+
+/** Read each game result the container wrote into `incoming`; a missing or malformed one stays. */
+function recordResults(incoming: string, games: { game: string; result: string }[]): void {
+  for (const game of games) {
+    const path = join(incoming, `${game.game}.RESULT`);
+    const file = lstatSync(path, { throwIfNoEntry: false });
+    if (file?.isFile() && file.size === 5) {
+      const result = readFileSync(path, "utf8").trim();
+      if (result === "PASS" || result === "FAIL") {
+        game.result = result;
+      }
+    }
+  }
+}
+
+export function checkReleaseConsumers(env: NodeJS.ProcessEnv, kit: string, args: string[]): void {
+  const {
+    artifact,
+    consumers,
+    directory,
+    game,
+    hash,
+    operation,
+    owner,
+    single,
+    sourceRevision,
+    version,
+  } = proofRequest(env, kit, args);
+  const scope = single ? "incomplete-release-proof" : "archie-chibi-proof";
   const roots = [kit, ...consumers.map(({ repository }) => repository)];
   const before = sourceFingerprint(roots);
   const harness = git(kit, "rev-parse", "HEAD");
@@ -159,16 +208,7 @@ export function checkReleaseConsumers(env: NodeJS.ProcessEnv, kit: string, args:
     failure = error;
   } finally {
     try {
-      for (const game of games) {
-        const path = join(incoming, `${game.game}.RESULT`);
-        const file = lstatSync(path, { throwIfNoEntry: false });
-        if (file?.isFile() && file.size === 5) {
-          const result = readFileSync(path, "utf8").trim();
-          if (result === "PASS" || result === "FAIL") {
-            game.result = result;
-          }
-        }
-      }
+      recordResults(incoming, games);
     } catch (error) {
       failure ??= error;
     } finally {

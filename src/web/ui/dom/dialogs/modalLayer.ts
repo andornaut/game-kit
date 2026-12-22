@@ -360,22 +360,47 @@ export function createModalLayer(
       return options;
     }
     const snapshot = { ...options, isolation: "dialog" as const };
-    if (
-      disposed ||
-      !owned(false, dialog) ||
-      obstructed(dialog) ||
-      stack.some((modal) => dialog.contains(modal.dialog)) ||
-      !validLive(snapshot, dialog) ||
-      (snapshot.backdrop !== undefined &&
-        (!owned(true, snapshot.backdrop) ||
-          dialog.contains(snapshot.backdrop) ||
-          obstructed(snapshot.backdrop))) ||
-      (snapshot.focus !== undefined &&
-        (!owned(false, snapshot.focus) ||
-          !dialog.contains(snapshot.focus) ||
-          obstructed(snapshot.focus)))
-    ) {
-      throw new RangeError("Invalid dialog isolation ownership, focus or live configuration");
+    // One cause per message; each check runs before any stack, focus or inert change.
+    const refuse = (cause: string): never => {
+      throw new RangeError(`Invalid dialog isolation: ${cause}`);
+    };
+    if (disposed) {
+      refuse("the modal layer has been disposed");
+    }
+    if (!owned(false, dialog)) {
+      refuse("the dialog must be a connected element under the layer's root");
+    }
+    if (obstructed(dialog)) {
+      refuse("the dialog or an ancestor is hidden or inert");
+    }
+    if (stack.some((modal) => dialog.contains(modal.dialog))) {
+      refuse("the dialog holds an open card");
+    }
+    if (!validLive(snapshot, dialog)) {
+      refuse(
+        "each live element must be a distinct, shown element under the root, " +
+          "outside the dialog, the backdrop, the other live elements and the open cards",
+      );
+    }
+    const { backdrop, focus } = snapshot;
+    if (backdrop !== undefined) {
+      if (!owned(true, backdrop)) {
+        refuse("the backdrop must be a connected element in the layer's root");
+      }
+      if (dialog.contains(backdrop)) {
+        refuse("the backdrop must be outside the dialog");
+      }
+      if (obstructed(backdrop)) {
+        refuse("the backdrop or an ancestor is hidden or inert");
+      }
+    }
+    if (focus !== undefined) {
+      if (!owned(false, focus) || !dialog.contains(focus)) {
+        refuse("the focus target must be a connected element inside the dialog");
+      }
+      if (obstructed(focus)) {
+        refuse("the focus target or an ancestor is hidden or inert");
+      }
     }
     return { ...snapshot, live: Object.freeze([...(snapshot.live ?? [])]) };
   };

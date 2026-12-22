@@ -383,11 +383,15 @@ describe("createModalLayer dialog isolation", () => {
     const holder = document.createElement("div");
     const held = document.createElement("div");
     holder.append(held);
-    parts.cards.append(holder);
+    const veil = document.createElement("div");
+    veil.hidden = true;
+    parts.cards.append(holder, veil);
     const lower = layer.open({ focus: parts.first, isolation: "dialog" }, parts.dialog);
     const candidate = document.createElement("section");
     const inside = document.createElement("button");
-    candidate.append(inside);
+    const unseen = document.createElement("button");
+    unseen.hidden = true;
+    candidate.append(inside, unseen);
     parts.dialog.append(candidate);
     for (const [options, dialog] of [
       [{ isolation: "other" }, candidate],
@@ -406,7 +410,9 @@ describe("createModalLayer dialog isolation", () => {
       [{ backdrop: inside, isolation: "dialog" }, candidate],
       [{ backdrop: candidate, isolation: "dialog" }, candidate],
       [{ backdrop: document.body, isolation: "dialog" }, candidate],
+      [{ backdrop: veil, isolation: "dialog" }, candidate],
       [{ focus: parent, isolation: "dialog" }, candidate],
+      [{ focus: unseen, isolation: "dialog" }, candidate],
       [{ isolation: "dialog" }, parts.dialog],
       [{ isolation: "dialog" }, parts.cards],
     ] as const) {

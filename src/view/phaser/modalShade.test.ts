@@ -122,4 +122,17 @@ describe("onceBeforeRender", () => {
     view.events.emit("prerender");
     expect(later).not.toHaveBeenCalled();
   });
+
+  it("forgets the scene's shutdown once it has called", () => {
+    const { scene, view } = game();
+    const world = scene();
+    const then = vi.fn();
+    onceBeforeRender(world as unknown as Scene, then);
+    view.events.emit("prerender");
+    // A later listener of the same function is not this call's to remove.
+    view.events.on("prerender", then);
+    world.events.emit("shutdown");
+    view.events.emit("prerender");
+    expect(then).toHaveBeenCalledTimes(2);
+  });
 });

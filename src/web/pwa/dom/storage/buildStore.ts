@@ -21,6 +21,7 @@ import {
   isBuildVersion,
   parseBuildManifest,
   parseVersionRecord,
+  pinnedClient,
   pinRecordPath,
   RECORD_CONTENT_TYPE,
   recordsCacheName,
@@ -28,7 +29,6 @@ import {
   versionRecordText,
 } from "../../index.ts";
 
-const PIN_PREFIX = pinRecordPath("");
 const BUILD_RECORD_PATH = /^\/\.game-kit\/(?:manifest|group-record)-([^/]+)\.json$/;
 
 // How many entries a metadata scan reads at once.
@@ -83,7 +83,8 @@ function keyPath(url: string): string {
   return parsed.pathname + parsed.search;
 }
 
-const versionRecord = (version: string) =>
+// The stored entry of an active, staged or pin record, which the page and the router both write.
+export const versionRecord = (version: string) =>
   new Response(versionRecordText(version), {
     headers: { "content-type": RECORD_CONTENT_TYPE },
   });
@@ -210,17 +211,19 @@ export function createBuildStore(
 
   const pinnedVersions = async (): Promise<Map<string, string>> => {
     const cache = await records();
-    const pins = (await cache.keys())
-      .map((request) => keyPath(request.url))
-      .filter((path) => path.startsWith(PIN_PREFIX));
+    const pins = (await cache.keys()).flatMap((request) => {
+      const path = keyPath(request.url);
+      const clientId = pinnedClient(path);
+      return clientId === undefined ? [] : [{ clientId, path }];
+    });
     const versions = await Promise.all(
-      pins.map(async (path) => readCachedVersion(await cache.match(keyOf(path)))),
+      pins.map(async ({ path }) => readCachedVersion(await cache.match(keyOf(path)))),
     );
     const result = new Map<string, string>();
-    pins.forEach((path, index) => {
+    pins.forEach(({ clientId }, index) => {
       const version = versions[index];
       if (version !== undefined) {
-        result.set(decodeURIComponent(path.slice(PIN_PREFIX.length)), version);
+        result.set(clientId, version);
       }
     });
     return result;

@@ -287,6 +287,14 @@ describe("formRowsGeometry gaps, one-action rows, press dips and art", () => {
     expect(list.height).toBe(77);
     expect(placed[0]!.dividerBefore).toBeUndefined();
     expect(placed[1]!.dividerBefore).toEqual({ height: 1, width: 264, x: 8, y: 33 });
+    // A divider of the other parity than its gap grows a unit, keeping both clearances equal.
+    const even = { ...LIST, spacing: { dividerThickness: 2, pairGap: 6, rowGap: 25 } };
+    expect(formRowsGeometry({ rows, width: 280 }, even).rows[1]!.dividerBefore).toEqual({
+      height: 3,
+      width: 264,
+      x: 8,
+      y: 32,
+    });
     const project = { x: (value: number) => value * 2, y: (value: number) => value * 2 };
     const scaled = formRowsGeometry({ project, rows, width: 280 }, layout);
     expect(scaled.rows[1]!.dividerBefore).toEqual({ height: 2, width: 528, x: 16, y: 66 });
@@ -423,7 +431,7 @@ const ARCHIE_SLIDER = { height: 56, lane: { height: 16, inset: { left: 20, right
 const ARCHIE_INSTALL = { action: { height: 33, width: 145 }, height: 48 };
 
 describe("formRowsGeometry per-row heights", () => {
-  it("places Archie's Settings as one list at 390x844@3, as its three lists did", () => {
+  it("places Archie's Settings as one list at 390x844@3, as three separate lists place it", () => {
     const { art, project } = archieViewport(390, 3);
     expect(art).toBe(3);
     const context = { artPixel: art, project, width: 330 };
@@ -467,8 +475,8 @@ describe("formRowsGeometry per-row heights", () => {
       [512, 48],
     ]);
     expect(units.list).toEqual({ height: 457, width: 330, x: 8, y: 103 });
-    // Before per-row heights: [Sound, Music, Effects, Motion] at 82, Install in an unpadded list
-    // and FPS at 48, each list at its first row's corner.
+    // The same rows as three lists: [Sound, Music, Effects, Motion] at 82, Install in an unpadded
+    // list and FPS at 48, each list at its first row's corner.
     const three = [
       formRowsGeometry(
         {

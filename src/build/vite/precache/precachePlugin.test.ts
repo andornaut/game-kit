@@ -1351,10 +1351,11 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     await expect(precache({ buildId, root })).rejects.toThrow(/clean source/);
   });
 
-  it.each<[string, string, boolean]>([
-    ["the same files", "icon", true],
-    ["a changed public file", "redrawn", false],
-  ])("versions a rebuild of %s the same: %s", async (_, icon, same) => {
+  it.each<[string, boolean, string]>([
+    ["the same files", true, "icon"],
+    // The same size, so only the content hash tells the builds apart.
+    ["a public file changed at the same size", false, "noci"],
+  ])("versions a rebuild of %s the same: %s", async (_, same, icon) => {
     const root = site("icon");
     const first = await precache({ root });
     writeFileSync(join(root, "public/icon.png"), icon);

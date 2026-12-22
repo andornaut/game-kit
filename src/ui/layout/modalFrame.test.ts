@@ -530,9 +530,9 @@ describe("a header start slot", () => {
 });
 
 describe("frames without start content", () => {
-  // Rooms and layouts GameKit 0.97.0 gave 45 frames without start content: nine contexts, among
-  // them every variant, close geometry, insets, a placed backdrop and named projections, by five
-  // sets of sizes.
+  // The recorded rooms and layouts of 45 frames without start content: nine contexts, among them
+  // every variant, close geometry, insets, a placed backdrop and named projections, by five sets
+  // of sizes.
   const PROJECTIONS: Readonly<Record<string, ActionProjection>> = {
     double: { x: (edge) => 2 * edge, y: (edge) => 3 * edge },
     grid: { x: (edge) => 3 * edge, y: (edge) => 3 * edge + 1 },
@@ -548,7 +548,7 @@ describe("frames without start content", () => {
   }[];
 
   it.each(BASELINE.map((entry) => [entry.name, entry] as const))(
-    "places %s exactly as before",
+    "places %s as its recorded baseline",
     (_, { context, layout, rooms, sizes }) => {
       const { project, ...rest } = context;
       const resolved = project === undefined ? rest : { ...rest, project: PROJECTIONS[project]! };

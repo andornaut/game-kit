@@ -106,14 +106,9 @@ import {
 import { NOTHING_PREVIEWED, previewAchievements } from '@andornaut/game-kit/runtime/achievements/preview';
 import { clamp } from '@andornaut/game-kit/runtime/numbers';
 import { fillNamesWith } from '@andornaut/game-kit/runtime/lines';
-import * as lineTools from '@andornaut/game-kit/runtime/lines';
 assert.equal(fillNamesWith(name=>name==='value'?'24':undefined,'{value} {unknown}'),'24 {unknown}');
-assert.equal('splitBalancedGraphemes' in lineTools,false);
 import { createProgressState } from '@andornaut/game-kit/runtime/progressState';
-import * as progressState from '@andornaut/game-kit/runtime/progressState';
-import * as progressLayout from '@andornaut/game-kit/runtime/progress';
-assert.equal('createProgressDisplay' in progressState,false);
-assert.equal('progressDisplayLayout' in progressLayout,false);
+import '@andornaut/game-kit/runtime/progress';
 import { memoryStorage } from '@andornaut/game-kit/runtime/save/storage';
 import * as storageModule from '@andornaut/game-kit/runtime/save/storage';
 assert.deepEqual(Object.keys(storageModule), ['memoryStorage']);
@@ -153,13 +148,6 @@ const bodyHashes = new Map(jsonUrls.map((url) => [url,
 const bodySizes = new Map(jsonUrls.map((url) => [url, 2]));
 const bodyPolicy = {cacheNamePrefix:'proof-',hashedAssetPrefix:'/assets/'};
 assert.equal(precacheFingerprint(bodyPolicy, bodyHashes, bodySizes).split(' ').length, 5);
-for (const unexported of ['runtime/web/pwa/buildRecords',
-  'build/rgbaImage', 'art/rgbaImage', 'runtime/art/rgbaImage',
-  'runtime/web/view/graphicsStatus']) {
-  assert.throws(() => import.meta.resolve('@andornaut/game-kit/' + unexported), {
-    code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
-  });
-}
 import {
   createBuildManifest, createBuildPointer, validateBuildPointer,
 } from '@andornaut/game-kit/build/buildManifest';
@@ -221,13 +209,7 @@ assert.throws(() => import.meta.resolve('@andornaut/game-kit/build/buildInfo'), 
 assert.equal(clamp(0,1,2), 1);
 assert.equal(renderPolicy({'default-src': ["'self'"]}), "default-src 'self'");
 assert.equal(readFrameTurn({ getAttribute: () => '-90' }), -90);
-assert.throws(() => import.meta.resolve('@andornaut/game-kit/runtime/web/view/frameTurn'), {
-  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
-});
 const { edgeOffsets } = await import('@andornaut/game-kit/runtime/view/playView');
-assert.throws(() => import.meta.resolve('@andornaut/game-kit/test/layoutViews'), {
-  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
-});
 import { largestLogicalView, layoutViews, NOTCHED_PHONE } from '@andornaut/game-kit/runtime/web/view/layoutViews';
 const base = { height: 360, width: 720 };
 assert.equal(layoutViews('landscape', base)[1], NOTCHED_PHONE.landscape);
@@ -805,7 +787,6 @@ import { Window } from 'happy-dom';
 import { mountLoadingFailure } from '@andornaut/game-kit/runtime/web/progress/dom/loadingFailure';
 import * as fpsReadout from '@andornaut/game-kit/runtime/web/ui/dom/fpsReadout';
 const window = new Window();
-assert.equal('FPS_COUNTER_TEXT' in fpsReadout, false);
 const fps = fpsReadout.mountFpsReadout({
   intervalMs:500,sample:()=>59.8,
   theme:{fontFamily:'monospace',label:{lineHeight:16,size:12,weight:400},panel:0,text:0xffffff},

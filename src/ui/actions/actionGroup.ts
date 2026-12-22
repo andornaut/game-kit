@@ -4,6 +4,13 @@ import { type ActionProjection, IDENTITY_PROJECTION, projectRect } from "../proj
 import { checkWholeUnits } from "../wholeUnits.ts";
 import type { ButtonRole, ButtonSize } from "./buttonLayout.ts";
 import { HIT_RULE, hitMargin, type HitRule, pressedArea } from "./hitAreas.ts";
+import {
+  type ActionOutset,
+  type ActionPressOverlap,
+  nearestCut,
+  type Region,
+  separateRegions,
+} from "./pressRegions.ts";
 import { BUTTON_GAP, SMALL_BUTTON_GAP, STACK_BUTTON_GAP } from "./spacing.ts";
 
 // Action groups: a row or a stack of action faces that owns the spacing between them and each
@@ -55,21 +62,10 @@ export type ActionGapSelection = keyof typeof ACTION_GAPS | ActionGap;
 // whole unit and grown to its minimum target) or a fixed margin.
 export type ActionPress = HitRule | { readonly margin: number };
 
-// How press areas meet between neighbouring actions. clamp: each outset is clamped to its share of
-// the space between the faces, so press areas never overlap. nearest: each press area keeps its
-// full size and may overlap a neighbour's; a press goes to the action whose face centre is nearest
-// (pressedAction). Toward a footer's middle slot both clamp.
-export type ActionPressOverlap = "clamp" | "nearest";
-
 // Maps a whole-unit edge to the caller's output space (projection.ts).
 export type { ActionProjection };
 
-export interface ActionOutset {
-  readonly bottom: number;
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-}
+export type { ActionOutset, ActionPressOverlap };
 
 export interface ActionItem<K> {
   readonly key: K;
@@ -319,6 +315,17 @@ function placeRow(
     face: { height: size.height, width: size.width, x, y: 0 },
     ...(item === undefined ? {} : { item }),
   });
+  const span = (items: readonly ActionItem<unknown>[]) =>
+    items.reduce((sum, item) => sum + item.size.width, 0) + Math.max(0, items.length - 1) * gap;
+  // The items side by side from start, the gap apart.
+  const run = (items: readonly ActionItem<unknown>[], start: number) => {
+    let x = start;
+    return items.map((item) => {
+      const entry = sized(item.size, x, item);
+      x += item.size.width + gap;
+      return entry;
+    });
+  };
   const edged = actions.some((item) => item.edge !== undefined);
   const centred =
     variant === "group" ||
@@ -327,40 +334,23 @@ function placeRow(
       (actions.length <= 1 || align === "centre" || (align === "auto" && actions.length === 2)));
   let entries: Entry[];
   if (centred) {
-    const total =
-      actions.reduce((sum, item) => sum + item.size.width, 0) +
-      Math.max(0, actions.length - 1) * gap;
+    const total = span(actions);
     if (total > width) {
       return undefined;
     }
-    let x = Math.floor((width - total) / 2);
-    entries = actions.map((item) => {
-      const entry = sized(item.size, x, item);
-      x += item.size.width + gap;
-      return entry;
-    });
+    entries = run(actions, Math.floor((width - total) / 2));
   } else {
     // Actions arrive in visual order (orderItems): the left run from the left edge, the right
     // run (an unedged primary, then end actions) ending at the right edge.
     const left = actions.filter(
       (item) => item.edge === "start" || (item.edge === undefined && item.role !== "primary"),
     ).length;
-    const run = (items: readonly ActionItem<unknown>[], start: number) => {
-      let x = start;
-      return items.map((item) => {
-        const entry = sized(item.size, x, item);
-        x += item.size.width + gap;
-        return entry;
-      });
-    };
     const right = actions.slice(left);
-    const rightWidth =
-      right.reduce((sum, item) => sum + item.size.width, 0) + Math.max(0, right.length - 1) * gap;
     entries = run(actions.slice(0, left), 0);
     if (middle !== undefined) {
       entries.push(sized(middle, Math.floor((width - middle.width) / 2)));
     }
-    entries.push(...run(right, width - rightWidth));
+    entries.push(...run(right, width - span(right)));
     for (let index = 1; index < entries.length; index += 1) {
       const previous = entries[index - 1]!.face;
       if (entries[index]!.face.x - (previous.x + previous.width) < gap) {
@@ -448,14 +438,14 @@ function routeNeighbours(axis: ActionAxis, entries: readonly Entry[]): void {
     const end = previous.face[along] + previous.face[length];
     const start = next.face[along];
     const space = start - end;
-    let edge = end + Math.floor(space / 2);
-    if (previous.item !== undefined && next.item !== undefined) {
-      // A unit cell [k, k + 1) is the earlier action's while its centre k + 1/2 is no nearer the
-      // later face's centre, so the cut falls at floor(midpoint + 1/2).
-      const centres =
-        previous.face[along] + previous.face[length] / 2 + start + next.face[length] / 2;
-      edge = Math.min(start, Math.max(end, Math.floor(centres / 2 + 1 / 2)));
-    }
+    const cut =
+      previous.item !== undefined && next.item !== undefined
+        ? nearestCut(
+            { length: previous.face[length], start: previous.face[along] },
+            { length: next.face[length], start },
+          )
+        : Math.floor(space / 2);
+    const edge = end + cut;
     if (previous.outset !== undefined) {
       previous.outset[along].after = Math.min(previous.outset[along].after, edge - end);
     }
@@ -487,18 +477,9 @@ function measuredOutset(face: Rect, bounds: Rect): ActionOutset {
   };
 }
 
-// Arranges actions as a row when they fit in context.width at full size, otherwise as a stack.
-// Secondary actions keep the caller's order and the primary goes last: rightmost in a row, at the
-// bottom of a stack. A sole visible action is centred, including in a footer without a middle
-// slot, and so are two in a footer without a middle slot unless align is edges, and any count
-// with align centre. In a footer, start actions come first and end actions last, and any visible
-// edge pins the row's edges with align auto or edges. A stacked footer puts the middle slot first.
-// At most one visible action is primary. Invalid input, align centre with a middle slot or a
-// visible edge, a forced row that does not fit, or a stack wider than its room throws RangeError.
-export function arrangeActions<K, T = never>(
-  context: ActionGroupContext<K, T>,
-  items: readonly ArrangeItem<K>[],
-): ActionArrangement<K, T> {
+// The context's options with their defaults, validated. Throws RangeError on an invalid length or
+// an unknown or misplaced option.
+function resolveGroupOptions<K, T>(context: ActionGroupContext<K, T>) {
   const {
     align = "auto",
     axis = "auto",
@@ -541,6 +522,24 @@ export function arrangeActions<K, T = never>(
   }
   const gap = resolveGap(context.gap ?? "standard");
   validatePress(press);
+  return { align, axis, gap, middle, origin, press, pressOverlap, projection, stackWidth, variant };
+}
+
+// Arranges actions as a row when they fit in context.width at full size, otherwise as a stack.
+// Secondary actions keep the caller's order and the primary goes last: rightmost in a row, at the
+// bottom of a stack. A sole visible action is centred, including in a footer without a middle
+// slot, and so are two in a footer without a middle slot unless align is edges, and any count
+// with align centre. In a footer, start actions come first and end actions last, and any visible
+// edge pins the row's edges with align auto or edges. A stacked footer puts the middle slot first.
+// At most one visible action is primary. Invalid input, align centre with a middle slot or a
+// visible edge, a forced row that does not fit, or a stack wider than its room throws RangeError.
+export function arrangeActions<K, T = never>(
+  context: ActionGroupContext<K, T>,
+  items: readonly ArrangeItem<K>[],
+): ActionArrangement<K, T> {
+  const { align, axis, gap, middle, origin, press, pressOverlap, projection, stackWidth, variant } =
+    resolveGroupOptions(context);
+  const { width } = context;
   const ordered = orderItems(variant === "footer", items);
   if (
     align === "centre" &&
@@ -673,124 +672,6 @@ export interface ActionGridArrangement<K, T = never> {
   readonly group: Rect;
   readonly pressOverlap: ActionPressOverlap;
   readonly rows: number;
-}
-
-// The outsets of a face toward each side, before clamping across members. Faces and outsets are
-// in the members' one space.
-interface Region {
-  readonly face: Rect;
-  // What the DOM draws: with nearest overlap, cut where the nearer face changes.
-  readonly drawn: { -readonly [S in keyof ActionOutset]: number };
-  // The press area's reach.
-  readonly press: { -readonly [S in keyof ActionOutset]: number };
-  readonly member: number;
-}
-
-type Along = "x" | "y";
-
-const SIDES = {
-  x: { after: "right", before: "left", length: "width" },
-  y: { after: "bottom", before: "top", length: "height" },
-} as const;
-
-// The space between two faces along an axis, with the earlier (left or top) first, or undefined
-// when their extents meet or cross.
-function spaceAlong(
-  along: Along,
-  a: Region,
-  b: Region,
-): { earlier: Region; later: Region; space: number } | undefined {
-  const { length } = SIDES[along];
-  if (a.face[along] + a.face[length] <= b.face[along]) {
-    return { earlier: a, later: b, space: b.face[along] - (a.face[along] + a.face[length]) };
-  }
-  if (b.face[along] + b.face[length] <= a.face[along]) {
-    return { earlier: b, later: a, space: a.face[along] - (b.face[along] + b.face[length]) };
-  }
-  return undefined;
-}
-
-// Whether two press areas share any extent across an axis: along x, their vertical extents.
-function reachAcross(along: Along, a: Region, b: Region): boolean {
-  const across: Along = along === "x" ? "y" : "x";
-  const { after, before, length } = SIDES[across];
-  const start = (region: Region) => region.face[across] - region.press[before];
-  const end = (region: Region) => region.face[across] + region.face[length] + region.press[after];
-  return start(a) < end(b) && start(b) < end(a);
-}
-
-// Separates the press areas of each pair of regions that pair() admits. A pair separated along
-// one axis whose press areas reach each other's extent across it are neighbours along that axis;
-// separated along both, along the axis with more space between them, the stacked axis on a tie.
-// Clamp gives each its share of the space: the earlier takes the lower half and the later the odd
-// unit. Nearest cuts only the drawn outsets, where the nearer face centre changes (the earlier on a
-// tie), and keeps the press areas. Bounds come from the press areas as given, so the result does
-// not depend on the regions' order. Faces that overlap have no space to share and stay as they
-// are.
-function separateRegions(
-  mode: ActionPressOverlap,
-  pair: (a: Region, b: Region) => boolean,
-  regions: readonly Region[],
-): void {
-  const bounds: { drawn: number; press: number; region: Region; side: keyof ActionOutset }[] = [];
-  for (const [index, a] of regions.entries()) {
-    for (const b of regions.slice(index + 1)) {
-      if (!pair(a, b)) {
-        continue;
-      }
-      const x = spaceAlong("x", a, b);
-      const y = spaceAlong("y", a, b);
-      const candidates = (
-        [
-          ["x", x],
-          ["y", y],
-        ] as const
-      ).filter(
-        (entry): entry is readonly [Along, NonNullable<typeof x>] =>
-          entry[1] !== undefined && reachAcross(entry[0], a, b),
-      );
-      if (candidates.length === 0) {
-        continue;
-      }
-      const [along, apart] =
-        candidates.length === 1 || candidates[1]![1].space >= candidates[0]![1].space
-          ? candidates[candidates.length - 1]!
-          : candidates[0]!;
-      const { earlier, later, space } = apart;
-      const { after, before, length } = SIDES[along];
-      const share = Math.floor(space / 2);
-      let cut = share;
-      if (mode === "nearest") {
-        // A unit cell [k, k + 1) is the earlier face's while its centre is no nearer the later
-        // face's centre, so the cut falls at floor(midpoint + 1/2), held to the space.
-        const end = earlier.face[along] + earlier.face[length];
-        const centres =
-          earlier.face[along] +
-          earlier.face[length] / 2 +
-          later.face[along] +
-          later.face[length] / 2;
-        cut = Math.min(space, Math.max(0, Math.floor(centres / 2 + 1 / 2) - end));
-      }
-      bounds.push(
-        {
-          drawn: cut,
-          press: mode === "nearest" ? Infinity : share,
-          region: earlier,
-          side: after,
-        },
-        {
-          drawn: space - cut,
-          press: mode === "nearest" ? Infinity : space - share,
-          region: later,
-          side: before,
-        },
-      );
-    }
-  }
-  for (const { drawn, press, region, side } of bounds) {
-    region.drawn[side] = Math.min(region.drawn[side], drawn);
-    region.press[side] = Math.min(region.press[side], press);
-  }
 }
 
 function outsetSides(spans: { x: Span; y: Span }): { -readonly [S in keyof ActionOutset]: number } {
@@ -963,12 +844,7 @@ export function separatePressAreas<const M extends readonly PressMember[]>(membe
         drawn: { ...action.outset },
         face,
         member,
-        press: {
-          bottom: press.y + press.height - (face.y + face.height),
-          left: face.x - press.x,
-          right: press.x + press.width - (face.x + face.width),
-          top: face.y - press.y,
-        },
+        press: measuredOutset(face, press),
       });
       placed.push(action);
     }
@@ -984,12 +860,7 @@ export function separatePressAreas<const M extends readonly PressMember[]>(membe
     clamped.set(action, {
       ...action,
       outset: { ...drawn },
-      press: {
-        height: face.height + press.top + press.bottom,
-        width: face.width + press.left + press.right,
-        x: face.x - press.left,
-        y: face.y - press.top,
-      },
+      press: outsetRect(press, face),
     });
   }
   return members.map((entry) =>

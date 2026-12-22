@@ -4,7 +4,7 @@ import type { Timer } from "../../clock/index.ts";
 import type { ProgressHandle } from "../../progressState.ts";
 import { createFileShare, RETRY_ROUNDS_MS } from "../index.ts";
 
-// Phaser 4.2.1's loader methods that queue a multi-file load, which a retry round queues again
+// Phaser 4.3.0's loader methods that queue a multi-file load, which a retry round queues again
 // whole.
 export const MULTI_FILE_METHODS = [
   "aseprite",
@@ -219,9 +219,10 @@ export function watchLoader(
     report();
   };
 
-  // WORKAROUND: Phaser 4.2.1 gives each file its own xhrSettings whose timeout of 0 overrides
-  // the loader's, so the game config's loader.timeout never reaches a request.
-  // https://github.com/phaserjs/phaser/blob/v4.2.1/src/loader/File.js#L133
+  // WORKAROUND: needed only below Phaser 4.3.0, where each file's own xhrSettings carried a
+  // timeout of 0 that overrode the loader's. Phaser 4.3.0 leaves a file's timeout undefined, so
+  // its request takes the loader's, and this copy only repeats that on the file's settings.
+  // https://github.com/phaserjs/phaser/blob/v4.3.0/src/loader/File.js#L152
   const applyTimeout = (file: Loader.File) => {
     if (!file.xhrSettings.timeout) {
       file.xhrSettings.timeout = loader.xhr.timeout ?? 0;

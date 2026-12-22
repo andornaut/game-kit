@@ -43,8 +43,8 @@ export function allOf(globLists) {
 // { except, forbid }: the files outside the except globs may not import what the forbid pattern
 // ({ group, message }) names. A later no-restricted-imports replaces an earlier one rather than
 // adding to it, so the configs partition the files: one config per set of boundaries that binds
-// a file, listing the patterns of every boundary in the set. A set no file can be exempt from,
-// as with an empty except list, gets no config.
+// a file, listing the patterns of every boundary in the set. A set that leaves out a boundary no
+// file is exempt from, such as one with an empty except list, gets no config.
 export function boundaryConfigs(sourceFiles, boundaries) {
   return subsets(boundaries)
     .filter((binding) => binding.length > 0)

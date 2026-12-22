@@ -85,10 +85,10 @@ const timingProperties = (timing: DomProgressTiming): Readonly<Record<string, st
 });
 
 // The custom properties that land a pending bar's travelling segment on whole pixels of its
-// frame's units: the segment's width in px and the number of
-// one-pixel steps it takes each cycle. progressBar.css reads them together. Empty for a track
-// narrower than one pixel. progressBarMarkup writes the same values for markup that a page holds
-// before any script runs. Throws as checkProgressMotion does.
+// frame's units: the segment's width in px and the number of one-pixel steps it takes each cycle.
+// progressBar.css reads them together. Empty for a track narrower than one pixel.
+// progressBarMarkup writes the same values for markup that a page holds before any script runs.
+// Throws as checkProgressMotion does.
 export function progressBarPixelProperties(
   style: ProgressBarStyle,
   motion: ProgressMotion,

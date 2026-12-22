@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { main, nodeImage, ScriptError } from "./runtime.ts";
+import { errorMessage, main, nodeImage, ScriptError } from "./runtime.ts";
 
 const ARTIFACT = "/assets/release.tgz";
 const EVIDENCE = "/tmp/scratch";
@@ -153,10 +153,11 @@ console.log('Native Node, Vite and Vitest config bootstrap passed');
 
 const NPM_OFFLINE = ["--offline", "--ignore-scripts", "--no-audit", "--no-fund"];
 
+/** Prove one game, returning the failed step's message, or undefined when the proof passed. */
 function proveGame(
   context: { revision: string; sourceRevision: string; version: string },
   game: Game,
-): boolean {
+): string | undefined {
   const work = join(WORK, game);
   const cache = join(WORK, `cache-${game}`);
   const log = openSync(join(EVIDENCE, `${game}.log`), "w");
@@ -197,10 +198,12 @@ function proveGame(
     run("npm", ["run", GAME_TYPECHECK_SCRIPT]);
     probe(CONFIG_BOOTSTRAP_PROBE);
     run("npm", ["run", GAME_KIT_TEST_SCRIPT, "--", "--maxWorkers=4"]);
-    return true;
+    return undefined;
   } catch (error) {
-    appendFileSync(log, `${error instanceof Error ? error.message : String(error)}\n`);
-    return false;
+    // The log expires with the container, so the caller also reports this message.
+    const message = errorMessage(error);
+    appendFileSync(log, `${message}\n`);
+    return message;
   } finally {
     closeSync(log);
   }
@@ -248,12 +251,13 @@ export function releaseConsumerJob(args: string[]): void {
   );
   let failed = false;
   for (const { game, revision } of selected) {
-    if (proveGame({ revision, sourceRevision, version }, game)) {
+    const failure = proveGame({ revision, sourceRevision, version }, game);
+    if (failure === undefined) {
       writeFileSync(join(RESULTS, `${game}.RESULT`), "PASS\n");
       console.log(`${game} release proof passed at ${revision} with kit ${sourceRevision}`);
     } else {
       writeFileSync(join(RESULTS, `${game}.RESULT`), "FAIL\n");
-      console.error(`${game} release proof failed at ${revision}`);
+      console.error(`${game} release proof failed at ${revision}: ${failure}`);
       failed = true;
     }
   }

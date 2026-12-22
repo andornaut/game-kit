@@ -44,7 +44,8 @@ export function scrollsFocused(
   );
 }
 
-// Foreground aliases share the original focus steps. P stays with legacy callers.
+// focusKeyAction for a foreground, with W, K, A and H as previous, S, J, D and L as next, and E
+// and F as press. P closes nothing here, and every key counts as a first press.
 export function foregroundKeyAction(key: string, shift: boolean): FocusKeyAction | undefined {
   switch (key.toLowerCase()) {
     case "w":

@@ -1,4 +1,4 @@
-// Compatibility entry point for the committed mode of the local check runner.
+// The release gate: the local check runner in release mode, on the committed HEAD.
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 

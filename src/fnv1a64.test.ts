@@ -2,60 +2,23 @@ import { describe, expect, it } from "vitest";
 
 import { fnv1a64, fnv1a64Hasher } from "./fnv1a64.ts";
 
-// Verbatim game copy, the oracle: Chibi src/ai/trace.ts fnv1a64Hasher.
-const HALF = 0x1_0000_0000;
-const PRIME_LOW = 0x1b3;
-function chibiHasher() {
-  let high = 0xcbf29ce4;
-  let low = 0x84222325;
-  const feed = (byte: number) => {
-    low = (low ^ byte) >>> 0;
-    const product = low * PRIME_LOW;
-    high = (Math.imul(high, PRIME_LOW) + (low << 8) + Math.floor(product / HALF)) >>> 0;
-    low = product % HALF;
-  };
-  return {
-    digest: () => `${high.toString(16).padStart(8, "0")}${low.toString(16).padStart(8, "0")}`,
-    feed,
-    feedText: (text: string) => {
-      for (let index = 0; index < text.length; index++) {
-        let code = text.charCodeAt(index);
-        const next = text.charCodeAt(index + 1);
-        if (code >= 0xd800 && code < 0xdc00 && next >= 0xdc00 && next < 0xe000) {
-          code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
-          index++;
-        }
-        if (code < 0x80) {
-          feed(code);
-        } else if (code < 0x800) {
-          feed(0xc0 | (code >> 6));
-          feed(0x80 | (code & 0x3f));
-        } else if (code < 0x10000) {
-          feed(0xe0 | (code >> 12));
-          feed(0x80 | ((code >> 6) & 0x3f));
-          feed(0x80 | (code & 0x3f));
-        } else {
-          feed(0xf0 | (code >> 18));
-          feed(0x80 | ((code >> 12) & 0x3f));
-          feed(0x80 | ((code >> 6) & 0x3f));
-          feed(0x80 | (code & 0x3f));
-        }
-      }
-    },
-  };
+// FNV-1a 64 over bytes in BigInt arithmetic.
+function bigFnv1a64(bytes: Iterable<number>): string {
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of bytes) {
+    hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, "0");
 }
 
+const utf8 = (text: string) => new TextEncoder().encode(text);
+
+// Well-formed text of one to four UTF-8 bytes a code point, at each length's first and last.
 const TEXTS = [
   "",
-  "a",
-  "foobar",
   "tick 12 x=3.5 y=-0.25 grounded",
-  "café € \u{1f43e}",
-  "\ud800",
-  "x\udc00y",
-  "\ud83d",
-  "\udfff𐀀",
-  "߿ࠀ￿",
+  "caf\u00e9 \u20ac \u{1f43e}",
+  "\u007f\u0080\u07ff\u0800\uffff\u{10000}\u{10ffff}",
   "x".repeat(1000),
 ];
 
@@ -66,28 +29,30 @@ describe("fnv1a64", () => {
     expect(fnv1a64("foobar")).toBe("85944171f73967e8");
   });
 
-  it("matches Chibi's trace hasher bit for bit, lone surrogates included", () => {
+  it("hashes the UTF-8 bytes of well-formed text", () => {
     for (const text of TEXTS) {
-      const chibi = chibiHasher();
-      chibi.feedText(text);
-      expect(fnv1a64(text)).toBe(chibi.digest());
+      expect(fnv1a64(text)).toBe(bigFnv1a64(utf8(text)));
     }
   });
 
-  it("streams bytes and text with running digests, as Chibi's trace recorder does", () => {
-    const kit = fnv1a64Hasher();
-    const chibi = chibiHasher();
+  it("encodes a lone surrogate as its own three bytes", () => {
+    expect(fnv1a64("\ud800")).toBe(bigFnv1a64([0xed, 0xa0, 0x80]));
+    expect(fnv1a64("x\udc00y")).toBe(bigFnv1a64([0x78, 0xed, 0xb0, 0x80, 0x79]));
+  });
+
+  it("streams bytes and text with running digests", () => {
+    const hasher = fnv1a64Hasher();
+    const fed: number[] = [];
     for (const text of TEXTS) {
-      kit.feedText(text);
-      kit.feed(0x0a);
-      chibi.feedText(text);
-      chibi.feed(0x0a);
-      expect(kit.digest()).toBe(chibi.digest());
+      hasher.feedText(text);
+      hasher.feed(0x0a);
+      fed.push(...utf8(text), 0x0a);
+      expect(hasher.digest()).toBe(bigFnv1a64(fed));
     }
     for (let byte = 0; byte < 256; byte++) {
-      kit.feed(byte);
-      chibi.feed(byte);
+      hasher.feed(byte);
+      fed.push(byte);
     }
-    expect(kit.digest()).toBe(chibi.digest());
+    expect(hasher.digest()).toBe(bigFnv1a64(fed));
   });
 });

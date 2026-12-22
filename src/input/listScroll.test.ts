@@ -17,7 +17,6 @@ import {
   stepScroll,
   wheelScroll,
 } from "./listScroll.ts";
-import { pressDown, pressUp, type TargetPressRule } from "./targetPress.ts";
 
 const RULE: ScrollRule = {
   decayMs: 300,
@@ -91,6 +90,15 @@ describe("a drag on a list", () => {
       150,
     ],
     [
+      "follows moves smaller than the slop once dragging",
+      [
+        [311, 50],
+        [305, 80],
+      ],
+      true,
+      106,
+    ],
+    [
       "stops at the top",
       [
         [311, 50],
@@ -112,31 +120,6 @@ describe("a drag on a list", () => {
     const scroll = dragThrough(moves);
     expect(isDragging(scroll)).toBe(dragging);
     expect(scroll.y).toBe(y);
-  });
-
-  // A press on a row that lifts over the same row taps it, unless the drag took it.
-  const tapRule: TargetPressRule<string> = {
-    dipMs: () => 0,
-    opens: () => false,
-    same: (a, b) => a === b,
-  };
-  it.each<[string, readonly (readonly [number, number])[], string]>([
-    ["a press that wobbles within the slop taps its row", [[308, 40]], "tap"],
-    [
-      "a drag past the slop taps nothing",
-      [
-        [311, 40],
-        [300, 80],
-      ],
-      "none",
-    ],
-  ])("%s", (_, moves, release) => {
-    let press = pressDown(0, "row");
-    const scroll = dragThrough(moves);
-    if (isDragging(scroll)) {
-      press = undefined;
-    }
-    expect(pressUp(tapRule, 120, false, press, "row").kind).toBe(release);
   });
 });
 

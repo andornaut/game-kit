@@ -114,8 +114,8 @@ export interface PrecachePluginOptions {
   readonly publicFiles?: (
     directory: PublicDirectory,
   ) => readonly string[] | Promise<readonly string[]>;
-  // The worker entry's source module, as an absolute path. It calls web/pwa/dom/serviceWorker's
-  // runServiceWorker with the policy.
+  // The worker entry's source module, as an absolute path. It calls
+  // web/pwa/dom/routing/serviceWorker's runServiceWorker with the policy.
   serviceWorkerSource: string;
   // The worker's file name in the build output; DEFAULT_SERVICE_WORKER_FILE_NAME ("sw.js") when
   // unset.

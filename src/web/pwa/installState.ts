@@ -1,5 +1,5 @@
 // Whether and how the game can be installed as an app on this device. Pure, so a game and its
-// site's pages share it: dom/installFlow reads the facts from the browser.
+// site's pages share it: dom/launch/installFlow reads the facts from the browser.
 
 // The browser whose own install steps the page shows when there is no install prompt to call.
 // chromiumAndroid is Chrome or Edge for Android; chromiumDesktop is desktop Chrome or Edge, and

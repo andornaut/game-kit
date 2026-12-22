@@ -265,6 +265,50 @@ describe("terrain traversal", () => {
     expect(result.state).toBe(start);
     expect(result.segments).toEqual([]);
   });
+  it.each<[string, Partial<TraversalContext<object>>, Partial<TraversalState<object>>, number]>([
+    ["bounds", { bounds: rect(0, 0, 0, 10) }, {}, 0],
+    ["body size or state position", {}, { x: Number.NaN }, 0],
+    ["state.vy", {}, { vy: Infinity }, 0],
+    ["state.fallFromY", {}, { fallFromY: Number.NaN }, 0],
+    ["timeSeconds", {}, {}, Number.NaN],
+    ["maxDrop", { maxDrop: -1 }, {}, 0],
+    ["timeSeconds + dtSeconds", { dtSeconds: Number.MAX_VALUE }, {}, Number.MAX_VALUE],
+  ])("names %s as the invalid step field", (field, contextChange, stateChange, timeSeconds) => {
+    expect(() =>
+      stepTraversal(
+        { ...context([fixed(ground, floor)]), ...contextChange },
+        { ...input, timeSeconds },
+        { ...start, ...stateChange },
+      ),
+    ).toThrow(new RangeError(`Invalid traversal configuration or state: ${field}`));
+  });
+  it("names the invalid search field and the invalid move", () => {
+    const request = {
+      goal: rect(10, 0, 4, 10),
+      horizonSteps: 4,
+      maxStates: 10,
+      maxSteps: 10,
+      start,
+      timeSeconds: 0,
+    };
+    const c = context([fixed(ground, floor)]);
+    const domain = "Invalid traversal search domain";
+    expect(() => findTraversal(c, { ...request, goal: rect(10, 0, 0, 10) })).toThrow(
+      new RangeError(`${domain}: goal`),
+    );
+    expect(() => findTraversal(c, { ...request, maxSteps: -1 })).toThrow(
+      new RangeError(`${domain}: horizonSteps, maxStates or maxSteps`),
+    );
+    expect(() => findTraversal(c, { ...request, maxStates: 0 })).toThrow(
+      new RangeError(`${domain}: maxStates`),
+    );
+    expect(() =>
+      findTraversal({ ...c, dtSeconds: 1e300 }, { ...request, horizonSteps: 1e10 }),
+    ).toThrow(new RangeError(`${domain}: timeSeconds + horizonSteps * dtSeconds`));
+    expect(() => stepTraversal(c, { ...input, move: 2 as 1 }, start)).toThrow(
+      new RangeError("Invalid traversal input: move is 2"),
+    );
+  });
   it("requires finite explicit budgets and checks geometry at a zero-step horizon", () => {
     const request = {
       goal: rect(10, 0, 4, 10),
@@ -468,7 +512,7 @@ it("retains waits at the same position until a moving wall opens", () => {
   if (result.status !== "found") {
     return;
   }
-  // Exact ties retain the existing stable-sort/pop witness and work accounting.
+  // Exact ties go to the latest insertion, which fixes this witness and work accounting.
   expect(result.inputs.map(({ move }) => move)).toEqual([1, 0, 0, 0, 1, 1, 1, 1]);
   expect(result.inputs.every(({ jump }) => !jump)).toBe(true);
   expect(result.work).toEqual({ states: 22, steps: 48 });

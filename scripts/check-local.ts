@@ -22,7 +22,7 @@ import {
   NPM_CACHE_MISS,
   type WorkingTreePart,
 } from "./container-check.ts";
-import { pinReleaseSource, requireReleaseCheckout } from "./release-source.ts";
+import { pinReleaseSource, type ReleaseSource, requireReleaseCheckout } from "./release-source.ts";
 import {
   CONTAINER_UID,
   containerLimits,
@@ -84,6 +84,138 @@ export function checkLocal(env: NodeJS.ProcessEnv, checkout: string, options: Ch
   deferSignals(() => verify(env, checkout, options));
 }
 
+/** The allowlisted working-tree source copy under `scratch`, as the stock e2e wrapper makes it. */
+function copyWorkingTree(env: NodeJS.ProcessEnv, root: string, scratch: string): string {
+  return execFileSync(
+    "bash",
+    [
+      "--norc",
+      "-euc",
+      [
+        'source "$1/tests/container/stock"',
+        'stock_begin "$1"',
+        "stock_copy_source",
+        "trap - EXIT",
+        'printf "%s" "$stock_source"',
+      ].join("\n"),
+      "check-source",
+      root,
+    ],
+    { encoding: "utf8", env: { ...env, BASH_ENV: "/dev/null", TMPDIR: scratch } },
+  );
+}
+
+interface CheckContainers {
+  /** Run one check container with the shared user, scratch and time limit. */
+  launch(args: string[], network: "none" | "bridge", run?: ContainerRun): void;
+  /** Run a `tests/container/node` task on the source in the Node image. */
+  node(task: string[], network: "none" | "bridge", copyOut?: ContainerRun["copyOut"]): void;
+}
+
+/** The container launchers for one check of `source`, or of the pinned `release` archive. */
+function checkContainers(
+  env: NodeJS.ProcessEnv,
+  source: string,
+  release: ReleaseSource | undefined,
+  cache: string | undefined,
+): CheckContainers {
+  const id = `${CONTAINER_UID}:${CONTAINER_UID}`;
+  const workOptions = `rw,exec,nosuid,size=${env.CHECK_WORK_SIZE || "2g"},mode=1777`;
+  const work = ["--tmpfs", `/work:${workOptions},uid=${CONTAINER_UID},gid=${CONTAINER_UID}`];
+  const archive = "tar -xf - -C /work";
+  const common = [
+    "--user",
+    id,
+    "--env",
+    "HOME=/tmp",
+    "--env",
+    "TMPDIR=/scratch",
+    "--workdir",
+    "/work",
+    "--tmpfs",
+    `/scratch:rw,exec,nosuid,size=${env.CHECK_SCRATCH_SIZE || "1g"},mode=1777`,
+  ];
+  function launch(args: string[], network: "none" | "bridge", run: ContainerRun = {}): void {
+    runContainer(
+      env,
+      {
+        ...run,
+        timeout: env.CHECK_TIMEOUT_SECONDS || "900",
+      },
+      [
+        ...common,
+        ...["--network", network],
+        ...(run.copyOut === undefined
+          ? ["--tmpfs", `/tmp:rw,exec,nosuid,size=${env.CHECK_TMP_SIZE || "1g"},mode=1777`]
+          : ["--mount", "type=volume,target=/tmp"]),
+        ...args,
+      ],
+    );
+  }
+  function node(
+    task: string[],
+    network: "none" | "bridge",
+    copyOut?: ContainerRun["copyOut"],
+  ): void {
+    const stage = release === undefined ? "cp -R -P /source/. /work/" : archive;
+    launch(
+      [
+        ...(release === undefined ? readOnlyMount(source, "/source") : []),
+        ...work,
+        ...(cache === undefined
+          ? []
+          : [
+              "--mount",
+              `type=volume,source=${cache},target=${NPM_CACHE_MOUNT}`,
+              "--env",
+              `npm_config_cache=${NPM_CACHE_MOUNT}`,
+            ]),
+        "--entrypoint",
+        "/bin/sh",
+        release?.image ?? (env.NODE_IMAGE || nodeImage(source)),
+        "-ec",
+        `${stage}\nexec sh tests/container/node "$@"`,
+        "check-node",
+        ...task,
+      ],
+      network,
+      {
+        ...(release === undefined ? {} : { input: release.archive }),
+        ...(copyOut === undefined ? {} : { copyOut }),
+      },
+    );
+  }
+  return { launch, node };
+}
+
+/** Lint the container shell scripts of the read-only `source` copy with ShellCheck. */
+function lintShell(
+  env: NodeJS.ProcessEnv,
+  source: string,
+  launch: CheckContainers["launch"],
+): void {
+  const shellcheck =
+    env.SHELLCHECK_IMAGE ||
+    "koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149";
+  launch(
+    [
+      ...readOnlyMount(source, "/work"),
+      ...["--entrypoint", "/bin/shellcheck", shellcheck],
+      ...[
+        "-x",
+        "-P",
+        "SCRIPTDIR",
+        "tests/container/admit",
+        "tests/container/stock",
+        "tests/container/check-stock",
+        "tests/container/node",
+        "tests/container/e2e",
+      ],
+    ],
+    "none",
+  );
+}
+
 function verify(env: NodeJS.ProcessEnv, checkout: string, options: CheckMode): void {
   const root = realpathSync(checkout);
   const cache = options.mode === "release" ? npmCacheVolume(env) : undefined;
@@ -98,26 +230,10 @@ function verify(env: NodeJS.ProcessEnv, checkout: string, options: CheckMode): v
     }
     const release =
       revision === undefined ? undefined : pinReleaseSource(root, revision, isStockExcluded);
-    let source = "";
+    let source: string;
     if (release === undefined) {
       // Keep using the same allowlisted source copy as the stock e2e wrapper.
-      source = execFileSync(
-        "bash",
-        [
-          "--norc",
-          "-euc",
-          [
-            'source "$1/tests/container/stock"',
-            'stock_begin "$1"',
-            "stock_copy_source",
-            "trap - EXIT",
-            'printf "%s" "$stock_source"',
-          ].join("\n"),
-          "check-source",
-          root,
-        ],
-        { encoding: "utf8", env: { ...env, BASH_ENV: "/dev/null", TMPDIR: scratch } },
-      );
+      source = copyWorkingTree(env, root, scratch);
     } else {
       source = join(scratch, "source");
       mkdirSync(source);
@@ -129,96 +245,12 @@ function verify(env: NodeJS.ProcessEnv, checkout: string, options: CheckMode): v
       console.log(`Pinned release source ${release.revision}, archive SHA-256 ${archiveHash}`);
     }
     checkFingerprint(root, options.mode, before, undefined);
-    const id = `${CONTAINER_UID}:${CONTAINER_UID}`;
-    const workOptions = `rw,exec,nosuid,size=${env.CHECK_WORK_SIZE || "2g"},mode=1777`;
-    const work = ["--tmpfs", `/work:${workOptions},uid=${CONTAINER_UID},gid=${CONTAINER_UID}`];
-    const archive = "tar -xf - -C /work";
-    const common = [
-      "--user",
-      id,
-      "--env",
-      "HOME=/tmp",
-      "--env",
-      "TMPDIR=/scratch",
-      "--workdir",
-      "/work",
-      "--tmpfs",
-      `/scratch:rw,exec,nosuid,size=${env.CHECK_SCRATCH_SIZE || "1g"},mode=1777`,
-    ];
-    function launch(args: string[], network: "none" | "bridge", run: ContainerRun = {}): void {
-      runContainer(
-        env,
-        {
-          ...run,
-          timeout: env.CHECK_TIMEOUT_SECONDS || "900",
-        },
-        [
-          ...common,
-          ...["--network", network],
-          ...(run.copyOut === undefined
-            ? ["--tmpfs", `/tmp:rw,exec,nosuid,size=${env.CHECK_TMP_SIZE || "1g"},mode=1777`]
-            : ["--mount", "type=volume,target=/tmp"]),
-          ...args,
-        ],
-      );
-    }
-    function node(
-      task: string[],
-      network: "none" | "bridge",
-      copyOut?: ContainerRun["copyOut"],
-    ): void {
-      const stage = release === undefined ? "cp -R -P /source/. /work/" : archive;
-      launch(
-        [
-          ...(release === undefined ? readOnlyMount(source, "/source") : []),
-          ...work,
-          ...(cache === undefined
-            ? []
-            : [
-                "--mount",
-                `type=volume,source=${cache},target=${NPM_CACHE_MOUNT}`,
-                "--env",
-                `npm_config_cache=${NPM_CACHE_MOUNT}`,
-              ]),
-          "--entrypoint",
-          "/bin/sh",
-          release?.image ?? (env.NODE_IMAGE || nodeImage(source)),
-          "-ec",
-          `${stage}\nexec sh tests/container/node "$@"`,
-          "check-node",
-          ...task,
-        ],
-        network,
-        {
-          ...(release === undefined ? {} : { input: release.archive }),
-          ...(copyOut === undefined ? {} : { copyOut }),
-        },
-      );
-    }
+    const { launch, node } = checkContainers(env, source, release, cache);
     const part = options.mode === "working-tree" ? options.part : undefined;
     let failure: unknown;
     try {
-      const shellcheck =
-        env.SHELLCHECK_IMAGE ||
-        "koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149";
       if (part === undefined || part === "lint") {
-        launch(
-          [
-            ...readOnlyMount(source, "/work"),
-            ...["--entrypoint", "/bin/shellcheck", shellcheck],
-            ...[
-              "-x",
-              "-P",
-              "SCRIPTDIR",
-              "tests/container/admit",
-              "tests/container/stock",
-              "tests/container/check-stock",
-              "tests/container/node",
-              "tests/container/e2e",
-            ],
-          ],
-          "none",
-        );
+        lintShell(env, source, launch);
       }
       if (release === undefined) {
         node(["working-tree", ...(part === undefined ? [] : [part])], "bridge");

@@ -899,7 +899,7 @@ describe("createModalFrame for pages, projection and Chibi's cards", () => {
     expect(frame.card.getAttribute("data-ui-modal-variant")).toBe("page");
     expect(frame.card.getAttribute("data-ui-modal-scroll")).toBe("game");
     const layer = createModalLayer(root);
-    expect(() => frame.open({ layer })).toThrow(RangeError);
+    expect(() => frame.open({ layer })).toThrow("A page is not modal");
     expect(() => frame.open({ close: vi.fn() })).toThrow(RangeError);
     expect(() => frame.open({ pinned: true })).toThrow(RangeError);
     opener.focus();
@@ -1235,7 +1235,7 @@ describe("createModalFrame sessions", () => {
       { content: { height: 500, width: 960, x: 0, y: 40 }, variant: "page" },
       { scroll: "game" },
     );
-    expect(() => parts.frame.open({ layer })).toThrow(RangeError);
+    expect(() => parts.frame.open({ layer })).toThrow("A page is not modal");
     layer.dispose();
   });
 
@@ -1258,6 +1258,26 @@ describe("createModalFrame sessions", () => {
     click(parts.leave);
     click(companion);
     expect(clicked).toHaveBeenCalledTimes(2);
+    session.close();
+    layer.dispose();
+  });
+
+  it("leaves no click guard behind when the layer refuses the card at open", () => {
+    const parts = page();
+    layOut(parts.frame, parts);
+    const layer = createModalLayer(parts.root);
+    const gate = createModalInputGate();
+    const options = { clickGuard: {}, input: gate, layer };
+    // Outside the layer's root, the layer refuses the card.
+    parts.frame.element.remove();
+    expect(() => parts.frame.open(options)).toThrow(RangeError);
+    expect(gate.accepts()).toBe(true);
+    parts.cards.append(parts.frame.element);
+    const session = parts.frame.open(options);
+    const clicked = vi.fn();
+    parts.leave.addEventListener("click", clicked);
+    parts.leave.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(clicked).toHaveBeenCalledTimes(1);
     session.close();
     layer.dispose();
   });

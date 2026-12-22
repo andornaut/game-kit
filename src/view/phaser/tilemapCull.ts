@@ -41,10 +41,10 @@ export function cameraTileBounds(camera: CullCamera, data: Tilemaps.LayerData): 
 // Replaces layer's cull with one over cameraTileBounds. As Phaser's own cull, it keeps every tile
 // of a layer with skipCull or a scroll factor other than 1. Throws on a layer that is not
 // orthogonal.
-// WORKAROUND: Phaser 4.2.1 culls a tilemap layer to camera.worldView, which Camera#preRender
+// WORKAROUND: Phaser 4.2.1 culls a tilemap layer to camera.worldView, which its Camera#preRender
 // places as if the camera zooms about its centre whatever its origin, so a camera with another
-// origin at a zoom other than 1 leaves out a band of the tiles it shows. Remove once worldView
-// follows the camera's origin.
+// origin at a zoom other than 1 leaves out a band of the tiles it shows. Phaser 4.3.0, the least
+// version supported, places worldView about the camera's origin, so this can be removed.
 // https://github.com/phaserjs/phaser/blob/v4.2.1/src/cameras/2d/Camera.js#L599-L612
 // https://github.com/phaserjs/phaser/blob/v4.2.1/src/tilemaps/components/CullBounds.js#L38-L42
 export function cullToCameraView(layer: Tilemaps.TilemapLayer): void {
