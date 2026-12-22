@@ -3,9 +3,8 @@
 Use one `docs/work/<id>.md` per tracked change to record its scope, decisions and outcome.
 Proceed on approved work when the owner and current state are clear and consistent. An owner or
 operator confirmation can resolve a gap. Record useful history in the existing item. Keep checks
-for current authority, native queue bindings, transfers, protected prompts and delivery receipts.
-Live claims, blocks, receipts and acceptance stay in the coordination store. Return to the
-[documentation index](../README.md).
+for current authority, protected prompts and delivery receipts. Live assignments, blocks and
+messages stay in the coordination store. Return to the [documentation index](../README.md).
 
 Front matter, sections, owner resolution and AI review follow the Coordination Kit
 [work-file reference](https://github.com/andornaut/coordination-kit/blob/main/docs/reference/work-files.md).
@@ -27,9 +26,8 @@ its own. `check game-kit` validates the work files.
 - Before closing, match the exact shipped revision and required checks against the evidence for
   the approved boundary. For source work, verify that revision on published `main`. For release
   or deployment work, verify the corresponding release or deploy receipt. Track game adoption
-  separately from Kit publication. Record stage commits with
-  `work commit <id> <sha> --stage merged|published|deployed`, record the revision and outcome, set
-  `status: done` on `main`, then close the item with `work verify <id> [--evidence <ref>]`.
+  separately from Kit publication. Record the revision and outcome, set `status: done` on `main`,
+  then close the item with `work close <id>`.
 - A changed or reverted decision is a new work item with `supersedes`. A finished item's outcome
   is never rewritten.
 - Work files are public: no session IDs, hostnames, local home-directory paths or quoted
