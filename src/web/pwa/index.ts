@@ -3,6 +3,7 @@ export { type AppCloseHost, type AppWindowHost, canExitApp, runsInAppWindow } fr
 export {
   backCloseWatcher,
   ESCAPE_KEY,
+  INSTALLED_APP_DISPLAY_QUERY,
   isFirefoxAndroidApp,
   PAGE_BACK_EVENT,
 } from "./backNavigation.ts";

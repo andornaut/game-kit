@@ -64,7 +64,7 @@ describe("hudDiscGeometry", () => {
       ),
     ).toThrow(RangeError);
     expect(() => hudDiscGeometry({ origin: { x: 0.5, y: 0 } }, { face: 33, icon: 20 })).toThrow(
-      RangeError,
+      new RangeError("origin.x must be a whole number of units, not 0.5"),
     );
   });
 });

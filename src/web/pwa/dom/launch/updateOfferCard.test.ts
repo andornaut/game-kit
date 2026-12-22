@@ -901,6 +901,33 @@ describe("followUpdateOffer", () => {
     expect(follower.isOpen()).toBe(false);
   });
 
+  it("follows nothing when the card disposes the follower while it is built", () => {
+    const pause = vi.fn(() => () => {});
+    offers.offer(fakeOffer().offer);
+    const follower = followUpdateOffer(
+      {
+        back: target,
+        card: (created) => {
+          created.dispose();
+          return {
+            accepts: () => true,
+            close: () => order.push("close"),
+            open: () => order.push("open"),
+            setTitle: () => {},
+          };
+        },
+        loading: createRequiredLoading(),
+        pause,
+        save,
+      },
+      offers,
+    );
+    offers.offer(fakeOffer("3").offer);
+    expect(order).toEqual([]);
+    expect(pause).not.toHaveBeenCalled();
+    expect(follower.isOpen()).toBe(false);
+  });
+
   it("stops following when the card's open disposes it", () => {
     let follower: ReturnType<typeof followUpdateOffer> | undefined;
     offers.offer(fakeOffer().offer);

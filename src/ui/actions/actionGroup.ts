@@ -256,28 +256,30 @@ function validatePress(press: ActionPress): void {
 // actions (footer true) take an edge.
 function orderItems<K>(footer: boolean, items: readonly ArrangeItem<K>[]): ActionItem<K>[] {
   const keys = new Set<K>();
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
+    // Names the item by its place and key, so the caller can find it.
+    const at = `items[${index}] (key ${String(item.key)})`;
     if (item.role !== "primary" && item.role !== "secondary" && item.role !== "navigation") {
-      throw new RangeError("Unknown button role");
+      throw new RangeError(`Unknown button role at ${at}`);
     }
     if (item.edge !== undefined) {
       if (item.edge !== "start" && item.edge !== "end") {
-        throw new RangeError("Unknown action edge");
+        throw new RangeError(`Unknown action edge at ${at}`);
       }
       if (!footer) {
-        throw new RangeError("Only a footer action takes an edge");
+        throw new RangeError(`Only a footer action takes an edge, at ${at}`);
       }
     }
     if (item.size !== undefined) {
       // A hidden element measures empty (no layout box), so a hidden item's size may be zero.
       const least = item.hidden === true ? 0 : 1;
-      checkWholeUnits("size.width", least, item.size.width);
-      checkWholeUnits("size.height", least, item.size.height);
+      checkWholeUnits(`${at} size.width`, least, item.size.width);
+      checkWholeUnits(`${at} size.height`, least, item.size.height);
     } else if (item.hidden !== true) {
-      throw new RangeError("A shown action needs a size");
+      throw new RangeError(`A shown action needs a size, at ${at}`);
     }
     if (keys.has(item.key)) {
-      throw new RangeError("Action keys must be unique");
+      throw new RangeError(`Action keys must be unique, at ${at}`);
     }
     keys.add(item.key);
   }

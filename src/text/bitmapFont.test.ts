@@ -32,6 +32,27 @@ const FNT = `<?xml version="1.0"?>
 const FONT = parseBitmapFont(FNT);
 
 describe("parseBitmapFont", () => {
+  it.each([
+    [
+      "a text-format font",
+      "common lineHeight=11 base=8\nchar id=72 xadvance=5",
+      "no <common lineHeight>",
+    ],
+    [
+      "an HTML page",
+      "<!doctype html><html><body>Not found</body></html>",
+      "no <common lineHeight>",
+    ],
+    [
+      "a common without lineHeight",
+      '<font><common base="8"/><char id="72"/></font>',
+      "no <common lineHeight>",
+    ],
+    ["a font without glyphs", '<font><common lineHeight="11"/></font>', "no <char>"],
+  ])("throws RangeError for %s", (_case, text, cause) => {
+    expect(() => parseBitmapFont(text)).toThrow(new RangeError(`Not an XML BMFont: ${cause}`));
+  });
+
   it.each([8, 0])("reads the explicit common baseline %i without a default", (baseline) => {
     expect(parseBitmapFont(FNT.replace('base="8"', `base="${baseline}"`)).baseline).toBe(baseline);
   });

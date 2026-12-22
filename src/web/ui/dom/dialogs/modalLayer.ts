@@ -547,6 +547,10 @@ export function createModalLayer(
     event.preventDefault();
     event.stopImmediatePropagation();
   };
+  // Without a router the layer leaves a key with Alt, Ctrl or Meta held, or one a listener before
+  // it already handled (defaultPrevented), to the browser and the page, as the router does.
+  const unowned = (event: KeyboardEvent) =>
+    event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented;
   // Blur can leave focus on body without a focusin event. Contain known keys from neutral
   // document targets and recover navigation on keydown.
   const onNeutralKey = (event: KeyboardEvent): boolean => {
@@ -557,7 +561,8 @@ export function createModalLayer(
       disposed ||
       modal?.strict !== true ||
       (event.target !== document && event.target !== body && event.target !== documentElement) ||
-      action === undefined
+      action === undefined ||
+      unowned(event)
     ) {
       return false;
     }
@@ -584,7 +589,7 @@ export function createModalLayer(
       return;
     }
     // Up and Down scroll a focused scroller, as the browser does.
-    if (scrollsFocused(event.key, focusedScroller(event))) {
+    if (unowned(event) || scrollsFocused(event.key, focusedScroller(event))) {
       return;
     }
     const action = focusKeyAction(event.key, event.shiftKey, false);
@@ -600,7 +605,12 @@ export function createModalLayer(
       onNeutralKey(event);
       return;
     }
-    if (event.key === " " && modal !== undefined && within(modal, document.activeElement)) {
+    if (
+      event.key === " " &&
+      !unowned(event) &&
+      modal !== undefined &&
+      within(modal, document.activeElement)
+    ) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -652,7 +662,11 @@ export function createModalLayer(
       return;
     }
     const action = focusKeyAction(event.key, event.shiftKey, false);
-    if (action === undefined || scrollsFocused(event.key, focusedScroller(event))) {
+    if (
+      action === undefined ||
+      unowned(event) ||
+      scrollsFocused(event.key, focusedScroller(event))
+    ) {
       return;
     }
     event.preventDefault();
@@ -727,6 +741,7 @@ export function createModalLayer(
       document.removeEventListener("focusin", onFocusIn);
       for (const modal of stack) {
         modal.releaseInput?.();
+        modal.dialog.removeAttribute("aria-modal");
       }
       const wasOpen = stack.length > 0;
       stack.length = 0;

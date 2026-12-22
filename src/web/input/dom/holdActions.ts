@@ -382,7 +382,9 @@ export function bindHoldActions(
     }
     const { holdMs, slopPx } = action.rule;
     if (!Number.isFinite(holdMs) || holdMs < 0 || Number.isNaN(slopPx) || slopPx < 0) {
-      throw new Error("Hold duration must be finite and nonnegative; slop must be nonnegative");
+      throw new RangeError(
+        `Hold duration must be finite and nonnegative, not ${holdMs}; slop must be nonnegative, not ${slopPx}`,
+      );
     }
     const gesture: Gesture = {
       accepted: options.guard.gate.capture(),

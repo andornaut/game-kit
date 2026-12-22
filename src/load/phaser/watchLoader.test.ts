@@ -318,7 +318,7 @@ describe("watchLoader", () => {
     queue.mockRestore();
     const retry = watch.retryFailures(() => true);
     expect(loader.queued()).toEqual([["xml", "font.required", "fonts/required.xml"]]);
-    expect([...loader.list][0]?.xhrSettings.timeout).toBe(LOADER_CONFIG.timeout);
+    expect([...loader.list][0]?.xhrSettings.timeout).toBeUndefined();
     loader.finish();
     await retry;
     expect(watch.failures()).toEqual([]);
@@ -565,7 +565,7 @@ describe("watchLoader", () => {
     expect(watch.failures()).toEqual([]);
   });
 
-  it("gives every queued file the loader's timeout and keeps a file's own", () => {
+  it("leaves each queued file's timeout unset for the loader's and keeps a file's own", () => {
     const loader = fakeLoader();
     const before = loader.add("json", "early", "early.json");
     const scene = { events: new EventEmitter(), load: loader } as unknown as Scene;
@@ -573,7 +573,9 @@ describe("watchLoader", () => {
     const after = loader.add("image", "late", "late.png");
     const own = loader.add("image", "own", "own.png", undefined, 5000);
     expect([before, after, own].map((file) => file.xhrSettings.timeout)).toEqual([
-      30_000, 30_000, 5000,
+      undefined,
+      undefined,
+      5000,
     ]);
   });
 
@@ -771,14 +773,17 @@ describe("watchLoader", () => {
     expect(clock.pending()).toEqual([]);
   });
 
-  it("gives every file of a multi-file load the loader's timeout", () => {
+  it("leaves the timeout of every file of a multi-file load unset for the loader's", () => {
     const loader = fakeLoader();
     loader.bitmapFont("early", "early.png", "early.xml");
     const scene = { events: new EventEmitter(), load: loader } as unknown as Scene;
     watchLoader({ console, progress: createProgressState(), timer: fakeTimer().timer }, scene);
     loader.aseprite("late", "late.png", "late.json");
     expect([...loader.list].map((file) => file.xhrSettings.timeout)).toEqual([
-      30_000, 30_000, 30_000, 30_000,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
     ]);
   });
 

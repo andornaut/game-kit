@@ -29,9 +29,16 @@ function char(code: number | undefined): string {
   return String.fromCodePoint(code ?? 0);
 }
 
-// The font an XML BMFont (.fnt) file describes.
+// The font an XML BMFont (.fnt) file describes. Throws RangeError for text with no common
+// lineHeight or no char, such as a text-format .fnt or another file's body.
 export function parseBitmapFont(fnt: string): BitmapFont {
   const common = attributes(/<common\b[^>]*>/.exec(fnt)?.[0] ?? "");
+  const lineHeight = common.get("lineHeight");
+  if (lineHeight === undefined || !/<char\b/.test(fnt)) {
+    throw new RangeError(
+      `Not an XML BMFont: ${lineHeight === undefined ? "no <common lineHeight>" : "no <char>"}`,
+    );
+  }
   const glyphs = new Map(
     [...fnt.matchAll(/<char\b[^>]*>/g)].map(([tag]) => {
       const field = attributes(tag);
@@ -56,7 +63,7 @@ export function parseBitmapFont(fnt: string): BitmapFont {
     ...(baseline === undefined ? {} : { baseline }),
     glyphs,
     kernings,
-    lineHeight: common.get("lineHeight") ?? 0,
+    lineHeight,
   };
 }
 

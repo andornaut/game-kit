@@ -173,6 +173,7 @@ function fixture({
   onUpdateProgress,
   session = new FakeSession(),
   soundFormat,
+  storageManager,
   updateProgress,
   useDefaults = false,
 }: {
@@ -180,6 +181,7 @@ function fixture({
   onUpdateProgress?: (value: UpdateProgress) => void;
   session?: FakeSession;
   soundFormat?: string;
+  storageManager?: Pick<StorageManager, "estimate">;
   updateProgress?: UpdateProgress[];
   useDefaults?: boolean;
 } = {}) {
@@ -203,7 +205,7 @@ function fixture({
     fetch,
     location: { href: `${ORIGIN}/play/`, reload },
     online: () => online,
-    storage: { manager: undefined, session },
+    storage: { manager: storageManager, session },
     timers: {
       clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
       now: () => now,
@@ -755,35 +757,76 @@ describe("grouped updates", () => {
     f.launch.dispose();
   });
 
-  it.each(["registration", "quota"])(
-    "keeps a grouped first install fenced after %s failure",
-    async (refusal) => {
+  it("keeps a grouped first install fenced after a registration failure", async () => {
+    const f = fixture({
+      groupStore: {
+        complete: vi.fn(),
+        put: vi.fn(),
+        read: async () => ({ kind: "unknown" }),
+        reuse: vi.fn(),
+        seal: vi.fn(),
+      },
+    });
+    f.deploy(cold);
+    f.container.register.mockRejectedValue(new Error("denied"));
+    void f.launch.run();
+    await vi.waitFor(() => expect(f.failures).toHaveLength(1));
+    expect(f.failures[0]?.reason).toBe("verification");
+    expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
+    expect(f.networkPlay).toEqual([]);
+    expect(f.installBuild).not.toHaveBeenCalled();
+    expect(f.store.calls).toEqual([]);
+    f.launch.dispose();
+  });
+
+  it.each(["estimate", "write"] as const)(
+    "reports a grouped first install's full storage, found by the %s, as quota with Retry",
+    async (found) => {
+      let full = true;
+      const put = vi.fn(async () => {
+        if (full && found === "write") {
+          throw new DOMException("Quota exceeded", "QuotaExceededError");
+        }
+      });
+      let sealed = false;
       const f = fixture({
         groupStore: {
-          complete: () => Promise.reject(Object.assign(new Error("full"), { reason: "quota" })),
-          put: vi.fn(),
-          read: async () => ({ kind: "unknown" }),
-          reuse: vi.fn(),
-          seal: vi.fn(),
+          complete: async () => sealed,
+          put,
+          read: async () => ({ files: coldFiles(), kind: "ready" }),
+          reuse: async (_pointer, group) => group.sha256 === unchanged.sha256,
+          seal: async () => {
+            sealed = true;
+          },
+        },
+        storageManager: {
+          estimate: async () => ({
+            quota: 1000,
+            usage: full && found === "estimate" ? 1001 - changed.byteSize : 0,
+          }),
         },
       });
       f.deploy(cold);
-      if (refusal === "registration") {
-        f.container.register.mockRejectedValue(new Error("denied"));
-      } else {
-        f.container.claim();
-      }
-      void f.launch.run();
+      f.routes.set(changedPath, () => new Response(changedBody));
+      f.container.claim();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const running = f.launch.run();
       await vi.waitFor(() => expect(f.failures).toHaveLength(1));
-      expect(f.failures[0]?.reason).toBe("verification");
+      expect(f.failures[0]?.reason).toBe("quota");
       expect(f.fetch.mock.calls.map(([url]) => url)).toEqual(
-        refusal === "registration"
-          ? [BUILD_POINTER_URL]
-          : [BUILD_POINTER_URL, cold.pointer.manifest],
+        found === "estimate"
+          ? [BUILD_POINTER_URL, cold.pointer.manifest]
+          : [BUILD_POINTER_URL, cold.pointer.manifest, changedPath],
       );
       expect(f.networkPlay).toEqual([]);
       expect(f.installBuild).not.toHaveBeenCalled();
       expect(f.store.calls).toEqual([]);
+      full = false;
+      f.failures[0]!.retry();
+      await expect(running).resolves.toBe("reloading");
+      expect(f.store.calls).toEqual([`setActive ${cold.pointer.version}`]);
+      expect(f.networkPlay).toEqual([]);
+      warn.mockRestore();
       f.launch.dispose();
     },
   );
@@ -1389,6 +1432,23 @@ describe("first install", () => {
     expect(f.failures.map((failure) => failure.reason)).toEqual(["network"]);
     expect(f.networkPlay).toEqual([]);
     expect(f.installBuild).not.toHaveBeenCalled();
+  });
+
+  it("fails with network when the router cannot register and the pointer cannot be fetched", async () => {
+    const f = fixture();
+    f.container.register.mockRejectedValue(new Error("denied"));
+    void f.launch.run();
+    await settle();
+    expect(f.failures.map((failure) => failure.reason)).toEqual(["network"]);
+    expect(f.networkPlay).toEqual([]);
+    f.deploy(V1);
+    f.container.register.mockImplementation(async () => {
+      f.container.claim();
+      return {};
+    });
+    f.failures[0]!.retry();
+    await settle();
+    expect(f.store.state.active).toBe(V1.pointer.version);
   });
 
   it("plays from the network with an unsupported notice when the router cannot register", async () => {

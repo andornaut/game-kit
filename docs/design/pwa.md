@@ -20,8 +20,8 @@ controlling worker supports repair. Play continues if the new sounds are unavail
 
 One persistent-storage rule protects saves and the downloaded build from eviction: the game asks
 once at boot, installed or in a browser tab, unless the storage is persisted already. Firefox
-asks the player at that moment; Chromium and Safari decide without asking. The per-file
-installer only checks the storage estimate, and grouped installs make no storage check.
+asks the player at that moment; Chromium and Safari decide without asking. Installers only
+check the storage estimate before they download.
 
 See the [install and update design](install-and-update.md#design).
 

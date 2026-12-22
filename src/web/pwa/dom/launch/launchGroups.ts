@@ -35,6 +35,8 @@ export interface LaunchGroupsContext {
   readPointer(): Promise<BuildPointer>;
   readonly signal: AbortSignal;
   readonly soundFormat: string | undefined;
+  // navigator.storage, asked for an estimate before a download. Undefined skips the check.
+  readonly storage?: Pick<StorageManager, "estimate"> | undefined;
   readonly store: Pick<BuildStore, "readState" | "setActive">;
 }
 
@@ -74,8 +76,35 @@ async function requireGroupRouter(context: Pick<LaunchGroupsContext, "groupRoute
   }
 }
 
+// Fails as "quota" before a download when the estimate leaves less room than the decoded groups
+// need. A browser without an estimate, or one whose estimate fails, proceeds to the writes.
+async function requireRoom(storage: LaunchGroupsContext["storage"], bytes: number): Promise<void> {
+  if (storage === undefined || bytes === 0) {
+    return;
+  }
+  const { quota, usage } = (await storage.estimate().catch(() => undefined)) ?? {};
+  if (quota !== undefined && usage !== undefined && quota - usage < bytes) {
+    throw new LaunchError(
+      "quota",
+      `The build needs ${bytes} bytes of storage and ${quota - usage} are available`,
+    );
+  }
+}
+
+// Rethrows a write the browser refused for lack of room as a "quota" failure.
+async function storing(write: Promise<void>): Promise<void> {
+  try {
+    await write;
+  } catch (error) {
+    if (error instanceof Error && error.name === "QuotaExceededError") {
+      throw new LaunchError("quota", "Storage is full", { cause: error });
+    }
+    throw error;
+  }
+}
+
 // Stores and seals every group the pointer names, downloading only the missing ones. "changed":
-// the deployed pointer no longer names these groups.
+// the deployed pointer no longer names these groups. A full store fails as "quota".
 export async function prepareGroups(
   context: LaunchGroupsContext,
   { foreground, onBytes, onVerify, revalidatePointer, seal }: PrepareGroupsOptions,
@@ -101,6 +130,11 @@ export async function prepareGroups(
     // Progress counts transport bytes, which a compressed group sends fewer of.
     const total = missing.reduce((bytes, group) => bytes + buildGroupTransferBytes(group), 0);
     let received = 0;
+    await requireRoom(
+      context.storage,
+      missing.reduce((bytes, group) => bytes + group.byteSize, 0),
+    );
+    signal.throwIfAborted();
     if (total > 0 || foreground) {
       onBytes(0, total);
     }
@@ -124,7 +158,7 @@ export async function prepareGroups(
           foregroundFetch,
         );
         // eslint-disable-next-line no-await-in-loop
-        await groupStore.put(pointer, group, body, signal);
+        await storing(groupStore.put(pointer, group, body, signal));
       } catch (error) {
         if (fetchFailed && !signal.aborted) {
           // The old part may have disappeared during a current-only deployment.
@@ -147,11 +181,7 @@ export async function prepareGroups(
     return "changed";
   }
   if (!alreadySealed) {
-    if (seal === undefined) {
-      await groupStore.seal(pointer, signal);
-    } else {
-      await seal(pointer, signal);
-    }
+    await storing(seal === undefined ? groupStore.seal(pointer, signal) : seal(pointer, signal));
   }
   return "complete";
 }

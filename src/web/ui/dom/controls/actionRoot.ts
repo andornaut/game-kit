@@ -258,10 +258,16 @@ function describe(control: HTMLElement): string {
   return control.outerHTML.slice(0, 120);
 }
 
-function add(entry: Entry, release: () => void = () => undefined): Entry {
-  if (entry.record?.active === false) {
+// Refuses a disposed root, which a factory checks before it builds a view that nothing would
+// dispose.
+function checkActive(record: Entry["record"]): void {
+  if (record?.active === false) {
     throw new Error("The action root has been disposed");
   }
+}
+
+function add(entry: Entry, release: () => void = () => undefined): Entry {
+  checkActive(entry.record);
   if (entries.has(entry.element)) {
     throw new Error("A control must have one action binding");
   }
@@ -688,6 +694,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     },
     create: (shared: Pick<ButtonOptions, "getAction" | "pressFeedback" | "rule">) => View,
   ): View => {
+    checkActive(record);
     // Filled once the view exists: construction reads neither.
     const mounted: { element?: HTMLElement; entry?: Entry } = {};
     const created = create({
@@ -866,6 +873,7 @@ export function createActionRoot(context: ActionRootContext, root: HTMLElement):
     },
     pager: (options) => {
       const { active, pressFeedback, ...rest } = options;
+      checkActive(record);
       // Filled once the pager exists: construction reads neither.
       const mounted: { group?: HTMLElement; steps: readonly Entry[] } = { steps: [] };
       const pager = createPager(document, {

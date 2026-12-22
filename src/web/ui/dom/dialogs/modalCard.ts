@@ -20,7 +20,8 @@ export interface ModalCardContext {
   readonly parts?: () => ModalFrameParts;
   // The events that refit the card, such as { target: window, type: "resize" }.
   readonly refit?: readonly { readonly target: EventTarget; readonly type: string }[];
-  // Called with the RangeError of a fit that does not fit; the card keeps its last layout.
+  // Called with the RangeError of a fit that does not fit; the card keeps its last layout. Without
+  // it the error goes to console.error, once until a fit succeeds or the message changes.
   readonly onMiss?: (error: RangeError) => void;
 }
 
@@ -44,6 +45,8 @@ export function mountModalCard(context: ModalCardContext, frame: ModalFrameView)
   let last:
     { readonly context: DomModalFrameContext; readonly layout: ModalCardLayout } | undefined;
   let disposed = false;
+  // The message of the miss last logged, so refits of one miss log it once.
+  let logged: string | undefined;
   const lay = (frameContext: DomModalFrameContext) => frame.layout(frameContext, context.parts?.());
   const fit = (): ModalCardLayout | undefined => {
     if (disposed) {
@@ -62,6 +65,7 @@ export function mountModalCard(context: ModalCardContext, frame: ModalFrameView)
     };
     try {
       last = { context: frameContext, layout: lay(frameContext) };
+      logged = undefined;
     } catch (error) {
       if (!(error instanceof RangeError)) {
         throw error;
@@ -74,7 +78,14 @@ export function mountModalCard(context: ModalCardContext, frame: ModalFrameView)
           // The parts changed too; the frame keeps whatever it last placed.
         }
       }
-      context.onMiss?.(error);
+      if (context.onMiss === undefined) {
+        if (error.message !== logged) {
+          logged = error.message;
+          console.error("Modal card: layout miss", error);
+        }
+      } else {
+        context.onMiss(error);
+      }
     }
     return last?.layout;
   };

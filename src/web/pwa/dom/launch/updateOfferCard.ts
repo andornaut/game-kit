@@ -194,6 +194,23 @@ export function followUpdateOffer(
     offer.dismiss();
     return true;
   };
+  // Declared before the card is built, as the card may dispose the follower while it is built.
+  const shut = () => {
+    if (!open) {
+      return;
+    }
+    open = false;
+    card.close();
+    const cancelling = reveal;
+    reveal = undefined;
+    cancelling?.cancel();
+    const undimming = undim;
+    undim = undefined;
+    undimming?.();
+    const releasing = release;
+    release = undefined;
+    releasing?.();
+  };
   const follower: UpdateOfferFollower = {
     accept() {
       if (acts()) {
@@ -219,22 +236,6 @@ export function followUpdateOffer(
     isOpen: () => open,
   };
   const card = context.card(follower);
-  const shut = () => {
-    if (!open) {
-      return;
-    }
-    open = false;
-    card.close();
-    const cancelling = reveal;
-    reveal = undefined;
-    cancelling?.cancel();
-    const undimming = undim;
-    undim = undefined;
-    undimming?.();
-    const releasing = release;
-    release = undefined;
-    releasing?.();
-  };
   // Shows the current snapshot. Update now closes the card while the build switches; a failure
   // kept for a retry opens it. Required loading holds the offer.
   const show = () => {

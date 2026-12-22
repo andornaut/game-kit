@@ -656,6 +656,57 @@ describe("createModalLayer", () => {
     expect([key("Escape").defaultPrevented, layer.back()]).toEqual([false, true]);
   });
 
+  it("leaves modified and already handled keys to the browser and the page without a router", () => {
+    const close = vi.fn();
+    const click = vi.fn();
+    const onWindow = vi.fn();
+    const handle = (event: Event) => event.preventDefault();
+    parts.first.addEventListener("click", click);
+    window.addEventListener("keydown", onWindow);
+    for (const isolation of ["layer", "dialog"] as const) {
+      const shut = layer.open({ close, focus: parts.first, isolation }, parts.dialog);
+      const neutral = new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: true,
+        key: "p",
+      });
+      document.body.dispatchEvent(neutral);
+      const release = new KeyboardEvent("keyup", {
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: true,
+        key: " ",
+      });
+      parts.first.dispatchEvent(release);
+      const modified = [
+        key("p", { ctrlKey: true }),
+        key("Escape", { metaKey: true }),
+        key("ArrowRight", { altKey: true }),
+        key("Enter", { ctrlKey: true }),
+        neutral,
+        release,
+      ];
+      expect(modified.map((event) => event.defaultPrevented)).toEqual(modified.map(() => false));
+      parts.first.addEventListener("keydown", handle);
+      key("ArrowRight");
+      key("Enter");
+      parts.first.removeEventListener("keydown", handle);
+      expect(document.activeElement).toBe(parts.first);
+      shut();
+    }
+    window.removeEventListener("keydown", onWindow);
+    expect([close.mock.calls.length, click.mock.calls.length, onWindow.mock.calls.length]).toEqual([
+      0, 0, 14,
+    ]);
+  });
+
+  it("removes aria-modal from the cards still open when it is disposed", () => {
+    layer.open({}, parts.dialog);
+    layer.dispose();
+    expect(parts.dialog.hasAttribute("aria-modal")).toBe(false);
+  });
+
   it("reports back with no card open as not taken", () => {
     expect(layer.back()).toBe(false);
   });

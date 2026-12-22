@@ -608,11 +608,16 @@ export function mountLoadingFailure(
           render();
         }
       };
-      try {
-        // Failed retry callbacks retain the same friendly error; never render the raw rejection.
-        void Promise.resolve(onRetry()).then(finish, finish);
-      } catch {
+      // A failed retry callback keeps the same friendly text; its error goes to the console,
+      // never to the page.
+      const fail = (error: unknown) => {
+        console.error("Loading failure: Retry failed", error);
         finish();
+      };
+      try {
+        void Promise.resolve(onRetry()).then(finish, fail);
+      } catch (error) {
+        fail(error);
       }
     };
     const available = () => !disposed && state.kind === "failed" && !busy;

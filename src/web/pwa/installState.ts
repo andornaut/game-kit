@@ -26,7 +26,7 @@ export interface InstallFacts {
   // The browser reported installing the app during this visit (appinstalled, or an accepted
   // prompt).
   readonly appInstalled: boolean;
-  // A display-mode media query for fullscreen or standalone matches.
+  // A display-mode media query for fullscreen, standalone or minimal-ui matches.
   readonly displayModeInstalled: boolean;
   // A beforeinstallprompt event is held.
   readonly hasPrompt: boolean;

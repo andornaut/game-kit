@@ -147,7 +147,81 @@ describe("requiredFontFace", () => {
     await expect(second).rejects.toBe(again);
   });
 
-  it("sets no timeout on a load", async () => {
+  // A timer whose handlers run only when the test fires them.
+  const manualTimer = () => {
+    const handlers = new Map<number, () => void>();
+    let next = 0;
+    const timer = {
+      clearTimeout: vi.fn((id?: number) => {
+        handlers.delete(id!);
+      }),
+      setTimeout: vi.fn((handler: () => void) => {
+        next += 1;
+        handlers.set(next, handler);
+        return next;
+      }),
+    } as unknown as Pick<Window, "clearTimeout" | "setTimeout">;
+    return { handlers, timer };
+  };
+
+  it("fails a face whose load outlasts the timeout and replaces it on retry", async () => {
+    const { document, set } = page();
+    const { handlers, timer } = manualTimer();
+    const body = requiredFontFace({ document, loading: "eager", timeout: 8000, timer }, BODY)!;
+    const listener = vi.fn();
+    body.onStatus(listener);
+    expect(timer.setTimeout).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 8000);
+    expect(body.status()).toBe("loading");
+    handlers.get(1)!();
+    expect(body.status()).toBe("failed");
+    expect(listener).toHaveBeenCalledOnce();
+    await flush();
+    events.length = 0;
+    const retry = body.retry();
+    expect(events).toEqual(["delete 1", "create 2", "add 2", "load 2"]);
+    expect([...set]).toEqual([faces[1]]);
+    expect(body.status()).toBe("loading");
+    handlers.get(2)!();
+    await expect(retry).rejects.toThrow("Required Chibi Sans font timed out");
+    expect(body.status()).toBe("failed");
+    const last = body.retry();
+    faces[2]!.finish();
+    await last;
+    expect(body.status()).toBe("ready");
+    expect(handlers.size).toBe(0);
+  });
+
+  it("clears the timeout when the load settles and counts a late load as ready", async () => {
+    const { document } = page();
+    const { handlers, timer } = manualTimer();
+    const body = requiredFontFace({ document, loading: "lazy", timeout: 8000, timer }, BODY)!;
+    expect(timer.setTimeout).not.toHaveBeenCalled();
+    const first = body.retry();
+    faces[0]!.fail(new Error("font IO failed"));
+    await expect(first).rejects.toThrow("font IO failed");
+    expect(handlers.size).toBe(0);
+    void body.retry().catch(() => undefined);
+    handlers.get(2)!();
+    expect(body.status()).toBe("failed");
+    faces[1]!.finish();
+    await flush();
+    expect(body.status()).toBe("ready");
+    events.length = 0;
+    await body.retry();
+    expect(events).toEqual([]);
+  });
+
+  it("refuses a timeout without a timer and a timer without a timeout", () => {
+    const { document } = page();
+    const { timer } = manualTimer();
+    expect(() => requiredFontFace({ document, loading: "lazy", timeout: 8000 }, BODY)).toThrow(
+      new RangeError("requiredFontFace takes timeout and timer together"),
+    );
+    expect(() => requiredFontFace({ document, loading: "lazy", timer }, BODY)).toThrow(RangeError);
+    expect(events).toEqual([]);
+  });
+
+  it("sets no timeout on a load without one", async () => {
     vi.useFakeTimers();
     try {
       const { document } = page();
@@ -325,7 +399,7 @@ describe("requiredStylesheetFont", () => {
       required.observe(resource);
       return resource;
     };
-    return { active, fonts, font, pending, required, sheet, timeouts, timer };
+    return { active, document, fonts, font, pending, required, sheet, timeouts, timer };
   }
 
   it("revalidates every weight of the sheet after reinserting an errored rule", async () => {
@@ -394,6 +468,23 @@ describe("requiredStylesheetFont", () => {
     f.pending[0]!.resolve();
     await flush();
     expect(f.fonts.check).toHaveBeenCalledWith('400 16px "Ada UI"');
+    expect(regular.status()).toBe("ready");
+  });
+
+  it("skips a stylesheet whose rules cannot be read", async () => {
+    const f = fixture();
+    const unreadable = {
+      get cssRules(): never {
+        throw new DOMException("Cannot access rules", "SecurityError");
+      },
+    };
+    (f.document.styleSheets as unknown as unknown[]).unshift(unreadable);
+    (f.document.styleSheets as unknown as unknown[]).push(unreadable);
+    const regular = f.font("400");
+    const started = regular.start();
+    await flush();
+    f.pending[0]!.resolve();
+    await started;
     expect(regular.status()).toBe("ready");
   });
 

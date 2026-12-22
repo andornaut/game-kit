@@ -15,7 +15,8 @@ let nextTexture = 0;
 
 // Keep modal visuals hidden or excluded from the next rendered snapshot until ready settles.
 // The game owns cameras and palette policy. An already-dimmed source can use an identity remap.
-// ready is true for a captured image, false for the fallback or a disposed handle. Each handle
+// ready is true for a captured image, false for the fallback or a disposed handle. A capture
+// that rejects is logged with console.warn before the fallback is drawn. Each handle
 // owns a unique texture and its display object; destroy also guards asynchronous late capture.
 export function mountModalBackdrop(
   context: ModalBackdropContext,
@@ -52,8 +53,9 @@ export function mountModalBackdrop(
       object = image.setOrigin(0).setScrollFactor(0).setDepth(depth);
       return captured;
     },
-    () => {
+    (error: unknown) => {
       if (!disposed) {
+        console.warn("Modal backdrop capture failed; using the fallback colour.", error);
         object = scene.add
           .rectangle(area.x, area.y, area.width, area.height, fallbackColour)
           .setOrigin(0)

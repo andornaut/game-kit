@@ -8,7 +8,8 @@ Configure production startup, offline build output, update transport and origin 
 
 At production startup, call `prepareBrowserLaunch({ parent, onUnsupported }, policy)`
 from `runtime/web/pwa/dom/launch` before creating the installer or game. It
-requires Service Worker, Cache Storage and `DecompressionStream`. With a
+requires Service Worker, Cache Storage, `DecompressionStream` and WebGL (a
+`"webgl"` context from a throwaway canvas, probed last). With a
 `supported` result, pass its context to `createLaunch`. With an `unsupported`
 result, the shared error is already visible and game startup stops. The callback
 stops the caller's existing loading progress before the error is shown. The
@@ -21,8 +22,8 @@ At boot, call `requestPersistentStorage(manager)` from
 `navigator.storage`, or `undefined` where the browser has none, and do not wait
 for it. It asks `persist()` unless `persisted()` reports the storage kept
 already, and resolves `persisted`, `bestEffort` (refused or failed) or
-`unsupported` (no `persist()`). It never rejects. No installer asks. The
-per-file installer checks `estimate()`; grouped installs make no storage check.
+`unsupported` (no `persist()`). It never rejects. No installer asks. Each
+installer checks `estimate()` before it downloads.
 
 ## Landing page
 

@@ -39,6 +39,12 @@ describe("PHASER_EVENTS", () => {
 });
 
 describe("loaderStub", () => {
+  it("leaves a file's timeout unset unless one is given, as Phaser does", () => {
+    const loader = loaderStub();
+    expect(loader.add("image", "sky", "sky.png").xhrSettings).toEqual({ timeout: undefined });
+    expect(loader.file("image", "sea", "sea.png", undefined, 0).xhrSettings.timeout).toBe(0);
+  });
+
   it("starts idle with LOADER_CONFIG's retries and timeout and completes an empty run at once", () => {
     const loader = loaderStub();
     const events = record(loader);

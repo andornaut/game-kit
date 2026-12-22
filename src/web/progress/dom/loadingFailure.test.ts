@@ -1055,13 +1055,16 @@ describe("mountLoadingFailure", () => {
     attempts.dispose();
   });
 
-  it("restores explicit Retry after its callback throws or rejects without exposing error details", async () => {
+  it("restores explicit Retry after its callback throws or rejects, logging the error without showing it", async () => {
+    const thrown = new Error("Private loader details");
+    const rejected = new Error("More private loader details");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const onRetry = vi
       .fn<() => void | Promise<void>>()
       .mockImplementationOnce(() => {
-        throw new Error("Private loader details");
+        throw thrown;
       })
-      .mockRejectedValueOnce(new Error("More private loader details"));
+      .mockRejectedValueOnce(rejected);
     const view = mountLoadingFailure({ onRetry }, document.createElement("div"));
     view.update({ attempt: 1, error: undefined, kind: "failed" });
     const button = view.element.querySelector("button")!;
@@ -1075,6 +1078,11 @@ describe("mountLoadingFailure", () => {
     expect(view.element.textContent).toBe(
       "Loading failedSome game files could not load. Try again.Retry",
     );
+    expect(logged.mock.calls).toEqual([
+      ["Loading failure: Retry failed", thrown],
+      ["Loading failure: Retry failed", rejected],
+    ]);
+    logged.mockRestore();
     view.dispose();
   });
 

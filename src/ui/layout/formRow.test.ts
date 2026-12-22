@@ -201,7 +201,9 @@ describe("formRowsGeometry", () => {
     const value = { bearing: 1, gap: 4, state: "end" } as const;
     expect(() => formRowsGeometry(ROWS, { ...LIST, value })).toThrow(RangeError);
     expect(() => formRowsGeometry({ ...ROWS, width: 60 }, LIST)).toThrow(RangeError);
-    expect(() => formRowsGeometry({ ...ROWS, rows: [{ height: 47.5 }] }, LIST)).toThrow(RangeError);
+    expect(() => formRowsGeometry({ ...ROWS, rows: [{}, { height: 47.5 }] }, LIST)).toThrow(
+      new RangeError("rows[1]: row height must be a whole number of units, at least 0, not 47.5"),
+    );
     expect(() =>
       formRowsGeometry(ROWS, { ...LIST, padding: { bottom: 30, left: 0, right: 0, top: 30 } }),
     ).toThrow(RangeError);

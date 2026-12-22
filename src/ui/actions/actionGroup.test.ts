@@ -127,12 +127,19 @@ describe("arrangeActions", () => {
     ]);
     expect(result.actions[0]).toEqual({ hidden: true, key: "hidden", role: "secondary" });
     expect(placed(result, "close").face.x).toBe(30);
-    expect(() => arrangeActions({ width: 100 }, [{ key: "close", role: "secondary" }])).toThrow(
-      RangeError,
-    );
+    expect(() =>
+      arrangeActions({ width: 100 }, [
+        action("open", "secondary", 40),
+        { key: "close", role: "secondary" },
+      ]),
+    ).toThrow(new RangeError("A shown action needs a size, at items[1] (key close)"));
     expect(() =>
       arrangeActions({ width: 100 }, [action("hidden", "secondary", 0.5, 48, { hidden: true })]),
-    ).toThrow(RangeError);
+    ).toThrow(
+      new RangeError(
+        "items[0] (key hidden) size.width must be a whole number of units, at least 0, not 0.5",
+      ),
+    );
   });
 
   it("takes a hidden action measured empty as one without a size, and refuses a shown one", () => {

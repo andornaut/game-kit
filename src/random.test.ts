@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   cellHash,
@@ -61,6 +61,46 @@ describe("weightedPick", () => {
     { draw: 0.8, picked: "c" },
   ])("picks $picked at a draw of $draw, each item as likely as its weight", ({ draw, picked }) => {
     expect(weightedPick(() => draw, ["a", "b", "c"], [1, 3, 1])).toBe(picked);
+  });
+
+  it("never picks an item of weight 0", () => {
+    expect(weightedPick(() => 0, ["a", "b"], [0, 2])).toBe("b");
+    expect(weightedPick(() => 0.999, ["a", "b"], [2, 0])).toBe("a");
+  });
+
+  it.each([
+    ["fewer weights than items", ["a", "b"], [1], "weightedPick has 1 weights for 2 items"],
+    ["more weights than items", ["a"], [1, 1], "weightedPick has 2 weights for 1 items"],
+    [
+      "a negative weight",
+      ["a", "b"],
+      [2, -1],
+      "weightedPick weights[1] is -1, not finite and >= 0",
+    ],
+    ["a NaN weight", ["a", "b"], [NaN, 1], "weightedPick weights[0] is NaN, not finite and >= 0"],
+    [
+      "an infinite weight",
+      ["a", "b"],
+      [1, Infinity],
+      "weightedPick weights[1] is Infinity, not finite and >= 0",
+    ],
+    [
+      "all-zero weights",
+      ["a", "b"],
+      [0, 0],
+      "weightedPick weights total 0, not a positive finite number",
+    ],
+    ["no items", [], [], "weightedPick weights total 0, not a positive finite number"],
+    [
+      "a total that overflows",
+      ["a", "b"],
+      [Number.MAX_VALUE, Number.MAX_VALUE],
+      "weightedPick weights total Infinity, not a positive finite number",
+    ],
+  ])("throws RangeError before drawing for %s", (_case, items, weights, message) => {
+    const random = vi.fn(() => 0);
+    expect(() => weightedPick(random, items, weights)).toThrow(new RangeError(message));
+    expect(random).not.toHaveBeenCalled();
   });
 });
 

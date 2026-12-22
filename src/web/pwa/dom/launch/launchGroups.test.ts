@@ -219,6 +219,67 @@ describe("prepareGroups", () => {
     expect(background.calls).toEqual([]);
   });
 
+  it.each([
+    ["fails as quota before any download when the estimate has no room for", 109, "quota"],
+    ["downloads when the estimate has room for", 110, "complete"],
+    ["downloads when the estimate cannot be read for", undefined, "complete"],
+  ] as const)("%s the missing groups' decoded bytes", async (_title, room, outcome) => {
+    const f = fakeGroups();
+    const estimate = vi.fn(async () => {
+      if (room === undefined) {
+        throw new Error("No estimate");
+      }
+      return { quota: 1000, usage: 1000 - room };
+    });
+    const preparing = prepareGroups(
+      { ...f.context, storage: { estimate } },
+      { foreground: true, onBytes: () => undefined },
+      POINTER,
+    );
+    if (outcome === "quota") {
+      await expect(preparing).rejects.toMatchObject({
+        message: "The build needs 110 bytes of storage and 109 are available",
+        reason: "quota",
+      });
+      expect(f.calls).toEqual([]);
+    } else {
+      await expect(preparing).resolves.toBe("complete");
+      expect(f.calls).toContain("seal");
+    }
+    expect(estimate).toHaveBeenCalledOnce();
+  });
+
+  it("does not ask for an estimate when every group is stored", async () => {
+    const f = fakeGroups();
+    vi.mocked(f.groupStore.reuse).mockResolvedValue(true);
+    const estimate = vi.fn(async () => ({ quota: 0, usage: 0 }));
+    await expect(
+      prepareGroups(
+        { ...f.context, storage: { estimate } },
+        { foreground: false, onBytes: () => undefined },
+        POINTER,
+      ),
+    ).resolves.toBe("complete");
+    expect(estimate).not.toHaveBeenCalled();
+  });
+
+  it.each(["put", "seal"] as const)(
+    "reports a %s the browser refuses for lack of room as quota, with its cause",
+    async (write) => {
+      const f = fakeGroups();
+      const full = new DOMException("Quota exceeded", "QuotaExceededError");
+      vi.mocked(f.groupStore[write]).mockRejectedValue(full);
+      await expect(
+        prepareGroups(f.context, { foreground: true, onBytes: () => undefined }, POINTER),
+      ).rejects.toMatchObject({ cause: full, message: "Storage is full", reason: "quota" });
+      const other = new Error("Cache write failed");
+      vi.mocked(f.groupStore[write]).mockRejectedValue(other);
+      await expect(
+        prepareGroups(f.context, { foreground: true, onBytes: () => undefined }, POINTER),
+      ).rejects.toBe(other);
+    },
+  );
+
   it("refuses a page without grouped storage", async () => {
     const f = fakeGroups();
     await expect(

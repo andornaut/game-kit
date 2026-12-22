@@ -926,6 +926,25 @@ describe("navigation", () => {
     expect(server.fetched).toEqual([]);
   });
 
+  it("serves the cached build and keeps the pin in memory when the pin write fails", async () => {
+    const server = new FakeServer(V2);
+    const worker = startWorker(server);
+    await worker.saveBuild(manifestOf("v1", V1), V1);
+    await worker.saveBuild(manifestOf("v2", V2), V2);
+    await worker.setRecord(ACTIVE, "v1");
+    const full = new DOMException("Quota exceeded", "QuotaExceededError");
+    const write = vi.spyOn(await worker.storage.open(RECORDS), "put").mockRejectedValueOnce(full);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await (await worker.navigate("/play/", "doc"))!.text()).toBe("page v1");
+    expect(write).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith("Could not store the pin to v1.", full);
+    expect(await worker.readRecord(pinKey("doc"))).toBeUndefined();
+    await worker.setRecord(ACTIVE, "v2");
+    expect(await (await worker.get("/app.js", "doc"))!.text()).toBe("app v1");
+    expect(server.fetched).toEqual([]);
+  });
+
   it("promotes a complete staged build to active before serving the launch", async () => {
     const server = new FakeServer(V2);
     const worker = startWorker(server);

@@ -217,8 +217,12 @@ export function runServiceWorker(policy: BuildPolicy): void {
 
   // When this worker wrote each pin, so a prune spares a client that is not listed yet.
   const pinnedAt = new Map<string, number>();
+  // A failed write, such as on full storage, leaves the pin in this worker's memory, so the
+  // client is still served its cached build until the worker restarts.
   const writePin = async (records: Cache, clientId: string, version: string) => {
-    await records.put(pinRecordPath(clientId), versionRecord(version));
+    await records
+      .put(pinRecordPath(clientId), versionRecord(version))
+      .catch((error: unknown) => console.warn(`Could not store the pin to ${version}.`, error));
     pins.set(clientId, version);
     pinnedAt.set(clientId, Date.now());
   };

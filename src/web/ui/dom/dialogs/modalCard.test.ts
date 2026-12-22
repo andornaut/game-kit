@@ -115,4 +115,25 @@ describe("mountModalCard", () => {
     expect(misses).toHaveLength(1);
     expect(frame.card.style.getPropertyValue("--ui-modal-card-width")).toBe("400");
   });
+
+  it("logs a miss the game does not take once until a fit succeeds, and keeps the last layout", () => {
+    const frame = card();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let content: Rect = { height: 540, width: 960, x: 0, y: 0 };
+    const mounted = mountModalCard(
+      { content: () => content, families: FAMILIES, family: "small" },
+      frame,
+    );
+    const fitted = mounted.fit();
+    content = { height: 540, width: 20, x: 0, y: 0 };
+    expect([mounted.fit(), mounted.fit()]).toEqual([fitted, fitted]);
+    expect(log.mock.calls).toEqual([["Modal card: layout miss", expect.any(RangeError)]]);
+    content = { height: 540, width: 960, x: 0, y: 0 };
+    mounted.fit();
+    content = { height: 540, width: 20, x: 0, y: 0 };
+    mounted.fit();
+    expect(log).toHaveBeenCalledTimes(2);
+    mounted.dispose();
+    log.mockRestore();
+  });
 });

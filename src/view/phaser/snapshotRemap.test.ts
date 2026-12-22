@@ -229,8 +229,11 @@ describe("snapshotRemapped on Canvas", () => {
       },
       AREA,
     );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     complete();
     await expect(handle.ready).resolves.toBe(false);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
     expect(fallback).toBe(true);
     expect([...textures.keys()]).toEqual(["dim"]);
     handle.destroy();

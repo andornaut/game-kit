@@ -19,15 +19,28 @@ interface FontFaceSource {
   readonly source: string;
 }
 
+type FontTimer = Pick<Window, "clearTimeout" | "setTimeout">;
+
 interface FontFaceContext {
   readonly document: Pick<Document, "fonts">;
   // eager starts an unloaded face loading at once; lazy leaves it for its first use or retry().
   readonly loading: "eager" | "lazy";
+  // Milliseconds a load that an eager start or retry() begins may take before the face counts as
+  // failed, on timer. Give both or neither; without them a load may stay loading indefinitely.
+  readonly timeout?: number;
+  readonly timer?: FontTimer;
+}
+
+interface FontTimeout {
+  readonly timeout: number;
+  readonly timer: FontTimer;
 }
 
 interface Registered {
   readonly resource: RequiredFont;
   readonly start: () => void;
+  // The timeout of the loads started from now on.
+  readonly limit: (timing: FontTimeout) => void;
 }
 
 const registered = new WeakMap<object, Map<string, Registered>>();
@@ -70,15 +83,38 @@ function registerFontFace(fonts: FontFaceSet, face: FontFaceSource): Registered 
   };
   let current: FontFace = create();
   let loading: Promise<void> | undefined;
+  let timing: FontTimeout | undefined;
+  // The face whose load outlasted its timeout. It counts as failed unless it loads after all.
+  let timedOut: FontFace | undefined;
   fonts.add(current);
   const load = () => {
-    loading = current
-      .load()
-      .then(ignore)
-      .finally(() => {
+    const face = current;
+    const limit = timing;
+    let deadline: number | undefined;
+    const loaded = face.load().then(ignore);
+    const attempt =
+      limit === undefined
+        ? loaded
+        : Promise.race([
+            loaded,
+            new Promise<never>((_, reject) => {
+              deadline = limit.timer.setTimeout(() => {
+                reject(new Error(`Required ${face.family} font timed out`));
+                if (face === current && face.status !== "loaded" && face.status !== "error") {
+                  timedOut = face;
+                  notifyAll(listeners);
+                }
+              }, limit.timeout);
+            }),
+          ]);
+    const flight = attempt.finally(() => {
+      limit?.timer.clearTimeout(deadline);
+      if (loading === flight) {
         loading = undefined;
-      });
-    return loading;
+      }
+    });
+    loading = flight;
+    return flight;
   };
   const resource: RequiredFont = {
     onStatus(listener) {
@@ -92,10 +128,10 @@ function registerFontFace(fonts: FontFaceSet, face: FontFaceSource): Registered 
       if (current.status === "loaded") {
         return Promise.resolve();
       }
-      if (loading !== undefined) {
+      if (loading !== undefined && timedOut !== current) {
         return loading;
       }
-      if (current.status === "error") {
+      if (current.status === "error" || timedOut === current) {
         fonts.delete(current);
         current = create();
         fonts.add(current);
@@ -103,9 +139,16 @@ function registerFontFace(fonts: FontFaceSet, face: FontFaceSource): Registered 
       return load();
     },
     status: () =>
-      current.status === "loaded" ? "ready" : current.status === "error" ? "failed" : "loading",
+      current.status === "loaded"
+        ? "ready"
+        : current.status === "error" || timedOut === current
+          ? "failed"
+          : "loading",
   };
   return {
+    limit(next) {
+      timing = next;
+    },
     resource,
     start() {
       if (current.status === "unloaded" && loading === undefined) {
@@ -121,13 +164,22 @@ function registerFontFace(fonts: FontFaceSet, face: FontFaceSource): Registered 
 // face has loaded, failed once it errored and loading otherwise, unloaded included. retry()
 // resolves at once for a loaded face and shares a load in flight. An errored face is deleted
 // from document.fonts and replaced by a new one, added before it loads. A failed load rejects
-// retry() with its error. There is no timeout. Returns undefined, registering nothing, when the
-// document has no fonts set or FontFace is undefined; the caller decides whether that fails.
+// retry() with its error. With timeout and timer, a load that an eager start or retry() begins
+// and that has not settled after timeout ms marks the face failed, rejects that retry() and lets
+// the next retry() replace the face as it does an errored one; a face that loads after all is
+// ready. The timeout of the latest call that gives one applies to the loads started after it,
+// and the page's own first-use load of a lazy face has none. Without them there is no timeout.
+// Throws RangeError for a timeout without a timer or a timer without a timeout. Returns
+// undefined, registering nothing, when the document has no fonts set or FontFace is undefined;
+// the caller decides whether that fails.
 export function requiredFontFace(
   context: FontFaceContext,
   face: FontFaceSource,
 ): RequiredFont | undefined {
-  const { document } = context;
+  const { document, timeout, timer } = context;
+  if ((timeout === undefined) !== (timer === undefined)) {
+    throw new RangeError("requiredFontFace takes timeout and timer together");
+  }
   if (document.fonts == null || typeof FontFace === "undefined") {
     return undefined;
   }
@@ -142,6 +194,9 @@ export function requiredFontFace(
     entry = registerFontFace(document.fonts, face);
     faces.set(key, entry);
   }
+  if (timeout !== undefined && timer !== undefined) {
+    entry.limit({ timeout, timer });
+  }
   if (context.loading === "eager") {
     entry.start();
   }
@@ -154,7 +209,7 @@ interface StylesheetFontContext {
   readonly size: string;
   // Milliseconds an attempt may take before it fails.
   readonly timeout: number;
-  readonly timer: Pick<Window, "clearTimeout" | "setTimeout">;
+  readonly timer: FontTimer;
 }
 
 interface StylesheetFontFace {
@@ -172,6 +227,16 @@ interface RequiredStylesheetFont extends RequiredFont {
 
 const familyName = (family: string) => family.replaceAll(/["']/gu, "").trim();
 
+// The sheet's rules, or none for a sheet whose rules cannot be read, such as a cross-origin one,
+// whose cssRules getter throws SecurityError.
+const readableRules = (sheet: CSSStyleSheet): readonly CSSRule[] => {
+  try {
+    return [...sheet.cssRules];
+  } catch {
+    return [];
+  }
+};
+
 const cssFamily = (family: string) =>
   /^[A-Za-z_][\w-]*$/u.test(family) ? family : JSON.stringify(family);
 
@@ -182,8 +247,10 @@ const cssFamily = (family: string) =>
 // validates every weight that sheet declares for the family. A weight is ready when its current
 // face has loaded, document.fonts.load of its specification includes that face and
 // document.fonts.check passes. An attempt fails on a missing rule or face, a failed load, an
-// unusable face or the timeout, which is cleared when the attempt ends or is cancelled. A stale
-// attempt returns without judging. retry() starts another attempt only from failed.
+// unusable face or the timeout, which is cleared when the attempt ends or is cancelled. A
+// stylesheet whose rules cannot be read, such as a cross-origin one, is skipped, so a rule it
+// holds counts as missing. A stale attempt returns without judging. retry() starts another
+// attempt only from failed.
 export function requiredStylesheetFont(
   context: StylesheetFontContext,
   face: StylesheetFontFace,
@@ -198,7 +265,7 @@ export function requiredStylesheetFont(
   const sourceRule = (wanted: string) => {
     let source: CSSFontFaceRule | undefined;
     for (const sheet of document.styleSheets) {
-      for (const rule of sheet.cssRules) {
+      for (const rule of readableRules(sheet)) {
         if (isFamily(rule) && rule.style.getPropertyValue("font-weight") === wanted) {
           source = rule;
         }

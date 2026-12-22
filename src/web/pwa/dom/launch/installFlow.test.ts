@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { type InstallHost, type InstallPromptEvent, watchInstall } from "./installFlow.ts";
+import {
+  type InstallHost,
+  type InstallPromptEvent,
+  pageRunsAsApp,
+  watchInstall,
+} from "./installFlow.ts";
 
 const DESKTOP_CHROME =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
@@ -23,7 +28,20 @@ function promptEvent(choice: "accepted" | "dismissed" | "fails"): InstallPromptE
   });
 }
 
+// An installed app whose window reports only the minimal-ui display mode.
+class MinimalUiHost extends FakeHost {
+  override matchMedia(query = "") {
+    return { matches: query.includes("(display-mode: minimal-ui)") };
+  }
+}
+
 describe("watchInstall", () => {
+  it("counts an app window in the minimal-ui display mode as installed", () => {
+    const host = new MinimalUiHost();
+    expect(watchInstall(host).state()).toBe("installed");
+    expect(pageRunsAsApp(host)).toBe(true);
+  });
+
   it("offers the browser's steps with no prompt held", async () => {
     const flow = watchInstall(new FakeHost());
     expect([flow.stepsKind, flow.state()]).toEqual(["chromiumDesktop", "steps"]);

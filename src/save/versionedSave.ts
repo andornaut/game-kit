@@ -114,7 +114,7 @@ export function encodeSave<Doc>(format: SaveFormat<Doc>, save: Doc): Checked<str
     return encoded.ok
       ? { ok: true, value: JSON.stringify({ ...encoded.value, version: format.version }) }
       : encoded;
-  } catch {
-    return { ok: false, reason: "The save could not be encoded as JSON" };
+  } catch (error) {
+    return { ok: false, reason: `the save could not be encoded as JSON: ${String(error)}` };
   }
 }

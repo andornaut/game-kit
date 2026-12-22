@@ -26,13 +26,27 @@ export function randomPick<T>(random: Random, items: readonly T[]): T {
   return itemAt(items, randomInt(random, 0, items.length));
 }
 
-// One of items, drawn with one draw, each as likely as its weight.
+// One of items, drawn with one draw, each as likely as its weight. Throws RangeError, before
+// drawing, unless there is one weight per item, each finite and at least 0, with a positive
+// finite total.
 export function weightedPick<T>(
   random: Random,
   items: readonly T[],
   weights: readonly number[],
 ): T {
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  if (weights.length !== items.length) {
+    throw new RangeError(`weightedPick has ${weights.length} weights for ${items.length} items`);
+  }
+  let total = 0;
+  for (const [i, weight] of weights.entries()) {
+    if (!(Number.isFinite(weight) && weight >= 0)) {
+      throw new RangeError(`weightedPick weights[${i}] is ${String(weight)}, not finite and >= 0`);
+    }
+    total += weight;
+  }
+  if (!(total > 0 && Number.isFinite(total))) {
+    throw new RangeError(`weightedPick weights total ${total}, not a positive finite number`);
+  }
   let roll = random() * total;
   for (const [i, item] of items.entries()) {
     roll -= weights[i] ?? 0;

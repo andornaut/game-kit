@@ -18,6 +18,10 @@ export interface ButtonSkinSource {
   readonly sheets: readonly string[];
   // The tag names to cut from each sheet. A tag a sheet lacks sets no property.
   readonly tags: readonly string[];
+  // Called with each failure that leaves frames unset: once without a key for a manifest that
+  // cannot be read, else once for each sheet, by its key, that the manifest lacks or that cannot
+  // be fetched, decoded or cut. Without it a failure is silent.
+  readonly onError?: (error: unknown, key?: string) => void;
 }
 
 export interface ButtonSkin {
@@ -156,15 +160,22 @@ async function buildFrames(
     const manifest = await fetchJson(manifestUrl);
     const listed = isRecord(manifest) && Array.isArray(manifest.sprites) ? manifest.sprites : [];
     sprites = listed.filter(isSprite);
-  } catch {
+  } catch (error) {
+    source.onError?.(error);
     return new Map();
   }
+  const failed = (error: unknown, key: string): [string, string][] => {
+    source.onError?.(error, key);
+    return [];
+  };
   const sheets = await Promise.all(
     source.sheets.map((key) => {
       const sprite = sprites.find((entry) => entry.key === key);
       return sprite === undefined
-        ? []
-        : cutSheet(document, source.tags, manifestUrl, sprite).catch(() => []);
+        ? failed(new Error(`The sprite manifest has no sheet ${key}`), key)
+        : cutSheet(document, source.tags, manifestUrl, sprite).catch((error: unknown) =>
+            failed(error, key),
+          );
     }),
   );
   return new Map(sheets.flat());

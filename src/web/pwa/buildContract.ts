@@ -149,15 +149,17 @@ export interface LaunchProgress {
   readonly totalBytes: number;
 }
 
-// Loading failed with Retry for a failed startup read or foreground install.
+// Loading failed with Retry for a failed startup read or foreground install. quota: a grouped
+// install found storage full, so Retry succeeds only once the player has freed space.
 export interface LaunchFailure {
-  readonly reason: "network" | "verification";
+  readonly reason: "network" | "quota" | "verification";
   readonly retry: () => void;
 }
 
 // A first install this device cannot complete, so the game plays from the network. unsupported:
-// the router service worker cannot register. quota: storage is full. The game shows its own
-// notice; each later launch tries the install again, reusing stored files.
+// the router service worker cannot register. quota: storage is full. Only a per-file install
+// reports it; a grouped one reports a LaunchFailure. The game shows its own notice; each later
+// launch tries the install again, reusing stored files.
 export interface NetworkPlayNotice {
   readonly reason: "quota" | "unsupported";
 }

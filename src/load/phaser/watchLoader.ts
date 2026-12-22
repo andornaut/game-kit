@@ -140,9 +140,9 @@ const fileId = (type: string, key: string) => `${type}\u0000${key}`;
 
 // Watches a scene's loader from now until the scene shuts down: create it in the scene's init
 // or preload, before queueing the scene's files, each time the scene starts.
-// - Every file the loader queues gets the loader's timeout (LOADER_CONFIG as the game config's
-//   loader), so a request that never answers fails after its retries and its run completes.
-//   That includes each file of a multi-file load.
+// - The watch sets no timeout: with LOADER_CONFIG as the game config's loader, Phaser gives each
+//   request the loader's timeout unless the file sets its own, so a request that never answers
+//   fails after its retries and its run completes.
 // - Each run's measured share is createFileShare's: settled files, loaded or failed, out of the
 //   run's total, never moving backward when the run queues more files. A multi-file load counts
 //   each of its files, as Phaser counts them. Only a run that waitFor marked reports it, to a
@@ -217,16 +217,6 @@ export function watchLoader(
   const measure = () => {
     measured = { handle: progress.begin() };
     report();
-  };
-
-  // WORKAROUND: needed only below Phaser 4.3.0, where each file's own xhrSettings carried a
-  // timeout of 0 that overrode the loader's. Phaser 4.3.0 leaves a file's timeout undefined, so
-  // its request takes the loader's, and this copy only repeats that on the file's settings.
-  // https://github.com/phaserjs/phaser/blob/v4.3.0/src/loader/File.js#L152
-  const applyTimeout = (file: Loader.File) => {
-    if (!file.xhrSettings.timeout) {
-      file.xhrSettings.timeout = loader.xhr.timeout ?? 0;
-    }
   };
 
   const originals = new Map<MultiFileMethod, (...args: unknown[]) => unknown>();
@@ -330,7 +320,6 @@ export function watchLoader(
     if (disposed) {
       return;
     }
-    applyTimeout(file);
     if (retryableType(file) === "xml") {
       // Native XML URLs include path but exclude baseURL; keys already include prefix.
       const { headers, ...settings } = file.xhrSettings;
@@ -532,7 +521,6 @@ export function watchLoader(
   for (const [event, listener] of listeners) {
     loader.on(event, listener);
   }
-  loader.list.forEach(applyTimeout);
   if (loader.isLoading()) {
     const done = loader.totalComplete + loader.totalFailed;
     run = { done, share: createFileShare(), total: loader.totalToLoad };

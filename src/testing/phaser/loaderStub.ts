@@ -66,7 +66,11 @@ interface StubFile {
   retryAttempts: number;
   type: string;
   url: string;
-  xhrSettings: Partial<Types.Loader.XHRSettingsObject>;
+  // As Phaser's File holds them: a setting the file leaves to the loader is undefined.
+  xhrSettings: {
+    [Setting in keyof Types.Loader.XHRSettingsObject]?:
+      Types.Loader.XHRSettingsObject[Setting] | undefined;
+  };
 }
 
 // Phaser's LoaderPlugin as watchLoader drives it: an emitter of PHASER_EVENTS.Loader.Events with
@@ -101,7 +105,8 @@ interface LoaderStub extends StubEmitter {
   // Driving. add makes a file and queues it. complete ends the run: it clears the queue and
   // emits COMPLETE with the totals. file makes a file under the prefixed key and the
   // path-prefixed URL, with no linked or multi-file parent, with maxRetries retries left and
-  // xhrSettings.timeout of timeout (0, unset, by default), and queues nothing. finish settles
+  // xhrSettings.timeout of timeout (undefined, unset, by default, as Phaser leaves it so that the
+  // request takes the loader's), and queues nothing. finish settles
   // every queued file, loaded unless failing names its key or URL, then completes. keys and
   // queued list the queue's keys and [type, key, url] entries. queue adds a file to the queue,
   // counts it into a run under way and emits ADD. settle ends a queued file's last attempt:
@@ -142,7 +147,7 @@ export function loaderStub(): LoaderStub {
       return loader;
     };
   return Object.assign(loader, {
-    add(type: string, key: string, url: string, config?: unknown, timeout = 0) {
+    add(type: string, key: string, url: string, config?: unknown, timeout?: number) {
       return loader.queue(loader.file(type, key, url, config, timeout));
     },
     complete() {
@@ -150,7 +155,7 @@ export function loaderStub(): LoaderStub {
       loader.list.clear();
       loader.emit(COMPLETE, loader, loader.totalComplete, loader.totalFailed);
     },
-    file(type: string, key: string, url: string, config?: unknown, timeout = 0): StubFile {
+    file(type: string, key: string, url: string, config?: unknown, timeout?: number): StubFile {
       return {
         config,
         key: loader.prefix + key,

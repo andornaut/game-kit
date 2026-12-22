@@ -178,6 +178,29 @@ describe("createButtonSkin", () => {
     expect([urls, fetched, root.style.length]).toEqual([[], [MANIFEST], 0]);
   });
 
+  it("reports each failed sheet by its key, and a failed manifest without one", async () => {
+    const sheets = ["ui-button", "ui-button-primary", "ui-button-tile", "ui-missing"];
+    responses.set(MANIFEST, { sprites: sheets.slice(0, 3).map(sprite) });
+    responses.delete(`${BASE}ui-button-primary.json`);
+    responses.set(`${BASE}ui-button-tile.json`, sheet());
+    failingImages.add(`${BASE}ui-button-tile.png`);
+    const failures: [boolean, string | undefined][] = [];
+    const onError = (error: unknown, key?: string) => {
+      failures.push([error instanceof Error, key]);
+    };
+    const root = document.createElement("div");
+    await createButtonSkin(document, { ...SOURCE, onError, sheets }).apply(root);
+    expect(failures.sort(([, a], [, b]) => String(a).localeCompare(String(b)))).toEqual([
+      [true, "ui-button-primary"],
+      [true, "ui-button-tile"],
+      [true, "ui-missing"],
+    ]);
+    failures.length = 0;
+    responses.delete(MANIFEST);
+    await createButtonSkin(document, { ...SOURCE, onError }).apply(root);
+    expect(failures).toEqual([[true, undefined]]);
+  });
+
   it("requests everything again for a new skin", async () => {
     responses.delete(MANIFEST);
     await createButtonSkin(document, SOURCE).frames;

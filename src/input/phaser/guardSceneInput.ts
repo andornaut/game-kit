@@ -6,9 +6,9 @@ import { guardPassed } from "../index.ts";
 // drawn() is called on, its first drawn frame (tapGuard). A pointer or key press that lands
 // during the guard does nothing, its release after the guard included, so a hold can start only
 // after it. Disabling scene input also stops gamepad polling, but a gamepad button pressed
-// during the guard and still held when it ends fires on the next update. Call
-// drawn() from the scene's first render. Times are the scene's update times, which its clock
-// also reads, so the guard needs no Time plugin and a build may leave Phaser's Time out.
+// during the guard and still held when it ends fires on the next update. Call drawn() from the
+// scene's first render; only the first call counts. Times are the scene's update times, which its
+// clock also reads, so the guard needs no Time plugin and a build may leave Phaser's Time out.
 export function guardSceneInput(guardMs: number, scene: Scene): { drawn: () => void } {
   const { input } = scene;
   const setEnabled = (enabled: boolean) => {
@@ -37,6 +37,10 @@ export function guardSceneInput(guardMs: number, scene: Scene): { drawn: () => v
   scene.events.once(Scenes.Events.SHUTDOWN, () => scene.events.off(Scenes.Events.UPDATE, check));
   return {
     drawn: () => {
+      // A later call, such as from a per-frame hook, would restart the guard.
+      if (drawnMs !== null || drawnBeforeUpdate) {
+        return;
+      }
       if (updateMs === undefined) {
         drawnBeforeUpdate = true;
       } else {

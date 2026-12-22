@@ -328,7 +328,7 @@ export function formRowsGeometry(
   let y = 0;
   let extent = 0;
   let previousPaintedBottom = 0;
-  rows.forEach((entry, i) => {
+  const placeRow = (entry: (typeof rows)[number], i: number) => {
     checkOptionalWholeUnits("row gap", 0, entry.gap);
     const height = entry.height ?? layout.height;
     checkOptionalWholeUnits("row height", 0, height);
@@ -490,6 +490,16 @@ export function formRowsGeometry(
     });
     previousPaintedBottom = y + bottom;
     extent = Math.max(extent, y + height);
+  };
+  rows.forEach((entry, i) => {
+    try {
+      placeRow(entry, i);
+    } catch (error) {
+      // Names the row, so the caller can find it in a long list.
+      throw error instanceof RangeError
+        ? new RangeError(`rows[${i}]: ${error.message}`, { cause: error })
+        : error;
+    }
   });
   return { list: at({ height: extent, width, x: 0, y: 0 }), rows: placed };
 }

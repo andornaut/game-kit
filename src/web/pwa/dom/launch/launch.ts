@@ -81,7 +81,7 @@ interface LaunchTimers {
 export type SessionLike = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
 interface LaunchStorage {
-  // navigator.storage, which the installer asks for a quota estimate.
+  // navigator.storage, which an install or staging asks for a quota estimate.
   readonly manager: Pick<StorageManager, "estimate"> | undefined;
   // The tab's sessionStorage, used for reload guards and progress carry.
   readonly session: SessionLike | undefined;
@@ -316,8 +316,23 @@ export type PreparedBrowserLaunch<View extends LoadingFailureView = LoadingFailu
   | { readonly kind: "supported"; readonly context: LaunchContext }
   | { readonly kind: "unsupported"; readonly failure: View };
 
+// Whether a throwaway canvas gives the WebGL context Phaser's renderer asks for ("webgl", not
+// "webgl2"). A getContext that throws counts as missing. The probe context is released at once,
+// as browsers limit the live contexts of a page.
+function hasWebGl(): boolean {
+  try {
+    const context = document.createElement("canvas").getContext("webgl");
+    context?.getExtension("WEBGL_lose_context")?.loseContext();
+    return context !== null;
+  } catch {
+    return false;
+  }
+}
+
 // Resolve capability before starting the installer or game. A missing browser API cannot
 // recover through the installer's Retry. Retain the unsupported view for page teardown.
+// WebGL is probed last and only when the other capabilities are present, as the probe creates a
+// context. It is required because every game renders with WebGL only.
 // DecompressionStream is required on every launch, not only for grouped builds: grouped installs
 // cannot decode their groups without it, the pointer that marks a build as grouped is read only
 // later, and every browser in Vite's default build target provides it.
@@ -348,7 +363,8 @@ export function prepareBrowserLaunch(
   if (
     container !== undefined &&
     cacheStorage !== undefined &&
-    typeof decompression === "function"
+    typeof decompression === "function" &&
+    hasWebGl()
   ) {
     return { context: contextForBrowser(container, cacheStorage, policy), kind: "supported" };
   }
@@ -396,6 +412,8 @@ export function createLaunch(
   let bootVersion: string | undefined;
   // The build the latest first-install attempt pinned.
   let installingVersion: string | undefined;
+  // Whether that build is grouped, so its files exist only in the archives.
+  let groupedInstalling = false;
   let visible = page.visibility.visibilityState !== "hidden";
   const cleanups: (() => void)[] = [];
 
@@ -572,10 +590,12 @@ export function createLaunch(
     try {
       await register();
     } catch (error) {
-      const pointer = await readPointer().catch(() => undefined);
+      // An unreadable pointer leaves the build's kind unknown, so its network failure propagates.
+      const pointer = await readPointer();
       throw new LaunchError(
-        pointer?.groupedFirstInstall === true ? "verification" : "unsupported",
+        pointer.groupedFirstInstall === true ? "verification" : "unsupported",
         `Service worker registration failed: ${String((error as Error)?.message ?? error)}`,
+        { cause: error },
       );
     }
     return installDeployed(0);
@@ -608,10 +628,10 @@ export function createLaunch(
     const pointer = await readPointer();
     bootVersion ??= pointer.version;
     installingVersion = pointer.version;
+    groupedInstalling = pointer.groupedFirstInstall === true;
     if (pointer.groupedFirstInstall === true) {
       const result = await installGrouped(groupedInstall, pointer).catch((error: unknown) => {
-        const reason = failureReason(error);
-        if (reason === "quota" || reason === "unsupported") {
+        if (failureReason(error) === "unsupported") {
           throw new LaunchError("verification", "Could not install the grouped build", {
             cause: error,
           });
@@ -676,8 +696,8 @@ export function createLaunch(
     return "reloading";
   };
 
-  // Retry startup from its storage read. Unsupported or quota errors from a first install
-  // still fall back to network play.
+  // Retry startup from its storage read. Unsupported or quota errors from a per-file first
+  // install still fall back to network play; a grouped build cannot play from the network.
   const launchUntilDone = (): Promise<LaunchResult> =>
     new Promise((resolve) => {
       const attempt = () => {
@@ -686,7 +706,7 @@ export function createLaunch(
             return;
           }
           const reason = failureReason(error);
-          if (reason === "unsupported" || reason === "quota") {
+          if (reason === "unsupported" || (reason === "quota" && !groupedInstalling)) {
             // The network now serves a newer build than this document's, so the document
             // reloads once to play that build.
             if (
@@ -993,6 +1013,7 @@ export function createLaunch(
     readPointer,
     signal: aborts.signal,
     soundFormat: options.soundFormat,
+    storage: page.storage.manager,
     store,
   };
   const groupedInstall: GroupedInstallContext = {

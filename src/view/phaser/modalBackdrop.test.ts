@@ -68,11 +68,20 @@ it.each(["unavailable", "failed"])(
   "uses the palette fallback when canvas readback is %s",
   async (result) => {
     const view = setup();
+    const failure = new Error("readback");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.mocked(snapshotRemapped).mockImplementation(() =>
-      result === "failed" ? Promise.reject(new Error("readback")) : Promise.resolve(false),
+      result === "failed" ? Promise.reject(failure) : Promise.resolve(false),
     );
     const backdrop = mountModalBackdrop(view.context, area);
     expect(await backdrop.ready).toBe(false);
+    // Only a failed capture is reported: a renderer without readback is an expected fallback.
+    expect(warn.mock.calls).toEqual(
+      result === "failed"
+        ? [["Modal backdrop capture failed; using the fallback colour.", failure]]
+        : [],
+    );
+    warn.mockRestore();
     expect(view.fake.add.rectangle).toHaveBeenCalledWith(5, 6, 300, 200, 0x181425);
     expect(view.fake.add.image).not.toHaveBeenCalled();
     view.shutdown();

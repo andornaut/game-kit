@@ -1162,3 +1162,25 @@ it("keeps the release click suppressed when clearing paint cancels the owned tap
   expect(click(child, 4).defaultPrevented).toBe(true);
   expect(original).not.toHaveBeenCalled();
 });
+
+it("refuses an invalid hold rule at the press, naming its values", () => {
+  action = { ...action, rule: { holdMs: -1, slopPx: Number.NaN } };
+  const errors: unknown[] = [];
+  const onError = (event: ErrorEvent) => {
+    event.preventDefault();
+    errors.push(event.error);
+  };
+  window.addEventListener("error", onError);
+  try {
+    pointer("pointerdown", child);
+  } catch (error) {
+    errors.push(error);
+  } finally {
+    window.removeEventListener("error", onError);
+  }
+  expect(errors).toEqual([
+    new RangeError(
+      "Hold duration must be finite and nonnegative, not -1; slop must be nonnegative, not NaN",
+    ),
+  ]);
+});

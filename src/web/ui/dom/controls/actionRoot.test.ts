@@ -557,6 +557,26 @@ describe("createActionRoot", () => {
     expect(activate).toHaveBeenCalledOnce();
   });
 
+  it("refuses to build a control on a disposed root before it creates one", () => {
+    const root = actionRoot();
+    root.dispose();
+    const made = vi.spyOn(document, "createElement");
+    const getAction = () => null;
+    expect(() => root.button({ content: { kind: "text", label: "Play" }, getAction })).toThrow(
+      "disposed",
+    );
+    expect(() => root.formRow({ getAction, label: "Sound" })).toThrow("disposed");
+    expect(() =>
+      root.pager({
+        countText: () => "",
+        labels: { next: "Next", previous: "Previous" },
+        state: () => ({ next: true, page: 0, pages: 2, previous: false }),
+        step: () => undefined,
+      }),
+    ).toThrow("disposed");
+    expect(made).not.toHaveBeenCalled();
+  });
+
   it("binds a pager's steps, a form row, a HUD disc and a close button", () => {
     const root = actionRoot();
     const state = { next: true, page: 0, pages: 2, previous: false };

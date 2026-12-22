@@ -1,6 +1,7 @@
 // The install offer on a page: holds the browser's install prompt, follows the install state and
-// installs on request. It imports only installState, so a site's other pages can load it.
+// installs on request. It imports only pure rules, so a site's other pages can load it.
 import {
+  INSTALLED_APP_DISPLAY_QUERY,
   type InstallState,
   installState,
   type InstallStepsKind,
@@ -44,13 +45,10 @@ export interface InstallFlow {
   state(): InstallState;
 }
 
-// The display modes a web app manifest asks for to run as an app.
-const INSTALLED_DISPLAY_QUERY = "(display-mode: fullscreen), (display-mode: standalone)";
-
 // Whether the page runs as the installed app now, read as watchInstall reads it.
 export function pageRunsAsApp(host: Pick<InstallHost, "matchMedia" | "navigator">): boolean {
   return runsAsApp({
-    displayModeInstalled: host.matchMedia(INSTALLED_DISPLAY_QUERY).matches,
+    displayModeInstalled: host.matchMedia(INSTALLED_APP_DISPLAY_QUERY).matches,
     iosStandalone: host.navigator.standalone === true,
   });
 }
@@ -71,7 +69,7 @@ async function choose(event: InstallPromptEvent): Promise<InstallOutcome> {
 // browser offers a new one on a later visit, so until then the offer shows the steps.
 export function watchInstall(host: InstallHost): InstallFlow {
   const stepsKind = installStepsKind(host.navigator.userAgent, host.navigator.maxTouchPoints);
-  const display = host.matchMedia(INSTALLED_DISPLAY_QUERY);
+  const display = host.matchMedia(INSTALLED_APP_DISPLAY_QUERY);
   const listeners = new Set<(state: InstallState) => void>();
   let held: InstallPromptEvent | undefined;
   let appInstalled = false;

@@ -181,10 +181,10 @@ describe("saveStore", () => {
   // A save the format refuses, or whose encoding JSON cannot hold, keeps the stored one.
   it.each([
     ["format refusal", "debt"],
-    ["bigint", "The save could not be encoded as JSON"],
-    ["cycle", "The save could not be encoded as JSON"],
-    ["encoder", "The save could not be encoded as JSON"],
-  ])("reports %s encoding failure without writing", async (kind, reason) => {
+    ["bigint", /^the save could not be encoded as JSON: TypeError: .*BigInt/],
+    ["cycle", /^the save could not be encoded as JSON: TypeError: .*circular/i],
+    ["encoder", "the save could not be encoded as JSON: Error: private encoder detail"],
+  ])("reports %s encoding failure and its cause without writing", async (kind, reason) => {
     const entries = new Map([[KEYS.save, STORED]]);
     const cycle: Record<string, unknown> = {};
     cycle.self = cycle;
@@ -201,7 +201,10 @@ describe("saveStore", () => {
             },
           };
     const { calls, storage } = faultyStorage(entries, {});
-    expect(await saveStore(storage, KEYS, format).save(-1)).toEqual({ reason, status: "invalid" });
+    expect(await saveStore(storage, KEYS, format).save(-1)).toEqual({
+      reason: typeof reason === "string" ? reason : expect.stringMatching(reason),
+      status: "invalid",
+    });
     expect(calls.writes).toBe(0);
     expect(entries.get(KEYS.save)).toBe(STORED);
   });
