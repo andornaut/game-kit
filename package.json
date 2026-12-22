@@ -7,7 +7,6 @@
     "node": ">=24.21.0"
   },
   "scripts": {
-    "check": "npm run lint && npm test && npm run build",
     "format": "prettier --write . && eslint --fix .",
     "lint": "npm run lint:markdown && npm run lint:types && npm run lint:node",
     "lint:markdown": "markdownlint-cli2",
@@ -16,7 +15,7 @@
     "test": "vitest run",
     "test:e2e": "tests/container/e2e",
     "test:e2e:long": "tests/container/e2e --long",
-    "verify": "npm run check",
+    "verify": "make check",
     "prepare": "husky",
     "build": "node scripts/package-source.ts .claude/release-output && node scripts/release-artifact.ts .claude/release-output/game-kit-$npm_package_version.tgz"
   },

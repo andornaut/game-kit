@@ -164,6 +164,14 @@ it.each([
   ).toEqual(launches);
 });
 
+it("passes Vitest arguments to the test part of a working-tree check", () => {
+  const { root, run } = fixture();
+  const vitestArgs = ["src/rect.test.ts", "-t", "area"];
+  checkLocal(process.env, root, { mode: "working-tree", part: "test", vitestArgs });
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[0]![2].slice(-5)).toEqual(["working-tree", "test", ...vitestArgs]);
+});
+
 it("rejects oversized memory before launching a container", () => {
   const { root, run } = fixture();
   const mode = { mode: "release", releaseDirectory: undefined } as const;

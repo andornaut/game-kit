@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
@@ -77,4 +77,31 @@ it("caps test workers only in the Vitest config", () => {
   expect(() => containerCheck(process.env, ["test", "--maxWorkers=8"])).toThrow(
     expect.objectContaining({ status: 2 }),
   );
+});
+
+it("installs, then passes the arguments after working-tree test to Vitest", () => {
+  const root = mkdtempSync(join(tmpdir(), "working-tree-test-"));
+  const calls = join(root, "calls");
+  mkdirSync(join(root, "node_modules/vitest"), { recursive: true });
+  writeFileSync(
+    join(root, "node_modules/vitest/vitest.mjs"),
+    [
+      'import { appendFileSync } from "node:fs";',
+      `appendFileSync(${JSON.stringify(calls)}, "vitest " + process.argv.slice(2).join(" ") + "\\n");`,
+    ].join("\n"),
+  );
+  writeFileSync(join(root, "npm"), `#!/bin/sh\necho "npm $1" >> "${calls}"\n`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${root}${delimiter}${process.env.PATH}` };
+  // The dispatcher runs Vitest by its path under the working directory.
+  const cwd = process.cwd();
+  process.chdir(root);
+  try {
+    containerCheck(env, ["working-tree", "test", "src/rect.test.ts", "-t", "area"]);
+  } finally {
+    process.chdir(cwd);
+  }
+  expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual([
+    "npm ci",
+    "vitest run src/rect.test.ts -t area",
+  ]);
 });

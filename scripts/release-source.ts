@@ -37,3 +37,15 @@ export function pinReleaseSource(
     revision,
   };
 }
+
+/** The exact release version recorded by a committed manifest. */
+export function committedVersion(root: string, revision: string): string {
+  const manifest = JSON.parse(git(root, "show", `${revision}:package.json`));
+  if (manifest.name !== "@andornaut/game-kit") {
+    throw new ScriptError("Source revision is not @andornaut/game-kit");
+  }
+  if (typeof manifest.version !== "string" || !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(manifest.version)) {
+    throw new ScriptError("Source revision has no exact release version");
+  }
+  return manifest.version;
+}

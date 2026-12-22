@@ -36,7 +36,6 @@ function fixture(name: string) {
   mkdirSync(output);
   for (const file of [
     "check-release-consumers.ts",
-    "pack.ts",
     "release-source.ts",
     "runtime.ts",
     "source-fingerprint.ts",

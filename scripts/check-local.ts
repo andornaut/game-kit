@@ -20,6 +20,7 @@ import {
   CHECK_EVIDENCE,
   isWorkingTreePart,
   NPM_CACHE_MISS,
+  refuseWorkerOverrides,
   type WorkingTreePart,
 } from "./container-check.ts";
 import { pinReleaseSource, type ReleaseSource, requireReleaseCheckout } from "./release-source.ts";
@@ -40,9 +41,9 @@ import {
 } from "./runtime.ts";
 import { isStockExcluded, sourceFingerprint } from "./source-fingerprint.ts";
 
-// A working-tree check runs every part, or only the part named.
+// A working-tree check runs every part, or only the part named. vitestArgs go to the test part.
 type CheckMode =
-  | { mode: "working-tree"; part?: WorkingTreePart }
+  | { mode: "working-tree"; part?: WorkingTreePart; vitestArgs?: readonly string[] }
   | { mode: "release"; releaseDirectory: string | undefined };
 
 function allowContainerReads(directory: string): void {
@@ -253,7 +254,8 @@ function verify(env: NodeJS.ProcessEnv, checkout: string, options: CheckMode): v
         lintShell(env, source, launch);
       }
       if (release === undefined) {
-        node(["working-tree", ...(part === undefined ? [] : [part])], "bridge");
+        const vitestArgs = options.mode === "working-tree" ? (options.vitestArgs ?? []) : [];
+        node(["working-tree", ...(part === undefined ? [] : [part, ...vitestArgs])], "bridge");
       } else {
         console.log("Checking types, lint and tests offline in a fresh container.");
         try {
@@ -300,15 +302,17 @@ function verify(env: NodeJS.ProcessEnv, checkout: string, options: CheckMode): v
   }
 }
 
-const USAGE = "Usage: check-stock [lint|test|build]";
+const USAGE = "Usage: check-stock [lint|test [vitest arguments]|build]";
 
 main(import.meta.url, USAGE, (args) => {
   const [part, ...rest] = args;
-  if (rest.length !== 0 || (part !== undefined && !isWorkingTreePart(part))) {
+  if ((part !== undefined && !isWorkingTreePart(part)) || (rest.length !== 0 && part !== "test")) {
     throw new ScriptError(USAGE, 2);
   }
+  // Refused here too, before any container starts.
+  refuseWorkerOverrides(rest);
   checkLocal(process.env, resolve(dirname(fileURLToPath(import.meta.url)), ".."), {
     mode: "working-tree",
-    ...(part === undefined ? {} : { part }),
+    ...(part === undefined ? {} : { part, vitestArgs: rest }),
   });
 });

@@ -13,7 +13,7 @@ import {
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { committedVersion } from "./pack.ts";
+import { committedVersion } from "./release-source.ts";
 import {
   containerOptions,
   errorMessage,

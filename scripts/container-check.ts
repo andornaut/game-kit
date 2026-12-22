@@ -10,7 +10,7 @@ export const NPM_CACHE_MISS = "NPM_CACHE_MISS";
 export const CHECK_EVIDENCE = "/tmp/check-evidence";
 const INSTALL = ["ci", "--ignore-scripts", "--no-audit", "--no-fund"];
 const USAGE =
-  "Usage: container-check.ts working-tree [lint|test|build] | release | " +
+  "Usage: container-check.ts working-tree [lint|test [vitest arguments]|build] | release | " +
   "artifact <commit> <epoch> | fill-cache | install-offline <directory> | " +
   "lint | test [vitest arguments] | build";
 
@@ -20,6 +20,13 @@ export type WorkingTreePart = (typeof WORKING_TREE_PARTS)[number];
 
 export function isWorkingTreePart(value: string): value is WorkingTreePart {
   return (WORKING_TREE_PARTS as readonly string[]).includes(value);
+}
+
+/** Refuse Vitest arguments that override the worker limit, which vitest.config.ts sets. */
+export function refuseWorkerOverrides(vitestArgs: readonly string[]): void {
+  if (vitestArgs.some((arg) => /^--(?:max|min)Workers(?:=|$)/.test(arg))) {
+    throw new ScriptError("Test worker limits are set in vitest.config.ts.", 2);
+  }
 }
 
 export function isNpmCacheMiss(diagnostic: string): boolean {
@@ -77,9 +84,7 @@ export function containerCheck(env: NodeJS.ProcessEnv, args: string[]): void {
     }
   };
   const test = (paths: string[] = []) => {
-    if (paths.some((arg) => /^--(?:max|min)Workers(?:=|$)/.test(arg))) {
-      throw new ScriptError("Test worker limits are set in vitest.config.ts.", 2);
-    }
+    refuseWorkerOverrides(paths);
     run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...paths]);
   };
   // ShellCheck is not among these: the host runner starts it in its own image.
@@ -92,7 +97,6 @@ export function containerCheck(env: NodeJS.ProcessEnv, args: string[]): void {
   const build = () => {
     run(process.execPath, ["scripts/release-build.ts", "/scratch/unstamped-distribution"]);
   };
-  const parts = { build, lint, test } satisfies Record<WorkingTreePart, () => void>;
   switch (task) {
     case "test":
       test(focused);
@@ -110,11 +114,20 @@ export function containerCheck(env: NodeJS.ProcessEnv, args: string[]): void {
       build();
       return;
     case "working-tree": {
-      // Installs dependencies, then runs every part or the one part named.
+      // Installs dependencies, then runs every part or the one part named. Only the test part
+      // takes arguments, which go to Vitest.
       const [part, ...rest] = focused;
-      if (rest.length !== 0 || (part !== undefined && !isWorkingTreePart(part))) {
+      if (
+        (part !== undefined && !isWorkingTreePart(part)) ||
+        (rest.length !== 0 && part !== "test")
+      ) {
         break;
       }
+      refuseWorkerOverrides(rest);
+      const parts = { build, lint, test: () => test(rest) } satisfies Record<
+        WorkingTreePart,
+        () => void
+      >;
       run("npm", [...INSTALL, "--maxsockets=1"]);
       for (const name of part === undefined ? WORKING_TREE_PARTS : [part]) {
         parts[name]();

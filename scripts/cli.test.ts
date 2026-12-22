@@ -20,7 +20,6 @@ const REFUSED: Record<string, string[]> = {
   "ci-release-artifact.ts": ["extra"],
   "container-check.ts": ["lint", "extra"],
   "npm-cache.ts": ["save"],
-  "pack.ts": [],
   "package-source.ts": [],
   "release-artifact.ts": [],
   "release-build.ts": [],
@@ -58,4 +57,20 @@ it.each(Object.entries(REFUSED))("%s refuses %j with usage and status 2", (file,
   expect(result.status).toBe(2);
   expect(result.stderr).toMatch(/^Usage: /);
   expect(result.stderr).not.toMatch(/\n\s+at /);
+});
+
+it.each([
+  ["check-local.ts", ["test", "--maxWorkers=8"]],
+  ["check-local.ts", ["test", "src/rect.test.ts", "--minWorkers", "2"]],
+  ["container-check.ts", ["working-tree", "test", "--maxWorkers=8"]],
+])("%s refuses the worker override in %j before starting work", (file, args) => {
+  const result = run(file, args);
+  expect(result.status).toBe(2);
+  expect(result.stderr).toMatch(/^Test worker limits are set in vitest\.config\.ts\.$/m);
+});
+
+it.each([["lint"], ["build"]])("check-local.ts refuses arguments after %s", (part) => {
+  const result = run("check-local.ts", [part, "src/rect.test.ts"]);
+  expect(result.status).toBe(2);
+  expect(result.stderr).toMatch(/^Usage: /);
 });
