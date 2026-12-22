@@ -40,6 +40,7 @@ if [ "$1" = run ]; then
     shift
   done
   printf 'started\\n' >> "${calls}"
+  if [ -n "\${RUN_STATUS:-}" ]; then exit "\${RUN_STATUS}"; fi
   exec sleep "\${RUN_SECONDS:-0}"
 fi
 `,
@@ -169,3 +170,21 @@ it.each([
   },
   15_000,
 );
+
+it("returns a fast container's own status on every one of 300 runs, 24 at a time", () => {
+  const docker = standIn({ CHECK_TIMEOUT_SECONDS: "2", RUN_STATUS: "7" });
+  // Each run prints its status. A run that lost its client's status would wait for the time limit
+  // and print 124.
+  const one = `bash --norc -c '${SCRIPT}' stock "${stock}" "${docker.temp}"; echo $?`;
+  const result = spawnSync(
+    "bash",
+    ["--norc", "-c", `seq 300 | xargs -P 24 -I{} sh -c '${one.replaceAll("'", "'\\''")}'`],
+    {
+      encoding: "utf8",
+      env: docker.env,
+    },
+  );
+  expect(result.stderr).toBe("");
+  expect([...new Set(result.stdout.trim().split("\n"))]).toEqual(["7"]);
+  expect(readdirSync(docker.temp)).toEqual([]);
+}, 30_000);
