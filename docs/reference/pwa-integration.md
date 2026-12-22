@@ -21,8 +21,8 @@ At boot, call `requestPersistentStorage(manager)` from
 `navigator.storage`, or `undefined` where the browser has none, and do not wait
 for it. It asks `persist()` unless `persisted()` reports the storage kept
 already, and resolves `persisted`, `bestEffort` (refused or failed) or
-`unsupported` (no `persist()`). It never rejects. The build installer never
-asks; it only checks `estimate()`.
+`unsupported` (no `persist()`). It never rejects. No installer asks. The
+per-file installer checks `estimate()`; grouped installs make no storage check.
 
 ## Landing page
 
@@ -129,7 +129,6 @@ securityHeadersPlugin({
 | `/.game-kit/manifest-*.json` | `Cache-Control: public, max-age=31536000, immutable`                                                         |
 | `/.game-kit/pack-*.bin`      | `Content-Type: application/octet-stream`, `Cache-Control: public, max-age=31536000, immutable, no-transform` |
 | `/.game-kit/group-*.bin`     | The same as packs                                                                                            |
-| `/.game-kit/archive-*.bin`   | The same as packs                                                                                            |
 
 The patterns match no other Kit URL and none of `/assets/*`, `/play/*` or `/*.fnt`. The router script (`/sw.js` by default) has no rule and keeps the platform's revalidating default. `/.game-kit/records/` paths are Cache Storage keys and are never deployed.
 

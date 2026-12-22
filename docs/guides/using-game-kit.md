@@ -56,6 +56,8 @@ Every public subpath is explicit in `package.json`. The `@andornaut/game-kit/pac
 | `build/`   | Build configuration, asset processing, generated metadata and plugins                                           | May import runtime and build modules          |
 | `test/`    | The shared testing APIs                                                                                         | Only test code may import these APIs          |
 
+[Testing fixtures](development.md#testing-fixtures) describes the `test/` APIs.
+
 Import the `RgbaImage` type from `@andornaut/art-kit/build/rgbaImage`. Build manifest construction and validation use `build/buildManifest`. Import `isBuildId` from `build/buildVersion` and installed-build contracts from `runtime/web/pwa/buildContract`. Reference the build constants (`__APP_VERSION__`, `__BUILD_ID__` and `__COMMIT__`) with `/// <reference types="@andornaut/game-kit/build/buildInfo" />`. The [source inventory](development.md#modules-and-environments) uses implementation paths relative to `src/`.
 
 ## Version and interface policy
@@ -68,4 +70,4 @@ Omitted Boolean options mean false; see [Interface conventions](development.md#i
 
 Compatible fixes are patch versions and additions are minor versions. Incompatible changes are major versions with a [migration note](../reference/migrations.md). Update the manifest and lockfile together. Documentation-only changes need no version bump.
 
-The kit's own tests define each module's contract. Release consumer proof uses pinned Archie and Chibi revisions and Ada's separate pinned check. Use adoption revisions for incompatible changes. See [Release artifacts and consumer proof](development.md#release-artifacts-and-consumer-proof).
+The kit's own tests define each module's contract. An incompatible release also needs the consumer proof, which uses pinned revisions of the games Archie (`archies-dog-walks`) and Chibi (`chibis-way-home`), and a separate pinned check of Ada (`ada-the-navigator`). Use adoption revisions for incompatible changes. See [Release artifacts and consumer proof](development.md#release-artifacts-and-consumer-proof).

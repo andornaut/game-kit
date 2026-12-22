@@ -4,6 +4,8 @@ Find implementation modules by environment and verify source and release artifac
 
 [Guides](README.md)
 
+To check a change, start at [Standalone verification](#standalone-verification). To publish a version, follow the [release procedure](#release-procedure). The checks install their dependencies inside containers, so they need no host `npm ci`. A host `npm ci` is optional: it supplies the editor's types and installs the Husky pre-commit hook, which runs Prettier on staged files.
+
 ## Modules and environments
 
 The inventory uses implementation paths relative to `src/`, and tests sit beside their modules. Use the [canonical namespace mapping](using-game-kit.md#api-namespaces-and-migration) for imports. Only explicit `package.json` exports are public. Internal helpers and fixtures remain private.
@@ -138,11 +140,11 @@ The Makefile exports these variables to the runner. `CHECK_CPUS`, `CHECK_MEMORY`
 | `NODE_IMAGE`            | `node:` and the version in `.nvmrc`                | Working-tree checks only  |
 | `SHELLCHECK_IMAGE`      | `koalaman/shellcheck:v0.12.0`, pinned by digest    |                           |
 | `CHECK_ADMISSION`       | `tests/container/admit`                            | Exit 0 admits, 75 refuses |
-| `CHECK_TIMEOUT_SECONDS` | `900`, per container                               | Seconds above 0           |
+| `CHECK_TIMEOUT_SECONDS` | `900`, per container (the e2e wrapper: `3600`)     | Seconds above 0           |
 | `CHECK_CPUS`            | `4`                                                | Above 0, at most 4        |
 | `CHECK_MEMORY`          | `4g`                                               | A Docker size up to 4 GiB |
 | `CHECK_NOFILE`          | `256` (the e2e wrapper defaults to `4096`)         |                           |
-| `CHECK_SCRATCH_SIZE`    | `1g`, the `/scratch` tmpfs                         |                           |
+| `CHECK_SCRATCH_SIZE`    | `1g`, the `/scratch` tmpfs (e2e wrapper: `1500m`)  |                           |
 | `CHECK_WORK_SIZE`       | `2g`, the `/work` tmpfs that holds the source copy |                           |
 | `CHECK_TMP_SIZE`        | `1g`, the `/tmp` tmpfs                             |                           |
 
@@ -189,7 +191,7 @@ node scripts/check-release-consumers.ts \
   <Archie-repository> <Archie-revision> <Chibi-repository> <Chibi-revision>
 ```
 
-The proof installs the exact artifact into immutable Archie and Chibi snapshots, offline. It checks the installed bytes, lockfile integrity, kit imports, and Vite and Vitest configuration, then runs each game's `typecheck` and `test:game-kit` scripts. A missing script fails proof. Use populated read-only offline caches for both games. The receipt records the scope as `archie-chibi-proof`. The tarball's own exports, native imports and declarations are checked by the gate on the same bytes.
+Archie (`archies-dog-walks`), Chibi (`chibis-way-home`) and Ada (`ada-the-navigator`) are the games that consume the kit. The proof installs the exact artifact into immutable Archie and Chibi snapshots, offline. It checks the installed bytes, lockfile integrity, kit imports, and Vite and Vitest configuration, then runs each game's `typecheck` and `test:game-kit` scripts. A missing script fails proof. A failed step prints `<game> release proof failed at <revision>:` and the step's message to standard error. A missing or malformed environment variable is named in the error, followed by the usage, with exit status 2. Use populated read-only offline caches for both games. The receipt records the scope as `archie-chibi-proof`. The tarball's own exports, native imports and declarations are checked by the gate on the same bytes.
 
 Keep caller-created cache snapshots and copied build output under the proof
 transaction. Register cleanup before creating them, using `finally` in the
@@ -220,4 +222,15 @@ publication and work closure. A receipt for one consumer covers only that consum
 
 Once the archive is public, verify that the consumer can resolve the published URL and digest and use that reference in the handoff. Download it into scratch only for checks that need a local file. Close the temporary artifact link and remove its materialized files after the last consumer finishes. Keep exact revisions and compact results with the canonical source and immutable release links.
 
-Tag a release only after every required workflow is green for that `main` commit and the artifact passes the consumer proof. Tags and release assets are never moved.
+## Release procedure
+
+1. On `main`, set the version in `package.json` and `package-lock.json` and add the version's entry to the [migration and release notes](../reference/migrations.md). Commit them.
+2. Run `node scripts/check.ts <release-directory>` on that commit. It leaves `game-kit-<version>.tgz`, `SHA256SUMS` and `SOURCE_COMMIT` in the directory.
+3. For an incompatible change, run the [consumer proof](#release-artifacts-and-consumer-proof) on that archive and its SHA256 against current Archie and Chibi revisions, and obtain Ada's separate qualification. Compatible minor and patch releases need no consumer proof.
+4. Push `main` and wait until every workflow passes for the commit.
+5. Download the commit's `game-kit-<commit>` workflow artifact and compare its `SHA256SUMS` and `SOURCE_COMMIT` with the gate's. They must be equal.
+6. Create the annotated tag `v<version>` on the commit with the message `Game Kit <version>` and push it.
+7. Publish an immutable GitHub release for the tag with the three checked files.
+8. Download the published archive and check it against `SHA256SUMS`.
+
+Tag a release only after every required workflow is green for that `main` commit and, for an incompatible change, the artifact passes the consumer proof. Tags and release assets are never moved.

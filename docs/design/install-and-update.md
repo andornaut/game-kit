@@ -13,13 +13,14 @@ rollout and decisions.
 - `build/precachePlugin` records hash and size for every URL. It emits `/.game-kit/manifest-<version>.json`, a pointer at `/.game-kit/build.json` with `schema`, `version`, `buildId` and `manifest`, and optional packs. `build/securityHeaders`' `TRANSPORT_FILE_RULES` serve the pointer with `Cache-Control: no-store` and every digest-named transport file as immutable. The worker reads installed build metadata from storage.
 - For a grouped first install with the shared security headers plugin, the Play group carries a digest-named policy member holding the generated CSP and Cache-Control for the archived document. The router verifies the member and document digests once per retained archive and applies those headers to that document's navigation. A cache without a policy member keeps offline navigation after its HTML groups verify against the stored pointer. See [Grouped updates](../reference/pwa-integration.md#grouped-updates) for the plugin order and header rules this needs.
 - `dom/storage/buildStore` owns the cache layout, records and reclamation.
-- `dom/transfer/buildInstaller` fetches, verifies, stores and resumes builds.
+- `dom/transfer/buildInstaller` fetches, verifies, stores and resumes builds file by file.
+- `dom/launch/launchGroups` installs and stages grouped builds, with `dom/transfer/buildArchiveDownload` and `dom/storage/buildGroupStore`.
 - `dom/launch/launch` runs the loader, update discovery and in-session Update now.
 - `dom/routing/serviceWorker` serves the client's pinned build or the build named by `active`. It uses `skipWaiting` and `clients.claim`. The page owns install and staging downloads. `no-store` requests bypass the router. Files under `hashedAssetPrefix` use the default cache mode, so the HTTP cache or the router may answer those requests. The router prunes closed clients' pins on activation and on navigation at most once a minute, sparing pins written within that minute.
 
 ### Driver
 
-The page installer drives the download, under the visible loading screen: 6 lanes, default priority, 3 attempts, 30 s inactivity timeout, no SW event held open. Updates use the same installer in background mode: 2 lanes, `low`, paused while hidden.
+The page drives every download, with no SW event held open. A pointer with `groupedFirstInstall` installs from its groups, and a pointer with `groups` stages updates from them: one group at a time, one attempt per group, 30 s inactivity timeout, with update transfers starting only while the page is visible. Other builds use the per-file installer under the visible loading screen: 6 lanes, default priority, 3 attempts, 30 s inactivity timeout. Their updates use the same installer in background mode: 2 lanes, `low`, paused while hidden.
 
 ### Sound formats
 
@@ -31,7 +32,7 @@ With `updateGroup`, the producer puts each format's sound alternatives in their 
 
 ### Active-build audio recovery
 
-If the device's sound format changes, online startup can recover audio for the still-deployed active build when the controlling worker supports repair. The page reuses shared groups, verifies the selected members and rechecks the active and staged records before sealing. This keeps the selected build and its client pins. Offline startup and failed repair continue into play without unavailable sounds.
+If the device's sound format changes, online startup can recover audio for the still-deployed active build when the controlling worker supports repair. The page reuses shared groups, verifies the selected members and rechecks the active and staged records before sealing. This keeps the selected build and its client pins. The repair runs with update discovery after `run()` resolves `play`, so play never waits for it. Offline startup and failed repair leave the unavailable sounds missing.
 
 ### Layout
 
@@ -56,7 +57,7 @@ reports the carried value.
 
 ### Verification
 
-A streamed download is checked against its manifest size as each chunk arrives, and its SHA-256 once the whole body is received. Completion checks that every manifest file is present with its matching digest header. `storage.estimate()` runs first, failing early on quota. The installer never asks for persistent storage; the game asks once at boot, installed or in a browser tab (`runtime/web/pwa/storagePersistence`).
+A streamed download is checked against its manifest size as each chunk arrives, and its SHA-256 once the whole body is received. Completion checks that every manifest file is present with its matching digest header. The per-file installer runs `storage.estimate()` first, failing early on quota. Grouped installs and updates make no estimate check. No installer asks for persistent storage; the game asks once at boot, installed or in a browser tab (`runtime/web/pwa/storagePersistence`).
 
 ### Activation and switch
 
@@ -72,7 +73,7 @@ The page checks `build.json` at launch and wakes discovery on visibility return,
 
 ### Failure and recovery
 
-An absent record has no cache entry. Navigation goes to the network when there is no active build. See the [router contract](../reference/integration-contracts.md#router) for cache misses. First-install state (`onProgress`, `onFailure`) and background updates (`onUpdateState`) are separate channels. A failed background update retries silently while visible after 60 seconds, then doubles the delay up to 15 minutes. Hiding the page or disposing the launch cancels the timer. Loading failed covers foreground install failures and failed startup storage reads. Retry rereads startup state before deciding whether to resume an install. A failed read does not establish that the active record is absent. For an unsupported or quota-limited first install, `run()` calls `onNetworkPlay({ reason })` and resolves `play` for the game's network fallback. Without an active record, each later launch tries the install again and reuses verified entries. Before any of this, `prepareBrowserLaunch` requires Service Worker, Cache Storage and `DecompressionStream` on every production launch and otherwise shows the shared unsupported error with no Retry. `DecompressionStream` is checked for every build, not only grouped ones, because the pointer is read later and every browser in Vite's default build target provides it.
+An absent record has no cache entry. Navigation goes to the network when there is no active build. See the [router contract](../reference/integration-contracts.md#router) for cache misses. First-install state (`onProgress`, `onFailure`) and background updates (`onUpdateState`) are separate channels. A failed background update retries silently while visible after 60 seconds, then doubles the delay up to 15 minutes. Hiding the page or disposing the launch cancels the timer. Loading failed covers foreground install failures and failed startup storage reads. Retry rereads startup state before deciding whether to resume an install. A failed read does not establish that the active record is absent. For an unsupported or quota-limited per-file first install, `run()` calls `onNetworkPlay({ reason })` and resolves `play` for the game's network fallback. A grouped first install never takes that fallback: a failed registration is a `verification` failure, and a full quota fails the group write and is reported as `network`. Without an active record, each later launch tries the install again and reuses verified entries. Before any of this, `prepareBrowserLaunch` requires Service Worker, Cache Storage and `DecompressionStream` on every production launch and otherwise shows the shared unsupported error with no Retry. `DecompressionStream` is checked for every build, not only grouped ones, because the pointer is read later and every browser in Vite's default build target provides it.
 
 ### Request packs
 

@@ -6,8 +6,10 @@ package also exports `package.json` for metadata. See
 
 The release archive holds compiled JavaScript, declarations, README, licence and `SOURCE_COMMIT`,
 built offline from the committed revision. Release verification and packaging use the same pinned
-source. Consumer receipts identify the checks that actually ran. See the release procedure for
-combining Archie and Chibi's receipt with the separately verified Ada snapshot.
+source. Consumer receipts identify the checks that actually ran. See
+[Release artifacts and consumer proof](../guides/development.md#release-artifacts-and-consumer-proof)
+for combining Archie and Chibi's receipt with the separately verified Ada snapshot, and the
+[release procedure](../guides/development.md#release-procedure) for the publishing order.
 
 See [Standalone verification](../guides/development.md#standalone-verification) for local
 commands and CI coverage, including docs-only changes.
@@ -21,8 +23,6 @@ behind the public operation that owns them.
 Imports are relative. ESLint's `import-x/no-cycle` checks runtime imports in `src/`,
 `scripts/` and `tests/`. Use `import type` for an entirely type-only import. Inline type
 specifiers alone can leave a runtime module load under `verbatimModuleSyntax`.
-
-See [Release artifacts and consumer proof](../guides/development.md#release-artifacts-and-consumer-proof).
 
 ## Source bands
 

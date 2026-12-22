@@ -11,7 +11,7 @@ See [Action groups and UI theme](../reference/ui-controls.md#action-groups-and-u
 Pure action sizing and hit areas live in `src/ui/actions/`, and component geometry and layout
 trees live in `src/ui/layout/`. Browser components live in `src/web/ui/dom/controls/`,
 `dialogs/` or `layout/` with their opt-in stylesheets. Shared browser primitives and base
-styles live directly in `src/web/ui/dom/`. `controls.css` holds button geometry only.
+styles live directly in `src/web/ui/dom/`. `controls.css` holds button geometry, the control row and the focus ring.
 
 - Action groups own spacing. Layout boxes equal the drawn faces; the group applies the gap tokens
   or a named override, and each press area is an outset clamped to half the space toward a

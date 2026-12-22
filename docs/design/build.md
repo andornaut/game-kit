@@ -119,7 +119,7 @@ rules for every URL `precachePlugin` writes under `/.game-kit/`. Each path is th
 `buildContract` URL function's result with `*` for its digest or version, so a contract change
 moves the rule with it. Only a content-addressed name is immutable. The pointer is the one
 mutable transport file and is `no-store`. The manifest's version derives from the build's
-content hashes. Packs, gzip groups and archive parts are named by SHA-256 digests. The page
+content hashes. Packs and gzip groups are named by SHA-256 digests. The page
 decodes and verifies those `.bin` files itself, so they are typed
 `application/octet-stream` and carry `no-transform`. The rules use one literal prefix per file
 kind and a `.json` or `.bin` suffix, so no two of them, and none of them with
@@ -178,7 +178,7 @@ groups accept to the earliest, so Phaser's modules stay in the Phaser chunk.
 
 Every game builds its site and any Worker with `@cloudflare/vite-plugin` through
 `gameViteConfig`, from `cloudflare.config.ts` at its repository root. There is no option and no
-`dist/`. The kit imports the required peers `@cloudflare/vite-plugin` (2.0.1 qualified) and
+`dist/`. The kit imports the required peers `@cloudflare/vite-plugin` (`^2.0.1`) and
 `@cloudflare/config`, which the game installs as exact-pinned devDependencies.
 
 - `vite build` writes the Cloudflare Build Output to the repository's `.cloudflare/output/v1/`:
