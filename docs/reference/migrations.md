@@ -4,6 +4,12 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Audio opened from the caller's gesture in 1.3.0
+
+- `AudioKeeper` gains `open()`, which creates or resumes the keeper's context inside the caller's
+  own gesture. The change is compatible; only a test double typed as `AudioKeeper` needs the
+  method. `resume()` still never creates a context.
+
 ## Modal touch compatibility in 1.2.1
 
 - The shared action and backdrop press guards retain touch ownership across modal changes.

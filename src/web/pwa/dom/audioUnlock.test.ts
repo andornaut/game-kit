@@ -152,6 +152,42 @@ describe("keepAudioRunning with a lazy context", () => {
     expect(context.resume).toHaveBeenCalledTimes(2);
   });
 
+  it("opens the context inside the caller's gesture once sound is allowed", () => {
+    const page = new EventTarget();
+    const context = new FakeContext();
+    let allowed = false;
+    const create = vi.fn(() => context);
+    const keeper = keepAudioRunning(
+      { allowed: () => allowed, source: { create, kind: "lazy" } },
+      page,
+    );
+    // The setting changes on the click, after the keeper's own listeners ran.
+    page.addEventListener("click", () => {
+      keeper.open();
+      allowed = true;
+      keeper.open();
+    });
+    page.dispatchEvent(new Event("pointerup"));
+    expect(create).not.toHaveBeenCalled();
+    page.dispatchEvent(new Event("click"));
+    expect(create).toHaveBeenCalledOnce();
+    expect(keeper.context()).toBe(context);
+    expect(context.resume).toHaveBeenCalledOnce();
+
+    context.state = "interrupted";
+    keeper.open();
+    expect(create).toHaveBeenCalledOnce();
+    expect(context.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens nothing after dispose", () => {
+    const create = vi.fn(() => new FakeContext());
+    const keeper = keepAudioRunning({ source: { create, kind: "lazy" } }, new EventTarget());
+    keeper.dispose();
+    keeper.open();
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("closes the created context on dispose, swallowing its rejection", async () => {
     const page = new EventTarget();
     const removed = vi.spyOn(page, "removeEventListener");

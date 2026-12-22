@@ -87,16 +87,19 @@ time, default true) holds, resumes a context whose state is `suspended` or
 - `{ kind: "existing", get }`: `get()` is read on each gesture and resume, and
   `undefined` (no context yet, or a sound manager without Web Audio) is
   skipped. Disposal leaves the context open.
-- `{ kind: "lazy", create }`: `create()` runs only inside an allowed gesture
-  while there is no context. A `create` that throws leaves none and the next
+- `{ kind: "lazy", create }`: `create()` runs only inside an allowed gesture or
+  an allowed `open()` while there is no context. A `create` that throws leaves none and the next
   gesture tries again. Disposal closes the created context and ignores a
   rejection.
 
 With `visibility: document`, each return to the foreground (`watchVisibility`)
-resumes too. The returned `{ context, resume, dispose }` gives the current
+resumes too. The returned `{ context, open, resume, dispose }` gives the current
 context (`undefined` after disposal), `resume()` for an unmute or volume change
-(it never creates a context), and an idempotent `dispose()` that removes the
-listeners. `onResumeError` receives only the first rejected or thrown resume.
+(it never creates a context), `open()`, which creates or resumes the context
+while `allowed()` holds, and an idempotent `dispose()` that removes the
+listeners. Call `open()` inside the game's own gesture, after changing the
+setting `allowed()` reads, such as the click that turns music on: the keeper's
+listeners run before that click. `onResumeError` receives only the first rejected or thrown resume.
 `unlockAudioOnFirstGesture` resumes on each gesture until the context runs, then stops listening.
 
 ## Build output

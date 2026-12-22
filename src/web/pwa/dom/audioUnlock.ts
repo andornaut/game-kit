@@ -51,8 +51,8 @@ export interface ClosableAudioContext extends ResumableAudioContext {
 
 // Where keepAudioRunning finds its context. existing: get() is read on each gesture and resume,
 // and undefined (no context yet, or a sound manager without Web Audio) is skipped. lazy:
-// create() runs inside a gesture while there is no context; a create that throws leaves none,
-// and the next gesture tries again.
+// create() runs inside a gesture, or the caller's open(), while there is no context; a create that
+// throws leaves none, and the next gesture tries again.
 export type AudioContextSource<Context extends ResumableAudioContext> =
   | { readonly get: () => Context | undefined; readonly kind: "existing" }
   | { readonly create: () => Context & ClosableAudioContext; readonly kind: "lazy" };
@@ -74,6 +74,10 @@ export interface AudioKeeper<Context extends ResumableAudioContext> {
   // Removes the listeners and closes a context the keeper created, ignoring a rejection.
   // Idempotent.
   dispose(): void;
+  // Does what the keeper's own gesture listeners do: while allowed() holds, creates a lazy
+  // source's missing context and resumes a stopped one. Call it inside the caller's gesture, such
+  // as the click that turns sound on after those listeners ran.
+  open(): void;
   // Resumes a stopped context now, for an unmute or volume change. Never creates one.
   resume(): void;
 }
@@ -117,7 +121,7 @@ export function keepAudioRunning<Context extends ResumableAudioContext>(
       resumeStopped(current());
     }
   };
-  const onGesture = () => {
+  const open = () => {
     if (disposed || !allowed()) {
       return;
     }
@@ -131,7 +135,7 @@ export function keepAudioRunning<Context extends ResumableAudioContext>(
     resumeStopped(current());
   };
   for (const type of AUDIO_UNLOCK_EVENTS) {
-    gestureTarget.addEventListener(type, onGesture, GESTURE_LISTENER);
+    gestureTarget.addEventListener(type, open, GESTURE_LISTENER);
   }
   const stopVisibility =
     visibility === undefined
@@ -149,7 +153,7 @@ export function keepAudioRunning<Context extends ResumableAudioContext>(
       }
       disposed = true;
       for (const type of AUDIO_UNLOCK_EVENTS) {
-        gestureTarget.removeEventListener(type, onGesture, GESTURE_LISTENER);
+        gestureTarget.removeEventListener(type, open, GESTURE_LISTENER);
       }
       stopVisibility?.();
       const closing = created;
@@ -160,6 +164,7 @@ export function keepAudioRunning<Context extends ResumableAudioContext>(
         // A context that cannot close is left to the page's end.
       }
     },
+    open,
     resume,
   };
 }
