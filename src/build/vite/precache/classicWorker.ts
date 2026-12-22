@@ -73,7 +73,7 @@ export async function classicWorker(
         write: false,
       },
       configFile: false,
-      envFile: false,
+      envDir: false,
       logLevel: config.logLevel ?? "info",
       root: config.root,
     },

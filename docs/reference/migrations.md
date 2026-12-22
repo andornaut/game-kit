@@ -4,6 +4,11 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Vite env option in 1.3.1
+
+- The precache worker build uses `envDir: false`, so Vite 8.4 no longer warns about `envFile`. No
+  action is needed.
+
 ## Audio opened from the caller's gesture in 1.3.0
 
 - `AudioKeeper` gains `open()`, which creates or resumes the keeper's context inside the caller's
