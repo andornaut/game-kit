@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 const scripts = fileURLToPath(new URL(".", import.meta.url));
 const LIBRARIES = [
   "namespace-boundary.ts",
+  "package-source.ts",
   "release-source.ts",
   "runtime.ts",
   "source-fingerprint.ts",
@@ -20,7 +21,7 @@ const REFUSED: Record<string, string[]> = {
   "ci-release-artifact.ts": ["extra"],
   "container-check.ts": ["lint", "extra"],
   "npm-cache.ts": ["save"],
-  "package-source.ts": [],
+  "pack.ts": [],
   "release-artifact.ts": [],
   "release-build.ts": [],
   "release-consumer-job.ts": ["--game", "archie"],

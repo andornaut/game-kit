@@ -1,20 +1,11 @@
-// Compile and pack the source identified by SOURCE_COMMIT.
+// Compile and pack an extracted source snapshot identified by SOURCE_COMMIT.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { pinReleaseSource, requireReleaseCheckout } from "./release-source.ts";
-import { main, ScriptError } from "./runtime.ts";
+import { ScriptError } from "./runtime.ts";
 
 /** The validated source commit; SOURCE_DATE_EPOCH must name its timestamp. */
 export function sourceCommit(env: NodeJS.ProcessEnv): string {
@@ -57,40 +48,19 @@ export function packageSnapshot(env: NodeJS.ProcessEnv, root: string, destinatio
     const filename = `game-kit-${item.version}.tgz`;
     const artifact = join(destination, filename);
     renameSync(join(destination, item.filename), artifact);
-    writeFileSync(join(destination, "pack.json"), packed);
     writeFileSync(join(destination, "SOURCE_COMMIT"), `${revision}\n`);
+    // One `<sha256>  <name>` line per release file, the tarball first, as sha256sum -c reads it.
     writeFileSync(
       join(destination, "SHA256SUMS"),
-      `${createHash("sha256").update(readFileSync(artifact)).digest("hex")}  ${filename}\n`,
+      [filename, "SOURCE_COMMIT"]
+        .map((name) => {
+          const digest = createHash("sha256").update(readFileSync(join(destination, name)));
+          return `${digest.digest("hex")}  ${name}\n`;
+        })
+        .join(""),
     );
     return artifact;
   } finally {
     rmSync(staging, { force: true, recursive: true });
   }
 }
-
-export function packageSource(env: NodeJS.ProcessEnv, root: string, destination: string): string {
-  const revision = sourceCommit(env);
-  requireReleaseCheckout(root, revision);
-  const source = pinReleaseSource(root, revision);
-  if (source.dateEpoch !== env.SOURCE_DATE_EPOCH) {
-    throw new ScriptError("SOURCE_DATE_EPOCH must match the pinned source commit timestamp.");
-  }
-  const snapshot = mkdtempSync(join(tmpdir(), "game-kit-release-source-"));
-  try {
-    execFileSync("tar", ["-xf", "-", "-C", snapshot], { input: source.archive });
-    symlinkSync(resolve(root, "node_modules"), join(snapshot, "node_modules"), "dir");
-    return packageSnapshot(env, snapshot, destination);
-  } finally {
-    rmSync(snapshot, { force: true, recursive: true });
-  }
-}
-
-const USAGE = "Usage: package-source.ts <output-directory>";
-
-main(import.meta.url, USAGE, (args) => {
-  if (args.length !== 1) {
-    throw new ScriptError(USAGE, 2);
-  }
-  packageSource(process.env, process.cwd(), resolve(args[0]!));
-});

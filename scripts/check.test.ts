@@ -18,6 +18,7 @@ import { expect, it, vi } from "vitest";
 import { check } from "./check.ts";
 import { checkLocal } from "./check-local.ts";
 import { CHECK_EVIDENCE, NPM_CACHE_MISS } from "./container-check.ts";
+import { pack } from "./pack.ts";
 import { git, runContainer, ScriptError } from "./runtime.ts";
 
 vi.mock("./runtime.ts", async (importOriginal) => ({
@@ -134,6 +135,41 @@ it("exports only the artifacts copied from the offline proof container", () => {
   expect(readFileSync(join(destination, "game-kit-0.1.0.tgz"), "utf8")).toBe("checked tarball");
   expect(readFileSync(join(destination, "SOURCE_COMMIT"), "utf8")).toBe(revision);
 });
+
+it("packs into an empty or absent directory, a relative one resolved from the checkout", () => {
+  const { destination, revision, root, run } = fixture();
+  run.mockImplementation((_, { copyOut }, args) => {
+    if (args.includes("artifact")) {
+      writeFileSync(join(copyOut!.to, "SOURCE_COMMIT"), revision);
+    }
+  });
+  const cwd = process.cwd();
+  process.chdir(tmpdir());
+  try {
+    pack({}, root, ".claude/output");
+  } finally {
+    process.chdir(cwd);
+  }
+  expect(readdirSync(destination)).toEqual(["SOURCE_COMMIT"]);
+});
+
+it.each(["a file in it", "a file in its place"])(
+  "refuses to pack into a directory with %s before starting a container",
+  (kind) => {
+    const { destination, root, run } = fixture();
+    if (kind === "a file in it") {
+      mkdirSync(destination, { recursive: true });
+      writeFileSync(join(destination, "stale.tgz"), "stale");
+    } else {
+      mkdirSync(join(root, ".claude"));
+      writeFileSync(destination, "stale");
+    }
+    expect(() => pack({}, root, ".claude/output")).toThrow(
+      "Output directory .claude/output must be empty",
+    );
+    expect(run).not.toHaveBeenCalled();
+  },
+);
 
 it("verifies dirty working-tree bytes and refuses to use them for a release", () => {
   const { destination, root, run } = fixture();

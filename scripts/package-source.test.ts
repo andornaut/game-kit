@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, it } from "vitest";
 
-import { packageSource, sourceCommit } from "./package-source.ts";
-import { git } from "./runtime.ts";
+import { packageSnapshot, sourceCommit } from "./package-source.ts";
 
 const revision = "a".repeat(40);
 it.each([
@@ -16,12 +16,10 @@ it.each([
   expect(() => sourceCommit(env)).toThrow();
 });
 
-it("packages the committed source and refuses dirty or mismatched checkout provenance", () => {
+it("packs a source snapshot into the tarball, SOURCE_COMMIT and SHA256SUMS of both", () => {
   const root = mkdtempSync(join(tmpdir(), "release-source-test-"));
   const output = join(root, "release");
   mkdirSync(join(root, "scripts"));
-  writeFileSync(join(root, ".gitignore"), "release/\n");
-  writeFileSync(join(root, ".nvmrc"), "v24.21.0\n");
   writeFileSync(join(root, "fixture.txt"), "Pinned input\n");
   writeFileSync(
     join(root, "scripts/release-build.ts"),
@@ -33,36 +31,18 @@ it("packages the committed source and refuses dirty or mismatched checkout prove
       '  JSON.stringify({name: "game-kit-fixture", version: "0.1.0"}));',
     ].join("\n"),
   );
-  git(root, "init", "--quiet");
-  git(root, "add", ".");
-  git(
-    root,
-    "-c",
-    "user.email=fixture@example.invalid",
-    "-c",
-    "user.name=Release fixture",
-    "commit",
-    "--no-verify",
-    "--quiet",
-    "-m",
-    "Pinned release",
-  );
-  const env = {
-    ...process.env,
-    SOURCE_COMMIT: git(root, "rev-parse", "HEAD"),
-    SOURCE_DATE_EPOCH: git(root, "show", "-s", "--format=%ct", "HEAD"),
-  };
-  expect(() => packageSource({ ...env, SOURCE_COMMIT: revision }, root, output)).toThrow(/HEAD/);
-  expect(() => packageSource({ ...env, SOURCE_DATE_EPOCH: "0" }, root, output)).toThrow(
-    /timestamp/,
-  );
-  writeFileSync(join(root, "fixture.txt"), "Dirty input\n");
-  expect(() => packageSource(env, root, output)).toThrow(/clean checkout/);
-  expect(existsSync(output)).toBe(false);
-  git(root, "restore", "fixture.txt");
-  const artifact = packageSource(env, root, output);
+  const env = { ...process.env, SOURCE_COMMIT: revision, SOURCE_DATE_EPOCH: "1700000000" };
+  const artifact = packageSnapshot(env, root, output);
   const extract = (file: string) =>
     execFileSync("tar", ["-xOf", artifact, `package/${file}`], { encoding: "utf8" });
   expect(extract("fixture.txt")).toBe("Pinned input\n");
-  expect(extract("SOURCE_COMMIT")).toBe(`${env.SOURCE_COMMIT}\n`);
+  expect(extract("SOURCE_COMMIT")).toBe(`${revision}\n`);
+  expect(readdirSync(output).sort()).toEqual(["SHA256SUMS", "SOURCE_COMMIT", "game-kit-0.1.0.tgz"]);
+  const sha256 = (name: string) =>
+    createHash("sha256")
+      .update(readFileSync(join(output, name)))
+      .digest("hex");
+  expect(readFileSync(join(output, "SHA256SUMS"), "utf8")).toBe(
+    `${sha256("game-kit-0.1.0.tgz")}  game-kit-0.1.0.tgz\n${sha256("SOURCE_COMMIT")}  SOURCE_COMMIT\n`,
+  );
 });

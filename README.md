@@ -1,4 +1,4 @@
-# game-kit
+# Game Kit
 
 [![Test](https://github.com/andornaut/game-kit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/andornaut/game-kit/actions/workflows/test.yml)
 [![Latest release](https://img.shields.io/github/v/release/andornaut/game-kit)](https://github.com/andornaut/game-kit/releases/latest)
@@ -8,19 +8,24 @@ Game Kit provides shared TypeScript runtime, UI, input, layout and offline web
 features, with Phaser adapters and Vite build tools. Games supply their own
 content, assets, tuning and lifecycle.
 
-## Get started
+## Install
 
-Use Node.js 24.21.0 or later. Choose a GitHub release, install its compiled
-archive URL with `npm install` and commit the updated lockfile. Import the
-public subpaths you need.
+Use Node 24.21.0 or newer. In your project, install the pinned release and commit the updated
+lockfile.
 
 ```sh
-npm install https://github.com/andornaut/game-kit/releases/download/v<version>/game-kit-<version>.tgz
+version=2.0.0
+npm install "https://github.com/andornaut/game-kit/releases/download/v$version/game-kit-$version.tgz"
+node --input-type=module -e 'import { seededRandom } from "@andornaut/game-kit/runtime/random"; console.log(typeof seededRandom)'
 ```
+
+The smoke check prints `function`. Import the public subpaths you need.
 
 ```ts
 import { seededRandom } from "@andornaut/game-kit/runtime/random";
 ```
+
+## Documentation
 
 - [Install and import](https://github.com/andornaut/game-kit/blob/main/docs/guides/using-game-kit.md)
 - [Documentation](https://github.com/andornaut/game-kit/blob/main/docs/README.md)

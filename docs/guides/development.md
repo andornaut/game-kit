@@ -4,7 +4,7 @@ Find implementation modules by environment and verify source and release artifac
 
 [Guides](README.md)
 
-To check a change, start at [Standalone verification](#standalone-verification). To publish a version, follow the [release procedure](#release-procedure). The checks install their dependencies inside containers, so they need no host `npm ci`. A host `npm ci` is optional: it supplies the editor's types and installs the Husky pre-commit hook, which runs Prettier on staged files.
+To check a change, start at [Standalone verification](#standalone-verification). To publish a version, follow the [release procedure](#release-procedure). The checks install their dependencies inside containers, so they need no host install. The optional host setup is `npm ci --ignore-scripts && npm run prepare`: it supplies the editor's types and installs the Husky pre-commit hook, which runs Prettier on staged files.
 
 ## Modules and environments
 
@@ -150,9 +150,7 @@ The Makefile exports these variables to the runner. `CHECK_CPUS`, `CHECK_MEMORY`
 
 Use the container runner for local checks. `make test ARGS="<vitest arguments>"` passes the arguments to Vitest, so `make test ARGS="src/terrain/movementMap.test.ts"` runs one suite. `vitest.config.ts` sets the limit of four test workers, and the runner refuses `--maxWorkers` and `--minWorkers` with exit status 2 before it starts a container.
 
-The check containers run the lint npm scripts and call Vitest directly. CI runs `make lint` and `make test` in the same containers, and packages the release on the runner with `npm run build`. `npm run format` applies Prettier and ESLint fixes. `npm run verify` runs `make check`.
-
-For `npm run build`, use a clean Git checkout and set `SOURCE_COMMIT` to its full HEAD and `SOURCE_DATE_EPOCH` to the commit timestamp. The builder compiles from that commit's Git archive and proves `.claude/release-output/game-kit-<version>.tgz` with `SHA256SUMS` and `SOURCE_COMMIT`. See [release artifacts](#release-artifacts-and-consumer-proof) for upload conditions.
+The check containers run the lint npm scripts and call Vitest directly. CI runs `make lint` and `make pack OUT=.claude/release-output` in the same containers. `npm run format` applies Prettier and ESLint fixes. `npm run verify` runs `make check`.
 
 The CI workflow skips browser tests, unit tests and the release build when its changed-path check finds changes only under `docs/`; lint and the attribution check still run. A root `README.md` change runs every job, and so do tags, new branches, forced pushes and manual runs. The CI lint job runs `make lint`, so ShellCheck runs from the image that `SHELLCHECK_IMAGE` defaults to in `scripts/check-local.ts`, as it does locally, and any finding fails the job. `npm run lint` covers Markdown, types, Prettier and ESLint; ShellCheck runs only through `make lint`.
 
@@ -169,15 +167,15 @@ Every script in `scripts/` prints its usage for `--help` or `-h` without startin
 work, and refuses unknown or extra arguments with its usage and exit status 2.
 Pass `./-h` to use a directory named `-h`.
 
-`node scripts/check.ts [release-directory]` uses the same local runner in release mode from a clean checkout. The host needs Git, Docker, Node 24.21.0 or newer and tar. ShellCheck reads a host scratch snapshot through its read-only mount. One pinned Git archive supplies types, lint, tests, packaging and the native Node, declaration and Vite artifact proof. With a release directory, the gate exports the checked artifacts after package proof and source fingerprint checks pass. The npm cache volume defaults to `game-kit-npm-cache`. Set `GAME_KIT_NPM_CACHE` to use another volume, or transfer cache contents with `node scripts/npm-cache.ts load|save <directory>`. Only a confirmed offline cache miss triggers a fill. Other install failures print the npm diagnostic and fail the gate. The gate refuses credential-shaped source paths before reading their bytes.
+`make pack OUT=<directory>` runs the release gate on the committed HEAD and writes `game-kit-<version>.tgz`, `SOURCE_COMMIT` and `SHA256SUMS` to the directory, which must be empty or absent. A relative directory resolves from the checkout. Without `OUT` it prints its usage and exits with status 2. `node scripts/check.ts [release-directory]` is the same gate, and without a directory it exports nothing. The gate uses the same local runner in release mode from a clean checkout. The host needs Git, Docker, Node 24.21.0 or newer and tar. ShellCheck reads a host scratch snapshot through its read-only mount. One pinned Git archive supplies types, lint, tests, packaging and the native Node, declaration and Vite artifact proof. With a release directory, the gate exports the checked artifacts after package proof and source fingerprint checks pass. The npm cache volume defaults to `game-kit-npm-cache`. Set `GAME_KIT_NPM_CACHE` to use another volume, or transfer cache contents with `node scripts/npm-cache.ts load|save <directory>`. Only a confirmed offline cache miss triggers a fill. Other install failures print the npm diagnostic and fail the gate. The gate refuses credential-shaped source paths before reading their bytes.
 
-`markdownlint-cli2@0.24.2` uses the scoped `markdownlint` `0.42.1` override. The lockfile includes patched [re2js](https://github.com/advisories/GHSA-gg6h-894w-4m9c) and [KaTeX](https://github.com/advisories/GHSA-238p-pmpm-9mq7).
+`markdownlint-cli2@0.24.2` uses the scoped `markdownlint` `0.42.2` override. The lockfile includes patched [re2js](https://github.com/advisories/GHSA-gg6h-894w-4m9c) and [KaTeX](https://github.com/advisories/GHSA-238p-pmpm-9mq7).
 
 ## Release artifacts and consumer proof
 
 [GitHub releases](https://github.com/andornaut/game-kit/releases) distribute `game-kit-<version>.tgz`, `SOURCE_COMMIT` and `SHA256SUMS`. There is no npm registry publication.
 
-The release gate and `npm run build` package through `scripts/package-source.ts`. The gate packages the pinned committed HEAD offline from the npm cache volume. The builder compiles JavaScript and declarations with `tsconfig.release.json`, copies CSS, JSON, and `.mjs` exports such as `build/tsconfig.game.json` as they are, and packages the manifest, `SOURCE_COMMIT`, README and licence. `SOURCE_COMMIT` accompanies the archive and records the full source revision inside it as well. The archive excludes `docs/`, TypeScript source, tests, scripts and development commands. The packaged README links to the source documentation on GitHub. The gate and CI prove the resulting tarball. The builder removes its temporary package staging directory after each attempt. The commit timestamp supplies `SOURCE_DATE_EPOCH` for reproducible checksums.
+The release gate packages through `scripts/package-source.ts`. It packages the pinned committed HEAD offline from the npm cache volume. The builder compiles JavaScript and declarations with `tsconfig.release.json`, copies CSS, JSON, and `.mjs` exports such as `build/tsconfig.game.json` as they are, and packages the manifest, `SOURCE_COMMIT`, README and licence. `SOURCE_COMMIT` accompanies the archive and records the full source revision inside it as well. `SHA256SUMS` lists the archive, then `SOURCE_COMMIT`, one `<sha256>  <name>` line each. The archive excludes `docs/`, TypeScript source, tests, scripts and development commands. The packaged README links to the source documentation on GitHub. The gate and CI prove the resulting tarball. The builder removes its temporary package staging directory after each attempt. The commit timestamp supplies `SOURCE_DATE_EPOCH` for reproducible checksums.
 
 The local release gate removes its staging on success and failure. Supply an output directory only when an active check or publication needs the verified files. Use a transaction directory and record the owner, exact operation, consumer and removal boundary.
 
@@ -225,13 +223,13 @@ Once the archive is public, verify that the consumer can resolve the published U
 
 ## Release procedure
 
-1. On `main`, set the version in `package.json` and `package-lock.json` and add the version's entry to the [migration and release notes](../reference/migrations.md). Commit them.
-2. Run `node scripts/check.ts <release-directory>` on that commit. It leaves `game-kit-<version>.tgz`, `SHA256SUMS` and `SOURCE_COMMIT` in the directory.
+1. On `main`, set the version in `package.json`, `package-lock.json` and the README's install command, and add the version's entry to the [migration and release notes](../reference/migrations.md). Commit them.
+2. Run `make pack OUT=<directory>` on that commit. It leaves `game-kit-<version>.tgz`, `SOURCE_COMMIT` and `SHA256SUMS` in the directory.
 3. For an incompatible change, run the [consumer proof](#release-artifacts-and-consumer-proof) on that archive and its SHA256 against current Archie and Chibi revisions, and obtain Ada's separate qualification. Compatible minor and patch releases need no consumer proof.
 4. Push `main` and wait until every workflow passes for the commit.
 5. Download the commit's `game-kit-<commit>` workflow artifact and compare its `SHA256SUMS` and `SOURCE_COMMIT` with the gate's. They must be equal.
 6. Create the annotated tag `v<version>` on the commit with the message `Game Kit <version>` and push it.
 7. Publish an immutable GitHub release for the tag with the three checked files.
-8. Download the published archive and check it against `SHA256SUMS`.
+8. Download the three published files and run `sha256sum -c SHA256SUMS`, which checks the archive and `SOURCE_COMMIT`.
 
 Tag a release only after every required workflow is green for that `main` commit and, for an incompatible change, the artifact passes the consumer proof. Tags and release assets are never moved.

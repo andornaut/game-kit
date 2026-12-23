@@ -17,12 +17,23 @@ it("lints in CI through the local runner and its digest-pinned ShellCheck image"
   expect(Object.values(manifest.scripts).join("\n")).not.toContain("shellcheck");
 });
 
-it("tests in CI through the local runner and packages on the runner", () => {
+it("verifies in CI through the release gate and keeps the published-version handoff", () => {
   const workflow = read(".github/workflows/test.yml");
   const verify = /\n {2}verify:\n([\s\S]*?)(?:\n {2}\S|$)/.exec(workflow)?.[1] ?? "";
-  expect(verify).toMatch(/\n {6}- run: make test$/m);
-  expect(verify).not.toMatch(/- run: npm (?:run )?test\b/);
-  expect(verify).toContain("npm run build");
+  expect(verify).toMatch(/\n {8}run: make pack OUT=\.claude\/release-output$/m);
+  expect(verify).not.toMatch(/npm (?:ci|run|test)\b/);
+  expect(verify.indexOf("make pack")).toBeLessThan(
+    verify.indexOf("scripts/ci-release-artifact.ts"),
+  );
+  expect(verify).toContain("steps.release.outputs.upload == 'true'");
+  for (const file of ["game-kit-*.tgz", "SHA256SUMS", "SOURCE_COMMIT"]) {
+    expect(verify).toContain(`.claude/release-output/${file}`);
+  }
+  expect(read("Makefile")).toMatch(
+    /^pack:\n\t@node scripts\/pack\.ts \$\(if \$\(OUT\),"\$\(OUT\)"\)$/m,
+  );
+  const { scripts } = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
+  expect(scripts).not.toHaveProperty("build");
 });
 
 it("routes verify, focused tests and both browser modes through the Makefile", () => {
@@ -35,4 +46,9 @@ it("routes verify, focused tests and both browser modes through the Makefile", (
   const { scripts } = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
   expect(scripts.verify).toBe("make check");
   expect(scripts).not.toHaveProperty("check");
+});
+
+it("pins the package version in the README install command", () => {
+  const { version } = JSON.parse(read("package.json")) as { version: string };
+  expect(read("README.md")).toMatch(new RegExp(`^version=${version.replaceAll(".", "\\.")}$`, "m"));
 });
