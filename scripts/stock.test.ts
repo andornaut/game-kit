@@ -171,6 +171,26 @@ it.each([
   15_000,
 );
 
+it.each(["stock_jobs=", "stock_jobs+="])(
+  "leaves no process when a signal arrives before %s records a job",
+  (assignment) => {
+    const docker = standIn({ RUN_SECONDS: "30" });
+    // The DEBUG trap runs before each command, also in functions with `set -T`. The pause lets the
+    // job start, since one that has not started fails once its scratch directory is gone. Bash would
+    // defer a signal sent here until after the assignment, so exit as the signal's trap does.
+    const trap = `set -T; trap '[[ $BASH_COMMAND != ${assignment}*\\$!* ]] || { sleep 0.5; exit 129; }' DEBUG`;
+    const result = spawnSync(
+      "bash",
+      ["--norc", "-c", `${trap}; ${SCRIPT}`, "stock", stock, docker.temp],
+      { encoding: "utf8", env: docker.env, timeout: 5_000 },
+    );
+    // A process left behind holds the output pipes open until the time limit.
+    expect([result.error, result.status, result.stderr]).toEqual([undefined, 129, ""]);
+    expect(readdirSync(docker.temp)).toEqual([]);
+  },
+  15_000,
+);
+
 it("returns a fast container's own status on every one of 300 runs, 24 at a time", () => {
   const docker = standIn({ CHECK_TIMEOUT_SECONDS: "2", RUN_STATUS: "7" });
   // Each run prints its status. A run that lost its client's status would wait for the time limit
