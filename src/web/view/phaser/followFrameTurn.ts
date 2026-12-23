@@ -122,6 +122,8 @@ export function followFrameTurn(
     }
     game.canvas.style.imageRendering = "pixelated";
     scale.scaleMode = Scale.ScaleModes.NONE;
+    // Before resize, which emits RESIZE with a display size of the new game size at this zoom.
+    scale.zoom = 1 / r;
     scale.resize(Math.round(width * r), Math.round(height * r));
     // After resize: setZoom rewrites the canvas's CSS size from the new game size, which resize
     // leaves stale at zoom 1, and refreshes the bounds.

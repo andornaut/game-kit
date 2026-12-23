@@ -292,6 +292,24 @@ describe("followFrameTurn", () => {
     expect(state.setZoom.mock.calls.at(-1)).toEqual([0.5]);
   });
 
+  // Phaser's resize emits RESIZE with the new game size times the zoom in effect.
+  it("resizes at the new zoom on a DPR change, so no RESIZE carries a mixed display size", () => {
+    const state = setup(0, { deviceResolution: { max: 3 } }, 1);
+    const shown: number[] = [];
+    state.setZoom.mockImplementation((zoom: number) => {
+      state.game.scale.zoom = zoom;
+    });
+    state.resize.mockImplementation((width: number) => {
+      shown.push(Math.round(width * state.game.scale.zoom));
+    });
+    state.page.devicePixelRatio = 3;
+    state.media[0]!.change();
+    state.page.devicePixelRatio = 1;
+    state.media[1]!.change();
+    expect(shown.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(shown)).toEqual(new Set([150]));
+  });
+
   it("removes its resolution listener on disposal", () => {
     const state = setup(0, { deviceResolution: { max: 2 } }, 1);
     expect(state.media[0]!.listeners.size).toBe(1);
