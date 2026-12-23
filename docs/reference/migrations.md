@@ -4,6 +4,15 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Full storage message in 2.1.0
+
+No consumer change is required.
+
+- `mountLoadingFailure` shows `LOADING_FAILURE_TEXT.storageFull` above Retry when the failed state's
+  `error` is `"quota"`, as `createLaunchFailureState` reports for a launch that found the device's
+  storage full. A test that expects the shared body for a `quota` launch failure expects this text.
+- The optional `failureBody(error)` context field replaces or translates the text.
+
 ## Retired installers and helpers in 2.0.0
 
 A build installs and updates only through its groups. A device that stored a per-file build with an
