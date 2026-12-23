@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 
-import { createLoadingAttempts, createRequiredLoading } from "../../../load/loadingAttempts.ts";
+import {
+  createLoadingAttempts,
+  createRequiredLoading,
+  LOADING_FAILURE_TEXT,
+} from "../../../load/loadingAttempts.ts";
 import { bindHoldActions } from "../../input/dom/holdActions.ts";
+import { createLaunchFailureState } from "../../pwa/dom/launch/installFailure.ts";
 import {
   type LoadingFailureContext,
   type LoadingFailureLayout,
@@ -1083,6 +1088,54 @@ describe("mountLoadingFailure", () => {
       ["Loading failure: Retry failed", rejected],
     ]);
     logged.mockRestore();
+    view.dispose();
+  });
+
+  it("tells the player to free space for a launch failure on full storage, and keeps Retry", () => {
+    const source = createLaunchFailureState();
+    const retry = vi.fn();
+    const view = mountLoadingFailure({ onRetry: () => undefined }, document.createElement("div"));
+    source.subscribe(({ state }) => view.update(state));
+    const body = view.element.querySelector("p")!;
+    const button = view.element.querySelector("button")!;
+    source.reportFailure({ reason: "quota", retry });
+    expect(view.element.hidden).toBe(false);
+    expect(view.element.querySelector("h2")?.textContent).toBe("Loading failed");
+    expect(body.textContent).toBe(
+      "This device's storage is full. Free some space, then try again.",
+    );
+    expect(button.textContent).toBe("Retry");
+    expect(button.disabled).toBe(false);
+    for (const reason of ["network", "verification"] as const) {
+      source.reportFailure({ reason, retry });
+      expect(body.textContent).toBe("Some game files could not load. Try again.");
+    }
+    source.reportFailure({ reason: "quota", retry });
+    expect(body.textContent).toBe(LOADING_FAILURE_TEXT.storageFull);
+    view.dispose();
+  });
+
+  it("shows the game's failureBody text and the shared text where it returns none", () => {
+    const failureBody = vi.fn((error: unknown) =>
+      error === "quota" ? "Stockage plein." : undefined,
+    );
+    const view = mountLoadingFailure(
+      { failureBody, onRetry: () => undefined },
+      document.createElement("div"),
+    );
+    const body = view.element.querySelector("p")!;
+    view.update({ attempt: 1, error: "quota", kind: "failed" });
+    expect(body.textContent).toBe("Stockage plein.");
+    expect(failureBody).toHaveBeenLastCalledWith("quota");
+    view.update({ attempt: 2, error: "network", kind: "failed" });
+    expect(body.textContent).toBe(LOADING_FAILURE_TEXT.body);
+    view.dispose();
+  });
+
+  it("keeps a notice's own body whatever the failed state's error", () => {
+    const view = mountLoadingFailure({ body: "Own text." }, document.createElement("div"));
+    view.update({ attempt: 1, error: "quota", kind: "failed" });
+    expect(view.element.querySelector("p")?.textContent).toBe("Own text.");
     view.dispose();
   });
 

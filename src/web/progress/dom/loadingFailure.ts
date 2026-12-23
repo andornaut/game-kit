@@ -75,6 +75,11 @@ export interface LoadingFailureContext<Width extends number | "content" = number
   // Binds Retry. Default: the root-free bindHoldAction (web/ui/dom/controls/actionRoot), which
   // holds it for the Kit's 500 ms with no action root above the card.
   readonly bindHoldAction?: HoldActionBinding;
+  // The body for a failed state's error, to translate or replace the shared text. Undefined
+  // keeps the shared text: LOADING_FAILURE_TEXT.storageFull for the error "quota", the reason
+  // of a launch failure on full storage (createLaunchFailureState reports the reason as the
+  // error), and LOADING_FAILURE_TEXT.body for any other.
+  readonly failureBody?: (error: unknown) => string | undefined;
   readonly foregroundInput?: ForegroundInput;
   readonly layout?: LoadingFailureLayout;
   readonly presentation?: LoadingFailurePresentation<Width>;
@@ -86,6 +91,7 @@ type Context = LoadingFailureContext<number | "content">;
 export interface LoadingFailureNoticeContext<Width extends number | "content" = number> {
   readonly bindHoldAction?: never;
   readonly body: string;
+  readonly failureBody?: never;
   readonly foregroundInput?: ForegroundInput;
   readonly layout?: LoadingFailureLayout;
   readonly onRetry?: never;
@@ -580,6 +586,11 @@ export function mountLoadingFailure(
   let stopForeground: (() => void) | undefined;
   let generation = 0;
   const render = () => {
+    if (state.kind === "failed" && context.onRetry !== undefined) {
+      body.textContent =
+        context.failureBody?.(state.error) ??
+        (state.error === "quota" ? LOADING_FAILURE_TEXT.storageFull : LOADING_FAILURE_TEXT.body);
+    }
     element.hidden = state.kind !== "failed";
     element.style.setProperty(
       "display",

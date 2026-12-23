@@ -1,6 +1,8 @@
 export const LOADING_FAILURE_TEXT = Object.freeze({
   body: "Some game files could not load. Try again.",
   retry: "Retry",
+  // The body for a failure whose error is "quota", a launch failure's reason for full storage.
+  storageFull: "This device's storage is full. Free some space, then try again.",
   title: "Loading failed",
 });
 
