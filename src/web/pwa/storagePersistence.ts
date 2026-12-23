@@ -1,7 +1,7 @@
 // Asks the browser to keep the site's storage, a game's save and downloaded build included, when
 // it would otherwise evict it: under storage pressure, or Safari's 7 days without a visit. The
 // game asks once at boot, installed or in a browser tab. Firefox asks the player; Chromium and
-// Safari decide on their own heuristics without asking. The build installer never asks.
+// Safari decide on their own heuristics without asking. An install never asks.
 
 // persisted: the browser keeps the storage. bestEffort: it may evict it. unsupported: the browser
 // has no StorageManager.persist.

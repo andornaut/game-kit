@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { storageFixture } from "../testing/storageFixture.ts";
 import { type SaveStore, saveStore } from "./saveStore.ts";
-import { memoryStorage, type SaveStorage } from "./storage.ts";
+import type { SaveStorage } from "./storage.ts";
 import type { SaveFormat } from "./versionedSave.ts";
 
 // A save of a count of coins at version 1, which refuses a negative count.
@@ -26,7 +27,7 @@ function deferred<T>() {
 
 // Memory storage that can be told to throw, and that counts its writes.
 function faultyStorage(entries: Map<string, string>, faults: { read?: boolean; write?: boolean }) {
-  const inner = memoryStorage(entries);
+  const inner = storageFixture({}, entries);
   const calls = { writes: 0 };
   const storage: SaveStorage = {
     read: async (key) => {
@@ -210,10 +211,10 @@ describe("saveStore", () => {
   });
   it("round-trips a save", async () => {
     const entries = new Map<string, string>();
-    const store = saveStore(memoryStorage(entries), KEYS, FORMAT);
+    const store = saveStore(storageFixture({}, entries), KEYS, FORMAT);
     expect(await store.save(5)).toEqual({ status: "saved" });
     expect([...entries]).toEqual([[KEYS.save, STORED]]);
-    expect(await saveStore(memoryStorage(entries), KEYS, FORMAT).load()).toEqual({
+    expect(await saveStore(storageFixture({}, entries), KEYS, FORMAT).load()).toEqual({
       save: 5,
       status: "loaded",
     });
@@ -226,7 +227,7 @@ describe("saveStore", () => {
     ["a newer version's save", NEWER, "newer", undefined, "unavailable"],
   ])("starts %s fresh", async (_case, raw, status, backup, written) => {
     const entries = new Map([[KEYS.save, raw]]);
-    const store = saveStore(memoryStorage(entries), KEYS, FORMAT);
+    const store = saveStore(storageFixture({}, entries), KEYS, FORMAT);
     expect(await store.load()).toEqual({ reason: expect.any(String), save: 0, status });
     expect(entries.get(KEYS.backup)).toBe(backup);
     expect((await store.save(5)).status).toBe(written);
@@ -236,7 +237,7 @@ describe("saveStore", () => {
   it("backs up an older save when the format omits migrations", async () => {
     const raw = JSON.stringify({ coins: 3, version: 0 });
     const entries = new Map([[KEYS.save, raw]]);
-    const store = saveStore(memoryStorage(entries), KEYS, FORMAT);
+    const store = saveStore(storageFixture({}, entries), KEYS, FORMAT);
     expect(await store.load()).toEqual({
       reason: "the save is from version 0, older than this game",
       save: 0,

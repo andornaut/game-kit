@@ -1,9 +1,11 @@
 // The browser install and update check (docs/guides/development.md#standalone-verification). It
-// builds the fixture game's deployments with the kit's precachePlugin, serves them with Cloudflare's HTTP/3 headers,
-// throttles every page and service worker to a slow mobile link and every page to a 4x slower CPU
-// over CDP, and drives Chromium through a first install, offline play and three updates. Runs
-// only inside the Playwright container that `npm run test:e2e` starts. --long uses a fixture
-// whose first install takes over five minutes.
+// builds the fixture game's deployments with the kit's precachePlugin and serves them with
+// Cloudflare's HTTP/3 headers. The default mode checks modal touch and the status canvas, then
+// seeds the per-file build an earlier version stored, launches it offline and updates it to a
+// grouped build, with every page and service worker throttled to a slow mobile link and every
+// page to a 4x slower CPU over CDP. --grouped drives grouped installs and updates (grouped.ts),
+// and --long a grouped first install that takes over five minutes. Runs only inside the
+// Playwright container that `npm run test:e2e` starts.
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -12,11 +14,17 @@ import { chromium, type Page } from "playwright-core";
 
 import {
   ACTIVE_RECORD_PATH,
+  BUILD_HASH_HEADER,
+  BUILD_POINTER_URL,
+  buildCacheName,
+  buildGroupUrl,
+  buildManifestUrl,
   recordsCacheName,
   STAGED_RECORD_PATH,
 } from "../../src/web/pwa/buildContract.ts";
-import { buildDeployment, type Deployment, type FixtureSize, VARIANTS } from "./build.ts";
-import { connectBrowserNetwork, type NetworkConditions } from "./cdp.ts";
+import { installedManifest, installedPointer } from "../../src/web/pwa/buildRecords.ts";
+import { buildDeployment, type Deployment, type FixtureSize } from "./build.ts";
+import { type BrowserNetwork, connectBrowserNetwork, type NetworkConditions } from "./cdp.ts";
 import type { E2eState } from "./fixture/play/main.ts";
 import { POLICY, SAVE_MS } from "./fixture/policy.ts";
 import { checkModalTouch } from "./modal-touch.ts";
@@ -35,7 +43,7 @@ function readMode() {
       throw new Error("--modal-touch is a standalone mode.");
     }
     if (values.long && values.grouped) {
-      throw new Error("--long is supported only in per-file mode.");
+      throw new Error("--long is a standalone mode.");
     }
     return values;
   } catch (error) {
@@ -47,9 +55,7 @@ function readMode() {
 const mode = readMode();
 const LONG = mode.long === true;
 const GROUPED = mode.grouped === true;
-const SIZE: FixtureSize = LONG
-  ? { fileBytes: 850_000, files: 80 }
-  : { fileBytes: 16_000, files: 80 };
+const SIZE: FixtureSize = { fileBytes: 16_000, files: 80 };
 // About 1.6 Mbit/s with 300 ms latency: a slow mobile link.
 const THROTTLE: NetworkConditions = {
   downloadThroughput: 200_000,
@@ -59,9 +65,11 @@ const THROTTLE: NetworkConditions = {
 };
 // A slow mobile CPU, as a multiple of the container's.
 const CPU_SLOWDOWN = 4;
-const SINGLE_EVENT_LIMIT_MS = 300_000;
 const CDP_PORT = 9333;
-const BUILD_CACHE_PREFIX = `${POLICY.cacheNamePrefix}build-`;
+// The fixture page's createLaunch soundFormat.
+const SOUND_FORMAT = "ogg";
+// The version of the partial per-file staging the seeded device holds.
+const PARTIAL_VERSION = "0123456789abcdef";
 
 if (!existsSync("/.dockerenv")) {
   console.error("Run this through `npm run test:e2e`, which starts the Playwright container.");
@@ -135,47 +143,6 @@ async function waitFor(
   );
 }
 
-const storedPaths = async (page: Page): Promise<Set<string>> =>
-  new Set(
-    await evaluate(
-      page,
-      async (prefix) => {
-        const paths: string[] = [];
-        for (const name of await caches.keys()) {
-          if (name.startsWith(prefix)) {
-            // Caches are read in turn.
-            // eslint-disable-next-line no-await-in-loop
-            const keys = await (await caches.open(name)).keys();
-            paths.push(...keys.map((request) => new URL(request.url).pathname));
-          }
-        }
-        return paths;
-      },
-      BUILD_CACHE_PREFIX,
-    ),
-  );
-
-async function waitStored(page: Page, count: number, timeoutMs: number): Promise<Set<string>> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    // eslint-disable-next-line no-await-in-loop
-    const paths = await storedPaths(page);
-    if (paths.size >= count) {
-      return paths;
-    }
-    // eslint-disable-next-line no-await-in-loop
-    const current = await state(page).catch(() => undefined);
-    if (current !== undefined && (current.failures.length > 0 || current.phase === "playing")) {
-      throw new Abort(
-        `Install ended before ${count} files were stored: ${JSON.stringify(current)}`,
-      );
-    }
-    // eslint-disable-next-line no-await-in-loop
-    await sleep(200);
-  }
-  throw new Abort(`Timed out waiting for ${count} stored files`);
-}
-
 const records = (page: Page) =>
   evaluate(
     page,
@@ -195,48 +162,121 @@ async function ticking(page: Page): Promise<boolean> {
   return ((await state(page))?.ticks ?? 0) > before;
 }
 
-// Runs every step and returns how many checks failed.
+// Stores a build as the per-file installer of an earlier version left it: each file of the
+// device's sound format in the build's cache under its digest header, the manifest record and the
+// active record, with the router registered. It adds the partial staging an interrupted update
+// left behind: a manifest record and one stored file, with no staged record.
+async function seedPerFileBuild(page: Page, deployment: Deployment, partialVersion: string) {
+  const manifest = installedManifest(SOUND_FORMAT, deployment.manifest);
+  await evaluate(
+    page,
+    async ({ active, files, hashHeader, partial, recordsName, stored }) => {
+      const records = await caches.open(recordsName);
+      const record = (value: unknown) =>
+        new Response(JSON.stringify(value), {
+          headers: { "content-type": "application/json; charset=utf-8" },
+        });
+      const cache = await caches.open(stored.cacheName);
+      const staging = await caches.open(partial.cacheName);
+      for (const [index, file] of files.entries()) {
+        // Files are fetched in turn, as the seeding page has no lanes to model.
+        // eslint-disable-next-line no-await-in-loop
+        const response = await fetch(file.url, { cache: "no-store" });
+        if (response.status !== 200) {
+          throw new Error(`Seed file ${file.url}: ${response.status}`);
+        }
+        // eslint-disable-next-line no-await-in-loop
+        const body = await response.arrayBuffer();
+        const headers = new Headers({ [hashHeader]: file.sha256 });
+        const contentType = response.headers.get("content-type");
+        if (contentType !== null) {
+          headers.set("content-type", contentType);
+        }
+        // eslint-disable-next-line no-await-in-loop
+        await cache.put(file.url, new Response(body, { headers }));
+        if (index === 0) {
+          // eslint-disable-next-line no-await-in-loop
+          await staging.put(file.url, new Response(body, { headers }));
+        }
+      }
+      await records.put(stored.manifestUrl, record(stored.manifest));
+      await records.put(partial.manifestUrl, record(partial.manifest));
+      await records.put(active, record({ version: stored.manifest.version }));
+      await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
+      await navigator.serviceWorker.ready;
+    },
+    {
+      active: ACTIVE_RECORD_PATH,
+      files: manifest.files,
+      hashHeader: BUILD_HASH_HEADER,
+      partial: {
+        cacheName: buildCacheName(POLICY, partialVersion),
+        manifest: { ...manifest, version: partialVersion },
+        manifestUrl: buildManifestUrl(partialVersion),
+      },
+      recordsName: recordsCacheName(POLICY),
+      stored: {
+        cacheName: buildCacheName(POLICY, manifest.version),
+        manifest,
+        manifestUrl: buildManifestUrl(manifest.version),
+      },
+    },
+  );
+}
+
+// Whether the build's cache or its manifest record is still stored.
+const storedBuild = (page: Page, version: string) =>
+  evaluate(
+    page,
+    async ({ cacheName, manifestUrl, recordsName }) => ({
+      cache: await caches.has(cacheName),
+      manifest: (await caches.match(manifestUrl, { cacheName: recordsName })) !== undefined,
+    }),
+    {
+      cacheName: buildCacheName(POLICY, version),
+      manifestUrl: buildManifestUrl(version),
+      recordsName: recordsCacheName(POLICY),
+    },
+  );
+
+// A device that an earlier version left with a stored per-file build launches it offline and
+// updates it to a grouped build. Returns how many checks failed.
 async function main(): Promise<number> {
-  if (!GROUPED && !LONG) {
-    await checkModalTouch();
-  }
+  await checkModalTouch();
   if (mode["modal-touch"]) {
     return 0;
   }
   const started = Date.now();
   const outRoot = join(process.env.TMPDIR ?? "/scratch", "e2e");
   mkdirSync(outRoot, { recursive: true });
-  const deployments = {} as Record<(typeof VARIANTS)[number], Deployment>;
-  for (const variant of VARIANTS) {
-    // Builds run in turn; each is a whole Vite build.
-    // eslint-disable-next-line no-await-in-loop
-    deployments[variant] = await buildDeployment({ outRoot, size: SIZE }, variant);
-  }
-  const { a, a2, b, c, d } = deployments;
+  const archiveOnly = (url: string) => /^\/(?:assets\/[fs]\/|data\/)/.test(url);
+  const updateGroup = (_classification: unknown, url: string) =>
+    url.startsWith("/assets/s/") ? "audio" : "game";
+  // Every file of the stored build stays a loose output, so the seeding page can fetch each one.
+  const stored = await buildDeployment(
+    { groupedFirstInstall: { archiveOnly: () => false }, outRoot, size: SIZE, updateGroup },
+    "a",
+  );
+  // The update serves its game files only inside groups, so a per-file request for one fails.
+  const update = await buildDeployment(
+    {
+      groupedFirstInstall: { archiveOnly: (_classification, url) => archiveOnly(url) },
+      outRoot,
+      size: SIZE,
+      updateGroup,
+    },
+    "b",
+  );
   const buildMs = Date.now() - started;
-  const fileCount = a.manifest.files.length;
-  const fileBytes = a.manifest.files.reduce((sum, file) => sum + file.byteSize, 0);
   console.log(
-    `Built ${VARIANTS.length} deployments of ${fileCount} files ` +
-      `(${(fileBytes / 1e6).toFixed(1)} MB) in ${seconds(buildMs)}`,
+    `Built 2 deployments of ${stored.manifest.files.length} files in ${seconds(buildMs)}`,
   );
 
   const server = await startServer();
-  server.deploy(a.directory);
-  // Build files and manifests: what a launch from stored builds never requests.
-  const buildPaths = new Set(
-    Object.values(deployments).flatMap(({ manifest }) => manifest.files.map((file) => file.url)),
-  );
-  const isBuildRequest = (path: string) =>
-    buildPaths.has(path) || path.startsWith("/.game-kit/manifest-");
+  server.deploy(stored.directory);
   const since = (mark: number) => server.log.slice(mark);
-  const buildRequests = (log: readonly RequestRecord[]) =>
-    log.filter((r) => isBuildRequest(r.path));
-  const others = (log: readonly RequestRecord[]) =>
-    [...new Set(log.filter((r) => !isBuildRequest(r.path)).map((r) => r.path))].join(", ") ||
-    "none";
-  const repeatedAfter = (mark: number, stored: Set<string>) =>
-    since(mark).filter((r) => stored.has(r.path) && r.path !== "/play/");
+  const paths = (log: readonly RequestRecord[]) =>
+    [...new Set(log.map((r) => r.path))].join(", ") || "none";
 
   const profile = join(outRoot, "profile");
   const context = await chromium.launchPersistentContext(profile, {
@@ -251,232 +291,108 @@ async function main(): Promise<number> {
     }
   });
   page.on("pageerror", (error) => console.log(`[page error] ${error.message}`));
-  const network = await connectBrowserNetwork(
-    { cpuSlowdown: CPU_SLOWDOWN, port: CDP_PORT },
-    THROTTLE,
-  );
   const url = `${server.origin}/play/`;
+  let connected: BrowserNetwork | undefined;
 
   try {
-    // First install: a reload, a worker stop and a redeploy, each at a stored-file threshold.
-    const installStarted = Date.now();
-    await page.goto(url);
-    const atReload = await waitStored(page, Math.floor(fileCount * 0.25), 30 * 60_000);
-    const reloadMark = server.log.length;
-    await page.reload();
-    const atStop = await waitStored(page, Math.floor(fileCount * 0.5), 30 * 60_000);
-    const stopMark = server.log.length;
-    await network.stopServiceWorkers();
-    const atDeploy = await waitStored(page, Math.floor(fileCount * 0.7), 30 * 60_000);
-    const deployMark = server.log.length;
-    server.deploy(a2.directory);
-    const installed = await waitFor(
-      page,
-      "the first install",
-      30 * 60_000,
-      (s) => s.phase === "playing" || s.failures.length > 0 || s.errors.length > 0,
+    // A same-origin document that starts no launch. Seeding runs before the link is throttled.
+    await page.goto(server.origin + BUILD_POINTER_URL);
+    await seedPerFileBuild(page, stored, PARTIAL_VERSION);
+    connected = await connectBrowserNetwork(
+      { cpuSlowdown: CPU_SLOWDOWN, port: CDP_PORT },
+      THROTTLE,
     );
-    const installMs = Date.now() - installStarted;
-    const installLog = buildRequests(server.log);
-    const sizes = new Map(
-      [...a.manifest.files, ...a2.manifest.files].map((file) => [file.url, file.byteSize]),
-    );
-    const fetchedBytes = installLog.reduce(
-      (sum, r) => sum + (r.status === 200 ? (sizes.get(r.path) ?? 0) : 0),
-      0,
-    );
-    const repeats = installLog.length - new Set(installLog.map((r) => r.path)).size;
-    console.log(
-      `First install: ${seconds(installMs)}, ${installLog.length} build requests, ` +
-        `${repeats} repeated, ` +
-        `${(fetchedBytes / 1e6).toFixed(1)} MB at ` +
-        `${((fetchedBytes * 8) / (installMs / 1000) / 1e6).toFixed(2)} Mbit/s, ` +
-        `throttled targets ${JSON.stringify(network.throttled())}`,
-    );
-    // The controlled document that started the install is a's; it must reload into a2 rather
-    // than import a's code, which the a2 deployment no longer serves. Until the installer restarts
-    // on a2 it may still request a-only files, so only requests after a2's last new file count.
-    const pathsOf = (deployment: Deployment) =>
-      new Set(deployment.manifest.files.map((file) => file.url));
-    const aPaths = pathsOf(a);
-    const a2Paths = pathsOf(a2);
-    const afterDeploy = since(deployMark);
-    const lastNew = afterDeploy
-      .map((r) => a2Paths.has(r.path) && !aPaths.has(r.path))
-      .lastIndexOf(true);
-    const oldAfterInstall = afterDeploy
-      .slice(lastNew + 1)
-      .filter((r) => aPaths.has(r.path) && !a2Paths.has(r.path));
-    check(
-      "a redeploy mid-install reloads the controlled old document into the new build with no 404",
-      installed.phase === "playing" &&
-        installed.variant === "a2" &&
-        installed.gameVariant === "a2" &&
-        installed.errors.length === 0 &&
-        lastNew >= 0 &&
-        oldAfterInstall.length === 0,
-      `running ${installed.variant}, game ${installed.gameVariant}, ` +
-        `errors [${installed.errors.join(", ")}], requests for a-only files after the install: ` +
-        `${oldAfterInstall.map((r) => `${r.path} ${r.status}`).join(", ") || "none"}`,
-    );
+    const network = connected;
     ensure(
-      "first install completes with no Loading failed",
-      installed.phase === "playing" &&
-        installed.failures.length === 0 &&
-        installed.networkPlay.length === 0,
-      `phase ${installed.phase}, failures [${installed.failures.join(", ")}], ` +
-        `network play [${installed.networkPlay.join(", ")}], ${seconds(installMs)}`,
-    );
-    if (LONG) {
-      check(
-        "first install runs past the 5 minute single-event limit",
-        installMs > SINGLE_EVENT_LIMIT_MS,
-        seconds(installMs),
-      );
-    }
-    const reloadRepeats = repeatedAfter(reloadMark, atReload);
-    check(
-      "a reload mid-install resumes with no repeat requests for stored files",
-      reloadRepeats.length === 0,
-      `${atReload.size} stored at reload, ${reloadRepeats.length} requested again`,
-    );
-    const stopRepeats = repeatedAfter(stopMark, atStop);
-    check(
-      "a service worker stop mid-install resumes with no repeat requests for stored files",
-      stopRepeats.length === 0,
-      `${atStop.size} stored at stop, ${stopRepeats.length} requested again`,
-    );
-    const alternatives = Object.values(a2.manifest.sounds).flat();
-    const chosenSounds = alternatives.filter((path) => path.endsWith(".ogg"));
-    const leftOut = alternatives.filter((path) => !chosenSounds.includes(path));
-    const installedPaths = await storedPaths(page);
-    const leftOutRequests = server.log.filter((r) => leftOut.includes(r.path));
-    check(
-      "the install fetches and stores only the sound format the page plays",
-      chosenSounds.length > 0 &&
-        leftOut.length > 0 &&
-        chosenSounds.every(
-          (path) => installedPaths.has(path) && server.log.some((r) => r.path === path),
-        ) &&
-        leftOut.every((path) => !installedPaths.has(path)) &&
-        leftOutRequests.length === 0,
-      `${chosenSounds.filter((path) => installedPaths.has(path)).length} of ` +
-        `${chosenSounds.length} ogg stored, ` +
-        `${leftOut.filter((path) => installedPaths.has(path)).length} m4a stored, ` +
-        `${leftOutRequests.length} m4a requested`,
-    );
-    const installedRecords = await records(page);
-    const deployRepeats = repeatedAfter(deployMark, atDeploy);
-    const a2Only = a2.manifest.files.filter(
-      (file) => !a.manifest.files.some((old) => old.sha256 === file.sha256),
-    );
-    check(
-      "a redeploy mid-install restarts on the new build and reuses stored files",
-      installedRecords.active === a2.manifest.version && deployRepeats.length === 0,
-      `active ${installedRecords.active} (a2 ${a2.manifest.version}), ${atDeploy.size} stored at ` +
-        `redeploy, ${deployRepeats.length} requested again, ${a2Only.length} new files`,
+      "the seeded device holds an active per-file build and a partial staging",
+      (await records(page)).active === stored.manifest.version &&
+        (await storedBuild(page, PARTIAL_VERSION)).cache,
     );
 
-    // Offline play from the stored build.
+    // Offline launch from the stored per-file build.
     await network.setConditions({ ...THROTTLE, offline: true });
     server.refuse(true);
     const offlineMark = server.log.length;
-    await page.reload();
-    const offline = await waitFor(page, "offline play", 60_000, (s) => s.phase === "playing");
-    check(
-      "play works offline afterwards",
-      offline.bootVariant === "a2" &&
+    await page.goto(url);
+    const offline = await waitFor(
+      page,
+      "offline play from the stored per-file build",
+      60_000,
+      (s) => s.phase === "playing" || s.failures.length > 0 || s.errors.length > 0,
+    );
+    ensure(
+      "a stored per-file build plays offline",
+      offline.phase === "playing" &&
+        offline.variant === "a" &&
+        offline.bootVariant === "a" &&
+        offline.gameVariant === "a" &&
         offline.failures.length === 0 &&
+        offline.errors.length === 0 &&
         since(offlineMark).length === 0 &&
         (await ticking(page)),
-      `boot index ${offline.bootVariant}, ${offline.bootFiles} boot files, ` +
+      `phase ${offline.phase}, boot index ${offline.bootVariant}, ${offline.bootFiles} boot ` +
+        `files, failures [${offline.failures.join(", ")}], errors [${offline.errors.join(", ")}], ` +
         `${since(offlineMark).length} requests reached the server`,
     );
+    const reclaimDeadline = Date.now() + 30_000;
+    let partial = await storedBuild(page, PARTIAL_VERSION);
+    while ((partial.cache || partial.manifest) && Date.now() < reclaimDeadline) {
+      // eslint-disable-next-line no-await-in-loop
+      await sleep(200);
+      // eslint-disable-next-line no-await-in-loop
+      partial = await storedBuild(page, PARTIAL_VERSION);
+    }
+    const kept = await storedBuild(page, stored.manifest.version);
+    check(
+      "the launch reclaims the partial per-file staging and keeps the active build",
+      !partial.cache && !partial.manifest && kept.cache && kept.manifest,
+      `partial ${JSON.stringify(partial)}, active ${JSON.stringify(kept)}`,
+    );
+
+    // The grouped update: staged from its groups alone, offered, then applied.
+    server.deploy(update.directory);
     server.refuse(false);
     await network.setConditions(THROTTLE);
-
-    // Update to b: staged in the background, offered mid-session, dismissed.
-    server.deploy(b.directory);
-    const reused = new Set(a2.manifest.files.map((file) => file.sha256));
-    const delta = new Set(b.manifest.files.filter((f) => !reused.has(f.sha256)).map((f) => f.url));
     const updateMark = server.log.length;
     await page.reload();
     const offered = await waitFor(
       page,
-      "update b to stage",
+      "the grouped update to stage",
       10 * 60_000,
-      (s) => s.updateReady.length > 0 || s.updateStates.some((label) => label.startsWith("failed")),
+      (s) => s.updateReady.length > 0 || s.updateProgress.some((p) => p.phase === "failed"),
     );
-    const updateFiles = buildRequests(since(updateMark)).filter(
-      (r) => !r.path.startsWith("/.game-kit/"),
+    ensure(
+      "a stored per-file build stages the deployed grouped build and offers it",
+      offered.variant === "a" &&
+        offered.updateReady.length === 1 &&
+        offered.updateReady[0] === update.pointer.version &&
+        offered.failures.length === 0,
+      `running ${offered.variant}, offers [${offered.updateReady.join(", ")}], phases ${offered.updateProgress
+        .map((p) => p.phase)
+        .join(" > ")}`,
     );
-    const updatePaths = new Set(updateFiles.map((r) => r.path));
+    const groups = installedPointer(SOUND_FORMAT, update.pointer).groups ?? [];
+    const transports = groups.map(buildGroupUrl);
+    const fileUrls = new Set(
+      [stored, update].flatMap(({ manifest }) => manifest.files.map((file) => file.url)),
+    );
+    const stagingLog = since(updateMark);
+    const transportLog = stagingLog.filter((r) => r.path.startsWith("/.game-kit/group-"));
+    const fileLog = stagingLog.filter((r) => fileUrls.has(r.path));
+    const stagedRecords = await records(page);
     check(
-      "an update fetches only the changed files",
-      offered.updateReady.length > 0 &&
-        updateFiles.length === delta.size &&
-        updatePaths.size === delta.size &&
-        [...delta].every((path) => updatePaths.has(path)),
-      `${delta.size} changed of ${b.manifest.files.length}, ${updateFiles.length} fetched: ` +
-        `${[...updatePaths].filter((p) => !delta.has(p)).join(", ") || "none unexpected"}; ` +
-        `states ${offered.updateStates.join(" > ")}`,
-    );
-    ensure("onUpdateReady fires for the staged build", offered.updateReady.length > 0);
-    const pausedTicks = !(await ticking(page));
-    const promptShown = await page.isVisible("#prompt");
-    await page.click("#later");
-    const resumed = await ticking(page);
-    const served = await evaluate(
-      page,
-      async () => ((await (await fetch("/data/index.json")).json()) as { variant: string }).variant,
-      undefined,
-    );
-    const dismissedRecords = await records(page);
-    await sleep(2000);
-    const afterDismiss = await state(page);
-    check(
-      "staging mid-session fires onUpdateReady once, the prompt pauses play and dismiss keeps the active build",
-      offered.updateReady.length === 1 &&
-        offered.updateReady[0] === b.manifest.version &&
-        promptShown &&
-        pausedTicks &&
-        resumed &&
-        served === "a2" &&
-        dismissedRecords.active === a2.manifest.version &&
-        dismissedRecords.staged === b.manifest.version &&
-        afterDismiss?.updateReady.length === 1,
-      `offers ${afterDismiss?.updateReady.length}, paused ${pausedTicks}, resumed ${resumed}, ` +
-        `serving ${served}, records ${JSON.stringify(dismissedRecords)}`,
+      "staging requests each group of the device's sound format once and no build file",
+      transports.length > 0 &&
+        transports.length < (update.pointer.groups ?? []).length &&
+        transportLog.length === transports.length &&
+        transports.every((path) => transportLog.some((r) => r.path === path && r.status === 200)) &&
+        fileLog.length === 0 &&
+        stagedRecords.active === stored.manifest.version &&
+        stagedRecords.staged === update.pointer.version,
+      `${transportLog.length} of ${transports.length} group requests, build files requested: ` +
+        `${paths(fileLog)}, records ${JSON.stringify(stagedRecords)}`,
     );
 
-    // The next launch promotes b silently.
-    const launchMark = server.log.length;
-    await page.reload();
-    const launched = await waitFor(
-      page,
-      "the promoted launch",
-      60_000,
-      (s) => s.phase === "playing",
-    );
-    await sleep(1500);
-    const launchRecords = await records(page);
-    const launchRequests = buildRequests(since(launchMark));
-    check(
-      "the next launch promotes silently with zero requests",
-      launched.variant === "b" &&
-        launched.bootVariant === "b" &&
-        launched.updateReady.length === 0 &&
-        launchRequests.length === 0 &&
-        launchRecords.active === b.manifest.version &&
-        launchRecords.staged === undefined,
-      `running ${launched.variant}, ${launchRequests.length} build requests, ` +
-        `other requests: ${others(since(launchMark))}`,
-    );
-
-    // Update to c through Update now.
-    server.deploy(c.directory);
-    await page.reload();
-    await waitFor(page, "update c to stage", 10 * 60_000, (s) => s.updateReady.length > 0);
     const switchMark = server.log.length;
     const clickedAt = Date.now();
     await page.click("#update-now");
@@ -484,72 +400,81 @@ async function main(): Promise<number> {
       page,
       "Update now",
       60_000,
-      (s) => s.variant === "c" && s.phase === "playing",
+      (s) => (s.variant === "b" && s.phase === "playing") || s.errors.length > 0,
     );
     await sleep(1500);
-    const switchRequests = buildRequests(since(switchMark));
     const saved = switched.lastSave;
-    const savedAfter = (await records(page)).active;
+    const switchedRecords = await records(page);
+    const switchFiles = since(switchMark).filter(
+      (r) => fileUrls.has(r.path) || r.path.startsWith("/.game-kit/group-"),
+    );
     check(
-      "updateNow awaits save and then switches with zero requests",
-      saved !== undefined &&
-        saved.variant === "b" &&
+      "Update now saves, then switches the per-file build to the grouped build with no download",
+      switched.variant === "b" &&
+        switched.bootVariant === "b" &&
+        switched.gameVariant === "b" &&
+        switched.errors.length === 0 &&
+        switched.failures.length === 0 &&
+        saved !== undefined &&
+        saved.variant === "a" &&
         saved.at - clickedAt >= SAVE_MS - 100 &&
         saved.at <= switched.timeOrigin &&
-        savedAfter === c.manifest.version &&
-        switchRequests.length === 0,
-      `saved ${JSON.stringify(saved)}, new document at ${switched.timeOrigin}, ` +
-        `${switchRequests.length} build requests, other requests: ${others(since(switchMark))}`,
+        switchedRecords.active === update.pointer.version &&
+        switchedRecords.staged === undefined &&
+        switchFiles.length === 0,
+      `running ${switched.variant}, errors [${switched.errors.join(", ")}], saved ` +
+        `${JSON.stringify(saved)}, records ${JSON.stringify(switchedRecords)}, requests: ${paths(
+          switchFiles,
+        )}`,
     );
 
-    // Update to d, whose download fails.
-    const reusedC = new Set(c.manifest.files.map((file) => file.sha256));
-    const broken = d.manifest.files.find(
-      (file) => !reusedC.has(file.sha256) && file.url.startsWith("/assets/f/"),
-    );
-    ensure("update d changes an asset", broken !== undefined);
-    server.failing.add(broken!.url);
-    server.deploy(d.directory);
+    // Offline play from the grouped build.
+    await network.setConditions({ ...THROTTLE, offline: true });
+    server.refuse(true);
+    const groupedMark = server.log.length;
     await page.reload();
-    const failed = await waitFor(
+    const grouped = await waitFor(
       page,
-      "update d to fail",
-      5 * 60_000,
-      (s) => s.updateStates.includes(`failed:${d.manifest.version}`) || s.updateReady.length > 0,
+      "offline play from the grouped build",
+      60_000,
+      (s) => s.phase === "playing" || s.failures.length > 0 || s.errors.length > 0,
     );
-    const failedTicks = await ticking(page);
-    const afterFailure = await state(page);
     check(
-      "a failed background update never calls onFailure",
-      failed.updateStates.includes(`failed:${d.manifest.version}`) &&
-        afterFailure?.failures.length === 0 &&
-        afterFailure.updateReady.length === 0 &&
-        afterFailure.phase === "playing" &&
-        !afterFailure.paused &&
-        failedTicks &&
-        (await records(page)).active === c.manifest.version,
-      `states ${failed.updateStates.join(" > ")}, ` +
-        `failures [${afterFailure?.failures.join(", ")}], ticking ${failedTicks}`,
+      "the grouped build plays offline afterwards",
+      grouped.phase === "playing" &&
+        grouped.variant === "b" &&
+        grouped.bootVariant === "b" &&
+        grouped.failures.length === 0 &&
+        grouped.errors.length === 0 &&
+        since(groupedMark).length === 0 &&
+        (await ticking(page)),
+      `phase ${grouped.phase}, running ${grouped.variant}, boot index ${grouped.bootVariant}, ` +
+        `${since(groupedMark).length} requests reached the server`,
     );
   } finally {
-    network.close();
+    connected?.close();
     await context.close();
     await server.close();
   }
   const failedCount = results.filter((r) => !r.ok).length;
   console.log(
-    `e2e ${LONG ? "long" : "short"}: ${results.length - failedCount} passed, ${failedCount} failed in ` +
+    `e2e: ${results.length - failedCount} passed, ${failedCount} failed in ` +
       `${seconds(Date.now() - started)} (builds ${seconds(buildMs)})`,
   );
   return failedCount;
 }
 
-const run = GROUPED
-  ? import("./grouped.ts").then(({ runGroupedAcceptance }) => runGroupedAcceptance())
-  : (LONG || mode["modal-touch"] ? Promise.resolve() : import("./switch-status-canvas.ts")).then(
-      main,
-    );
-run.then(
+const runMode = async (): Promise<number> => {
+  if (GROUPED || LONG) {
+    const { runGroupedAcceptance, runLongInstall } = await import("./grouped.ts");
+    return LONG ? runLongInstall() : runGroupedAcceptance();
+  }
+  if (!mode["modal-touch"]) {
+    await import("./switch-status-canvas.ts");
+  }
+  return main();
+};
+runMode().then(
   (failedCount) => {
     process.exitCode = failedCount === 0 ? 0 : 1;
   },
@@ -560,9 +485,9 @@ run.then(
       console.error(`Stopped: ${error.message}`);
     }
     const failedCount = results.filter((r) => !r.ok).length;
-    if (!GROUPED) {
+    if (!GROUPED && !LONG) {
       console.log(
-        `e2e ${LONG ? "long" : "short"}: stopped after ${results.length - failedCount} passed, ${failedCount} failed`,
+        `e2e: stopped after ${results.length - failedCount} passed, ${failedCount} failed`,
       );
     }
     process.exitCode = 1;

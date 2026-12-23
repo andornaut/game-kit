@@ -37,7 +37,6 @@
     "src/web/pwa/dom/storage/buildGroupStore.ts",
     "src/web/pwa/dom/storage/buildStore.ts",
     "src/web/pwa/dom/transfer/buildArchiveDownload.ts",
-    "src/web/pwa/dom/transfer/buildInstaller.ts",
     "src/web/pwa/dom/transfer/groupArchiveMemberReader.ts",
     "src/web/pwa/dom/transfer/serialArchiveQueue.ts",
     "src/web/pwa/dom/transfer/sha256.ts",

@@ -5,6 +5,7 @@ import {
   buildCacheName,
   type BuildManifest,
   buildManifestUrl,
+  pinRecordPath,
   recordsCacheName,
 } from "../../buildContract.ts";
 import { createBuildStore } from "./buildStore.ts";
@@ -80,35 +81,44 @@ function manifestOf(version: string, files: Record<string, string>): BuildManife
 const entry = (digest: string, body = "x") =>
   new Response(body, { headers: { [BUILD_HASH_HEADER]: digest } });
 
+// The store, with the writes of an earlier version's per-file installer and of the router: a
+// saved manifest, a stored file and a pin.
 function setup() {
   const caches = new FakeCaches();
   const store = createBuildStore(
     { caches: caches as unknown as CacheStorage, origin: ORIGIN },
     policy,
   );
-  return { caches, store };
+  const records = () => caches.open(recordsCacheName(policy));
+  return {
+    caches,
+    putFile: async (version: string, url: string, response: Response) =>
+      (await caches.open(buildCacheName(policy, version))).put(ORIGIN + url, response),
+    records,
+    saveManifest: async (manifest: BuildManifest) =>
+      (await records()).put(
+        ORIGIN + buildManifestUrl(manifest.version),
+        new Response(JSON.stringify(manifest)),
+      ),
+    store,
+    writePin: async (clientId: string, version: string) =>
+      (await records()).put(
+        ORIGIN + pinRecordPath(clientId),
+        new Response(JSON.stringify({ version })),
+      ),
+  };
 }
 
 describe("records", () => {
-  it("keeps active, staged and each pin as separate entries with no none value", async () => {
+  it("keeps active and staged as separate entries with no none value", async () => {
     const { caches, store } = setup();
     expect(await store.readState()).toEqual({});
     await store.setActive("v1");
     await store.setStaged("v2");
-    await store.writePin("client a", "v1");
-    await store.writePin("b", "v2");
     expect(await store.readState()).toEqual({ active: "v1", staged: "v2" });
     await store.setStaged(undefined);
     expect(await store.readState()).toEqual({ active: "v1" });
-    expect(await store.readPin("client a")).toBe("v1");
-    expect([...(await store.pinnedVersions())]).toEqual([
-      ["client a", "v1"],
-      ["b", "v2"],
-    ]);
-    await store.deletePin("client a");
-    expect(await store.readPin("client a")).toBeUndefined();
-    expect([...(await store.pinnedVersions())]).toEqual([["b", "v2"]]);
-    expect(caches.named.get(recordsCacheName(policy))?.entries.size).toBe(2);
+    expect(caches.named.get(recordsCacheName(policy))?.entries.size).toBe(1);
     expect([...caches.named.keys()]).toEqual([recordsCacheName(policy)]);
   });
 
@@ -116,69 +126,61 @@ describe("records", () => {
     const { caches, store } = setup();
     await store.setActive("v1");
     await store.setStaged("v2");
-    await store.writePin("a/b", "v1");
-    await store.saveManifest(manifestOf("v1", {}));
     const records = caches.named.get(recordsCacheName(policy))!;
     expect(records.putKeys).toEqual([
       `${ORIGIN}/.game-kit/records/active`,
       `${ORIGIN}/.game-kit/records/staged`,
-      `${ORIGIN}/.game-kit/records/pin/a%2Fb`,
-      `${ORIGIN}${buildManifestUrl("v1")}`,
     ]);
     expect(await records.entries.get("/.game-kit/records/active")?.clone().json()).toEqual({
       version: "v1",
     });
-    expect(await records.entries.get("/.game-kit/records/pin/a%2Fb")?.clone().json()).toEqual({
-      version: "v1",
-    });
-    expect(await records.entries.get(buildManifestUrl("v1"))?.clone().json()).toEqual(
-      manifestOf("v1", {}),
-    );
     await records.put(`${ORIGIN}/.game-kit/records/staged`, new Response("v2"));
-    await records.put(`${ORIGIN}/.game-kit/records/pin/c`, new Response('{"version":null}'));
     expect(await store.readState()).toEqual({ active: "v1" });
-    expect(await store.readPin("c")).toBeUndefined();
   });
 
-  it("refuses empty versions and client ids", async () => {
+  it("rejects a state read whose record body cannot be read", async () => {
+    const { records, store } = setup();
+    const failed = new Error("cache read refused");
+    vi.spyOn(await records(), "match").mockImplementation(
+      async () =>
+        new Response(new ReadableStream({ start: (controller) => controller.error(failed) })),
+    );
+    await expect(store.readState()).rejects.toBe(failed);
+  });
+
+  it("refuses versions that cannot name a cache", async () => {
     const { store } = setup();
     await expect(store.setActive("")).rejects.toThrow(TypeError);
-    await expect(store.writePin("", "v1")).rejects.toThrow(TypeError);
     await expect(store.setStaged("a b")).rejects.toThrow(TypeError);
   });
 
-  it("round-trips manifests and treats a corrupt or foreign record as absent", async () => {
-    const { caches, store } = setup();
+  it("reads a saved per-file manifest and treats a corrupt or foreign record as absent", async () => {
+    const { records, saveManifest, store } = setup();
     const manifest = manifestOf("v1", { "/a.js": sha("a") });
-    await store.saveManifest(manifest);
+    await saveManifest(manifest);
     expect(await store.readManifest("v1")).toEqual(manifest);
     expect(await store.readManifest("v2")).toBeUndefined();
-    const records = await caches.open(recordsCacheName(policy));
-    await records.put(buildManifestUrl("v3"), new Response("{"));
-    await records.put(buildManifestUrl("v4"), new Response(JSON.stringify(manifestOf("v5", {}))));
+    const cache = await records();
+    await cache.put(buildManifestUrl("v3"), new Response("{"));
+    await cache.put(buildManifestUrl("v4"), new Response(JSON.stringify(manifestOf("v5", {}))));
     expect(await store.readManifest("v3")).toBeUndefined();
     expect(await store.readManifest("v4")).toBeUndefined();
   });
 });
 
 describe("build caches", () => {
-  it("reports absent files and entries whose digest header differs, by metadata only", async () => {
-    const { caches, store } = setup();
+  it("counts a per-file build complete by the digest header of every stored file, by metadata only", async () => {
+    const { caches, putFile, store } = setup();
     const manifest = manifestOf("v1", { "/a.js": sha("a"), "/b.js": sha("b"), "/c.js": sha("c") });
-    expect((await store.missing(manifest)).map((file) => file.url)).toEqual([
-      "/a.js",
-      "/b.js",
-      "/c.js",
-    ]);
+    expect(await store.complete(manifest)).toBe(false);
     expect(caches.named.has(buildCacheName(policy, "v1"))).toBe(false);
-    await store.putFile("v1", "/a.js", entry(sha("a")));
-    await store.putFile("v1", "/b.js", entry(sha("d")));
+    await putFile("v1", "/a.js", entry(sha("a")));
+    await putFile("v1", "/b.js", entry(sha("d")));
+    await putFile("v1", "/c.js", entry(sha("c")));
     const text = vi.spyOn(Response.prototype, "arrayBuffer");
     const digest = vi.spyOn(crypto.subtle, "digest");
-    expect((await store.missing(manifest)).map((file) => file.url)).toEqual(["/b.js", "/c.js"]);
     expect(await store.complete(manifest)).toBe(false);
-    await store.putFile("v1", "/b.js", entry(sha("b")));
-    await store.putFile("v1", "/c.js", entry(sha("c")));
+    await putFile("v1", "/b.js", entry(sha("b")));
     expect(await store.complete(manifest)).toBe(true);
     expect(text).not.toHaveBeenCalled();
     expect(digest).not.toHaveBeenCalled();
@@ -186,31 +188,11 @@ describe("build caches", () => {
     digest.mockRestore();
   });
 
-  it("stores only entries carrying the digest header", async () => {
-    const { store } = setup();
-    await expect(store.putFile("v1", "/a.js", new Response("x"))).rejects.toThrow(TypeError);
-  });
-
-  it("finds an entry of any build by digest header through saved manifests", async () => {
-    const { caches, store } = setup();
-    await store.saveManifest(manifestOf("v1", { "/a.js": sha("a"), "/gone.js": sha("e") }));
-    await store.saveManifest(manifestOf("v2", { "/b.js": sha("b"), "/stale.js": sha("c") }));
-    await store.putFile("v1", "/a.js", entry(sha("a"), "A"));
-    await store.putFile("v2", "/b.js", entry(sha("b"), "B"));
-    await store.putFile("v2", "/stale.js", entry(sha("f")));
-    expect(await (await store.findByHash(sha("a")))?.text()).toBe("A");
-    expect((await store.findByHash(sha("b")))?.headers.get(BUILD_HASH_HEADER)).toBe(sha("b"));
-    expect(await store.findByHash(sha("c"))).toBeUndefined();
-    expect(await store.findByHash(sha("e"))).toBeUndefined();
-    await caches.delete(buildCacheName(policy, "v1"));
-    expect(await store.findByHash(sha("a"))).toBeUndefined();
-  });
-
   it("reclaims builds neither active, staged, pinned nor the document's, and nothing else", async () => {
-    const { caches, store } = setup();
+    const { caches, records, saveManifest, store, writePin } = setup();
     for (const version of ["v1", "v2", "v3", "v4", "v5", "v6"]) {
       // eslint-disable-next-line no-await-in-loop
-      await store.saveManifest(manifestOf(version, {}));
+      await saveManifest(manifestOf(version, {}));
       // eslint-disable-next-line no-await-in-loop
       await caches.open(buildCacheName(policy, version));
     }
@@ -218,7 +200,7 @@ describe("build caches", () => {
     await caches.open("other-build-v1");
     await store.setActive("v2");
     await store.setStaged("v3");
-    await store.writePin("client", "v4");
+    await writePin("client", "v4");
     expect(await store.reclaim(["v5"])).toEqual([
       buildCacheName(policy, "v1"),
       buildCacheName(policy, "v6"),
@@ -236,13 +218,27 @@ describe("build caches", () => {
     );
     expect(await store.readManifest("v1")).toBeUndefined();
     expect(await store.readManifest("v4")).toBeDefined();
-    expect(await store.readPin("client")).toBe("v4");
     // The router deletes the pin once its window closes.
-    await store.deletePin("client");
+    await (await records()).delete(ORIGIN + pinRecordPath("client"));
     expect(await store.reclaim([])).toEqual([
       buildCacheName(policy, "v4"),
       buildCacheName(policy, "v5"),
     ]);
     expect(await store.readManifest("v4")).toBeUndefined();
+  });
+
+  it("reclaims the partial per-file staging an earlier version left without a staged record", async () => {
+    const { caches, putFile, saveManifest, store } = setup();
+    const active = manifestOf("v1", { "/a.js": sha("a") });
+    const partial = manifestOf("v2", { "/a.js": sha("b"), "/b.js": sha("c") });
+    await saveManifest(active);
+    await putFile("v1", "/a.js", entry(sha("a")));
+    await store.setActive("v1");
+    await saveManifest(partial);
+    await putFile("v2", "/a.js", entry(sha("b")));
+    expect(await store.reclaim(["v1"])).toEqual([buildCacheName(policy, "v2")]);
+    expect(caches.named.has(buildCacheName(policy, "v2"))).toBe(false);
+    expect(await store.readManifest("v2")).toBeUndefined();
+    expect(await store.complete(active)).toBe(true);
   });
 });

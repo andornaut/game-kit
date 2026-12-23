@@ -20,11 +20,7 @@ import {
   type BuildPointer,
   GROUP_ARCHIVE_IDENTITY,
 } from "../../../web/pwa/buildContract.ts";
-import {
-  installedManifest,
-  installedPointer,
-  parseBuildPointer,
-} from "../../../web/pwa/buildRecords.ts";
+import { installedPointer, parseBuildPointer } from "../../../web/pwa/buildRecords.ts";
 import type { CachePolicy } from "../../../web/pwa/cachePolicy.ts";
 import { PLAY_HEADERS_PREFIX, playHeadersUrl } from "../../../web/pwa/playResponseHeaders.ts";
 import {
@@ -105,9 +101,9 @@ interface Build {
   readonly assetsDir?: string;
   readonly boot?: PrecachePluginOptions["boot"];
   readonly pageHtmlFile?: string;
-  readonly packs?: PrecachePluginOptions["packs"];
   readonly buildId?: string | undefined;
-  readonly groupedFirstInstall?: PrecachePluginOptions["groupedFirstInstall"];
+  // Every file also stays a loose output when unset. null builds without the option.
+  readonly groupedFirstInstall?: PrecachePluginOptions["groupedFirstInstall"] | null;
   readonly beforeSecurityHeaders?: Plugin;
   readonly securityHeadersFirst?: boolean;
   readonly securityHeaders?: Parameters<typeof securityHeadersPlugin>[0];
@@ -128,7 +124,8 @@ interface Build {
   readonly publicDir?: false;
   // A public file to replace with a directory, which the build cannot read.
   readonly unreadable?: string;
-  readonly updateGroup?: PrecachePluginOptions["updateGroup"];
+  // One group named "all" when unset. null builds without the option.
+  readonly updateGroup?: PrecachePluginOptions["updateGroup"] | null;
   readonly write?: boolean;
   // An existing site to build again, as Vite's output names depend on the root.
   readonly root?: string;
@@ -163,6 +160,9 @@ function decodedGroup(
   return new Uint8Array(gunzipSync(output.get(buildGroupUrl(group).slice(1))!));
 }
 
+const KEEP_LOOSE: PrecachePluginOptions["groupedFirstInstall"] = { archiveOnly: () => false };
+const ONE_GROUP: PrecachePluginOptions["updateGroup"] = () => "all";
+
 // Builds the site in memory and returns the emitted pointer and manifest, validated.
 async function precache({
   assetsDir,
@@ -171,11 +171,10 @@ async function precache({
   buildId,
   copyPublicDir,
   emitted = {},
-  groupedFirstInstall,
+  groupedFirstInstall = KEEP_LOOSE,
   hashedFiles,
   lateEmitted = {},
   missing,
-  packs,
   pageHtmlFile = "index.html",
   policy = POLICY,
   publicDir,
@@ -185,7 +184,7 @@ async function precache({
   securityHeaders,
   securityHeadersFirst,
   unreadable,
-  updateGroup,
+  updateGroup = ONE_GROUP,
   write = false,
 }: Build): Promise<Built> {
   if (missing !== undefined) {
@@ -222,15 +221,14 @@ async function precache({
       precachePlugin({
         ...(boot === undefined ? {} : { boot }),
         buildId,
-        ...(groupedFirstInstall === undefined ? {} : { groupedFirstInstall }),
+        ...(groupedFirstInstall === null ? {} : { groupedFirstInstall }),
         ...(hashedFiles === undefined ? {} : { hashedFiles }),
         pageHtmlFile,
-        ...(packs === undefined ? {} : { packs }),
         policy,
         ...(publicFiles === undefined ? {} : { publicFiles }),
         serviceWorkerSource: join(root, "sw.js"),
-        ...(updateGroup === undefined ? {} : { updateGroup }),
-      }),
+        ...(updateGroup === null ? {} : { updateGroup }),
+      } as PrecachePluginOptions),
       { ...emitPlugin(lateEmitted), enforce: "post", name: "late-art-json" },
       ...(beforeSecurityHeaders === undefined ? [] : [beforeSecurityHeaders]),
       ...(securityHeadersFirst ? [] : security),
@@ -499,6 +497,8 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     const { manifest, output, pointer } = await precache({});
     expect(pointer).toEqual({
       buildId: UNKNOWN_BUILD_ID,
+      groupedFirstInstall: true,
+      groups: [expect.objectContaining({ schema: 1 })],
       manifest: buildManifestUrl(manifest.version),
       schema: 1,
       version: manifest.version,
@@ -507,6 +507,7 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     expect(manifest.buildId).toBe(UNKNOWN_BUILD_ID);
     expect([...output.keys()].filter((name) => name.startsWith(".game-kit/")).sort()).toEqual([
       ".game-kit/build.json",
+      buildGroupUrl(pointer.groups![0]!).slice(1),
       `.game-kit/manifest-${manifest.version}.json`,
     ]);
     expect(manifest.files.map((file) => file.url)).not.toContain("/sw.js");
@@ -519,70 +520,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       policy: { ...POLICY, hashedAssetPrefix: "/static/" },
     });
     expect(manifest.files.some((file) => /^\/static\/[^/]+\.js$/.test(file.url))).toBe(true);
-  });
-
-  it("emits deterministic bounded packs while keeping individual files and sound formats", async () => {
-    const emitted = {
-      "art/a.svg": "<svg>a".repeat(42),
-      "art/one.m4a": "m4a1".repeat(48),
-      "art/one.ogg": "ogg1".repeat(48),
-      "art/two.m4a": "m4a2".repeat(48),
-      "art/two.ogg": "ogg2".repeat(48),
-      "art/z.svg": "<svg>z".repeat(42),
-    };
-    const root = site("icon");
-    const options: Build = {
-      hashedFiles: () => ({
-        sounds: {
-          "/one": ["/art/one.ogg", "/art/one.m4a"],
-          "/two": ["/art/two.ogg", "/art/two.m4a"],
-        },
-        urls: ["/art/z.svg", "/art/a.svg"],
-      }),
-      root,
-    };
-    const packed = await precache({ ...options, emitted, packs: { maxBytes: 504 } });
-    const reordered = await precache({
-      ...options,
-      emitted: Object.fromEntries(Object.entries(emitted).reverse()),
-      packs: { maxBytes: 504 },
-    });
-    const plain = await precache({ ...options, emitted });
-    const wider = await precache({ ...options, emitted, packs: { maxBytes: 1024 } });
-    expect(packed.manifest).toEqual(reordered.manifest);
-    expect(packed.manifest.files).toEqual(plain.manifest.files);
-    expect(plain.manifest).not.toHaveProperty("packs");
-    expect(packed.pointer.version).not.toBe(plain.pointer.version);
-    expect(packed.pointer.version).not.toBe(wider.pointer.version);
-    const sizes = fileMap(packed.manifest);
-    const packs = packed.manifest.packs!;
-    expect(packs.map((pack) => pack.members)).toContainEqual(["/art/a.svg", "/art/z.svg"]);
-    expect(packs.map((pack) => pack.members)).toContainEqual(["/art/one.ogg", "/art/two.ogg"]);
-    expect(packs.map((pack) => pack.members)).toContainEqual(["/art/one.m4a", "/art/two.m4a"]);
-    for (const { encodedByteSize, encoding, members, url } of packs) {
-      const pack = packed.output.get(url.slice(1))!;
-      const decoded = gunzipSync(pack);
-      expect(sizes.has(url)).toBe(false);
-      expect(encoding).toBe("gzip");
-      expect(encodedByteSize).toBe(pack.byteLength);
-      expect([...pack.subarray(4, 8)]).toEqual([0, 0, 0, 0]);
-      expect(pack[9]).toBe(255);
-      expect(pack.byteLength).toBeLessThan(decoded.byteLength);
-      expect(decoded.byteLength).toBeLessThanOrEqual(504);
-      expect(decoded.byteLength).toBe(
-        members.reduce((sum, member) => sum + sizes.get(member)!.byteSize, 0),
-      );
-      expect(members).toEqual([...members].sort());
-      expect(pack).toEqual(reordered.output.get(url.slice(1)));
-    }
-    const art = packs.find((pack) => pack.members.includes("/art/a.svg"))!;
-    expect(gunzipSync(packed.output.get(art.url.slice(1))!).toString()).toBe(
-      emitted["art/a.svg"] + emitted["art/z.svg"],
-    );
-    expect(Buffer.from(packed.output.get("art/a.svg")!).toString()).toBe(emitted["art/a.svg"]);
-    expect(
-      installedManifest("ogg", packed.manifest).packs?.flatMap(({ members }) => members),
-    ).not.toContain("/art/one.m4a");
   });
 
   describe("publicFiles", () => {
@@ -720,7 +657,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     const options: Build = {
       emitted,
       hashedFiles: () => ({ sounds: {}, urls: ["/art/z.svg", "/art/body.fnt", "/art/a.svg"] }),
-      packs: { maxBytes: 1024 },
       updateGroup: (_classification, url) => (url.startsWith("/art/") ? "a-art" : "Z-core"),
     };
     const initial = await precache({ ...options, ...firstSite });
@@ -731,9 +667,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     });
     expect(initial.pointer.buildId).not.toBe(next.pointer.buildId);
     expect(initial.pointer.version).not.toBe(next.pointer.version);
-    expect(next.manifest.packs?.flatMap(({ members }) => members)).toEqual(
-      expect.arrayContaining(["/art/a.svg", "/art/z.svg"]),
-    );
     const bytesOf = ({ output }: Built, group: NonNullable<BuildPointer["groups"]>[number]) =>
       decodedGroup(output, group);
     const [core, art] = next.pointer.groups!;
@@ -866,7 +799,6 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       groupedFirstInstall: { archiveOnly: (_classification, url) => archiveOnly(url) },
       write: true,
     });
-    expect(plain.pointer).not.toHaveProperty("groupedFirstInstall");
     expect(cold.pointer).toMatchObject({ groupedFirstInstall: true, groups: plain.pointer.groups });
     expect(cold.pointer.version).not.toBe(plain.pointer.version);
     expect(cold.manifest.files).toEqual(plain.manifest.files);
@@ -1108,30 +1040,22 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
     ).rejects.toThrow("groupedFirstInstall cannot prune /shadow.png also copied from publicDir");
   });
 
-  it.each(["specific-file updates", "groups"] as const)(
-    "allows 100 units and rejects 101 in %s",
-    async (mode) => {
-      const build = (extra: number) => {
-        const names = Array.from({ length: extra }, (_, index) => `art/file-${index}.bin`);
-        const updateGroup: NonNullable<Build["updateGroup"]> = (_classification, url) =>
-          url === "/" ? "home" : url.slice(1).replaceAll("/", ":");
-        return precache({
-          emitted: Object.fromEntries(names.map((name) => [name, "x"])),
-          hashedFiles: () => ({ sounds: {}, urls: names.map((name) => `/${name}`) }),
-          ...(mode === "groups" ? { updateGroup } : {}),
-        });
-      };
-      // The fixture discovers five files without the extra assets.
-      const allowed = await build(95);
-      expect(allowed.manifest.files).toHaveLength(100);
-      if (mode === "groups") {
-        expect(allowed.pointer.groups).toHaveLength(100);
-      }
-      await expect(build(96)).rejects.toThrow(
-        mode === "groups" ? /101 groups.*100/ : /specific-file updates list 101 files.*100/,
-      );
-    },
-  );
+  it("allows 100 groups and rejects 101", async () => {
+    const build = (extra: number) => {
+      const names = Array.from({ length: extra }, (_, index) => `art/file-${index}.bin`);
+      return precache({
+        emitted: Object.fromEntries(names.map((name) => [name, "x"])),
+        hashedFiles: () => ({ sounds: {}, urls: names.map((name) => `/${name}`) }),
+        updateGroup: (_classification, url) =>
+          url === "/" ? "home" : url.slice(1).replaceAll("/", ":"),
+      });
+    };
+    // The fixture discovers five files without the extra assets.
+    const allowed = await build(95);
+    expect(allowed.manifest.files).toHaveLength(100);
+    expect(allowed.pointer.groups).toHaveLength(100);
+    await expect(build(96)).rejects.toThrow(/101 groups.*100/);
+  });
 
   it("rejects a group exceeding one transport part after accounting for the index", async () => {
     await expect(
@@ -1256,10 +1180,12 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
         logLevel: "silent",
         plugins: [
           precachePlugin({
+            groupedFirstInstall: KEEP_LOOSE,
             pageHtmlFile: "index.html",
             policy: POLICY,
             serviceWorkerFileName: "offline-worker.js",
             serviceWorkerSource: join(root, "sw.js"),
+            updateGroup: ONE_GROUP,
           }),
         ],
         resolve: { alias: { "@contract": shared } },
@@ -1296,9 +1222,11 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
         logLevel: "silent",
         plugins: [
           precachePlugin({
+            groupedFirstInstall: KEEP_LOOSE,
             pageHtmlFile: "index.html",
             policy: POLICY,
             serviceWorkerSource: join(root, "sw.js"),
+            updateGroup: ONE_GROUP,
           }),
         ],
         resolve: { alias: { "@contract": shared } },
@@ -1339,9 +1267,11 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
         plugins: [
           precachePlugin({
             buildId,
+            groupedFirstInstall: KEEP_LOOSE,
             pageHtmlFile: "index.html",
             policy: POLICY,
             serviceWorkerSource: join(root, "sw.js"),
+            updateGroup: ONE_GROUP,
           }),
         ],
         root,
@@ -1448,18 +1378,14 @@ describe("precachePlugin", { timeout: 60_000 }, () => {
       /updateGroup\("\/"\) must return a nonempty group identifier/,
     ],
     [
-      "grouped first install without update groups",
-      { groupedFirstInstall: { archiveOnly: () => false } },
-      "precache: groupedFirstInstall requires updateGroup",
+      "a build without update groups",
+      { updateGroup: null },
+      "precache: updateGroup is required: a build installs and updates only through its groups",
     ],
     [
-      "grouped first install with packs",
-      {
-        packs: { maxBytes: 1024 },
-        groupedFirstInstall: { archiveOnly: () => false },
-        updateGroup: () => "group",
-      },
-      "precache: groupedFirstInstall cannot be combined with packs",
+      "a build without grouped first install",
+      { groupedFirstInstall: null },
+      "precache: groupedFirstInstall is required: per-file installation is no longer supported",
     ],
     [
       "grouped first install that selects nothing",

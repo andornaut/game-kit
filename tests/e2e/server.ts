@@ -1,7 +1,8 @@
 // A static server with exact, Cloudflare-shaped response headers. Every response carries the
-// HTTP/3 headers Cloudflare adds (priority, server-timing), which the installer must tolerate.
+// HTTP/3 headers Cloudflare adds (priority, server-timing), which the page's downloads must tolerate.
 // It serves one deployment at a time, so switching deployments drops the previous build's files
-// as a real deploy does, logs every request, and can fail chosen URLs or refuse every connection.
+// as a real deploy does, logs every request, and can fail or hold chosen URLs or refuse every
+// connection.
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -33,6 +34,8 @@ export interface FixtureServer {
   deploy(directory: string): void;
   // Paths answered 500 until cleared.
   readonly failing: Set<string>;
+  // Holds every answer for path until release runs. arrived resolves at the first held request.
+  hold(path: string): { readonly arrived: Promise<void>; release(): void };
   // While refusing, every connection is destroyed unanswered.
   refuse(refusing: boolean): void;
   close(): Promise<void>;
@@ -63,6 +66,7 @@ export async function startServer(): Promise<FixtureServer> {
   let directory: string | undefined;
   let refusing = false;
   const failing = new Set<string>();
+  const holds = new Map<string, { arrive: () => void; released: Promise<void> }>();
 
   const server: Server = createServer((request, response) => {
     const path = new URL(request.url ?? "/", "http://fixture.invalid").pathname;
@@ -91,15 +95,25 @@ export async function startServer(): Promise<FixtureServer> {
       answer(500, "fixture failure", "text/plain; charset=utf-8");
       return;
     }
-    const file = directory === undefined ? undefined : filePath(directory, path);
-    if (file === undefined) {
-      answer(404, "not found", "text/plain; charset=utf-8");
-      return;
+    // Reads the deployment current once any hold ends.
+    const serve = () => {
+      const file = directory === undefined ? undefined : filePath(directory, path);
+      if (file === undefined) {
+        answer(404, "not found", "text/plain; charset=utf-8");
+        return;
+      }
+      readFile(file).then(
+        (body) => answer(200, body, CONTENT_TYPES[extname(file)] ?? "application/octet-stream"),
+        () => answer(404, "not found", "text/plain; charset=utf-8"),
+      );
+    };
+    const held = holds.get(path);
+    if (held === undefined) {
+      serve();
+    } else {
+      held.arrive();
+      void held.released.then(serve);
     }
-    readFile(file).then(
-      (body) => answer(200, body, CONTENT_TYPES[extname(file)] ?? "application/octet-stream"),
-      () => answer(404, "not found", "text/plain; charset=utf-8"),
-    );
   });
   server.keepAliveTimeout = 60_000;
   await new Promise<void>((resolve) => {
@@ -117,6 +131,24 @@ export async function startServer(): Promise<FixtureServer> {
       directory = next;
     },
     failing,
+    hold(path) {
+      let arrive!: () => void;
+      let release!: () => void;
+      const arrived = new Promise<void>((resolve) => {
+        arrive = resolve;
+      });
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      holds.set(path, { arrive, released });
+      return {
+        arrived,
+        release() {
+          holds.delete(path);
+          release();
+        },
+      };
+    },
     get log() {
       return log;
     },

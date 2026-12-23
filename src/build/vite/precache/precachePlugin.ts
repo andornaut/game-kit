@@ -6,15 +6,12 @@ import {
   buildGroupUrl,
   type BuildManifest,
   buildManifestUrl,
-  type BuildPack,
-  buildPackUrl,
   type BuildPointer,
   cacheKeyFor,
   type CachePolicy,
   DEFAULT_SERVICE_WORKER_FILE_NAME,
   isHashedAssetUrl,
   MAX_UPDATE_UNITS,
-  packContentType,
   PLAY_HEADERS_PREFIX,
   playHeadersUrl,
   soundFormatOf,
@@ -44,7 +41,7 @@ import {
   securityHeaderRules,
 } from "../playHeaderPolicy.ts";
 import { outsidePublicDirectory, requirePublicFile } from "../publicFile.ts";
-import { archiveGroup, deterministicGzip, sha256Hex } from "./buildArchiveFiles.ts";
+import { archiveGroup, sha256Hex } from "./buildArchiveFiles.ts";
 import { classicWorker } from "./classicWorker.ts";
 
 // Hashed files the page loads at runtime rather than links, such as a game's art: the URLs to
@@ -80,19 +77,18 @@ export interface PrecachePluginOptions {
   // The files the game reads while booting after install, selected from the final discovery.
   // None when unset.
   readonly boot?: (files: HashedFiles) => readonly string[];
-  // Opt in to transport packs with an explicit raw byte ceiling per pack.
-  readonly packs?: { readonly maxBytes: number };
   // Assign each canonical offline URL to a stable update group. Sound alternatives of each format
-  // form their own group under that name, tagged with the format.
-  readonly updateGroup?: (
+  // form their own group under that name, tagged with the format. Required: a build installs and
+  // updates only through its groups.
+  readonly updateGroup: (
     classification: Pick<PrecacheClassification, "isDynamicOnly">,
     url: string,
   ) => string;
   // Install from the prebuilt groups and omit selected logical URLs from the loose output: each
   // listed URL archiveOnly selects and, with deferDynamicImports, each listed bundle file the
   // site reaches only through a dynamic import from the install roots. Needs at
-  // least one of the two.
-  readonly groupedFirstInstall?: {
+  // least one of the two. Required.
+  readonly groupedFirstInstall: {
     readonly archiveOnly?: (
       classification: Pick<PrecacheClassification, "isEmittedOutsideStaticClosure">,
       url: string,
@@ -147,7 +143,7 @@ function classifyBundle(
 // format's sound bytes (buildRecords' installedPointer).
 function groupedArchives(
   classification: Pick<PrecacheClassification, "isDynamicOnly">,
-  updateGroup: NonNullable<PrecachePluginOptions["updateGroup"]>,
+  updateGroup: PrecachePluginOptions["updateGroup"],
   alternatives: ReadonlySet<string>,
   listed: ReadonlyMap<string, Uint8Array>,
   playHeaders?: { readonly path: string; readonly url: string },
@@ -196,67 +192,6 @@ function groupedArchives(
   });
 }
 
-function packFiles(
-  maxBytes: number,
-  sounds: HashedFiles["sounds"],
-  contents: ReadonlyMap<string, Uint8Array>,
-  digests: ReadonlyMap<string, string>,
-): { pack: BuildPack; source: Uint8Array }[] {
-  const alternatives = new Set(Object.values(sounds).flat());
-  const groups = new Map<string, string[]>();
-  for (const url of [...contents.keys()].sort()) {
-    const size = contents.get(url)!.byteLength;
-    if (size === 0 || size > maxBytes || packContentType(url) === undefined) {
-      continue;
-    }
-    // Keep sound alternatives in packs that can be dropped together for another format.
-    const key = alternatives.has(url) ? `sound:${soundFormatOf(url)}` : "files";
-    const group = groups.get(key) ?? [];
-    group.push(url);
-    groups.set(key, group);
-  }
-  const packs: { pack: BuildPack; source: Uint8Array }[] = [];
-  const add = (members: string[]) => {
-    if (members.length > 1) {
-      const decoded = Buffer.concat(members.map((url) => contents.get(url)!));
-      const source = deterministicGzip(decoded);
-      if (source.byteLength >= decoded.byteLength) {
-        return;
-      }
-      const identity = JSON.stringify([
-        sha256Hex(source),
-        members.map((url) => [url, digests.get(url)]),
-      ]);
-      const digest = sha256Hex(new TextEncoder().encode(identity));
-      packs.push({
-        pack: {
-          encodedByteSize: source.byteLength,
-          encoding: "gzip",
-          members,
-          url: buildPackUrl(digest),
-        },
-        source,
-      });
-    }
-  };
-  for (const group of groups.values()) {
-    let members: string[] = [];
-    let bytes = 0;
-    for (const url of group) {
-      const size = contents.get(url)!.byteLength;
-      if (size > maxBytes - bytes) {
-        add(members);
-        members = [];
-        bytes = 0;
-      }
-      members.push(url);
-      bytes += size;
-    }
-    add(members);
-  }
-  return packs;
-}
-
 // Builds the service worker as one self-contained classic script, and writes the build's
 // manifest and pointer into the build output. The manifest, at buildManifestUrl(version), lists
 // every file the complete build needs offline with its full SHA-256 and byte size: the page, the
@@ -269,13 +204,12 @@ function packFiles(
 //
 // Games serve these files with build/securityHeaders' TRANSPORT_FILE_RULES: the pointer with
 // Cache-Control: no-store, so every launch and resume reads the deployed build, and each
-// manifest, pack and group as immutable, since its name changes with its content.
+// manifest and group as immutable, since its name changes with its content.
 export function precachePlugin({
   boot,
   buildId,
   groupedFirstInstall,
   hashedFiles = () => ({ sounds: {}, urls: [] }),
-  packs,
   pageHtmlFile,
   policy,
   publicFiles,
@@ -283,22 +217,23 @@ export function precachePlugin({
   serviceWorkerSource,
   updateGroup,
 }: PrecachePluginOptions): Plugin {
-  if (packs !== undefined && (!Number.isSafeInteger(packs.maxBytes) || packs.maxBytes < 1)) {
-    throw new RangeError("precache: packs.maxBytes must be a positive safe integer");
+  // The types require both. The checks give a configuration written for an earlier version, or
+  // in JavaScript, a message that names what is missing.
+  if (typeof updateGroup !== "function") {
+    throw new TypeError(
+      "precache: updateGroup is required: a build installs and updates only through its groups",
+    );
   }
-  if (groupedFirstInstall !== undefined) {
-    if (updateGroup === undefined) {
-      throw new TypeError("precache: groupedFirstInstall requires updateGroup");
-    }
-    if (packs !== undefined) {
-      throw new TypeError("precache: groupedFirstInstall cannot be combined with packs");
-    }
-    if (
-      groupedFirstInstall.archiveOnly === undefined &&
-      groupedFirstInstall.deferDynamicImports !== true
-    ) {
-      throw new TypeError("precache: groupedFirstInstall needs archiveOnly or deferDynamicImports");
-    }
+  if (typeof groupedFirstInstall !== "object" || groupedFirstInstall === null) {
+    throw new TypeError(
+      "precache: groupedFirstInstall is required: per-file installation is no longer supported",
+    );
+  }
+  if (
+    groupedFirstInstall.archiveOnly === undefined &&
+    groupedFirstInstall.deferDynamicImports !== true
+  ) {
+    throw new TypeError("precache: groupedFirstInstall needs archiveOnly or deferDynamicImports");
   }
   let root: string;
   let config: ResolvedConfig;
@@ -398,8 +333,7 @@ export function precachePlugin({
       async handler(_options, bundle) {
         const decoder = new TextDecoder();
         const decode = (bytes: Uint8Array) => decoder.decode(bytes);
-        const classification =
-          updateGroup === undefined ? undefined : classifyBundle(decode, bundle);
+        const classification = classifyBundle(decode, bundle);
         const { publicDir } = this.environment.config;
         const encoder = new TextEncoder();
         const bundleBytes = (url: string): Uint8Array | undefined => {
@@ -516,12 +450,6 @@ export function precachePlugin({
             this.error("precache: Play response headers use a reserved URL prefix in publicDir");
           }
         }
-        if (updateGroup === undefined && listed.size > MAX_UPDATE_UNITS) {
-          this.error(
-            `precache: specific-file updates list ${listed.size} files. Reduce the list to ` +
-              `${MAX_UPDATE_UNITS} files or provide updateGroup`,
-          );
-        }
         const sounds = Object.fromEntries(
           Object.entries(hashed.sounds)
             .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -540,7 +468,7 @@ export function precachePlugin({
         }
         let playHeaders: { path: string; url: string } | undefined;
         const readRules = securityHeaderRules.get(config);
-        if (groupedFirstInstall !== undefined && readRules !== undefined) {
+        if (readRules !== undefined) {
           if (emittedSecurityHeaders.delete(this.environment)) {
             this.error(
               "Grouped Play response headers require precachePlugin before securityHeadersPlugin",
@@ -556,98 +484,94 @@ export function precachePlugin({
             listed.set(url, bytes);
           }
         }
-        let grouped: ReturnType<typeof groupedArchives> | undefined;
-        if (updateGroup !== undefined) {
+        const groupArchives = () => {
           try {
-            grouped = groupedArchives(
-              classification!,
+            return groupedArchives(
+              classification,
               updateGroup,
               new Set(Object.values(sounds).flat()),
               listed,
               playHeaders,
             );
           } catch (error) {
-            this.error(`precache: ${(error as Error).message}`);
+            return this.error(`precache: ${(error as Error).message}`);
           }
-        }
-        const groups = grouped?.map(({ archive }) => archive);
+        };
+        const grouped = groupArchives();
+        const groups = grouped.map(({ archive }) => archive);
         // A group's decoded archive names it, so the version stays independent of its transport.
-        const groupIdentities = groups?.map(({ byteSize, schema, sha256, soundFormat }) => ({
+        const groupIdentities = groups.map(({ byteSize, schema, sha256, soundFormat }) => ({
           byteSize,
           schema,
           sha256,
           ...(soundFormat === undefined ? {} : { soundFormat }),
         }));
         const archiveOnlyUrls: string[] = [];
-        if (groupedFirstInstall !== undefined) {
-          const directUrls = new Set(
-            [...pageUrls, ...linkedUrls, `/${pageHtmlFile}`, `/${serviceWorkerFileName}`].map(
-              cacheKeyFor,
-            ),
-          );
-          // The static closure of every entry and page link, with the url() files of the
-          // stylesheets it holds. Lazy imports, and stylesheets only they reach, are excluded.
-          const roots = [
-            ...bundleRoots(decode, bundle),
-            ...[...directUrls].map((url) => url.slice(1)),
-          ];
-          const directFiles = new Set(staticBundleDependencies(bundle, roots));
-          for (const fileName of directFiles) {
-            directUrls.add(cacheKeyFor(`/${fileName}`));
-          }
-          const deferredUrls = new Set(
-            groupedFirstInstall.deferDynamicImports === true
-              ? dynamicOnlyBundleFiles(directFiles, bundle, roots).map((fileName) =>
-                  cacheKeyFor(`/${fileName}`),
-                )
-              : [],
-          );
+        const directUrls = new Set(
+          [...pageUrls, ...linkedUrls, `/${pageHtmlFile}`, `/${serviceWorkerFileName}`].map(
+            cacheKeyFor,
+          ),
+        );
+        // The static closure of every entry and page link, with the url() files of the
+        // stylesheets it holds. Lazy imports, and stylesheets only they reach, are excluded.
+        const roots = [
+          ...bundleRoots(decode, bundle),
+          ...[...directUrls].map((url) => url.slice(1)),
+        ];
+        const directFiles = new Set(staticBundleDependencies(bundle, roots));
+        for (const fileName of directFiles) {
+          directUrls.add(cacheKeyFor(`/${fileName}`));
+        }
+        const deferredUrls = new Set(
+          groupedFirstInstall.deferDynamicImports === true
+            ? dynamicOnlyBundleFiles(directFiles, bundle, roots).map((fileName) =>
+                cacheKeyFor(`/${fileName}`),
+              )
+            : [],
+        );
 
-          for (const url of [...listed.keys()].sort()) {
-            if (url === playHeaders?.url) {
-              continue;
-            }
-            if (
-              !deferredUrls.has(url) &&
-              groupedFirstInstall.archiveOnly?.(classification!, url) !== true
-            ) {
-              continue;
-            }
-            if (directUrls.has(url)) {
-              this.error(`precache: groupedFirstInstall must serve bootstrap URL ${url} directly`);
-            }
-            const fileName = url.slice(1);
-            if (!Object.hasOwn(bundle, fileName)) {
-              this.error(
-                `precache: groupedFirstInstall cannot prune ${url} outside the Rollup output`,
-              );
-            }
-            archiveOnlyUrls.push(url);
+        for (const url of [...listed.keys()].sort()) {
+          if (url === playHeaders?.url) {
+            continue;
           }
-          if (publicDir && config.build.copyPublicDir) {
-            await Promise.all(
-              archiveOnlyUrls.map(async (url) => {
-                try {
-                  await this.fs.lstat(`${publicDir}${url}`);
-                } catch (error) {
-                  if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-                    return;
-                  }
-                  throw error;
-                }
-                this.error(
-                  `precache: groupedFirstInstall cannot prune ${url} also copied from publicDir`,
-                );
-              }),
+          if (
+            !deferredUrls.has(url) &&
+            groupedFirstInstall.archiveOnly?.(classification, url) !== true
+          ) {
+            continue;
+          }
+          if (directUrls.has(url)) {
+            this.error(`precache: groupedFirstInstall must serve bootstrap URL ${url} directly`);
+          }
+          const fileName = url.slice(1);
+          if (!Object.hasOwn(bundle, fileName)) {
+            this.error(
+              `precache: groupedFirstInstall cannot prune ${url} outside the Rollup output`,
             );
           }
+          archiveOnlyUrls.push(url);
         }
+        if (publicDir && config.build.copyPublicDir) {
+          await Promise.all(
+            archiveOnlyUrls.map(async (url) => {
+              try {
+                await this.fs.lstat(`${publicDir}${url}`);
+              } catch (error) {
+                if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+                  return;
+                }
+                throw error;
+              }
+              this.error(
+                `precache: groupedFirstInstall cannot prune ${url} also copied from publicDir`,
+              );
+            }),
+          );
+        }
+
         const byteSizes = new Map([...listed].map(([url, bytes]) => [url, bytes.byteLength]));
         const sha256s = new Map([...listed].map(([url, bytes]) => [url, sha256Hex(bytes)]));
         const bootUrls = [...(boot?.(discovery) ?? [])];
-        const packAssets =
-          packs === undefined ? [] : packFiles(packs.maxBytes, sounds, listed, sha256s);
-        const packIndex = packAssets.map(({ pack }) => pack);
         const recordedBuildId = buildId ?? UNKNOWN_BUILD_ID;
         // Hashed build output contributes its name and size, as its name changes with its content.
         const contentHashes = new Map(
@@ -657,12 +581,11 @@ export function precachePlugin({
           ]),
         );
         const identity = JSON.stringify({
-          ...(groupedFirstInstall === undefined ? {} : { archiveOnly: archiveOnlyUrls }),
+          archiveOnly: archiveOnlyUrls,
           boot: bootUrls,
           buildId: recordedBuildId,
-          ...(groupedFirstInstall === undefined ? {} : { groupedFirstInstall: true }),
-          ...(groupIdentities === undefined ? {} : { groups: groupIdentities }),
-          ...(packIndex.length === 0 ? {} : { packs: packIndex }),
+          groupedFirstInstall: true,
+          groups: groupIdentities,
           sounds,
         });
         const fingerprint = `${precacheFingerprint(policy, contentHashes, byteSizes)}\n${identity}`;
@@ -677,7 +600,6 @@ export function precachePlugin({
                 sha256: sha256s.get(url)!,
                 url,
               })),
-              ...(packIndex.length === 0 ? {} : { packs: packIndex }),
               sounds,
               version: sha256Hex(encoder.encode(fingerprint)).slice(0, 16),
             });
@@ -686,22 +608,16 @@ export function precachePlugin({
           }
         };
         const manifest = createManifest();
-        const updateAssets: { fileName: string; source: Uint8Array; type: "asset" }[] = [];
-        if (grouped !== undefined) {
-          for (const { archive, encoded } of grouped) {
-            updateAssets.push({
-              fileName: buildGroupUrl(archive).slice(1),
-              source: encoded,
-              type: "asset",
-            });
-          }
-        }
+        const updateAssets = grouped.map(({ archive, encoded }) => ({
+          fileName: buildGroupUrl(archive).slice(1),
+          source: encoded,
+          type: "asset" as const,
+        }));
         const manifestFileName = buildManifestUrl(manifest.version).slice(1);
         const pointerFileName = BUILD_POINTER_URL.slice(1);
         for (const fileName of [
           manifestFileName,
           pointerFileName,
-          ...packIndex.map(({ url }) => url.slice(1)),
           ...updateAssets.map(({ fileName }) => fileName),
         ]) {
           if (fileName in bundle) {
@@ -710,13 +626,6 @@ export function precachePlugin({
         }
         for (const url of archiveOnlyUrls) {
           delete bundle[url.slice(1)];
-        }
-        for (const { pack, source } of packAssets) {
-          this.emitFile({
-            fileName: pack.url.slice(1),
-            source,
-            type: "asset",
-          });
         }
         for (const asset of updateAssets) {
           this.emitFile(asset);
@@ -730,8 +639,8 @@ export function precachePlugin({
         try {
           pointer = validateBuildPointer({
             ...createBuildPointer(manifest),
-            ...(groupedFirstInstall === undefined ? {} : { groupedFirstInstall: true }),
-            ...(groups === undefined ? {} : { groups }),
+            groupedFirstInstall: true,
+            groups,
           });
         } catch (error) {
           this.error(`precache: ${(error as Error).message}`);

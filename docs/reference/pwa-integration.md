@@ -44,8 +44,7 @@ registration, so the landing chunk loads none of the game or the launch.
 is the router's URL when `precachePlugin`'s `serviceWorkerFileName` is unset
 (`DEFAULT_SERVICE_WORKER_FILE_NAME`, `"sw.js"`). Pass it as `serviceWorkerUrl`
 to the landing page. `createLaunch` uses it by default and accepts an explicit
-`serviceWorkerUrl` for a custom router. Supply `onUpdateState` when the caller
-observes staging state. `registerRouter` is exported from
+`serviceWorkerUrl` for a custom router. `registerRouter` is exported from
 `runtime/web/pwa/dom/launch`.
 
 ## Page hide signals
@@ -128,8 +127,7 @@ securityHeadersPlugin({
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `/.game-kit/build.json`      | `Cache-Control: no-store`                                                                                    |
 | `/.game-kit/manifest-*.json` | `Cache-Control: public, max-age=31536000, immutable`                                                         |
-| `/.game-kit/pack-*.bin`      | `Content-Type: application/octet-stream`, `Cache-Control: public, max-age=31536000, immutable, no-transform` |
-| `/.game-kit/group-*.bin`     | The same as packs                                                                                            |
+| `/.game-kit/group-*.bin`     | `Content-Type: application/octet-stream`, `Cache-Control: public, max-age=31536000, immutable, no-transform` |
 
 The patterns match no other Kit URL and none of `/assets/*`, `/play/*` or `/*.fnt`. The router script (`/sw.js` by default) has no rule and keeps the platform's revalidating default. `/.game-kit/records/` paths are Cache Storage keys and are never deployed.
 
@@ -209,12 +207,6 @@ app's window it calls `close()`. Elsewhere, `tab: "home"` (the default) goes to
 `HOME_URL`, and `tab: "close"` calls `close()` as well, so Exit never navigates,
 even after the app window has moved into a browser tab.
 
-## Install packs
-
-Set `packs: { maxBytes }` on `precachePlugin` to batch small assets without changing their logical URLs. See the
-[install and update design](../design/install-and-update.md#request-packs) for option limits, fallback and
-HTTP transfer qualification.
-
 ## Update progress
 
 An installed launch starts a bounded deployment-pointer read before reclamation and boot.
@@ -232,8 +224,7 @@ Opt in with `LaunchOptions.onUpdateProgress` from `runtime/web/pwa/dom/launch`. 
 | `booting`                 | Continue the matching version's Apply in the new document. Use `counts.done / counts.total` when present. |
 | `applied`, `applyFailed`  | End Apply. Continue handling any rejected `updateNow` promise.                                            |
 
-Keep one presenter per document. When opted in, use these events instead of `onUpdateState` for
-staging and Apply activity. Keep `onProgress` for first install and ordinary boot, for example through
+Keep one presenter per document. These events report staging and Apply activity. Keep `onProgress` for first install and ordinary boot, for example through
 `launchProgressSink` ([first-install progress](integration-contracts.md#first-install-progress)).
 Where work remains between the end of boot's reads and the first screen, pass `bootReadShare` and
 call `boot.ready()` at the first screen, so the bar holds below full until it shows. Session storage
@@ -319,14 +310,16 @@ followUpdateOffer(
 
 ## Grouped updates
 
-`precachePlugin({ updateGroup, ...options })` assigns each discovered file to
+A build installs and updates only through its groups, so `precachePlugin` requires both
+`updateGroup` and `groupedFirstInstall` and fails the build without either.
+`precachePlugin({ updateGroup, groupedFirstInstall, ...options })` assigns each discovered file to
 one group. `updateGroup(classification, url)` returns a stable group name for the canonical
 request URL. Keep frequently changed files separate from stable assets. Each
 group has its own SHA-256 and is capped at 24 MiB, including its index.
 
 Serve the deterministic gzip at `buildGroupUrl(group)` as emitted. The
 [install and update design](../design/install-and-update.md#group-transport) covers group transport,
-verification and the HTTP representation shared with install packs.
+verification and the HTTP representation.
 
 With `securityHeadersPlugin`, a grouped first install archives the Play page's generated CSP and
 Cache-Control in a digest-named policy member of the Play group, and the router applies them to
@@ -338,11 +331,13 @@ An unchanged version skips staging. For a changed version, the page reuses
 verified groups from earlier builds and downloads missing groups one at a time.
 The router serves the pinned version's files from the groups. A complete build
 still has one activation, and interrupted staging preserves the active build.
-First install can use the current build's ordinary files or install packs.
-Grouped staging requires the router to control the page.
+Staging requires the router to control the page. A device that still holds a
+per-file build from an earlier version keeps playing it and stages the next
+build from its groups
+([stored per-file builds](../design/install-and-update.md#stored-per-file-builds)).
 
-Set `groupedFirstInstall` with `updateGroup` to use the same prebuilt group
-archives for first install and updates. It selects the emitted members that
+First install and updates use the same prebuilt group archives.
+`groupedFirstInstall` selects the emitted members that
 only need to be served inside the installed game with `archiveOnly(classification, url)`, a
 predicate the game supplies, `deferDynamicImports: true`, or both.
 `deferDynamicImports` selects every listed bundle file the site reaches only
@@ -351,18 +346,16 @@ through a dynamic import, such as the game a page imports after its install
 stay in the build manifest and group archives. Keep bootstrap resources and
 anything the site serves directly out of the predicate; the build fails for a
 selected file that an entry, page or stylesheet loads directly. Keep selected
-members out of any separate public asset copy step as well. This option uses
-static archives and is incompatible with install packs.
+members out of any separate public asset copy step as well. Pass
+`archiveOnly: () => false` to keep every member a loose output too.
 
 Sound alternatives form their own group per format, tagged with its `soundFormat`, and a device
 downloads only the groups without a format and those in its `soundFormat`. An `undefined` sound
 format installs every group. Online startup can recover audio groups for the active build when
 the device's format changes. See [sound-format groups](../design/install-and-update.md#sound-format-groups) and [audio recovery](../design/install-and-update.md#active-build-audio-recovery).
 
-The build rejects more than 100 groups in grouped mode, counting each sound
-format's group separately, or more than 100 listed files in specific-file
-mode. This counts update units. First-install packs, and other website output
-have their own layout.
+The build rejects more than 100 groups, counting each sound format's group
+separately.
 
 ## Serving group archive members at the origin
 

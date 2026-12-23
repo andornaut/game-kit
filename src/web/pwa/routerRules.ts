@@ -32,11 +32,8 @@ export function routerBuild(version: string, value: unknown): RouterBuild | unde
 }
 
 /**
- * Whether the router answers a request. A no-store request, such as the page installer's
- * download of a newer build's unhashed file at a URL the active build also lists, asks for the
- * network, so the browser answers it. The installer fetches hashed files in the default mode, and
- * serving one from the document's build is correct because a hashed URL always has the same
- * bytes.
+ * Whether the router answers a request. A no-store request, such as the page's read of
+ * build.json or its download of a group, asks for the network, so the browser answers it.
  */
 export function routesRequest(
   origin: string,

@@ -1,7 +1,7 @@
-// The page's sessionStorage as a session store that never throws (createSessionStore).
-import { createSessionStore } from "../index.ts";
+// The page's sessionStorage as a store that never throws (createPageStore).
+import { createPageStore } from "../index.ts";
 
-const store = createSessionStore(() => globalThis.sessionStorage);
+const store = createPageStore(() => globalThis.sessionStorage);
 
 // null when sessionStorage is unavailable or the key is unset.
 export function sessionRead(key: string): string | null {

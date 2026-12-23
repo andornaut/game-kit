@@ -13,7 +13,6 @@ import {
   installedManifest,
   LaunchError,
   sameDeployedGroups,
-  type UpdateState,
 } from "../../index.ts";
 import { activeGroupFormat, type BuildGroupStore } from "../storage/buildGroupStore.ts";
 import { type BuildStore, withBuildStateLock } from "../storage/buildStore.ts";
@@ -57,7 +56,6 @@ export interface GroupedStagingContext extends LaunchGroupsContext {
   publishStaged(previous: BuildState, version: string, pointer: BuildPointer): Promise<void>;
   onTransfer?(version: string, received: number, total: number): void;
   onVerify?(version: string): void;
-  reportUpdate(state: UpdateState): void;
 }
 
 interface PrepareGroupsOptions {
@@ -300,14 +298,7 @@ export async function stageGroups(
     context,
     {
       foreground: false,
-      onBytes: (received, total) => {
-        context.reportUpdate({
-          phase: "staging",
-          value: received / total,
-          version: pointer.version,
-        });
-        context.onTransfer?.(pointer.version, received, total);
-      },
+      onBytes: (received, total) => context.onTransfer?.(pointer.version, received, total),
       onVerify: () => context.onVerify?.(pointer.version),
       revalidatePointer,
     },

@@ -10,7 +10,7 @@ export interface ReplayState<T> {
   take(): T | undefined;
 }
 
-// A pushed launch notice kept for late readers, such as onRequireNewer or onNetworkPlay. It needs
+// A pushed launch notice kept for late readers, such as onRequireNewer. It needs
 // no launch, so a page without one reports its own value, for example "unavailable".
 export function createReplayState<T>(): ReplayState<T> {
   const listeners = new Set<Listener<T>>();

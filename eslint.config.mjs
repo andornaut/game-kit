@@ -159,7 +159,7 @@ const DIRECT_MODULES = {
   "web/ui/dom/layout": [],
   "web/pwa/dom": ["backReloadTail", "pageBackNavigation", "visibility"],
   "web/pwa/dom/storage": ["buildGroupStore", "buildStore"],
-  "web/pwa/dom/transfer": ["buildArchiveDownload", "buildInstaller", "sha256"],
+  "web/pwa/dom/transfer": ["buildArchiveDownload", "sha256"],
   "web/pwa/dom/routing": [],
   "web/pwa/dom/launch": [],
 };

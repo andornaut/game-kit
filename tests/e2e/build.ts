@@ -23,10 +23,8 @@ import { POLICY } from "./fixture/policy.ts";
 
 const FIXTURE = fileURLToPath(new URL("fixture/", import.meta.url));
 
-// a: the first deployment. a2: a redeploy during the first install that changes the page, the
-// code and the last hashed assets the installer fetches. b and c: updates. d: an update whose
-// download the server fails.
-export const VARIANTS = ["a", "a2", "b", "c", "d"] as const;
+// a: the first deployment. b and c: updates. d: an update whose download the server fails.
+export const VARIANTS = ["a", "b", "c", "d"] as const;
 export type Variant = (typeof VARIANTS)[number];
 
 export interface FixtureSize {
@@ -57,10 +55,6 @@ function changedAssets(variant: Variant, files: number): number[] {
   switch (variant) {
     case "a":
       return [];
-    case "a2":
-      // The last files the installer fetches, so a redeploy at 70% reaches them before they are
-      // stored.
-      return Array.from({ length: 5 }, (_, k) => files - 1 - k);
     case "b":
       return spread(8, 0);
     case "c":
@@ -159,10 +153,10 @@ export async function buildDeployment(
   context: {
     // Asset files of compressible text instead of incompressible bytes.
     readonly compressible?: true;
-    readonly groupedFirstInstall?: PrecachePluginOptions["groupedFirstInstall"];
+    readonly groupedFirstInstall: PrecachePluginOptions["groupedFirstInstall"];
     readonly outRoot: string;
     readonly size: FixtureSize;
-    readonly updateGroup?: PrecachePluginOptions["updateGroup"];
+    readonly updateGroup: PrecachePluginOptions["updateGroup"];
   },
   variant: Variant,
 ): Promise<Deployment> {
@@ -193,14 +187,12 @@ export async function buildDeployment(
           ...urls.filter((url) => url.startsWith("/data/level-")),
           ...SHARED_JSON,
         ],
-        ...(context.groupedFirstInstall === undefined
-          ? {}
-          : { groupedFirstInstall: context.groupedFirstInstall }),
+        groupedFirstInstall: context.groupedFirstInstall,
         hashedFiles: () => ({ sounds, urls }),
         pageHtmlFile: "play/index.html",
         policy: POLICY,
         serviceWorkerSource: join(FIXTURE, "sw.ts"),
-        ...(context.updateGroup === undefined ? {} : { updateGroup: context.updateGroup }),
+        updateGroup: context.updateGroup,
       }),
     ],
     publicDir: false,

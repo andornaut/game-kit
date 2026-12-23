@@ -1,8 +1,9 @@
 // The cache layout and records of installed builds (docs/design/install-and-update.md). One cache per
-// build version holds its verified files. The records cache holds active, staged, one pin per
-// window client and each build's manifest, each under its own key, so no write overwrites another
-// record. Callers write a record only after they have verified what it names. There is no "none"
-// value: an absent active, staged or pin has no entry.
+// build version holds a grouped build's archives, or the verified files of a per-file build an
+// earlier version installed. The records cache holds active, staged, one pin per window client,
+// which the router writes, and each per-file build's manifest, each under its own key, so no
+// write overwrites another record. Callers write a record only after they have verified what it
+// names. There is no "none" value: an absent active, staged or pin has no entry.
 //
 // Record keys are the same-origin absolute URLs of ACTIVE_RECORD_PATH, STAGED_RECORD_PATH,
 // pinRecordPath(clientId) and buildManifestUrl(version). File entries use the same-origin
@@ -22,7 +23,6 @@ import {
   parseBuildManifest,
   parseVersionRecord,
   pinnedClient,
-  pinRecordPath,
   RECORD_CONTENT_TYPE,
   recordsCacheName,
   STAGED_RECORD_PATH,
@@ -34,31 +34,15 @@ const BUILD_RECORD_PATH = /^\/\.game-kit\/(?:manifest|group-record)-([^/]+)\.jso
 // How many entries a metadata scan reads at once.
 const SCAN_CONCURRENCY = 32;
 
-const SHA256_HEX = /^[a-f0-9]{64}$/;
-
 export interface BuildStore {
   readState(): Promise<BuildState>;
   setActive(version: string): Promise<void>;
   // undefined deletes the staged record.
   setStaged(version: string | undefined): Promise<void>;
-  readPin(clientId: string): Promise<string | undefined>;
-  writePin(clientId: string, version: string): Promise<void>;
-  deletePin(clientId: string): Promise<void>;
-  // Every pin, by client id.
-  pinnedVersions(): Promise<ReadonlyMap<string, string>>;
-  // Saves the manifest of a build this device installs. Callers pass the saved manifest (or
-  // installedManifest's) to missing and complete, so each checks only the files this device
-  // installs.
-  saveManifest(manifest: InstalledManifest): Promise<void>;
+  // The manifest an earlier version saved for a per-file build it installed on this device.
   readManifest(version: string): Promise<InstalledManifest | undefined>;
-  // The manifest's files that its build cache lacks, or holds under a different digest header.
-  missing(manifest: BuildManifest): Promise<BuildFile[]>;
+  // Whether the build cache holds every file of a saved manifest under its digest header.
   complete(manifest: BuildManifest): Promise<boolean>;
-  // A stored entry of any build whose digest header is sha256, found through the saved
-  // manifests and confirmed by its header.
-  findByHash(sha256: string): Promise<Response | undefined>;
-  // Stores a verified response, which must carry BUILD_HASH_HEADER, in version's build cache.
-  putFile(version: string, url: string, response: Response): Promise<void>;
   // Deletes every build cache, and its manifest record, whose version is neither active, staged,
   // named by a pin nor in documentVersions. The router deletes the pins of closed clients, so a
   // pin names a build a live window runs. Returns the deleted cache names.
@@ -68,12 +52,6 @@ export interface BuildStore {
 function assertVersion(version: string): void {
   if (!isBuildVersion(version)) {
     throw new TypeError(`Invalid build version: ${String(version)}`);
-  }
-}
-
-function assertClientId(clientId: string): void {
-  if (typeof clientId !== "string" || clientId === "") {
-    throw new TypeError("Invalid client id");
   }
 }
 
@@ -124,7 +102,6 @@ export function createBuildStore(
     throw new TypeError(`Invalid origin: ${origin}`);
   }
   const keyOf = (path: string) => new URL(path, origin).href;
-  const pinKey = (clientId: string) => keyOf(pinRecordPath(clientId));
   const recordsName = recordsCacheName(policy);
   const buildPrefix = buildCacheName(policy, "");
   const records = () => caches.open(recordsName);
@@ -162,31 +139,7 @@ export function createBuildStore(
     }
   };
 
-  // sha256 to the build caches and URLs that hold it, built from the saved manifests on first use
-  // and rebuilt after a manifest is saved or a build is reclaimed. A stale candidate fails its
-  // header check and is skipped.
-  let hashIndex: Promise<Map<string, { cacheName: string; url: string }[]>> | undefined;
-  const indexByHash = () => {
-    hashIndex ??= (async () => {
-      const index = new Map<string, { cacheName: string; url: string }[]>();
-      const versions = await buildVersions();
-      const manifests = await Promise.all(versions.map(readManifest));
-      manifests.forEach((manifest, position) => {
-        const cacheName = buildPrefix + (versions[position] as string);
-        for (const file of manifest?.files ?? []) {
-          const candidates = index.get(file.sha256) ?? [];
-          candidates.push({ cacheName, url: file.url });
-          index.set(file.sha256, candidates);
-        }
-      });
-      return index;
-    })();
-    hashIndex.catch(() => {
-      hashIndex = undefined;
-    });
-    return hashIndex;
-  };
-
+  // The manifest's files that its build cache lacks, or holds under a different digest header.
   const missing = async (manifest: BuildManifest): Promise<BuildFile[]> => {
     assertVersion(manifest.version);
     const name = buildCacheName(policy, manifest.version);
@@ -232,47 +185,7 @@ export function createBuildStore(
   return {
     complete: async (manifest) => (await missing(manifest)).length === 0,
 
-    deletePin: async (clientId) => {
-      assertClientId(clientId);
-      await deleteKey(pinKey(clientId));
-    },
-
-    findByHash: async (sha256) => {
-      if (!SHA256_HEX.test(sha256)) {
-        return undefined;
-      }
-      for (const { cacheName, url } of (await indexByHash()).get(sha256) ?? []) {
-        // Candidates are tried in turn, stopping at the first whose header confirms the digest.
-        // eslint-disable-next-line no-await-in-loop
-        if (await caches.has(cacheName)) {
-          // eslint-disable-next-line no-await-in-loop
-          const response = await (await caches.open(cacheName)).match(keyOf(url));
-          if (response?.headers.get(BUILD_HASH_HEADER) === sha256) {
-            return response;
-          }
-        }
-      }
-      return undefined;
-    },
-
-    missing,
-
-    pinnedVersions,
-
-    putFile: async (version, url, response) => {
-      assertVersion(version);
-      if (!SHA256_HEX.test(response.headers.get(BUILD_HASH_HEADER) ?? "")) {
-        throw new TypeError(`A stored build file needs its ${BUILD_HASH_HEADER} header: ${url}`);
-      }
-      await (await caches.open(buildCacheName(policy, version))).put(keyOf(url), response);
-    },
-
     readManifest,
-
-    readPin: (clientId) => {
-      assertClientId(clientId);
-      return readVersion(pinKey(clientId));
-    },
 
     readState: async () => {
       const [active, staged] = await Promise.all([
@@ -315,21 +228,7 @@ export function createBuildStore(
           return version !== undefined && !kept.has(decodeURIComponent(version));
         });
       await Promise.all(stale.map((path) => cache.delete(keyOf(path))));
-      hashIndex = undefined;
       return deleted;
-    },
-
-    saveManifest: async (manifest) => {
-      parseBuildManifest(manifest);
-      await (
-        await records()
-      ).put(
-        keyOf(buildManifestUrl(manifest.version)),
-        new Response(JSON.stringify(manifest), {
-          headers: { "content-type": RECORD_CONTENT_TYPE },
-        }),
-      );
-      hashIndex = undefined;
     },
 
     setActive: async (version) => {
@@ -344,12 +243,6 @@ export function createBuildStore(
       }
       assertVersion(version);
       await writeVersion(keyOf(STAGED_RECORD_PATH), version);
-    },
-
-    writePin: async (clientId, version) => {
-      assertClientId(clientId);
-      assertVersion(version);
-      await writeVersion(pinKey(clientId), version);
     },
   };
 }

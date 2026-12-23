@@ -14,15 +14,11 @@ import {
   type BuildState,
   type LaunchFailure,
   type LaunchProgress,
-  type NetworkPlayNotice,
   ObsoleteUpdateOfferError,
   type UpdateOffer,
-  type UpdateState,
 } from "../../buildContract.ts";
-import { installedManifest } from "../../buildRecords.ts";
 import type { ActiveGroupFormat, BuildGroupStore } from "../storage/buildGroupStore.ts";
 import type { BuildStore } from "../storage/buildStore.ts";
-import type { BuildInstallOptions, installBuild } from "../transfer/buildInstaller.ts";
 import {
   CONTROL_WAIT_MS,
   createLaunch,
@@ -62,6 +58,7 @@ function gzipGroup(decoded: string, soundFormat?: string) {
   };
 }
 
+// A grouped build whose one group holds every file.
 function buildOf(version: string, bodies: Record<string, string>, boot: string[] = []) {
   const files: BuildFile[] = Object.entries(bodies).map(([url, body]) => ({
     byteSize: new TextEncoder().encode(body).byteLength,
@@ -76,15 +73,28 @@ function buildOf(version: string, bodies: Record<string, string>, boot: string[]
     sounds: {},
     version,
   };
+  const group = gzipGroup(JSON.stringify(bodies));
   const pointer: BuildPointer = {
     buildId: manifest.buildId,
+    groupedFirstInstall: true,
+    groups: [group.reference],
     manifest: buildManifestUrl(version),
     schema: 1,
     version,
   };
-  return { manifest, pointer };
+  return { bodies, manifest, pointer, transport: group.encoded };
 }
 
+// The pointer an earlier version's per-file build deployed.
+const perFilePointer = ({ buildId, manifest, schema, version }: BuildPointer): BuildPointer => ({
+  buildId,
+  manifest,
+  schema,
+  version,
+});
+
+// manifests holds the per-file builds an earlier version stored. completeVersions names the
+// complete builds, per-file and grouped.
 class FakeStore implements BuildStore {
   state: { active?: string; staged?: string } = {};
   readonly manifests = new Map<string, BuildManifest>();
@@ -109,13 +119,6 @@ class FakeStore implements BuildStore {
   async readManifest(version: string) {
     return this.manifests.get(version);
   }
-  async saveManifest(manifest: BuildManifest) {
-    this.calls.push(`saveManifest ${manifest.version}`);
-    this.manifests.set(manifest.version, manifest);
-  }
-  async missing(manifest: BuildManifest) {
-    return [...manifest.files];
-  }
   async complete(manifest: BuildManifest) {
     return this.completeVersions.has(manifest.version);
   }
@@ -123,18 +126,6 @@ class FakeStore implements BuildStore {
     this.calls.push(`reclaim ${[...documentVersions].join(",")}`);
     return [];
   }
-  async pinnedVersions() {
-    return new Map<string, string>();
-  }
-  async putFile() {}
-  async findByHash() {
-    return undefined;
-  }
-  async readPin() {
-    return undefined;
-  }
-  async writePin() {}
-  async deletePin() {}
 }
 
 class FakeSession implements SessionLike {
@@ -169,6 +160,7 @@ class FakeDocument extends EventTarget {
 }
 
 function fixture({
+  downloads = false,
   groupStore,
   onUpdateProgress,
   session = new FakeSession(),
@@ -177,6 +169,9 @@ function fixture({
   updateProgress,
   useDefaults = false,
 }: {
+  // Whether the default group store downloads each group. Without it each group counts as
+  // already stored, which needs no transfer and fewer turns.
+  downloads?: boolean;
   groupStore?: BuildGroupStore;
   onUpdateProgress?: (value: UpdateProgress) => void;
   session?: FakeSession;
@@ -213,49 +208,74 @@ function fixture({
     },
     visibility,
   };
-  const deploy = (build: ReturnType<typeof buildOf>) => {
+  const deployed = new Map<string, Record<string, string>>();
+  const deploy = (build: {
+    readonly bodies?: Record<string, string>;
+    readonly manifest: BuildManifest;
+    readonly pointer: BuildPointer;
+    readonly transport?: Uint8Array<ArrayBuffer>;
+  }) => {
+    deployed.set(build.pointer.version, build.bodies ?? {});
+    const [group] = build.pointer.groups ?? [];
+    if (build.transport !== undefined && group !== undefined) {
+      const { transport } = build;
+      routes.set(buildGroupUrl(group), () => new Response(transport));
+    }
     routes.set(BUILD_POINTER_URL, () => Response.json(build.pointer));
     routes.set(build.pointer.manifest, () => Response.json(build.manifest));
   };
   const store = new FakeStore();
-  const installs: BuildInstallOptions[] = [];
-  let results: (() => Promise<"complete" | "changed">)[] = [];
-  const install = vi.fn<typeof installBuild>(async (_context, options) => {
-    installs.push(options);
-    const total = options.manifest.files.reduce((sum, file) => sum + file.byteSize, 0);
-    options.onBytes?.(0, total);
-    while (options.paused?.() === true) {
-      // The installer polls paused() before each fetch.
-      // eslint-disable-next-line no-await-in-loop
-      await new Promise((resolve) => {
-        setImmediate(resolve);
-      });
-    }
-    const next = results.shift();
-    const result = next === undefined ? "complete" : await next();
-    if (result === "complete") {
-      options.onBytes?.(total, total);
-      store.completeVersions.add(options.manifest.version);
-    }
-    return result;
-  });
+  // The version of each install or staging attempt that reached the default group store.
+  const installs: string[] = [];
+  // Run in turn, one per attempt, before its group is stored: a rejection fails the attempt, and
+  // a redeploy makes it restart on the new pointer.
+  let results: (() => Promise<unknown>)[] = [];
+  // Keeps no group bytes, and seals into the store's completeVersions.
+  const sealed = new Set<string>();
+  const isSealed = (version: string) => sealed.has(version) && store.completeVersions.has(version);
+  const defaultGroupStore: BuildGroupStore = {
+    complete: async (version) => isSealed(version),
+    put: vi.fn(),
+    read: async (version) =>
+      isSealed(version)
+        ? {
+            files: new Map(
+              Object.entries(deployed.get(version) ?? {}).map(([url, body]) => [
+                url,
+                {
+                  blob: new Blob([body]),
+                  byteSize: new TextEncoder().encode(body).byteLength,
+                  contentType: "text/plain",
+                  offset: 0,
+                },
+              ]),
+            ),
+            kind: "ready",
+          }
+        : { kind: "unknown" },
+    reuse: async ({ version }) => {
+      installs.push(version);
+      await results.shift()?.();
+      return !downloads;
+    },
+    seal: async ({ version }) => {
+      sealed.add(version);
+      store.completeVersions.add(version);
+    },
+  };
   const progress: LaunchProgress[] = [];
   const failures: LaunchFailure[] = [];
-  const networkPlay: NetworkPlayNotice[] = [];
   const offers: UpdateOffer[] = [];
-  const updates: UpdateState[] = [];
   const required: RequiredUpdateState[] = [];
   const launch = createLaunch(
     {
-      ...(groupStore === undefined ? {} : { groupStore }),
-      installBuild: install,
+      groupStore: groupStore ?? defaultGroupStore,
       page,
       policy: POLICY,
       store,
     },
     {
       onFailure: (failure) => failures.push(failure),
-      onNetworkPlay: (notice) => networkPlay.push(notice),
       onProgress: (value) => progress.push(value),
       onRequireNewer: (state) => required.push(state),
       ...(updateProgress === undefined && onUpdateProgress === undefined
@@ -267,9 +287,7 @@ function fixture({
             },
           }),
       onUpdateReady: (offer) => offers.push(offer),
-      ...(useDefaults
-        ? {}
-        : { onUpdateState: (state: UpdateState) => updates.push(state), serviceWorkerUrl: ROUTER }),
+      ...(useDefaults ? {} : { serviceWorkerUrl: ROUTER }),
       soundFormat,
     },
   );
@@ -281,10 +299,9 @@ function fixture({
     deploy,
     failures,
     fetch,
-    installBuild: install,
+    groupStore: groupStore ?? defaultGroupStore,
     installs,
     launch,
-    networkPlay,
     offers,
     progress,
     reload,
@@ -295,11 +312,10 @@ function fixture({
       online = value;
       window.dispatchEvent(new Event(value ? "online" : "offline"));
     },
-    setResults: (next: (() => Promise<"complete" | "changed">)[]) => {
+    setResults: (next: (() => Promise<unknown>)[]) => {
       results = next;
     },
     store,
-    updates,
     visibility,
     window,
   };
@@ -324,16 +340,6 @@ function deferred<T>() {
 const V1 = buildOf("aaaa", { "/a.js": "alpha", "/play/": "<html>" }, ["/a.js"]);
 const V2 = buildOf("bbbb", { "/a.js": "alpha2", "/play/": "<html>" }, ["/a.js"]);
 const V3 = buildOf("cccc", { "/a.js": "alpha3", "/play/": "<html>" }, ["/a.js"]);
-const SOUNDS = (() => {
-  const { manifest, pointer } = buildOf("ssss", {
-    "/a.js": "alpha",
-    "/hit.m4a": "m4a bytes",
-    "/hit.ogg": "ogg bytes",
-    "/play/": "<html>",
-  });
-  return { manifest: { ...manifest, sounds: { "/hit": ["/hit.ogg", "/hit.m4a"] } }, pointer };
-})();
-
 const failedInstall = () =>
   Promise.reject(Object.assign(new Error("No progress"), { reason: "network" }));
 
@@ -341,25 +347,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("uses the default router and stages updates without a state observer", async () => {
+it("registers the default router URL when the game names none", async () => {
   const f = fixture({ useDefaults: true });
   f.deploy(V1);
   f.container.register.mockImplementation(async () => {
     f.container.claim();
     return {};
   });
-
-  await expect(f.launch.run()).resolves.toBe("play");
+  await expect(f.launch.run()).resolves.toBe("reloading");
   expect(f.container.register).toHaveBeenCalledWith("/sw.js", {
     scope: "/",
     updateViaCache: "none",
   });
-
-  await settle();
-  f.deploy(V2);
-  f.advance(UPDATE_CHECK_MS);
-  f.launch.requestUpdateCheck();
-  await vi.waitFor(() => expect(f.offers).toHaveLength(1));
   f.launch.dispose();
 });
 
@@ -410,7 +409,6 @@ describe("grouped updates", () => {
     expect(f.session.getItem(LAUNCH_PROGRESS_KEY)).not.toBeNull();
     expect(f.store.calls).toEqual([]);
     expect(f.fetch).not.toHaveBeenCalled();
-    expect(f.installBuild).not.toHaveBeenCalled();
     f.launch.dispose();
 
     const read = vi.fn(readCold);
@@ -421,7 +419,6 @@ describe("grouped updates", () => {
     expect(next.reload).not.toHaveBeenCalled();
     expect(read).not.toHaveBeenCalled();
     expect(next.fetch).not.toHaveBeenCalled();
-    expect(next.installBuild).not.toHaveBeenCalled();
     expect(next.progress).toContainEqual(expect.objectContaining({ phase: "booting" }));
     expect(next.session.getItem(GROUPED_ROUTER_RELOAD_KEY)).toBeNull();
     next.launch.dispose();
@@ -447,7 +444,6 @@ describe("grouped updates", () => {
     await expect(result).resolves.toBe("play");
     expect(next.reload).not.toHaveBeenCalled();
     expect(next.fetch).not.toHaveBeenCalled();
-    expect(next.installBuild).not.toHaveBeenCalled();
     expect(next.session.getItem(GROUPED_ROUTER_RELOAD_KEY)).toBeNull();
     next.launch.dispose();
   });
@@ -523,8 +519,6 @@ describe("grouped updates", () => {
     expect(f.store.calls).toEqual([`setActive ${cold.pointer.version}`]);
     expect(f.store.state).toEqual({ active: cold.pointer.version });
     expect(f.offers).toEqual([]);
-    expect(f.updates).toEqual([]);
-    expect(f.installBuild).not.toHaveBeenCalled();
     expect(f.reload).toHaveBeenCalledOnce();
     expect(f.progress.at(-1)).toMatchObject({
       phase: "installing",
@@ -652,7 +646,6 @@ describe("grouped updates", () => {
     expect(seal).toHaveBeenCalledOnce();
     expect(f.store.state).toEqual({});
     expect(f.reload).not.toHaveBeenCalled();
-    expect(f.networkPlay).toEqual([]);
     f.launch.dispose();
   });
 
@@ -679,8 +672,6 @@ describe("grouped updates", () => {
       BUILD_POINTER_URL,
     ]);
     expect(f.store.calls).toEqual([]);
-    expect(f.installBuild).not.toHaveBeenCalled();
-    expect(f.networkPlay).toEqual([]);
     expect(f.reload).not.toHaveBeenCalled();
     f.launch.dispose();
   });
@@ -723,7 +714,6 @@ describe("grouped updates", () => {
         BUILD_POINTER_URL,
       ]);
       expect(f.store.calls).toEqual([`setActive ${successor.pointer.version}`]);
-      expect(f.installBuild).not.toHaveBeenCalled();
       expect(f.reload).toHaveBeenCalledOnce();
       f.launch.dispose();
     },
@@ -753,7 +743,6 @@ describe("grouped updates", () => {
       BUILD_POINTER_URL,
     ]);
     expect(f.store.calls).toEqual([]);
-    expect(f.networkPlay).toEqual([]);
     f.launch.dispose();
   });
 
@@ -773,8 +762,6 @@ describe("grouped updates", () => {
     await vi.waitFor(() => expect(f.failures).toHaveLength(1));
     expect(f.failures[0]?.reason).toBe("verification");
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
-    expect(f.networkPlay).toEqual([]);
-    expect(f.installBuild).not.toHaveBeenCalled();
     expect(f.store.calls).toEqual([]);
     f.launch.dispose();
   });
@@ -818,14 +805,11 @@ describe("grouped updates", () => {
           ? [BUILD_POINTER_URL, cold.pointer.manifest]
           : [BUILD_POINTER_URL, cold.pointer.manifest, changedPath],
       );
-      expect(f.networkPlay).toEqual([]);
-      expect(f.installBuild).not.toHaveBeenCalled();
       expect(f.store.calls).toEqual([]);
       full = false;
       f.failures[0]!.retry();
       await expect(running).resolves.toBe("reloading");
       expect(f.store.calls).toEqual([`setActive ${cold.pointer.version}`]);
-      expect(f.networkPlay).toEqual([]);
       warn.mockRestore();
       f.launch.dispose();
     },
@@ -858,7 +842,6 @@ describe("grouped updates", () => {
       changedPath,
       BUILD_POINTER_URL,
     ]);
-    expect(f.installBuild).not.toHaveBeenCalled();
     expect(put).toHaveBeenCalledExactlyOnceWith(
       build.pointer,
       changed,
@@ -902,10 +885,8 @@ describe("grouped updates", () => {
         ),
       );
       expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
-      expect(f.updates).toEqual([{ phase: "failed", version: build.pointer.version }]);
       expect(f.failures).toEqual([]);
       expect(f.offers).toEqual([]);
-      expect(f.installBuild).not.toHaveBeenCalled();
       expect(complete).not.toHaveBeenCalled();
       expect(reuse).not.toHaveBeenCalled();
       expect(put).not.toHaveBeenCalled();
@@ -1178,13 +1159,7 @@ describe("codec-aware groups", () => {
       }
       expect(f.store.calls).toEqual([`reclaim ${f.before.version}`]);
       expect(f.reload).not.toHaveBeenCalled();
-      expect([f.progress, f.failures, f.networkPlay, f.offers, f.updates]).toEqual([
-        [],
-        [],
-        [],
-        [],
-        [],
-      ]);
+      expect([f.progress, f.failures, f.offers]).toEqual([[], [], []]);
     },
   );
 
@@ -1258,7 +1233,7 @@ describe("codec-aware groups", () => {
     try {
       await expect(f.launch.run()).resolves.toBe("play");
       await vi.waitFor(() =>
-        expect(f.updates).toContainEqual({ phase: "failed", version: build.pointer.version }),
+        expect(warn).toHaveBeenCalledWith("Background update failed.", expect.anything()),
       );
       expect(f.fetch.mock.calls.map(([url]) => url)).not.toContain(groupPaths(m4a)[0]);
       expect(f.offers).toEqual([]);
@@ -1271,132 +1246,70 @@ describe("codec-aware groups", () => {
 });
 
 describe("first install", () => {
-  it("registers the router, installs in the foreground and plays when the router controls the page", async () => {
-    const f = fixture();
-    f.deploy(V1);
+  const claimOnRegister = (f: ReturnType<typeof fixture>) =>
     f.container.register.mockImplementation(async () => {
       f.container.claim();
       return {};
     });
-    await expect(f.launch.run()).resolves.toBe("play");
+
+  it("registers the router, installs the deployed groups in the foreground and reloads into them", async () => {
+    const f = fixture();
+    f.deploy(V1);
+    claimOnRegister(f);
+    await expect(f.launch.run()).resolves.toBe("reloading");
     expect(f.container.register).toHaveBeenCalledWith(ROUTER, {
       scope: "/",
       updateViaCache: "none",
     });
     expect(f.fetch.mock.calls[0]).toEqual([BUILD_POINTER_URL, { cache: "no-store" }]);
     expect(f.fetch.mock.calls[1]?.[0]).toBe(V1.pointer.manifest);
-    expect(f.installs[0]).toMatchObject({ lanes: 6, manifest: V1.manifest, priority: "auto" });
-    expect(f.store.calls.slice(0, 2)).toEqual(["saveManifest aaaa", "setActive aaaa"]);
-    expect(f.reload).not.toHaveBeenCalled();
-  });
-
-  it("reports one determinate, nondecreasing value over download and boot bytes", async () => {
-    const f = fixture();
-    f.deploy(V1);
-    f.container.register.mockImplementation(async () => {
-      f.container.claim();
-      return {};
-    });
-    await f.launch.run();
-    f.launch.bootProgress(0, 2);
-    f.launch.bootProgress(1, 2);
-    f.launch.bootProgress(2, 2);
-    const values = f.progress.map((p) => p.value);
-    expect(values.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)).toBe(true);
-    expect(values).toEqual([...values].sort((a, b) => a - b));
-    const download = 5 + 6;
-    const boot = 5;
-    const installed = f.progress.filter((p) => p.phase === "installing").at(-1)!;
-    // The record write adds the held-back 1% after the download share.
-    expect(installed.value).toBeCloseTo(0.99 * (download / (download + boot)) + 0.01);
-    expect(installed.totalBytes).toBe(download + boot);
-    expect(f.progress.at(-1)).toEqual({
-      phase: "ready",
-      receivedBytes: download + boot,
-      totalBytes: download + boot,
-      value: 1,
-    });
-  });
-
-  it("reloads once into the router when it does not yet control the page", async () => {
-    vi.useFakeTimers();
-    const f = fixture();
-    f.deploy(V1);
-    const result = f.launch.run();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(f.reload).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(CONTROL_WAIT_MS);
-    await expect(result).resolves.toBe("reloading");
+    expect(f.installs).toEqual(["aaaa"]);
+    expect(f.store.calls).toEqual(["setActive aaaa"]);
     expect(f.reload).toHaveBeenCalledTimes(1);
     expect(JSON.parse(f.session.getItem(LAUNCH_PROGRESS_KEY)!)).toEqual({
       bootBytes: 5,
-      receivedBytes: 11,
+      receivedBytes: 0,
       version: "aaaa",
     });
   });
 
-  it("reloads as soon as the router claims the page", async () => {
+  it("fails a deployed build that is not grouped, naming the reason, and installs nothing", async () => {
     const f = fixture();
-    f.deploy(V1);
-    const result = f.launch.run();
-    await settle();
-    f.container.claim();
-    await expect(result).resolves.toBe("reloading");
-    expect(f.reload).toHaveBeenCalledTimes(1);
+    f.deploy({ ...V1, pointer: perFilePointer(V1.pointer) });
+    claimOnRegister(f);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      void f.launch.run();
+      await settle();
+      expect(f.failures.map((failure) => failure.reason)).toEqual(["verification"]);
+      expect(warn).toHaveBeenCalledWith(
+        "Launch failed.",
+        expect.objectContaining({
+          message: "Deployed build aaaa is not a grouped build, so it cannot be installed",
+        }),
+      );
+      expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
+      expect(f.installs).toEqual([]);
+      expect(f.store.calls).toEqual([]);
+      expect(f.reload).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      f.launch.dispose();
+    }
   });
 
-  it("restarts on the new manifest when the build changed, then reloads the old document into it", async () => {
+  it("restarts on the new pointer when the build changes during the install", async () => {
     const f = fixture();
     f.deploy(V1);
     f.container.claim();
-    f.setResults([
-      async () => {
-        f.deploy(V2);
-        return "changed";
-      },
-    ]);
+    f.setResults([async () => f.deploy(V2)]);
     await expect(f.launch.run()).resolves.toBe("reloading");
-    expect(f.installs.map((o) => o.manifest.version)).toEqual(["aaaa", "bbbb"]);
+    expect(f.installs).toEqual(["aaaa", "bbbb"]);
     expect(f.store.state.active).toBe("bbbb");
-    expect(f.store.calls).not.toContain("saveManifest aaaa");
     expect(f.reload).toHaveBeenCalledTimes(1);
-    expect(f.session.getItem(LAUNCH_RELOAD_KEY)).toBe("bbbb");
     expect(JSON.parse(f.session.getItem(LAUNCH_PROGRESS_KEY)!)).toMatchObject({
       version: "bbbb",
     });
-  });
-
-  it("plays instead of reloading again when the document before it already reloaded into the build", async () => {
-    const f = fixture();
-    f.deploy(V1);
-    f.container.claim();
-    f.session.setItem(LAUNCH_RELOAD_KEY, "bbbb");
-    f.setResults([
-      async () => {
-        f.deploy(V2);
-        return "changed";
-      },
-    ]);
-    await expect(f.launch.run()).resolves.toBe("play");
-    expect(f.reload).not.toHaveBeenCalled();
-    expect(f.session.getItem(LAUNCH_RELOAD_KEY)).toBeNull();
-  });
-
-  it("reloads once onto the newer deployed build when a restarted install plays from the network", async () => {
-    const f = fixture();
-    f.deploy(V1);
-    f.container.claim();
-    f.setResults([
-      async () => {
-        f.deploy(V2);
-        return "changed";
-      },
-      () => Promise.reject(Object.assign(new Error("full"), { reason: "quota" })),
-    ]);
-    await expect(f.launch.run()).resolves.toBe("reloading");
-    expect(f.reload).toHaveBeenCalledTimes(1);
-    expect(f.networkPlay).toEqual([]);
-    expect(f.store.state.active).toBeUndefined();
   });
 
   it("reports a failure with a retry that resumes, and resolves once the retry succeeds", async () => {
@@ -1421,7 +1334,7 @@ describe("first install", () => {
     f.failures[0]!.retry();
     f.failures[0]!.retry();
     await settle();
-    expect(result).toBe("play");
+    expect(result).toBe("reloading");
     expect(f.installs).toHaveLength(2);
   });
 
@@ -1430,8 +1343,6 @@ describe("first install", () => {
     void f.launch.run();
     await settle();
     expect(f.failures.map((failure) => failure.reason)).toEqual(["network"]);
-    expect(f.networkPlay).toEqual([]);
-    expect(f.installBuild).not.toHaveBeenCalled();
   });
 
   it("fails with network when the router cannot register and the pointer cannot be fetched", async () => {
@@ -1440,58 +1351,45 @@ describe("first install", () => {
     void f.launch.run();
     await settle();
     expect(f.failures.map((failure) => failure.reason)).toEqual(["network"]);
-    expect(f.networkPlay).toEqual([]);
     f.deploy(V1);
-    f.container.register.mockImplementation(async () => {
-      f.container.claim();
-      return {};
-    });
+    claimOnRegister(f);
     f.failures[0]!.retry();
     await settle();
     expect(f.store.state.active).toBe(V1.pointer.version);
   });
 
-  it("plays from the network with an unsupported notice when the router cannot register", async () => {
+  it("fails with verification when the router cannot register, whatever the deployed build", async () => {
     const f = fixture();
-    f.deploy(V1);
+    f.deploy({ ...V1, pointer: perFilePointer(V1.pointer) });
     f.container.register.mockRejectedValue(new Error("denied"));
-    let noticesAtPlay: NetworkPlayNotice[] | undefined;
-    await f.launch.run().then(() => {
-      noticesAtPlay = [...f.networkPlay];
-    });
-    expect(noticesAtPlay).toEqual([{ reason: "unsupported" }]);
-    await settle();
-    expect(f.networkPlay).toEqual([{ reason: "unsupported" }]);
-    expect(f.failures).toEqual([]);
-    expect(f.installBuild).not.toHaveBeenCalled();
-    expect(f.store.state.active).toBeUndefined();
-  });
-
-  it.each([
-    ["the same sound format", "ogg", false],
-    ["another sound format", "m4a", true],
-    ["every alternative", undefined, true],
-  ])("reuses a saved manifest only when saved for %s", async (_case, saved, fetched) => {
-    const f = fixture({ soundFormat: "ogg" });
-    f.deploy(SOUNDS);
-    f.container.claim();
-    f.store.manifests.set("ssss", installedManifest(saved, SOUNDS.manifest));
-    await expect(f.launch.run()).resolves.toBe("play");
-    expect(f.fetch.mock.calls.some(([url]) => url === SOUNDS.pointer.manifest)).toBe(fetched);
-    expect(f.installs[0]!.manifest.files.map((file) => file.url)).not.toContain("/hit.m4a");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      void f.launch.run();
+      await settle();
+      expect(f.failures.map((failure) => failure.reason)).toEqual(["verification"]);
+      expect(warn).toHaveBeenCalledWith(
+        "Launch failed.",
+        expect.objectContaining({ message: "Service worker registration failed: denied" }),
+      );
+    } finally {
+      warn.mockRestore();
+      f.launch.dispose();
+    }
   });
 
   it("rejects a manifest that does not match the pointer", async () => {
     const f = fixture();
     f.deploy(V1);
+    f.container.claim();
     f.routes.set(V1.pointer.manifest, () => Response.json({ ...V1.manifest, version: "other" }));
     void f.launch.run();
     await settle();
     expect(f.failures.map((failure) => failure.reason)).toEqual(["verification"]);
-    expect(f.networkPlay).toEqual([]);
+    expect(f.store.state.active).toBeUndefined();
   });
 });
 
+// Plays the per-file build an earlier version stored and activated, under the router.
 async function playing(f: ReturnType<typeof fixture>) {
   f.store.state = { active: "aaaa" };
   f.store.manifests.set("aaaa", V1.manifest);
@@ -1521,12 +1419,10 @@ describe("launch with an active build", () => {
     f.launch.requestUpdateCheck();
     await settle();
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
-    expect(f.installBuild).not.toHaveBeenCalled();
     finishReclaim();
     await settle();
     expect(f.store.calls[0]).toBe("reclaim aaaa");
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
-    expect(f.installBuild).not.toHaveBeenCalled();
     expect(f.offers).toEqual([]);
   });
 
@@ -1591,6 +1487,7 @@ describe("launch with an active build", () => {
   it("confirms a prefetched running pointer before clearing an existing newer stage", async () => {
     const f = fixture();
     f.deploy(V1);
+    f.container.claim();
     f.store.state = { active: V1.pointer.version, staged: V2.pointer.version };
     let finishReclaim!: () => void;
     vi.spyOn(f.store, "reclaim").mockImplementationOnce(async () => {
@@ -1608,6 +1505,31 @@ describe("launch with an active build", () => {
     expect(f.store.calls).not.toContain("setStaged undefined");
     expect(f.store.state).toEqual({ active: V1.pointer.version, staged: V2.pointer.version });
     expect(f.offers.map(({ version }) => version)).toEqual([V2.pointer.version]);
+    f.launch.dispose();
+  });
+
+  it("fails with verification when the stored state cannot be read, and Retry plays without a write", async () => {
+    const f = fixture();
+    f.deploy(V1);
+    f.store.state = { active: "aaaa" };
+    f.store.manifests.set("aaaa", V1.manifest);
+    f.store.completeVersions.add("aaaa");
+    f.container.claim();
+    vi.spyOn(f.store, "readState").mockRejectedValueOnce(new Error("cache read refused"));
+    let result: string | undefined;
+    void f.launch.run().then((value) => {
+      result = value;
+    });
+    await settle();
+    expect(f.failures.map((failure) => failure.reason)).toEqual(["verification"]);
+    expect(f.fetch).not.toHaveBeenCalled();
+    expect(result).toBeUndefined();
+    f.failures[0]!.retry();
+    f.failures[0]!.retry();
+    await settle();
+    expect(result).toBe("play");
+    expect(f.store.calls).toEqual(["reclaim aaaa"]);
+    expect(f.reload).not.toHaveBeenCalled();
     f.launch.dispose();
   });
 
@@ -1704,7 +1626,8 @@ describe("background updates", () => {
     f.advance(1);
     vi.advanceTimersByTime(1);
     await settle();
-    expect(pointerFetches()).toHaveLength(2);
+    // One check, and the reread before staging publishes.
+    expect(pointerFetches()).toHaveLength(3);
     expect(vi.getTimerCount()).toBe(0);
     expect(f.offers.map((offer) => offer.version)).toEqual(["bbbb"]);
     expect(f.store.state).toEqual({ active: "aaaa", staged: "bbbb" });
@@ -1717,7 +1640,7 @@ describe("background updates", () => {
     expect(save).toHaveBeenCalledOnce();
     expect(f.store.state).toEqual({ active: "bbbb" });
     expect(f.reload).toHaveBeenCalledOnce();
-    expect(pointerFetches()).toHaveLength(2);
+    expect(pointerFetches()).toHaveLength(3);
   });
 
   it.each(["hidden", "offline", "required", "disposed"] as const)(
@@ -1756,14 +1679,12 @@ describe("background updates", () => {
     },
   );
 
-  it("stages a newer build in the background and offers it once", async () => {
+  it("stages a newer grouped build from a stored per-file build and offers it once", async () => {
     const f = fixture();
     f.deploy(V2);
     await playing(f);
-    expect(f.installs[0]).toMatchObject({ lanes: 2, manifest: V2.manifest, priority: "low" });
-    expect(f.store.calls).toContain("saveManifest bbbb");
+    expect(f.installs).toEqual(["bbbb"]);
     expect(f.store.state).toEqual({ active: "aaaa", staged: "bbbb" });
-    expect(f.updates.map((u) => u.phase)).toEqual(["staging", "staging", "ready"]);
     expect(f.offers.map((o) => o.version)).toEqual(["bbbb"]);
     expect(f.failures).toEqual([]);
     expect(f.reload).not.toHaveBeenCalled();
@@ -1783,6 +1704,50 @@ describe("background updates", () => {
     await settle();
     expect(f.offers.map((o) => o.version)).toEqual(["bbbb", "cccc"]);
     expect(f.store.state).toEqual({ active: "aaaa", staged: "cccc" });
+  });
+
+  it("fails an update to a deployed build that is not grouped, naming the reason, and keeps playing", async () => {
+    const updateProgress: UpdateProgress[] = [];
+    const f = fixture({ updateProgress });
+    f.deploy({ ...V2, pointer: perFilePointer(V2.pointer) });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await playing(f);
+      expect(warn).toHaveBeenCalledWith(
+        "Background update failed.",
+        expect.objectContaining({
+          message: "Deployed build bbbb is not a grouped build, so it cannot be installed",
+          reason: "verification",
+        }),
+      );
+      expect(updateProgress.at(-1)).toEqual({ phase: "failed", version: "bbbb" });
+      expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
+      expect(f.installs).toEqual([]);
+      expect(f.store.state).toEqual({ active: "aaaa" });
+      expect(f.failures).toEqual([]);
+      expect(f.offers).toEqual([]);
+    } finally {
+      warn.mockRestore();
+      f.launch.dispose();
+    }
+  });
+
+  it("leaves a stored per-file build alone while its own pointer is still the deployed one", async () => {
+    const updateProgress: UpdateProgress[] = [];
+    const f = fixture({ updateProgress });
+    f.deploy({ ...V1, pointer: perFilePointer(V1.pointer) });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await playing(f);
+      expect(warn).not.toHaveBeenCalled();
+      expect(updateProgress).toEqual([]);
+      expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([BUILD_POINTER_URL]);
+      expect(f.store.calls).toEqual(["reclaim aaaa"]);
+      expect(f.store.state).toEqual({ active: "aaaa" });
+    } finally {
+      warn.mockRestore();
+      f.launch.dispose();
+    }
   });
 
   it("checks on resume at most once per UPDATE_CHECK_MS", async () => {
@@ -1823,6 +1788,7 @@ describe("background updates", () => {
       BUILD_POINTER_URL,
       BUILD_POINTER_URL,
       V2.pointer.manifest,
+      BUILD_POINTER_URL,
     ]);
     expect(f.offers.map((offer) => offer.version)).toEqual(["bbbb"]);
     expect(f.store.state).toEqual({ active: "aaaa", staged: "bbbb" });
@@ -1861,13 +1827,14 @@ describe("background updates", () => {
       f.advance(1);
       vi.advanceTimersByTime(1);
       await settle();
-      expect(pointerFetches()).toHaveLength(2);
+      // One check, and the reread before staging publishes.
+      expect(pointerFetches()).toHaveLength(3);
       expect(f.offers.map((offer) => offer.version)).toEqual(["bbbb"]);
       expect(f.store.state).toEqual({ active: "aaaa", staged: "bbbb" });
       f.advance(2 * UPDATE_CHECK_MS);
       vi.advanceTimersByTime(2 * UPDATE_CHECK_MS);
       await settle();
-      expect(pointerFetches()).toHaveLength(2);
+      expect(pointerFetches()).toHaveLength(3);
     },
   );
 
@@ -1882,6 +1849,7 @@ describe("background updates", () => {
     expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
       BUILD_POINTER_URL,
       V2.pointer.manifest,
+      BUILD_POINTER_URL,
     ]);
     expect(f.required).toEqual([]);
     expect(f.offers.map((offer) => offer.version)).toEqual(["bbbb"]);
@@ -1918,7 +1886,8 @@ describe("background updates", () => {
       }
       await settle();
       expect(f.offers.map((offer) => offer.version)).toEqual(["bbbb"]);
-      expect(f.fetch.mock.calls.filter(([url]) => url === BUILD_POINTER_URL)).toHaveLength(2);
+      // The startup check, the recovered check and the reread before staging publishes.
+      expect(f.fetch.mock.calls.filter(([url]) => url === BUILD_POINTER_URL)).toHaveLength(3);
     },
   );
 
@@ -1951,26 +1920,32 @@ describe("background updates", () => {
     expect(f.offers).toHaveLength(1);
   });
 
-  it("pauses staging while hidden", async () => {
-    const f = fixture();
+  it("holds a group download while hidden and resumes it when visible", async () => {
+    const f = fixture({ downloads: true });
+    const transport = buildGroupUrl(V2.pointer.groups![0]!);
     f.deploy(V2);
     f.visibility.set("hidden");
     await playing(f);
-    expect(f.installs).toHaveLength(1);
+    expect(f.fetch.mock.calls.map(([url]) => url)).toEqual([
+      BUILD_POINTER_URL,
+      V2.pointer.manifest,
+    ]);
     expect(f.store.state.staged).toBeUndefined();
     f.visibility.set("visible");
-    await settle();
-    expect(f.store.state.staged).toBe("bbbb");
+    await vi.waitFor(() => expect(f.store.state.staged).toBe("bbbb"));
+    expect(f.fetch.mock.calls.map(([url]) => url)).toContain(transport);
+    f.launch.dispose();
   });
 
-  it("reports a failed update through onUpdateState only, and retries at the next check", async () => {
-    const f = fixture();
+  it("reports a failed update through onUpdateProgress only, and retries at the next check", async () => {
+    const updateProgress: UpdateProgress[] = [];
+    const f = fixture({ updateProgress });
     f.deploy(V2);
     f.setResults([
       () => Promise.reject(Object.assign(new Error("offline"), { reason: "network" })),
     ]);
     await playing(f);
-    expect(f.updates.at(-1)).toEqual({ phase: "failed", version: "bbbb" });
+    expect(updateProgress.at(-1)).toEqual({ phase: "failed", version: "bbbb" });
     expect(f.failures).toEqual([]);
     expect(f.offers).toEqual([]);
     f.advance(UPDATE_CHECK_MS);
@@ -1990,7 +1965,6 @@ describe("background updates", () => {
     f.routes.set(url, () => new Response(null, { status: 404 }));
     await playing(f);
     expect(cacheModes()).toEqual(["default"]);
-    expect(f.updates.at(-1)).toEqual({ phase: "failed", version: "bbbb" });
     expect(f.store.state).toEqual({ active: "aaaa" });
     expect(f.offers).toEqual([]);
 
@@ -2032,7 +2006,6 @@ describe("background updates", () => {
       expect(f.installs).toHaveLength(index + 2);
     }
     expect(f.offers.map((o) => o.version)).toEqual(["bbbb"]);
-    expect(f.updates.filter((u) => u.phase === "failed")).toHaveLength(6);
     expect(f.failures).toEqual([]);
     vi.advanceTimersByTime(UPDATE_RETRY_MAX_MS * 2);
     await settle();
@@ -2094,16 +2067,25 @@ describe("background updates", () => {
 
   it("carries an explicit Apply into matching boot once and leaves legacy boot reports intact", async () => {
     const updateProgress: UpdateProgress[] = [];
-    const f = fixture({ updateProgress });
+    const f = fixture({ downloads: true, updateProgress });
     f.deploy(V2);
     await playing(f);
-    expect(updateProgress.map(({ phase }) => phase)).toEqual([
+    await vi.waitFor(() => expect(f.offers).toHaveLength(1));
+    const phases = updateProgress.map(({ phase }) => phase);
+    expect(phases.filter((phase, index) => phase !== phases[index - 1])).toEqual([
       "preparing",
-      "transferring",
       "transferring",
       "verifying",
       "ready",
     ]);
+    const { byteSize } = V2.pointer.groups![0]!;
+    expect(updateProgress.find(({ phase }) => phase === "transferring")).toEqual({
+      phase: "transferring",
+      receivedBytes: 0,
+      totalBytes: V2.transport.byteLength,
+      version: "bbbb",
+    });
+    expect(V2.transport.byteLength).not.toBe(byteSize);
 
     await f.offers[0]!.updateNow(() => {
       expect(updateProgress.at(-1)).toEqual({ phase: "applying", step: "save", version: "bbbb" });
@@ -2306,14 +2288,14 @@ describe("background updates", () => {
     const f = fixture();
     f.deploy(V2);
     await playing(f);
-    const verifying = deferred<boolean>();
-    const complete = vi.spyOn(f.store, "complete").mockReturnValueOnce(verifying.promise);
+    const verifying = deferred<Awaited<ReturnType<BuildGroupStore["read"]>>>();
+    const read = vi.spyOn(f.groupStore, "read").mockReturnValueOnce(verifying.promise);
     const switching = f.offers[0]!.updateNow(() => undefined);
     const failure = switching.catch((error: unknown) => error);
     await settle();
-    expect(complete).toHaveBeenCalledWith(V2.manifest);
+    expect(read).toHaveBeenCalledWith("bbbb");
     f.store.state.active = "cccc";
-    verifying.resolve(true);
+    verifying.resolve({ files: new Map(), kind: "ready" });
     expect(await failure).toBeInstanceOf(ObsoleteUpdateOfferError);
     expect(f.store.state).toEqual({ active: "cccc", staged: "bbbb" });
     expect(f.reload).not.toHaveBeenCalled();
@@ -2381,7 +2363,7 @@ describe("requireNewer", () => {
     f.deploy(V2);
     f.launch.requireNewer();
     await settle();
-    expect(f.installs.at(-1)).toMatchObject({ lanes: 6, manifest: V2.manifest });
+    expect(f.installs.at(-1)).toBe("bbbb");
     expect(f.required).toEqual(["updating"]);
     expect(f.store.state).toEqual({ active: "bbbb" });
     expect(f.reload).toHaveBeenCalledTimes(1);
@@ -2400,7 +2382,7 @@ describe("requireNewer", () => {
     f.setOnline(true);
     await settle();
     expect(f.required).toEqual(["unavailable", "updating"]);
-    expect(f.installs.at(-1)).toMatchObject({ lanes: 6, manifest: V2.manifest });
+    expect(f.installs.at(-1)).toBe("bbbb");
     expect(f.store.state.active).toBe("bbbb");
     expect(f.reload).toHaveBeenCalledTimes(1);
   });

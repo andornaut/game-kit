@@ -16,8 +16,9 @@ import {
   type Threshold,
 } from "./achievements.ts";
 import type { StoreLoadResult, StoreSaveResult } from "./save/saveStore.ts";
-import { memoryStorage, type SaveStorage } from "./save/storage.ts";
+import type { SaveStorage } from "./save/storage.ts";
 import { loadSave, type SaveFormat } from "./save/versionedSave.ts";
+import { storageFixture } from "./testing/storageFixture.ts";
 
 // A synthetic catalogue: counters judged at either scope, a flag judged only at "end", and a
 // marker kind with no progress.
@@ -73,11 +74,11 @@ const KEYS = { backup: "kit:earned-backup", save: "kit:earned" };
 const FRESH: EarnedRecord<Id> = { earned: [], unannounced: [] };
 const RECORD: EarnedRecord<Id> = { earned: ["a"], unannounced: [] };
 const stored = (value: object) => JSON.stringify({ ...value, version: 1 });
-const storageWith = (value: string) => memoryStorage(new Map([[KEYS.save, value]]));
+const storageWith = (value: string) => storageFixture({}, new Map([[KEYS.save, value]]));
 
 // Storage whose reads or writes throw.
 function failingStorage(failing: "read" | "write"): SaveStorage {
-  const inner = memoryStorage();
+  const inner = storageFixture();
   const fail = async (): Promise<never> => {
     throw new Error("storage is offline");
   };
@@ -352,7 +353,7 @@ describe("earnedFormat", () => {
 // Storage whose writes each wait until released, newest first, so overlapping writes would land
 // out of call order. It records every value written and the most writes held at once.
 function heldStorage(entries: Map<string, string>) {
-  const inner = memoryStorage(entries);
+  const inner = storageFixture({}, entries);
   const held: (() => void)[] = [];
   const written: EarnedRecord<Id>[] = [];
   let mostHeld = 0;
@@ -392,7 +393,7 @@ describe("earnedStore", () => {
     const entries = new Map([
       [KEYS.save, JSON.stringify({ earned: ["b", "gone"], unannounced: ["b"], version: 1 })],
     ]);
-    const store = earnedStore(memoryStorage(entries), KEYS, FORMAT);
+    const store = earnedStore(storageFixture({}, entries), KEYS, FORMAT);
     expect(store.record()).toEqual({ earned: [], unannounced: [] });
     expect(await store.load()).toEqual({
       save: { earned: ["b"], unannounced: ["b"] },
@@ -414,7 +415,7 @@ describe("earnedStore", () => {
     ["a repeated award", [["a"], ["a"]], [["a"], []], { earned: ["a"], unannounced: ["a"] }],
   ])("applies %s and returns what each added", async (_, awards, added, record) => {
     const entries = new Map<string, string>();
-    const store = earnedStore(memoryStorage(entries), KEYS, FORMAT);
+    const store = earnedStore(storageFixture({}, entries), KEYS, FORMAT);
     await store.load();
     const results = [];
     for (const ids of awards) {
@@ -481,7 +482,7 @@ describe("earnedStore", () => {
     const entries = new Map([
       [KEYS.save, JSON.stringify({ earned: ["d"], unannounced: [], version: 1 })],
     ]);
-    const store = earnedStore(memoryStorage(entries), KEYS, FORMAT);
+    const store = earnedStore(storageFixture({}, entries), KEYS, FORMAT);
     expect((await store.award(["a", "d"])).added).toEqual(["a"]);
     expect(await store.load()).toEqual({
       save: { earned: ["d", "a"], unannounced: ["a"] },
@@ -492,7 +493,7 @@ describe("earnedStore", () => {
 
   it.each<[string, () => SaveStorage, StoreLoadResult<EarnedRecord<Id>>]>([
     ["a stored record", () => storageWith(stored(RECORD)), { save: RECORD, status: "loaded" }],
-    ["no stored record", () => memoryStorage(), { save: FRESH, status: "new" }],
+    ["no stored record", () => storageFixture(), { save: FRESH, status: "new" }],
     [
       "a corrupt record",
       () => storageWith(stored({ earned: "a" })),
@@ -583,7 +584,7 @@ describe("earnedStore", () => {
     ],
     [
       "a record the format cannot encode",
-      () => memoryStorage(),
+      () => storageFixture(),
       {
         ...FORMAT,
         encode: () => ({ ok: false, reason: "not encodable" }),
@@ -603,7 +604,7 @@ describe("earnedStore", () => {
   it("keeps serving calls after a failed write", async () => {
     let fail = true;
     const entries = new Map<string, string>();
-    const inner = memoryStorage(entries);
+    const inner = storageFixture({}, entries);
     const storage: SaveStorage = {
       read: (key) => inner.read(key),
       write: async (key, value) => {

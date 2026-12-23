@@ -737,7 +737,6 @@ describe("group storage after a sound format change", () => {
         const staging: GroupedStagingContext = {
           ...context,
           publishStaged,
-          reportUpdate: () => undefined,
         };
         await expect(stageGroups(staging, {}, pointer)).resolves.toBe("complete");
         expect(publishStaged).toHaveBeenCalledExactlyOnceWith({}, "v1", pointer);

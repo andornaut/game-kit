@@ -1,6 +1,6 @@
 # View
 
 Pure decisions cover fit, settling, render scale, dimming and coordinate mapping. Adapters apply
-them to Phaser cameras and the page, including the page frame turn and tilemap culling.
+them to Phaser cameras and the page, including the page frame turn.
 
 See [Modules and environments](../guides/development.md#modules-and-environments).

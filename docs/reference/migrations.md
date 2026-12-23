@@ -4,6 +4,35 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Retired installers and helpers in 2.0.0
+
+A build installs and updates only through its groups. A device that stored a per-file build with an
+earlier version still launches it, offline too, and updates from it to a grouped build.
+
+- `precachePlugin` requires `updateGroup` and `groupedFirstInstall` and loses `packs`. All three
+  games already set both and none sets `packs`. `groupedFirstInstall` needs `archiveOnly` or
+  `deferDynamicImports`, and a test that calls the plugin directly passes both options. A deployed
+  pointer without groups is a `verification` failure.
+- `BuildPack` and `BuildManifest.packs` are gone from `runtime/web/pwa/buildContract`.
+- `LaunchOptions.onNetworkPlay` and `NetworkPlayNotice` are gone, because only a per-file install
+  played from the network. Remove the option and the game's notice for it, with its texts and tests
+  (Ada, Archie, Chibi). A device that cannot install reports `onFailure` with Retry, as grouped
+  builds already did.
+- `LaunchOptions.onUpdateState` and `UpdateState` are gone. Use `onUpdateProgress`: its
+  `transferring` phase carries `receivedBytes` and `totalBytes`, and an update that reuses every
+  group reports no transfer (Archie).
+- `LaunchContext.installBuild` and the store methods only the per-file installer used are gone. A
+  test that builds its own `LaunchContext` drops them.
+- `runtime/view/phaser/tilemapCull` is gone: Phaser 4.3.0 culls a tilemap layer to the area a camera
+  with any origin shows. Delete the `cullToCameraView` import and call (Chibi).
+- `memoryStorage` is gone from `runtime/save/storage`, which keeps the `SaveStorage` type. In tests
+  use `storageFixture` from `test/storageFixture`: `memoryStorage()` becomes `storageFixture()` and
+  `memoryStorage(entries)` becomes `storageFixture({}, entries)` (Ada, Archie, Chibi).
+- `SessionStore` is renamed `PageStore`, imported from `runtime/web/save/dom/pageLocalStore`
+  (Ada, Archie).
+- `followFrameTurn` with `deviceResolution` no longer emits a `RESIZE` with a display size scaled by
+  the old zoom when the device pixel ratio changes. No action is needed.
+
 ## Reported failures and WebGL check in 1.4.0
 
 No API is removed. Check these behaviours when you adopt it:

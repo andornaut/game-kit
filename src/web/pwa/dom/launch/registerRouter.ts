@@ -1,5 +1,5 @@
 // Router worker registration, apart from the launch, so a site page that only registers the
-// router loads none of the launch's installer, stores or transfers.
+// router loads none of the launch's stores or transfers.
 
 // The router's registration options. updateViaCache "none" fetches each router update past the
 // HTTP cache.

@@ -1,4 +1,4 @@
-// A game's caching rules, which the build plugin, the page installer and the router share
+// A game's caching rules, which the build plugin, the page's launch and the router share
 // (buildContract's BuildPolicy).
 export interface CachePolicy {
   // The start of every cache and record name the kit makes for the game.

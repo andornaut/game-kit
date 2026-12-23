@@ -21,7 +21,7 @@ Import individual public modules without an extension.
 ```ts
 import { frameSteps } from "@andornaut/game-kit/runtime/clock/fixedStep";
 import { seededRandom } from "@andornaut/game-kit/runtime/random";
-import { memoryStorage, type SaveStorage } from "@andornaut/game-kit/runtime/save/storage";
+import type { SaveStorage } from "@andornaut/game-kit/runtime/save/storage";
 ```
 
 A game's `tsconfig.json` extends `@andornaut/game-kit/build/tsconfig.game.json` for the shared compiler options and keeps only `types` and `include`. See [TypeScript preset](../design/build.md#typescript-preset).

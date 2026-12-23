@@ -1,11 +1,6 @@
 // The pure parts of vite/securityHeadersPlugin: finding a page's inline blocks, naming their
 // hashes, and rendering a Cloudflare _headers file with a Content-Security-Policy per page rule.
-import {
-  BUILD_POINTER_URL,
-  buildGroupUrl,
-  buildManifestUrl,
-  buildPackUrl,
-} from "../web/pwa/index.ts";
+import { BUILD_POINTER_URL, buildGroupUrl, buildManifestUrl } from "../web/pwa/index.ts";
 
 // Rendered in this order.
 const DIRECTIVE_NAMES = [
@@ -90,11 +85,6 @@ export const TRANSPORT_FILE_RULES: readonly HeadersRule[] = [
     comment: "Each build's manifest, named by its content's version.",
     headers: [["Cache-Control", IMMUTABLE]],
     path: buildManifestUrl(ANY),
-  },
-  {
-    comment: "Each install pack, named by its digest. The page decodes it.",
-    headers: OPAQUE_TRANSPORT,
-    path: buildPackUrl(ANY),
   },
   {
     comment: "Each gzip update group, named by its decoded archive's digest. The page decodes it.",

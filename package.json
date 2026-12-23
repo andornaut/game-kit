@@ -41,7 +41,7 @@
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
-  "version": "1.4.0",
+  "version": "2.0.0",
   "peerDependencies": {
     "@cloudflare/config": "^1.0.0",
     "@cloudflare/vite-plugin": "^2.0.1",
@@ -172,7 +172,6 @@
     "./runtime/view/phaser/modalBackdrop": "./src/view/phaser/modalBackdrop.ts",
     "./runtime/view/phaser/modalShade": "./src/view/phaser/modalShade.ts",
     "./runtime/view/phaser/textureFilter": "./src/view/phaser/textureFilter.ts",
-    "./runtime/view/phaser/tilemapCull": "./src/view/phaser/tilemapCull.ts",
     "./runtime/view/playView": "./src/view/playView.ts",
     "./runtime/view/renderScale": "./src/view/renderScale.ts",
     "./runtime/web/buildLabel": "./src/web/buildLabel.ts",

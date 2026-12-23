@@ -1,5 +1,5 @@
-// Shared contract between the build plugin, the page installer, the router service worker and the
-// launch module (docs/design/install-and-update.md). Each side implements its part in its own module.
+// Shared contract between the build plugin, the router service worker and the launch module
+// (docs/design/install-and-update.md). Each side implements its part in its own module.
 import { BUILD_FILES_PREFIX } from "./buildFilesPrefix.ts";
 import type { CachePolicy } from "./cachePolicy.ts";
 
@@ -71,19 +71,6 @@ export interface BuildFile {
   readonly byteSize: number;
 }
 
-// A transport pack's URL, named by the SHA-256 of its encoded bytes and members.
-export function buildPackUrl(sha256: string): string {
-  return `${BUILD_FILES_PREFIX}pack-${sha256}.bin`;
-}
-
-// Install transport only. Decoded bytes concatenate the files in order, with boundaries from files.
-export interface BuildPack {
-  readonly encodedByteSize: number;
-  readonly encoding: "gzip";
-  readonly url: string;
-  readonly members: readonly string[];
-}
-
 export interface BuildManifest {
   readonly schema: 1;
   readonly version: string;
@@ -95,14 +82,13 @@ export interface BuildManifest {
   readonly sounds: Readonly<Record<string, readonly string[]>>;
   // Files the game reads while booting, after install, counted into the one progress total.
   readonly boot: readonly string[];
-  readonly packs?: readonly BuildPack[];
 }
 
-// The manifest the page saves for a build it installs on this device (buildRecords'
-// installedManifest): the deployed manifest reduced to the sound alternatives in soundFormat,
-// which it records. Without soundFormat it keeps every alternative. The installer, the store's
-// completeness check, launch and the router all read this saved manifest, so they agree on which
-// files the build needs here.
+// A deployed manifest reduced to the sound alternatives in soundFormat, which it records
+// (buildRecords' installedManifest). Without soundFormat it keeps every alternative. It names
+// the files a build needs on this device: a grouped build's stored members are checked against
+// it, and an earlier version saved it for each per-file build it installed, which the store's
+// completeness check, launch and the router still read.
 export interface InstalledManifest extends BuildManifest {
   readonly soundFormat?: string;
 }
@@ -149,27 +135,12 @@ export interface LaunchProgress {
   readonly totalBytes: number;
 }
 
-// Loading failed with Retry for a failed startup read or foreground install. quota: a grouped
-// install found storage full, so Retry succeeds only once the player has freed space.
+// Loading failed with Retry for a failed startup read or foreground install. quota: the install
+// found storage full, so Retry succeeds only once the player has freed space.
 export interface LaunchFailure {
   readonly reason: "network" | "quota" | "verification";
   readonly retry: () => void;
 }
-
-// A first install this device cannot complete, so the game plays from the network. unsupported:
-// the router service worker cannot register. quota: storage is full. Only a per-file install
-// reports it; a grouped one reports a LaunchFailure. The game shows its own notice; each later
-// launch tries the install again, reusing stored files.
-export interface NetworkPlayNotice {
-  readonly reason: "quota" | "unsupported";
-}
-
-// Background updates never show Loading failed or pause play.
-export type UpdateState =
-  | { readonly phase: "idle" }
-  | { readonly phase: "staging"; readonly version: string; readonly value: number }
-  | { readonly phase: "ready"; readonly version: string }
-  | { readonly phase: "failed"; readonly version: string };
 
 // Fired once per staged version during a session. The game draws its own prompt and pauses play.
 // updateNow awaits the game's save, then activates the offered build if still current. It reloads

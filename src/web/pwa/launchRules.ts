@@ -7,8 +7,6 @@ import type {
   BuildState,
   LaunchFailure,
   LaunchProgress,
-  NetworkPlayNotice,
-  UpdateState,
 } from "./buildContract.ts";
 import { installedManifest } from "./buildRecords.ts";
 
@@ -24,26 +22,23 @@ export const UPDATE_RETRY_MAX_MS = 15 * 60_000;
 // The progress share held back until the active record is written.
 const RECORD_SHARE = 0.01;
 
-export type FirstInstallFailure = LaunchFailure["reason"] | NetworkPlayNotice["reason"];
+type FailureReason = LaunchFailure["reason"];
 
-// A launch failure with the first-install reason failureReason reads.
+// A launch failure with the reason failureReason reads.
 export class LaunchError extends Error {
-  readonly reason: FirstInstallFailure;
+  readonly reason: FailureReason;
 
-  constructor(reason: FirstInstallFailure, message: string, options?: ErrorOptions) {
+  constructor(reason: FailureReason, message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = "LaunchError";
     this.reason = reason;
   }
 }
 
-/** The first-install failure an error carries, or "network" for any other error. */
-export function failureReason(error: unknown): FirstInstallFailure {
+/** The launch failure an error carries, or "network" for any other error. */
+export function failureReason(error: unknown): FailureReason {
   const reason = (error as { reason?: unknown } | null)?.reason;
-  return reason === "network" ||
-    reason === "quota" ||
-    reason === "verification" ||
-    reason === "unsupported"
+  return reason === "network" || reason === "quota" || reason === "verification"
     ? reason
     : "network";
 }
@@ -124,15 +119,6 @@ export function nextUpdateRetryMs(previous: number): number {
 /** How long an ordinary update check must still wait after the one at `lastCheck`. */
 export function updateCheckWait(now: number, lastCheck: number | undefined): number {
   return lastCheck === undefined ? 0 : UPDATE_CHECK_MS - (now - lastCheck);
-}
-
-/** Whether two update states report the same phase, version and staging value. */
-export function sameUpdateState(a: UpdateState, b: UpdateState): boolean {
-  return (
-    a.phase === b.phase &&
-    (a as { version?: string }).version === (b as { version?: string }).version &&
-    (a as { value?: number }).value === (b as { value?: number }).value
-  );
 }
 
 /** Whether `deployed` still names the grouped build `pointer` named, group for group. */

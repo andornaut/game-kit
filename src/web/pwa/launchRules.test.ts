@@ -11,7 +11,6 @@ import {
   progressCarryText,
   requiredUpdateCandidate,
   sameDeployedGroups,
-  sameUpdateState,
 } from "./launchRules.ts";
 
 const file = (url: string, byteSize: number) => ({ byteSize, sha256: "0".repeat(64), url });
@@ -19,9 +18,9 @@ const manifest = (files: BuildManifest["files"], boot: readonly string[] = []) =
   ({ boot, buildId: "b1", files, schema: 1, sounds: {}, version: "v1" }) as BuildManifest;
 
 describe("failureReason", () => {
-  it("keeps a first-install reason and treats anything else as a network failure", () => {
+  it("keeps a launch failure reason and treats anything else as a network failure", () => {
     expect(failureReason({ reason: "quota" })).toBe("quota");
-    expect(failureReason({ reason: "unsupported" })).toBe("unsupported");
+    expect(failureReason({ reason: "unsupported" })).toBe("network");
     expect(failureReason({ reason: "verification" })).toBe("verification");
     expect(failureReason({ reason: "disk" })).toBe("network");
     expect(failureReason(null)).toBe("network");
@@ -79,28 +78,6 @@ describe("progress carry", () => {
       undefined,
     );
   });
-});
-
-it("compares update states by phase, version and value", () => {
-  expect(sameUpdateState({ phase: "idle" }, { phase: "idle" })).toBe(true);
-  expect(
-    sameUpdateState(
-      { phase: "staging", value: 0.5, version: "v2" },
-      { phase: "staging", value: 0.5, version: "v2" },
-    ),
-  ).toBe(true);
-  expect(
-    sameUpdateState(
-      { phase: "staging", value: 0.5, version: "v2" },
-      { phase: "staging", value: 0.6, version: "v2" },
-    ),
-  ).toBe(false);
-  expect(
-    sameUpdateState({ phase: "ready", version: "v2" }, { phase: "failed", version: "v2" }),
-  ).toBe(false);
-  expect(
-    sameUpdateState({ phase: "ready", version: "v2" }, { phase: "ready", version: "v3" }),
-  ).toBe(false);
 });
 
 describe("sameDeployedGroups", () => {

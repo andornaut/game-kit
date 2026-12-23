@@ -1,3 +1,5 @@
+// The grouped modes of the browser check (run.ts): installs, updates, their interruptions and a
+// first install that takes over five minutes.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
@@ -18,7 +20,7 @@ import {
 import { installedPointer } from "../../src/web/pwa/buildRecords.ts";
 import { storedGroupPath } from "../../src/web/pwa/dom/storage/buildGroupStore.ts";
 import { buildDeployment, type Deployment } from "./build.ts";
-import { connectBrowserNetwork } from "./cdp.ts";
+import { connectBrowserNetwork, type NetworkConditions } from "./cdp.ts";
 import type { E2eState } from "./fixture/play/main.ts";
 import { POLICY, SAVE_MS } from "./fixture/policy.ts";
 import { type FixtureServer, type RequestRecord, startServer } from "./server.ts";
@@ -26,6 +28,19 @@ import { type FixtureServer, type RequestRecord, startServer } from "./server.ts
 const ROUTER_PATH = "/sw.js";
 const WAIT = 45_000;
 const CDP_PORT = 9334;
+// About 1.6 Mbit/s with 300 ms latency: a slow mobile link.
+const SLOW_LINK: NetworkConditions = {
+  downloadThroughput: 200_000,
+  latency: 300,
+  offline: false,
+  uploadThroughput: 100_000,
+};
+const UNTHROTTLED: NetworkConditions = {
+  downloadThroughput: -1,
+  latency: 0,
+  offline: false,
+  uploadThroughput: -1,
+};
 
 declare global {
   interface Window {
@@ -33,7 +48,7 @@ declare global {
   }
 }
 
-async function playing(page: Page, deployment: Deployment): Promise<E2eState> {
+async function playing(page: Page, deployment: Deployment, timeout = WAIT): Promise<E2eState> {
   await page.waitForFunction(
     (variant) => {
       const state = window.e2e;
@@ -43,12 +58,11 @@ async function playing(page: Page, deployment: Deployment): Promise<E2eState> {
       );
     },
     deployment.variant,
-    { timeout: WAIT },
+    { timeout },
   );
   const state = await page.evaluate(() => window.e2e);
   assert.deepEqual(state.errors, []);
   assert.deepEqual(state.failures, []);
-  assert.deepEqual(state.networkPlay, []);
   assert.equal(state.phase, "playing");
   assert.equal(state.bootVariant, deployment.variant);
   assert.equal(state.gameVariant, deployment.variant);
@@ -66,6 +80,16 @@ const records = (page: Page) =>
       return { active: await read(active), staged: await read(staged) };
     },
     { active: ACTIVE_RECORD_PATH, cacheName: recordsCacheName(POLICY), staged: STAGED_RECORD_PATH },
+  );
+
+// Resolves once the page has an update offer or a failed update.
+const updateSettled = (page: Page) =>
+  page.waitForFunction(
+    () =>
+      window.e2e?.updateReady.length > 0 ||
+      window.e2e?.updateProgress.some(({ phase }) => phase === "failed"),
+    undefined,
+    { timeout: WAIT },
   );
 
 const pinnedVariant = (page: Page) =>
@@ -195,13 +219,7 @@ async function stage(
   } else {
     await offline(false);
   }
-  await page.waitForFunction(
-    () =>
-      window.e2e?.updateReady.length > 0 ||
-      window.e2e?.updateStates.some((label) => label.startsWith("failed:")),
-    undefined,
-    { timeout: WAIT },
-  );
+  await updateSettled(page);
   const offered = await playing(page, active);
   if (fromInstalledLaunch) {
     assert(offered.timeOrigin > before.timeOrigin);
@@ -223,7 +241,12 @@ async function stage(
     assert.equal(offered.timeOrigin, before.timeOrigin);
   }
   assert.deepEqual(offered.updateReady, [version]);
-  assert.equal(offered.updateStates.filter((label) => label === `ready:${version}`).length, 1);
+  assert.equal(
+    offered.updateProgress.filter(
+      (report) => report.phase === "ready" && report.version === version,
+    ).length,
+    1,
+  );
   assert.equal(offered.paused, true);
   assert.equal(await page.locator("#prompt").isVisible(), true);
   assert.deepEqual(await records(page), { active: active.pointer.version, staged: version });
@@ -361,10 +384,236 @@ async function unsupportedLaunch(
   }
 }
 
+const transportLog = (server: FixtureServer, start: number) =>
+  server.log
+    .slice(start)
+    .filter(({ path }) => isTransport(path))
+    .map(({ path, status }) => `${status} ${path}`);
+
+// A first install whose second group fails reports a network failure, and a reload resumes it
+// without requesting the stored group again.
+async function resumedInstall(
+  browser: Browser,
+  server: FixtureServer,
+  baseline: Deployment,
+): Promise<void> {
+  const [first, second, ...rest] = devicePointer(baseline).groups!.map(buildGroupUrl);
+  assert(first && second && rest.length === 0, "Fixture must install exactly two groups");
+  const context = await browser.newContext();
+  try {
+    server.deploy(baseline.directory);
+    server.failing.add(second);
+    const start = server.log.length;
+    const page = await context.newPage();
+    await page.goto(`${server.origin}/play/`);
+    await page.waitForFunction(
+      () => window.e2e?.failures.length > 0 || window.e2e?.phase === "playing",
+      undefined,
+      { timeout: WAIT },
+    );
+    const failed = await page.evaluate(() => window.e2e);
+    assert.deepEqual(failed.failures, ["network"]);
+    assert.equal(failed.phase, "launching");
+    assert.deepEqual(await records(page), { active: undefined, staged: undefined });
+    server.failing.delete(second);
+    await page.reload();
+    await playing(page, baseline);
+    assert.deepEqual(transportLog(server, start), [
+      `200 ${first}`,
+      `500 ${second}`,
+      `200 ${second}`,
+    ]);
+    assert.deepEqual(await records(page), {
+      active: baseline.pointer.version,
+      staged: undefined,
+    });
+    console.log("PASS a failed group reports a network failure and a reload resumes the install");
+  } finally {
+    server.failing.delete(second);
+    await context.close();
+  }
+}
+
+// A redeploy while a group of the first build is in flight ends in the new build, which reuses
+// the group both builds share.
+async function redeployedInstall(
+  browser: Browser,
+  server: FixtureServer,
+  baseline: Deployment,
+  next: Deployment,
+): Promise<void> {
+  const paths = (deployment: Deployment) => devicePointer(deployment).groups!.map(buildGroupUrl);
+  const later = paths(next);
+  const replaced = paths(baseline).filter((path) => !later.includes(path));
+  const shared = paths(baseline).filter((path) => later.includes(path));
+  const added = later.filter((path) => !paths(baseline).includes(path));
+  assert(
+    replaced.length === 1 && shared.length === 1 && added.length === 1,
+    "Fixture must replace one group and share one",
+  );
+  const context = await browser.newContext();
+  const held = server.hold(replaced[0]!);
+  try {
+    server.deploy(baseline.directory);
+    const start = server.log.length;
+    const page = await context.newPage();
+    await page.goto(`${server.origin}/play/`);
+    await held.arrived;
+    // The new deployment no longer serves the group in flight.
+    server.deploy(next.directory);
+    held.release();
+    await playing(page, next);
+    assert.deepEqual(await records(page), { active: next.pointer.version, staged: undefined });
+    assert.deepEqual(
+      transportLog(server, start).sort(),
+      [`200 ${shared[0]}`, `404 ${replaced[0]}`, `200 ${added[0]}`].sort(),
+    );
+    console.log("PASS a redeploy mid-install ends in the new build and reuses the shared group");
+  } finally {
+    held.release();
+    await context.close();
+  }
+}
+
+// A router stopped while the last group is in flight leaves an install that completes, at once
+// or after the reload a failed launch needs, without requesting a stored group again.
+async function installAcrossWorkerStop(
+  browser: Browser,
+  server: FixtureServer,
+  baseline: Deployment,
+): Promise<void> {
+  const transports = devicePointer(baseline).groups!.map(buildGroupUrl);
+  const last = transports.at(-1)!;
+  assert(transports.length > 1, "Fixture must install more than one group");
+  const context = await browser.newContext();
+  const held = server.hold(last);
+  try {
+    server.deploy(baseline.directory);
+    const start = server.log.length;
+    const page = await context.newPage();
+    await page.goto(`${server.origin}/play/`);
+    await held.arrived;
+    const network = await connectBrowserNetwork({ cpuSlowdown: 1, port: CDP_PORT }, UNTHROTTLED);
+    try {
+      await network.stopServiceWorkers();
+    } finally {
+      network.close();
+    }
+    held.release();
+    await page.waitForFunction(
+      () => window.e2e?.failures.length > 0 || window.e2e?.phase === "playing",
+      undefined,
+      { timeout: WAIT },
+    );
+    const interrupted = await page.evaluate(() => window.e2e);
+    if (interrupted.failures.length > 0) {
+      await page.reload();
+    }
+    await playing(page, baseline);
+    const log = transportLog(server, start);
+    for (const path of transports.slice(0, -1)) {
+      assert.deepEqual(
+        log.filter((entry) => entry.endsWith(path)),
+        [`200 ${path}`],
+      );
+    }
+    assert(log.includes(`200 ${last}`));
+    assert.deepEqual(await records(page), {
+      active: baseline.pointer.version,
+      staged: undefined,
+    });
+    console.log(
+      `PASS an install completes across a router stop, ${
+        interrupted.failures.length > 0 ? "after a reload" : "with no reload"
+      }`,
+    );
+  } finally {
+    held.release();
+    await context.close();
+  }
+}
+
+const archiveOnly = (url: string) => /^\/(?:assets\/[fs]\/|data\/)/.test(url);
+
+// A grouped first install that takes over five minutes on a slow mobile link, then plays offline.
+// Returns how many checks failed.
+export async function runLongInstall(): Promise<number> {
+  const outRoot = join(process.env.TMPDIR ?? "/scratch", "e2e-long");
+  mkdirSync(outRoot, { recursive: true });
+  const files = 80;
+  // Four asset groups of about 17 MB each, under the size one group may have.
+  const perGroup = files / 4;
+  const deployment = await buildDeployment(
+    {
+      groupedFirstInstall: {
+        archiveOnly: (_classification: unknown, url: string) => archiveOnly(url),
+      },
+      outRoot,
+      size: { fileBytes: 850_000, files },
+      updateGroup(_classification: unknown, url: string) {
+        if (url.startsWith("/assets/s/")) {
+          return "audio";
+        }
+        const index = /^\/assets\/f\/(\d+)-/.exec(url)?.[1];
+        return index === undefined ? "core" : `assets-${Math.floor(Number(index) / perGroup)}`;
+      },
+    },
+    "a",
+  );
+  const browser = await chromium.launch({
+    args: [`--remote-debugging-port=${CDP_PORT}`, "--disable-dev-shm-usage"],
+    channel: "chromium",
+    headless: true,
+  });
+  try {
+    const server = await startServer();
+    try {
+      server.deploy(deployment.directory);
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      const network = await connectBrowserNetwork({ cpuSlowdown: 4, port: CDP_PORT }, SLOW_LINK);
+      try {
+        const started = Date.now();
+        await page.goto(`${server.origin}/play/`);
+        await playing(page, deployment, 30 * 60_000);
+        const installMs = Date.now() - started;
+        const transports = server.log.filter(({ path }) => isTransport(path));
+        const wire = transports.reduce((bytes, { bytes: sent }) => bytes + sent, 0);
+        assert.deepEqual(
+          transports.map(({ path, status }) => `${status} ${path}`),
+          devicePointer(deployment).groups!.map((group) => `200 ${buildGroupUrl(group)}`),
+        );
+        assert(
+          installMs > 300_000,
+          `The first install took ${(installMs / 1000).toFixed(1)} s, not over five minutes`,
+        );
+        console.log(
+          `PASS first install of ${(wire / 1e6).toFixed(1)} MB in ${transports.length} groups ` +
+            `runs past five minutes: ${(installMs / 1000).toFixed(1)} s`,
+        );
+        server.refuse(true);
+        await network.setConditions({ ...SLOW_LINK, offline: true });
+        const offlineStart = server.log.length;
+        await page.reload();
+        await playing(page, deployment);
+        assert.equal(server.log.length, offlineStart);
+        console.log("PASS the long install plays offline afterwards");
+      } finally {
+        network.close();
+        await context.close();
+      }
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  return 0;
+}
+
 export async function runGroupedAcceptance(): Promise<number> {
   const outRoot = join(process.env.TMPDIR ?? "/scratch", "e2e-grouped");
   mkdirSync(outRoot, { recursive: true });
-  const archiveOnly = (url: string) => /^\/(?:assets\/[fs]\/|data\/)/.test(url);
   // Sound bodies and URLs stay fixed while the page, code and data change between deployments.
   const build = {
     // Compressible assets show the group transport's compression.
@@ -380,6 +629,7 @@ export async function runGroupedAcceptance(): Promise<number> {
   const baseline = await buildDeployment(build, "a");
   const accepted = await buildDeployment(build, "b");
   const canceled = await buildDeployment(build, "c");
+  const broken = await buildDeployment(build, "d");
   assert.equal(baseline.pointer.groupedFirstInstall, true);
   for (const { directory, manifest } of [baseline, accepted, canceled]) {
     const hidden = manifest.files.filter(({ url }) => archiveOnly(url));
@@ -469,15 +719,7 @@ export async function runGroupedAcceptance(): Promise<number> {
       await offline(false);
       await samePointer;
       // Grouped timing uses the same slow mobile profile as the default fixture runner.
-      const network = await connectBrowserNetwork(
-        { cpuSlowdown: 4, port: CDP_PORT },
-        {
-          downloadThroughput: 200_000,
-          latency: 300,
-          offline: false,
-          uploadThroughput: 100_000,
-        },
-      );
+      const network = await connectBrowserNetwork({ cpuSlowdown: 4, port: CDP_PORT }, SLOW_LINK);
       const offered = await stage(lane, baseline, accepted, true).finally(() => {
         network.close();
       });
@@ -547,6 +789,44 @@ export async function runGroupedAcceptance(): Promise<number> {
       console.log(
         "PASS dismiss retains the running build and the next offline launch promotes the stage",
       );
+
+      // An update whose changed group the server fails.
+      await page.close();
+      const installed = new Set(devicePointer(canceled).groups!.map(({ sha256 }) => sha256));
+      const failing = devicePointer(broken)
+        .groups!.filter(({ sha256 }) => !installed.has(sha256))
+        .map(buildGroupUrl);
+      assert(failing.length > 0, "Fixture must change a group");
+      for (const path of failing) {
+        server.failing.add(path);
+      }
+      server.deploy(broken.directory);
+      await offline(false);
+      await updateSettled(coldPage);
+      const afterFailure = await playing(coldPage, canceled);
+      assert(
+        afterFailure.updateProgress.some(
+          (report) => report.phase === "failed" && report.version === broken.pointer.version,
+        ),
+      );
+      assert.deepEqual(afterFailure.updateReady, []);
+      assert.equal(afterFailure.paused, false);
+      assert.equal(await coldPage.locator("#prompt").isVisible(), false);
+      assert.deepEqual(await records(coldPage), {
+        active: canceled.pointer.version,
+        staged: undefined,
+      });
+      for (const path of failing) {
+        server.failing.delete(path);
+      }
+      console.log(
+        "PASS a failed background update never calls onFailure and keeps the game playing",
+      );
+      await context.close();
+
+      await resumedInstall(browser, server, baseline);
+      await redeployedInstall(browser, server, baseline, accepted);
+      await installAcrossWorkerStop(browser, server, baseline);
     } finally {
       await server.close();
     }

@@ -20,8 +20,6 @@ export {
   buildGroupUrl,
   type BuildManifest,
   buildManifestUrl,
-  type BuildPack,
-  buildPackUrl,
   type BuildPointer,
   type BuildPolicy,
   type BuildState,
@@ -33,13 +31,11 @@ export {
   type LaunchProgress,
   type LaunchResult,
   MAX_UPDATE_UNITS,
-  type NetworkPlayNotice,
   ObsoleteUpdateOfferError,
   pinRecordPath,
   recordsCacheName,
   STAGED_RECORD_PATH,
   type UpdateOffer,
-  type UpdateState,
 } from "./buildContract.ts";
 export { BUILD_FILES_PREFIX } from "./buildFilesPrefix.ts";
 export { isBuildId } from "./buildIdentity.ts";
@@ -48,17 +44,14 @@ export {
   installedManifest,
   installedPointer,
   isBuildVersion,
-  packContentType,
   parseBuildManifest,
   parseBuildPointer,
   parseRecordedBuildPointer,
   parseVersionRecord,
-  readBuildPacks,
   RECORD_CONTENT_TYPE,
   type RecordedBuildPointer,
   soundFormatOf,
   urlExtension,
-  validateBuildPacks,
   versionRecordText,
 } from "./buildRecords.ts";
 export { cacheKeyFor, type CachePolicy, isHashedAssetUrl } from "./cachePolicy.ts";
@@ -83,7 +76,6 @@ export {
   type ProgressCounts,
   requiredUpdateCandidate,
   sameDeployedGroups,
-  sameUpdateState,
   UPDATE_CHECK_MS,
   UPDATE_RETRY_MAX_MS,
   UPDATE_RETRY_MS,

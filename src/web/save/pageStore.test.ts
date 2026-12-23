@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { createSessionStore, type SessionStorageLike } from "./sessionStore.ts";
+import { createPageStore, type PageStorageLike } from "./pageStore.ts";
 
-function mapStorage(entries: Map<string, string>): SessionStorageLike {
+function mapStorage(entries: Map<string, string>): PageStorageLike {
   return {
     getItem: (key) => entries.get(key) ?? null,
     removeItem: (key) => {
@@ -19,12 +19,12 @@ function fail(): never {
 }
 
 // Storage whose every method throws, as a quota or a blocked site does.
-const throwingStorage: SessionStorageLike = { getItem: fail, removeItem: fail, setItem: fail };
+const throwingStorage: PageStorageLike = { getItem: fail, removeItem: fail, setItem: fail };
 
-describe("createSessionStore", () => {
+describe("createPageStore", () => {
   it("reads, writes and removes through the storage", () => {
     const entries = new Map<string, string>();
-    const store = createSessionStore(() => mapStorage(entries));
+    const store = createPageStore(() => mapStorage(entries));
     const written = store.write("key", "value");
     const read = store.read("key");
     store.remove("key");
@@ -36,12 +36,12 @@ describe("createSessionStore", () => {
     });
   });
 
-  it.each<[string, () => SessionStorageLike]>([
+  it.each<[string, () => PageStorageLike]>([
     ["a lookup that throws", fail],
-    ["a missing storage", () => undefined as unknown as SessionStorageLike],
+    ["a missing storage", () => undefined as unknown as PageStorageLike],
     ["storage methods that throw", () => throwingStorage],
   ])("plays on through %s", (_, lookup) => {
-    const store = createSessionStore(lookup);
+    const store = createPageStore(lookup);
     expect({
       read: store.read("key"),
       remove: store.remove("key"),

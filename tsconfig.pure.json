@@ -123,7 +123,7 @@
     "src/web/pwa/updateOfferText.ts",
     "src/web/pwa/storagePersistence.ts",
     "src/web/save/index.ts",
-    "src/web/save/sessionStore.ts",
+    "src/web/save/pageStore.ts",
     "src/web/save/storage.ts",
     "src/web/save/switchSetting.ts",
     "src/web/view/frameTurn.ts",

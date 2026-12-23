@@ -119,7 +119,7 @@ rules for every URL `precachePlugin` writes under `/.game-kit/`. Each path is th
 `buildContract` URL function's result with `*` for its digest or version, so a contract change
 moves the rule with it. Only a content-addressed name is immutable. The pointer is the one
 mutable transport file and is `no-store`. The manifest's version derives from the build's
-content hashes. Packs and gzip groups are named by SHA-256 digests. The page
+content hashes. Gzip groups are named by SHA-256 digests. The page
 decodes and verifies those `.bin` files itself, so they are typed
 `application/octet-stream` and carry `no-transform`. The rules use one literal prefix per file
 kind and a `.json` or `.bin` suffix, so no two of them, and none of them with

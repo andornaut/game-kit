@@ -5,7 +5,6 @@ import {
   BUILD_POINTER_URL,
   buildGroupUrl,
   buildManifestUrl,
-  buildPackUrl,
   pinRecordPath,
 } from "../web/pwa/index.ts";
 import {
@@ -228,7 +227,6 @@ describe("TRANSPORT_FILE_RULES", () => {
     expect(TRANSPORT_FILE_RULES.map(({ path }) => path)).toEqual([
       "/.game-kit/build.json",
       "/.game-kit/manifest-*.json",
-      "/.game-kit/pack-*.bin",
       "/.game-kit/group-*.bin",
     ]);
   });
@@ -240,7 +238,6 @@ describe("TRANSPORT_FILE_RULES", () => {
       buildManifestUrl("0123456789abcdef"),
       [["Cache-Control", "public, max-age=31536000, immutable"]],
     ],
-    ["a pack", buildPackUrl(sha256), opaque],
     ["a gzip group", buildGroupUrl(group), opaque],
   ])("gives %s exactly its own headers", (_, path, headers) => {
     expect(headersAt(path)).toEqual([...COMMON_HEADERS_RULE.headers, ...headers]);

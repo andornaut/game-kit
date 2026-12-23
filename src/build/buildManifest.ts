@@ -1,5 +1,5 @@
 // Construction and validation of the build pointer and manifest that vite/precache/precachePlugin
-// emits and the page installer and router read (buildContract). Validation returns a frozen copy
+// emits and the page's launch and router read (buildContract). Validation returns a frozen copy
 // built only from the checked fields, and throws TypeError for a wrong shape or type and
 // RangeError for a wrong value.
 import { isNonnegativeSafeInteger, isRecord } from "../json.ts";
@@ -13,7 +13,6 @@ import {
   type BuildPointer,
   isBuildId,
   MAX_UPDATE_UNITS,
-  validateBuildPacks,
 } from "../web/pwa/index.ts";
 import { UNKNOWN_COMMIT } from "./buildVersion.ts";
 
@@ -27,7 +26,6 @@ const POINTER_KEYS = ["buildId", "manifest", "schema", "version"];
 const OPTIONAL_POINTER_KEYS = ["groupedFirstInstall", "groups"];
 const GROUP_KEYS = ["byteSize", "encodedByteSize", "encoding", "schema", "sha256"];
 const MANIFEST_KEYS = ["boot", "buildId", "files", "schema", "sounds", "version"];
-const OPTIONAL_MANIFEST_KEYS = ["packs"];
 const FILE_KEYS = ["byteSize", "sha256", "url"];
 
 function record(value: unknown, what: string): Record<string, unknown> {
@@ -198,7 +196,7 @@ export function validateBuildPointer(value: unknown): BuildPointer {
 
 export function validateBuildManifest(value: unknown): BuildManifest {
   const input = record(value, "Build manifest");
-  exactKeys(input, MANIFEST_KEYS, OPTIONAL_MANIFEST_KEYS, "Build manifest");
+  exactKeys(input, MANIFEST_KEYS, [], "Build manifest");
   const files = array(input.files, "Build files").map(file);
   const byUrl = new Map(files.map((entry) => [entry.url, entry]));
   if (byUrl.size !== files.length) {
@@ -245,7 +243,6 @@ export function validateBuildManifest(value: unknown): BuildManifest {
     schema: schema(input, "Build manifest"),
     sounds: Object.freeze(sounds),
     version: version(input.version),
-    ...(input.packs === undefined ? {} : { packs: validateBuildPacks(files, input.packs) }),
   });
 }
 
@@ -266,7 +263,6 @@ export function createBuildManifest(input: Omit<BuildManifest, "schema">): Build
         .map((logical) => [logical, input.sounds[logical]]),
     ),
     version: input.version,
-    ...(input.packs === undefined ? {} : { packs: input.packs }),
   });
 }
 

@@ -26,11 +26,7 @@ export interface E2eState {
   progress?: { phase: string; value: number; receivedBytes: number; totalBytes: number };
   progressStopped?: true;
   failures: string[];
-  // Each onNetworkPlay reason.
-  networkPlay: string[];
   updateReady: string[];
-  // Each distinct update phase in order, as "phase" or "phase:version".
-  updateStates: string[];
   paused: boolean;
   ticks: number;
   updateNowAt?: number;
@@ -64,7 +60,6 @@ const state: E2eState = {
   bootFiles: 0,
   errors: [],
   failures: [],
-  networkPlay: [],
   paused: false,
   phase: "launching",
   ticks: 0,
@@ -72,7 +67,6 @@ const state: E2eState = {
   updateFrames: {},
   updateProgress: [],
   updateReady: [],
-  updateStates: [],
   variant: __VARIANT__,
 };
 window.e2e = state;
@@ -179,9 +173,6 @@ if (preparation.kind === "unsupported") {
       onFailure: (failure) => {
         state.failures.push(failure.reason);
       },
-      onNetworkPlay: (notice) => {
-        state.networkPlay.push(notice.reason);
-      },
       onProgress: ({ phase, receivedBytes, totalBytes, value }) => {
         state.progress = { phase, receivedBytes, totalBytes, value };
       },
@@ -192,12 +183,6 @@ if (preparation.kind === "unsupported") {
         offer = next;
         state.paused = true;
         prompt.hidden = false;
-      },
-      onUpdateState: (next) => {
-        const label = next.phase === "idle" ? "idle" : `${next.phase}:${next.version}`;
-        if (state.updateStates.at(-1) !== label) {
-          state.updateStates.push(label);
-        }
       },
       serviceWorkerUrl: "/sw.js",
       // A game chooses with canPlayType; the fixture plays ogg, so the runner can predict requests.

@@ -12,7 +12,6 @@ import {
   type BuildArchiveReference,
   type BuildGroupReference,
   GROUP_ARCHIVE_IDENTITY,
-  packContentType,
   urlExtension,
 } from "../../../web/pwa/index.ts";
 
@@ -29,6 +28,7 @@ export function deterministicGzip(bytes: Uint8Array): Buffer {
 }
 
 const ARCHIVE_CONTENT_TYPES = new Map([
+  ["avif", "image/avif"],
   ["bin", "application/octet-stream"],
   ["css", "text/css; charset=utf-8"],
   ["fnt", "text/xml; charset=utf-8"],
@@ -36,13 +36,23 @@ const ARCHIVE_CONTENT_TYPES = new Map([
   ["htm", "text/html; charset=utf-8"],
   ["html", "text/html; charset=utf-8"],
   ["ico", "image/vnd.microsoft.icon"],
+  ["jpeg", "image/jpeg"],
+  ["jpg", "image/jpeg"],
   ["js", "text/javascript; charset=utf-8"],
+  ["json", "application/json"],
+  ["m4a", "audio/mp4"],
   ["mjs", "text/javascript; charset=utf-8"],
+  ["mp3", "audio/mpeg"],
+  ["ogg", "audio/ogg"],
   ["otf", "font/otf"],
+  ["png", "image/png"],
+  ["svg", "image/svg+xml"],
   ["ttf", "font/ttf"],
   ["txt", "text/plain; charset=utf-8"],
   ["wasm", "application/wasm"],
+  ["wav", "audio/wav"],
   ["webmanifest", "application/manifest+json"],
+  ["webp", "image/webp"],
   ["woff", "font/woff"],
   ["woff2", "font/woff2"],
 ]);
@@ -51,7 +61,7 @@ function archiveContentType(url: string): string {
   // Cache keys ending in / are the canonical URLs for index.html files.
   const path = url.toLowerCase();
   const extension = path.endsWith("/") ? "html" : urlExtension(path);
-  const contentType = ARCHIVE_CONTENT_TYPES.get(extension ?? "") ?? packContentType(path);
+  const contentType = ARCHIVE_CONTENT_TYPES.get(extension ?? "");
   if (contentType === undefined) {
     throw new TypeError(`Unknown build archive content type for ${url}`);
   }

@@ -167,7 +167,7 @@ describe("installedPointer", () => {
 });
 
 describe("parseBuildManifest", () => {
-  it("accepts a manifest with fields a later kit adds", () => {
+  it("accepts a manifest with fields another kit version writes, such as an earlier one's packs", () => {
     expect(parseBuildManifest(valid)).toBe(valid);
     const later = { ...valid, packs: [] };
     expect(parseBuildManifest(later)).toBe(later);

@@ -392,21 +392,21 @@ describe("stageGroups", () => {
   const stagingContext = (f: ReturnType<typeof fakeGroups>) => {
     const context: GroupedStagingContext = {
       ...f.context,
+      onTransfer: vi.fn(),
       publishStaged: vi.fn(async () => undefined),
-      reportUpdate: vi.fn(),
     };
     return context;
   };
 
-  it("reports staging progress and publishes the verified build from the previous state", async () => {
+  it("reports transfer bytes and publishes the verified build from the previous state", async () => {
     const f = fakeGroups();
     const context = stagingContext(f);
     const previous = { active: "aaaa" };
     await expect(stageGroups(context, previous, POINTER)).resolves.toBe("complete");
-    expect(vi.mocked(context.reportUpdate).mock.calls.map(([state]) => state)).toEqual([
-      { phase: "staging", value: 0, version: "bbbb" },
-      { phase: "staging", value: 0.25, version: "bbbb" },
-      { phase: "staging", value: 1, version: "bbbb" },
+    expect(vi.mocked(context.onTransfer!).mock.calls).toEqual([
+      ["bbbb", 0, 40],
+      ["bbbb", 10, 40],
+      ["bbbb", 40, 40],
     ]);
     expect(context.publishStaged).toHaveBeenCalledWith(previous, "bbbb", POINTER);
   });

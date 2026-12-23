@@ -11,7 +11,6 @@ import {
 } from "../../../progress/dom/index.ts";
 import type { ForegroundInput } from "../../../ui/dom/foregroundInput.ts";
 import {
-  bootBytesOf,
   BUILD_POINTER_URL,
   type BuildGroupReference,
   type BuildManifest,
@@ -21,8 +20,6 @@ import {
   canPublishStaged,
   DEFAULT_SERVICE_WORKER_URL,
   failureReason,
-  type InstalledManifest,
-  installedManifest,
   installedPointer,
   isBuildVersion,
   LaunchError,
@@ -30,7 +27,6 @@ import {
   type LaunchProgress,
   launchProgress,
   type LaunchResult,
-  type NetworkPlayNotice,
   nextUpdateRetryMs,
   ObsoleteUpdateOfferError,
   parseBuildManifest,
@@ -39,20 +35,13 @@ import {
   progressCarryText,
   type ProgressCounts,
   requiredUpdateCandidate,
-  sameUpdateState,
   updateCheckWait,
   type UpdateOffer,
-  type UpdateState,
 } from "../../index.ts";
 import { browserLaunchLocation } from "../backReloadTail.ts";
 import { type BuildGroupStore, createBuildGroupStore } from "../storage/buildGroupStore.ts";
 import { type BuildStore, createBuildStore, withBuildStateLock } from "../storage/buildStore.ts";
 import { downloadBuildGroup } from "../transfer/buildArchiveDownload.ts";
-import {
-  BACKGROUND_INSTALL,
-  FOREGROUND_INSTALL,
-  installBuild,
-} from "../transfer/buildInstaller.ts";
 import { type VisibilitySource, watchVisibility } from "../visibility.ts";
 import {
   type GroupedInstallContext,
@@ -101,7 +90,6 @@ export interface LaunchPage {
 
 export interface LaunchContext {
   readonly groupStore?: BuildGroupStore;
-  readonly installBuild: typeof installBuild;
   readonly page: LaunchPage;
   // The game's cache policy, which scopes the store's caches.
   readonly policy: BuildPolicy;
@@ -142,9 +130,6 @@ export type UpdateProgress =
 
 export interface LaunchOptions {
   readonly onFailure: (failure: LaunchFailure) => void;
-  // A first install this device cannot complete: called once before run() resolves "play", and
-  // the game plays from the network. The game shows its own notice.
-  readonly onNetworkPlay: (notice: NetworkPlayNotice) => void;
   readonly onProgress: (progress: LaunchProgress) => void;
   // Reported only after requireNewer().
   readonly onRequireNewer?: (state: RequiredUpdateState) => void;
@@ -152,7 +137,6 @@ export interface LaunchOptions {
   // identifies Apply across documents. The new document renders its own progress view.
   readonly onUpdateProgress?: (progress: UpdateProgress) => void;
   readonly onUpdateReady: (offer: UpdateOffer) => void;
-  readonly onUpdateState?: (state: UpdateState) => void;
   // The router worker's URL, registered with scope "/". Defaults to "/sw.js".
   readonly serviceWorkerUrl?: string;
   // The sound format the page plays, which the game chooses, for example the first format an
@@ -165,9 +149,8 @@ export interface LaunchOptions {
 
 export interface Launch {
   // Once at document boot, before game construction or save access. "reloading" means the
-  // caller must not start the game. A first install that fails on the network or verification
-  // stays pending until onFailure's retry succeeds; a per-file one that fails as unsupported or
-  // on quota resolves "play" after onNetworkPlay, and a grouped one reports onFailure instead.
+  // caller must not start the game. A first install that fails stays pending until onFailure's
+  // retry succeeds.
   run(): Promise<LaunchResult>;
   // The boot loader's settled reads, in any unit, counted into the same progress value.
   bootProgress(done: number, total: number): void;
@@ -201,6 +184,9 @@ export {
 
 // How long a completed first install waits for the router to control the page before reloading.
 export const CONTROL_WAIT_MS = 10_000;
+
+// A group download that receives no headers or bytes for this long fails.
+const GROUP_INACTIVITY_MS = 30_000;
 
 // A redeploy restarts an install on the new manifest; this bounds repeated restarts.
 const MAX_RESTARTS = 3;
@@ -261,7 +247,7 @@ function writeSession(session: SessionLike | undefined, key: string, value: stri
   }
 }
 
-// The browser's page, store and installer for policy, once prepareBrowserLaunch has found the
+// The browser's page and stores for policy, once prepareBrowserLaunch has found the
 // service worker container and Cache Storage.
 function contextForBrowser(
   container: ServiceWorkerContainer,
@@ -297,7 +283,18 @@ function contextForBrowser(
   const origin = window.location.origin;
   const store = createBuildStore({ caches, origin }, policy);
   const groupStore = createBuildGroupStore({ caches, origin, policy });
-  return { groupStore, installBuild, page, policy, store };
+  return { groupStore, page, policy, store };
+}
+
+// Only a grouped build installs or stages. A pointer without groups, such as one an earlier
+// version's per-file build deployed, fails here and names the reason.
+function requireGrouped(pointer: BuildPointer): void {
+  if (pointer.groups === undefined) {
+    throw new LaunchError(
+      "verification",
+      `Deployed build ${pointer.version} is not a grouped build, so it cannot be installed`,
+    );
+  }
 }
 
 type BrowserFailurePresentation = LoadingFailurePresentation<number | "content">;
@@ -329,8 +326,8 @@ function hasWebGl(): boolean {
   }
 }
 
-// Resolve capability before starting the installer or game. A missing browser API cannot
-// recover through the installer's Retry. Retain the unsupported view for page teardown.
+// Resolve capability before starting the install or game. A missing browser API cannot
+// recover through the launch failure's Retry. Retain the unsupported view for page teardown.
 // WebGL is probed last and only when the other capabilities are present, as the probe creates a
 // context. It is required because every game renders with WebGL only.
 // DecompressionStream is required on every launch, not only for grouped builds: grouped installs
@@ -381,14 +378,13 @@ export function prepareBrowserLaunch(
   return { failure: view, kind: "unsupported" };
 }
 
-// Call run() once at document boot. With no active build it installs the deployed build in the
-// foreground and reports onProgress, or onFailure with a resuming retry, or onNetworkPlay where
-// the device cannot install; each later launch tries the install again. With an active build it
-// plays, then checks build.json at launch and on resume, repairs the active build's sound groups
-// after a sound format change and stages a newer build in the background, retrying a failed
-// staging while the page stays visible. Staging never
-// activates: a staged build becomes active through Update now, requireNewer, or the router's
-// promotion at the next launch navigation.
+// Call run() once at document boot. With no active build it installs the deployed grouped build
+// in the foreground and reports onProgress, or onFailure with a resuming retry. With an active
+// build, grouped or a per-file one an earlier version stored, it plays, then checks build.json at
+// launch and on resume, repairs the active build's sound groups after a sound format change and
+// stages a newer grouped build in the background, retrying a failed staging while the page stays
+// visible. Staging never activates: a staged build becomes active through Update now,
+// requireNewer, or the router's promotion at the next launch navigation.
 export function createLaunch(
   context: LaunchContext,
   options: LaunchOptions,
@@ -397,23 +393,14 @@ export function createLaunch(
   requestUpdateCheck(): void;
 } {
   const { page, policy, store } = context;
-  const install = context.installBuild;
   const { session } = page.storage;
-  const { onUpdateState, serviceWorkerUrl = DEFAULT_SERVICE_WORKER_URL } = options;
+  const { serviceWorkerUrl = DEFAULT_SERVICE_WORKER_URL } = options;
   const routerUrl = new URL(serviceWorkerUrl, page.location.href).href;
   const aborts = new AbortController();
   let disposed = false;
   let reloading = false;
   // The build this document runs, once run() resolves "play".
   let documentVersion: string | undefined;
-  // The build this document booted from during a first install: the first pointer it reads. The
-  // network served the document, so the page cannot name its build otherwise; the two come from
-  // one deploy unless a deploy lands between the document's request and that read.
-  let bootVersion: string | undefined;
-  // The build the latest first-install attempt pinned.
-  let installingVersion: string | undefined;
-  // Whether that build is grouped, so its files exist only in the archives.
-  let groupedInstalling = false;
   let visible = page.visibility.visibilityState !== "hidden";
   const cleanups: (() => void)[] = [];
 
@@ -431,19 +418,15 @@ export function createLaunch(
     notify("Launch progress", () => options.onProgress(next));
   };
   // The active record is written: report it and keep the progress for the launch reload.
-  const recordProgress = (version: string, carry: boolean) => {
+  const recordProgress = (version: string) => {
     progress = { ...progress, received: progress.total, recorded: true };
     report("installing", 0);
-    if (carry) {
-      carryProgress(version);
-    }
-  };
-  const carryProgress = (version: string) =>
     writeSession(
       session,
       LAUNCH_PROGRESS_KEY,
       progressCarryText({ bootBytes: progress.bootBytes, receivedBytes: progress.total, version }),
     );
+  };
 
   // A redeploy restarts an install or staging on the new manifest, at most MAX_RESTARTS times.
   const nextRestart = (restarts: number, during: "install" | "staging"): number => {
@@ -536,20 +519,6 @@ export function createLaunch(
     return manifest;
   };
 
-  // The pinned manifest the pointer names, reduced to the files this device installs: from the
-  // store when an earlier attempt saved it for the same sound format.
-  const readPinnedManifest = async (pointer: BuildPointer): Promise<InstalledManifest> => {
-    const saved = await store.readManifest(pointer.version);
-    if (
-      saved !== undefined &&
-      saved.buildId === pointer.buildId &&
-      saved.soundFormat === options.soundFormat
-    ) {
-      return saved;
-    }
-    return installedManifest(options.soundFormat, await readDeployedManifest(pointer));
-  };
-
   const register = () => page.container.register(serviceWorkerUrl, ROUTER_REGISTRATION);
 
   const controlledByRouter = () => page.container.controller?.scriptURL === routerUrl;
@@ -590,10 +559,10 @@ export function createLaunch(
     try {
       await register();
     } catch (error) {
-      // An unreadable pointer leaves the build's kind unknown, so its network failure propagates.
-      const pointer = await readPointer();
+      // A failed pointer read propagates as its network failure: the device is probably offline.
+      await readPointer();
       throw new LaunchError(
-        pointer.groupedFirstInstall === true ? "verification" : "unsupported",
+        "verification",
         `Service worker registration failed: ${String((error as Error)?.message ?? error)}`,
         { cause: error },
       );
@@ -601,103 +570,15 @@ export function createLaunch(
     return installDeployed(0);
   };
 
-  // Installs the build the pointer names; a redeploy mid-install restarts on the new manifest.
-  const installContext = {
-    clearTimeout: (handle: unknown) => page.timers.clearTimeout(handle),
-    fetch: page.fetch,
-    now: () => page.timers.now(),
-    policy,
-    setTimeout: (handler: () => void, ms: number) => page.timers.setTimeout(handler, ms),
-    storage: page.storage.manager,
-    store,
-  };
-
-  // Records a launch reload into version and returns true, or returns false when the document
-  // before this one already reloaded into it, so a launch reloads at most once per build. Without
-  // session storage it always reloads: the reloaded document boots from that build, so it reloads
-  // again only after another deploy.
-  const claimReload = (version: string): boolean => {
-    if (readSession(session, LAUNCH_RELOAD_KEY) === version) {
-      return false;
-    }
-    writeSession(session, LAUNCH_RELOAD_KEY, version);
-    return true;
-  };
-
+  // Installs the build the pointer names; a redeploy mid-install restarts on the new pointer.
   const installDeployed = async (restarts: number): Promise<LaunchResult> => {
     const pointer = await readPointer();
-    bootVersion ??= pointer.version;
-    installingVersion = pointer.version;
-    groupedInstalling = pointer.groupedFirstInstall === true;
-    if (pointer.groupedFirstInstall === true) {
-      const result = await installGrouped(groupedInstall, pointer).catch((error: unknown) => {
-        if (failureReason(error) === "unsupported") {
-          throw new LaunchError("verification", "Could not install the grouped build", {
-            cause: error,
-          });
-        }
-        throw error;
-      });
-      return result === "changed" ? installDeployed(nextRestart(restarts, "install")) : result;
-    }
-    const manifest = await readPinnedManifest(pointer);
-    progress = { ...progress, bootBytes: bootBytesOf(manifest), received: 0, total: 0 };
-    const missingBytes = (await store.missing(manifest)).reduce(
-      (sum, file) => sum + file.byteSize,
-      0,
-    );
-    progress = { ...progress, total: missingBytes };
-    report("installing", 0);
-    const result = await install(installContext, {
-      ...FOREGROUND_INSTALL,
-      manifest,
-      onBytes: (receivedBytes, totalBytes) => {
-        progress = {
-          ...progress,
-          received: receivedBytes,
-          total: totalBytes,
-        };
-        report("installing", 0);
-      },
-      signal: aborts.signal,
-    });
-    if (result === "changed") {
-      return installDeployed(nextRestart(restarts, "install"));
-    }
-    await store.saveManifest(manifest);
-    const active = await withBuildStateLock(policy, async () => {
-      const state = await store.readState();
-      if (state.active === undefined) {
-        await store.setActive(manifest.version);
-      }
-      return state.active ?? manifest.version;
-    });
-    if (active !== manifest.version) {
-      // Another context installed or activated a build while this document was downloading.
-      reload();
-      return "reloading";
-    }
-    recordProgress(manifest.version, false);
-    // A controlled document plays the installed build only when it booted from it. A redeploy
-    // mid-install activated a newer build, whose files this document does not reference, so it
-    // reloads once into the router's active build.
-    if (controlledByRouter()) {
-      if (manifest.version === bootVersion || !claimReload(manifest.version)) {
-        return play(manifest.version);
-      }
-    } else {
-      await waitForRouter();
-      if (disposed) {
-        return "reloading";
-      }
-    }
-    carryProgress(manifest.version);
-    reload();
-    return "reloading";
+    requireGrouped(pointer);
+    const result = await installGrouped(groupedInstall, pointer);
+    return result === "changed" ? installDeployed(nextRestart(restarts, "install")) : result;
   };
 
-  // Retry startup from its storage read. Unsupported or quota errors from a per-file first
-  // install still fall back to network play; a grouped build cannot play from the network.
+  // Retry startup from its storage read.
   const launchUntilDone = (): Promise<LaunchResult> =>
     new Promise((resolve) => {
       const attempt = () => {
@@ -705,29 +586,10 @@ export function createLaunch(
           if (disposed) {
             return;
           }
-          const reason = failureReason(error);
-          if (reason === "unsupported" || (reason === "quota" && !groupedInstalling)) {
-            // The network now serves a newer build than this document's, so the document
-            // reloads once to play that build.
-            if (
-              installingVersion !== undefined &&
-              installingVersion !== bootVersion &&
-              claimReload(installingVersion)
-            ) {
-              reload();
-              resolve("reloading");
-              return;
-            }
-            writeSession(session, LAUNCH_RELOAD_KEY, undefined);
-            console.warn("First install failed; playing from the network.", error);
-            notify("Network play", () => options.onNetworkPlay({ reason }));
-            resolve("play");
-            return;
-          }
           console.warn("Launch failed.", error);
           let retried = false;
           const failure: LaunchFailure = {
-            reason,
+            reason: failureReason(error),
             retry: () => {
               if (!retried && !disposed) {
                 retried = true;
@@ -777,7 +639,6 @@ export function createLaunch(
   let retryMs = 0;
   let retryTimer: unknown;
   let staging: Promise<void> | undefined;
-  let updateState: UpdateState = { phase: "idle" };
   const offered = new Set<string>();
 
   // Only the initial discovery attempt can consume this observation. No staged or active
@@ -814,16 +675,6 @@ export function createLaunch(
       reportUpdateProgress({ phase: "transferring", receivedBytes, totalBytes, version });
     }
   };
-  const reportUpdate = (next: UpdateState) => {
-    if (sameUpdateState(next, updateState)) {
-      return;
-    }
-    updateState = next;
-    if (onUpdateState !== undefined) {
-      notify("Update state", () => onUpdateState(next));
-    }
-  };
-
   let switching: Promise<void> | undefined;
 
   const completeBuild = async (version: string): Promise<boolean> => {
@@ -953,16 +804,12 @@ export function createLaunch(
       return true;
     });
     if (published) {
-      reportUpdate({ phase: "ready", version });
       if (!disposed && !reloading) {
         reportUpdateProgress({ phase: "ready", version });
       }
       offer(previous.active, version);
-    } else {
-      reportUpdate({ phase: "idle" });
-      if (!disposed && !reloading) {
-        reportUpdateProgress({ phase: "idle" });
-      }
+    } else if (!disposed && !reloading) {
+      reportUpdateProgress({ phase: "idle" });
     }
   };
 
@@ -987,12 +834,12 @@ export function createLaunch(
     foregroundFetch?: FetchLike,
   ) => ({
     ...(foregroundFetch === undefined ? { beforeTransfer: waitForGroupTransfer } : {}),
-    clearTimeout: installContext.clearTimeout,
-    fetch: foregroundFetch ?? installContext.fetch,
-    inactivityMs: FOREGROUND_INSTALL.inactivityMs,
-    now: installContext.now,
+    clearTimeout: (handle: unknown) => page.timers.clearTimeout(handle),
+    fetch: foregroundFetch ?? page.fetch,
+    inactivityMs: GROUP_INACTIVITY_MS,
+    now: () => page.timers.now(),
     onBytes,
-    setTimeout: installContext.setTimeout,
+    setTimeout: (handler: () => void, ms: number) => page.timers.setTimeout(handler, ms),
     signal: aborts.signal,
   });
   // Downloads a group's transport and returns its verified decoded archive.
@@ -1005,7 +852,7 @@ export function createLaunch(
   // Grouped builds (launchGroups).
   const groups: LaunchGroupsContext = {
     downloadGroup,
-    fetch: installContext.fetch,
+    fetch: page.fetch,
     groupRouterReady: async () => controlledByRouter(),
     groupStore: context.groupStore,
     policy,
@@ -1026,7 +873,7 @@ export function createLaunch(
       progress = { ...progress, received, total };
       report("installing", 0);
     },
-    onRecorded: (version) => recordProgress(version, true),
+    onRecorded: recordProgress,
     reload,
     waitForRouter,
   };
@@ -1035,7 +882,6 @@ export function createLaunch(
     onTransfer: reportTransfer,
     onVerify: (version) => reportUpdateProgress({ phase: "verifying", version }),
     publishStaged,
-    reportUpdate,
   };
 
   // Audio repair shares discovery. Its manifest and pre-seal recheck each have a bounded read.
@@ -1115,7 +961,6 @@ export function createLaunch(
           }
         });
       }
-      reportUpdate({ phase: "idle" });
       if (
         pointer.groups !== undefined &&
         pointer.version === documentVersion &&
@@ -1128,7 +973,7 @@ export function createLaunch(
       }
       return;
     }
-    const { buildId, version } = pointer;
+    const { version } = pointer;
     attempt.version = version;
     reportUpdateProgress({ phase: "preparing", version });
     const restart = () => {
@@ -1139,50 +984,10 @@ export function createLaunch(
       delete attempt.version;
       return stageDeployed(next, attempt);
     };
-    if (pointer.groups !== undefined) {
-      if ((await stageGroups(groupedStaging, state, pointer, prefetched)) === "changed") {
-        await restart();
-      }
-      return;
-    }
-    const manifest = await readPinnedManifest(pointer);
-    const verify = async () => {
-      reportUpdateProgress({ phase: "verifying", version });
-      if (prefetched) {
-        const current = await readPointer();
-        if (current.version !== version || current.buildId !== buildId) {
-          await restart();
-          return;
-        }
-      }
-      await publishStaged(state, version);
-    };
-    if (state.staged === version && (await store.complete(manifest))) {
-      await verify();
-      return;
-    }
-    await store.saveManifest(manifest);
-    reportUpdate({ phase: "staging", value: 0, version });
-    const result = await install(installContext, {
-      ...(required ? FOREGROUND_INSTALL : BACKGROUND_INSTALL),
-      manifest,
-      onBytes: (receivedBytes, totalBytes) => {
-        const value = totalBytes > 0 ? Math.min(1, receivedBytes / totalBytes) : 0;
-        reportUpdate({ phase: "staging", value, version });
-        reportTransfer(version, receivedBytes, totalBytes);
-      },
-      // An update waits while the page is hidden, and resumes when it comes back into view.
-      paused: () => !visible,
-      signal: aborts.signal,
-    });
-    if (disposed) {
-      return;
-    }
-    if (result === "changed") {
+    requireGrouped(pointer);
+    if ((await stageGroups(groupedStaging, state, pointer, prefetched)) === "changed") {
       await restart();
-      return;
     }
-    await verify();
   };
 
   const stage = async () => {
@@ -1201,7 +1006,6 @@ export function createLaunch(
       // never shows Loading failed.
       console.warn("Background update failed.", error);
       if (attempt.version !== undefined) {
-        reportUpdate({ phase: "failed", version: attempt.version });
         reportUpdateProgress({ phase: "failed", version: attempt.version });
       }
       retryMs = nextUpdateRetryMs(retryMs);

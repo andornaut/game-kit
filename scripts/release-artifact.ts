@@ -109,9 +109,9 @@ import { fillNamesWith } from '@andornaut/game-kit/runtime/lines';
 assert.equal(fillNamesWith(name=>name==='value'?'24':undefined,'{value} {unknown}'),'24 {unknown}');
 import { createProgressState } from '@andornaut/game-kit/runtime/progressState';
 import '@andornaut/game-kit/runtime/progress';
-import { memoryStorage } from '@andornaut/game-kit/runtime/save/storage';
+import { storageFixture } from '@andornaut/game-kit/test/storageFixture';
 import * as storageModule from '@andornaut/game-kit/runtime/save/storage';
-assert.deepEqual(Object.keys(storageModule), ['memoryStorage']);
+assert.deepEqual(Object.keys(storageModule), []);
 import { findTraversal } from '@andornaut/game-kit/runtime/terrain/traversal';
 import { beginCrumblingStep, endCrumblingStep } from '@andornaut/game-kit/runtime/terrain/crumbling';
 import { renderPolicy } from '@andornaut/game-kit/build/securityHeaders';
@@ -228,7 +228,7 @@ const badges = orderByTier(['low', 'high'], [
 ]);
 const badgeJudge = judge({ flag: { holds: (facts) => facts, scopes: ['end'] } });
 assert.deepEqual(newlyEarned(badgeJudge, badges, 'end', true, ['a']), ['b']);
-const earned = earnedStore(memoryStorage(), { backup: 'k2', save: 'k' }, earnedFormat(1, ['a', 'b']));
+const earned = earnedStore(storageFixture(), { backup: 'k2', save: 'k' }, earnedFormat(1, ['a', 'b']));
 await Promise.all([earned.award(['a', 'b']), earned.announced('a')]);
 assert.deepEqual(earned.record(), { earned: ['a', 'b'], unannounced: ['b'] });
 const notices = new CelebrationQueue();
@@ -236,7 +236,7 @@ notices.push(['b', 'b']);
 assert.equal(notices.takeWhen(() => false), 'b');
 const look = previewAchievements(String, () => ['a'], NOTHING_PREVIEWED, 1);
 assert.deepEqual(look, { earned: ['a'], preview: { key: '1', shown: ['a'] } });
-const storage = memoryStorage();
+const storage = storageFixture();
 await storage.write('proof', 'value');
 assert.equal(await storage.read('proof'), 'value');
 for (const path of ['src/numbers.ts', 'dist/numbers.js', 'SOURCE_COMMIT']) {
@@ -284,7 +284,7 @@ export function factoryActionPorts(bind: HoldActionBinding): [
   Pick<LoadingFailureContext,'bindHoldAction'>,Pick<CrashScreenOptions,'bindHoldAction'>,
 ] { return [{bindHoldAction:bind},{bindHoldAction:bind}]; }
 import type {
-  BuildManifest, LaunchProgress, NetworkPlayNotice, UpdateOffer, UpdateState,
+  BuildManifest, LaunchProgress, UpdateOffer,
 } from '@andornaut/game-kit/runtime/web/pwa/buildContract';
 import { runServiceWorker } from '@andornaut/game-kit/runtime/web/pwa/dom/serviceWorker';
 import { storageFixture } from '@andornaut/game-kit/test/storageFixture';
@@ -305,14 +305,13 @@ import {
 } from '@andornaut/game-kit/runtime/web/pwa/dom/launch';
 export function startLaunch(
   parent: HTMLElement,
-  onProgress: (progress: LaunchProgress) => void, onUpdateState: (state: UpdateState) => void,
-  onUpdateReady: (offer: UpdateOffer) => void, onNetworkPlay: (notice: NetworkPlayNotice) => void,
+  onProgress: (progress: LaunchProgress) => void, onUpdateReady: (offer: UpdateOffer) => void,
 ): Launch | undefined {
   const prepared = prepareBrowserLaunch(
     {onUnsupported(){}, parent}, {cacheNamePrefix:'proof-',hashedAssetPrefix:'/assets/'},
   );
   return prepared.kind === 'unsupported' ? undefined : createLaunch(prepared.context, {
-    onFailure(failure) { failure.retry(); }, onNetworkPlay, onProgress, onUpdateReady, onUpdateState,
+    onFailure(failure) { failure.retry(); }, onProgress, onUpdateReady,
     serviceWorkerUrl:'/sw.js', soundFormat:'ogg',
   });
 }
@@ -358,7 +357,7 @@ export const phaser: PhaserBuild = { flags: { CANVAS_RENDERER: false }, omitted:
 export const view: CrashView = crashView(
   { body: 'b', reload: 'r', title: 't' }, false, { message: 'm', source: '', stack: undefined },
 );
-import { memoryStorage, type SaveStorage } from '@andornaut/game-kit/runtime/save/storage';
+import type { SaveStorage } from '@andornaut/game-kit/runtime/save/storage';
 import {
   judge, type AchievementDef, type ConditionKinds, type EarnedStore, earnedStore, earnedFormat,
 } from '@andornaut/game-kit/runtime/achievements';
@@ -372,7 +371,7 @@ const badgeKinds: ConditionKinds<{ readonly kind: 'flag' }, 'end', boolean> = {
 };
 export const badgeJudged: boolean = judge(badgeKinds).holds('end', true, { kind: 'flag' });
 export const badgeStore: EarnedStore<'a'> =
-  earnedStore(memoryStorage(), { backup: 'k2', save: 'k' }, earnedFormat(1, ['a'] as const));
+  earnedStore(storageFixture(), { backup: 'k2', save: 'k' }, earnedFormat(1, ['a'] as const));
 export const badgePreview: AchievementPreview<'a'> =
   previewAchievements((n: number) => String(n), () => ['a' as const], NOTHING_PREVIEWED, 1).preview;
 import {
@@ -394,7 +393,7 @@ const found: WorldTraversalResult<string, World> = findTraversal(context, {
   horizonSteps: 1, maxStates: 2, maxSteps: 1,
 });
 void next; void found; void beginCrumblingStep; void endCrumblingStep;
-const storage: SaveStorage = memoryStorage();
+const storage: SaveStorage = storageFixture();
 void storage; void stepTraversal;
 export type Context = TraversalContext<string>;
 `,
