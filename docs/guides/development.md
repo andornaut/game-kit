@@ -6,6 +6,8 @@ Find implementation modules by environment and verify source and release artifac
 
 To check a change, start at [Standalone verification](#standalone-verification). To publish a version, follow the [release procedure](#release-procedure). The checks install their dependencies inside containers, so they need no host install. The optional host setup is `npm ci --ignore-scripts && npm run prepare`: it supplies the editor's types and installs the Husky pre-commit hook, which runs Prettier on staged files.
 
+Before a performance change, read the summary [Runtime performance](../summaries/runtime-performance.md).
+
 ## Modules and environments
 
 The inventory uses implementation paths relative to `src/`, and tests sit beside their modules. Use the [canonical namespace mapping](using-game-kit.md#api-namespaces-and-migration) for imports. Only explicit `package.json` exports are public. Internal helpers and fixtures remain private.

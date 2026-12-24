@@ -29,6 +29,7 @@ import { seededRandom } from "@andornaut/game-kit/runtime/random";
 
 - [Install and import](https://github.com/andornaut/game-kit/blob/main/docs/guides/using-game-kit.md)
 - [Documentation](https://github.com/andornaut/game-kit/blob/main/docs/README.md)
+- [Decision summaries](https://github.com/andornaut/game-kit/blob/main/docs/summaries/README.md): the rules that hold, their reasons and the known gaps, by topic
 - [GitHub releases](https://github.com/andornaut/game-kit/releases)
 - [Migration and release notes](https://github.com/andornaut/game-kit/blob/main/docs/reference/migrations.md)
 

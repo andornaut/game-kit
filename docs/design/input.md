@@ -12,4 +12,5 @@ without one by a caller-bounded time after the release and the release point. De
 activation, scrolling and hold routing keep their own paths.
 
 See [Explicit pointer-release actions](../reference/ui-controls.md#explicit-pointer-release-actions)
-and [List drag guard](../reference/ui-controls.md#list-drag-guard).
+and [List drag guard](../reference/ui-controls.md#list-drag-guard). The summary
+[Presses and focus](../summaries/presses-and-focus.md) gives the decisions and reasons.

@@ -12,7 +12,9 @@ for combining Archie and Chibi's receipt with the separately verified Ada snapsh
 [release procedure](../guides/development.md#release-procedure) for the publishing order.
 
 See [Standalone verification](../guides/development.md#standalone-verification) for local
-commands and CI coverage, including docs-only changes.
+commands and CI coverage, including docs-only changes. The summary
+[Source, checks and releases](../summaries/source-checks-and-releases.md) gives the reasons for these
+rules.
 
 Place injected dependencies and configuration before the subject. Use named fields when a
 caller supplies several distinct ports or measurements. Keep short positional signatures for

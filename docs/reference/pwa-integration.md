@@ -146,6 +146,8 @@ Use the classification context in `precachePlugin` for group and archive policy.
 
 ## Platform Back and confirmed exit
 
+The summary [Back and Exit](../summaries/back-and-exit.md) gives the decisions, reasons and known gaps.
+
 Create the page's Back owner with
 `createPageBackNavigation({ stateKey, onBack?, firefoxAndroidApp? }, window)`
 from `@andornaut/game-kit/runtime/web/pwa/dom/pageBackNavigation`. It selects the

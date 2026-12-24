@@ -5,6 +5,7 @@ HTML UI layer supplies units, frames, button skins, modal isolation, focus rings
 cues, and the crash screen uses the shared crash words, or the game's, and the game's colours.
 
 See [Action groups and UI theme](../reference/ui-controls.md#action-groups-and-ui-theme), [Dialog-subtree isolation](../reference/ui-controls.md#dialog-subtree-isolation).
+The summary [Shared UI components](../summaries/shared-ui-components.md) gives the decisions and reasons.
 
 ## Layout base
 

@@ -16,3 +16,4 @@ read the records.
 | [packaging](packaging.md)   | Public namespaces and exports, checks, CI, release archives and consumer proof                                                        | [Standalone verification](../guides/development.md#standalone-verification), [Release artifacts and consumer proof](../guides/development.md#release-artifacts-and-consumer-proof) |
 
 The [install and update design](install-and-update.md) records the PWA install, update and routing architecture.
+The [summaries](../summaries/README.md) give the decisions behind these areas and their reasons.

@@ -6,6 +6,10 @@ operator confirmation can resolve a gap. Record useful history in the existing i
 for current authority, protected prompts and delivery receipts. Live assignments, blocks and
 messages stay in the coordination store. Return to the [documentation index](../README.md).
 
+Read the [summaries](../summaries/README.md) first. They replace the oldest closed work files and
+state what still holds, by topic. Where a remaining work file differs from a summary, the work file
+wins.
+
 Front matter, sections, owner resolution and AI review follow the Coordination Kit
 [work-file reference](https://github.com/andornaut/coordination-kit/blob/main/docs/reference/work-files.md).
 Game Kit work IDs are `gk-` and a zero-padded sequence (`gk-0001`), allocated in order of
