@@ -2,9 +2,9 @@
 
 The page downloads, verifies and stages every build, and the service worker only routes each
 window to its pinned or active build. Paths are relative to `src/web/pwa/` unless shown
-otherwise. [gk-0006](../work/gk-0006.md), [gk-0007](../work/gk-0007.md),
-[gk-0008](../work/gk-0008.md) and [gk-0009](../work/gk-0009.md) record the baseline evidence,
-rollout and decisions.
+otherwise. The summaries of [install and offline play](../summaries/install-and-offline-play.md),
+[updates](../summaries/updates.md) and [grouped builds](../summaries/grouped-builds.md) record the
+decisions and their reasons.
 
 ## Design
 

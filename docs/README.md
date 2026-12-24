@@ -5,6 +5,7 @@
 - [Guides](guides/README.md) for installing and importing Game Kit, developing the kit and preparing releases.
 - [Reference](reference/README.md) for API contracts, configuration and version-specific migration instructions.
 - [Design](design/README.md) for requirements and rationale by area.
+- [Summaries](summaries/README.md) of the decisions that hold, their reasons and the known gaps, by topic.
 - [Work items](work/README.md) for the public record of scope, decisions and outcomes.
 
 ## Related kits
