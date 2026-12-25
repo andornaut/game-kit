@@ -138,7 +138,7 @@ export function containerCheck(env: NodeJS.ProcessEnv, args: string[]): void {
       if (focused.length !== 0) {
         break;
       }
-      run("npm", INSTALL);
+      run("npm", [...INSTALL, "--maxsockets=1"]);
       return;
     case "release": {
       if (focused.length !== 0) {
