@@ -6,6 +6,7 @@ import {
   controlPresentation,
 } from "../../../../ui/controlPresentation.ts";
 import type { HoldAction } from "../../../input/dom/index.ts";
+import { writeAttribute, writeHidden, writeText } from "../domWrite.ts";
 import type { ForegroundAction } from "../foregroundInput.ts";
 import { createNativeButton } from "../nativeButton.ts";
 import { type RefusalCue, refuse, refusing } from "../refusalCue.ts";
@@ -224,32 +225,20 @@ export function createButton(document: Document, options: ButtonOptions): Button
       disabled || pointerRefusal || refused
         ? { executable: false, visible: true }
         : controlPresentation(availability);
-    element.hidden = !state.visible;
-    element.disabled = disabled;
+    writeHidden(!state.visible, element);
+    if (element.disabled !== disabled) {
+      element.disabled = disabled;
+    }
     syncTabIndex(pointerRefusal);
     element.toggleAttribute("data-ui-selected", selected === true);
-    if (toggled === undefined) {
-      element.removeAttribute("aria-pressed");
-    } else {
-      element.setAttribute("aria-pressed", String(toggled));
-    }
-    if (pointerRefusal || refused || state.reason !== undefined) {
-      element.setAttribute("aria-disabled", "true");
-    } else {
-      element.removeAttribute("aria-disabled");
-    }
-    if (state.reason === undefined) {
-      element.removeAttribute("aria-description");
-    } else {
-      element.setAttribute("aria-description", state.reason);
-    }
+    writeAttribute("aria-pressed", toggled === undefined ? undefined : String(toggled), element);
+    const inert = pointerRefusal || refused || state.reason !== undefined;
+    writeAttribute("aria-disabled", inert ? "true" : undefined, element);
+    writeAttribute("aria-description", state.reason, element);
     const reason = options.reason;
     if (reason !== undefined) {
-      const text = state.reason ?? "";
-      if (reason.textContent !== text) {
-        reason.textContent = text;
-      }
-      reason.hidden = state.reason === undefined;
+      writeText(state.reason ?? "", reason);
+      writeHidden(state.reason === undefined, reason);
     }
     if (!state.executable) {
       clearOwnedPresses();

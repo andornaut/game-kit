@@ -4,6 +4,20 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Uploads, idle frames and equal writes in 2.2.0
+
+No consumer change is required.
+
+- `setTextureFilters` always sets a live WebGL texture's filter in place, so `inPlace` has no effect.
+- `filterWithoutUpload(renderer)` from `runtime/view/phaser/textureFilter` stops Phaser uploading each
+  texture twice in a game with `antialias: false`. It replaces Ada's `filterOnce`.
+- `runtime/web/pwa/dom/frameDemand` replaces Ada's `createFrameDemand` and `wakeOn`. A test's loop
+  stand-in also needs `started: true`.
+- `setLoopState(state)` and `idleText` on the FPS readout replace Ada's `setState` wrapper.
+- `runtime/web/ui/dom/domWrite` replaces Ada's `domWrite`. The element is the last argument.
+- A refresh of a shared control writes only what changed. `setMode` on a navigation disc with the
+  mode it already shows leaves its faces alone.
+
 ## Full storage message in 2.1.0
 
 No consumer change is required.

@@ -3,6 +3,9 @@
 // every whole step that fits, so a slow frame runs more steps and the simulation keeps to real
 // time. A frame longer than maxFrameMs banks only maxFrameMs: after a stall the simulation does
 // not lurch ahead, and a device too slow to run the steps cannot fall further and further behind.
+// Choose maxFrameMs from the cost of a step on the slowest supported device: maxFrameMs / stepMs
+// steps must take less than a frame there, or one slow frame orders the steps that make the next
+// one slow too. A smaller cap drops more real time after a stall.
 // timeScale multiplies the time each frame banks (1 when absent).
 export interface FixedStepLimits {
   readonly maxFrameMs: number;

@@ -11,6 +11,7 @@ import {
   sliderStepForKey,
 } from "../../../../ui/layout/slider.ts";
 import { type FrameTurn, pageToGame } from "../../../../view/index.ts";
+import { writeAttribute, writeHidden, writeText } from "../domWrite.ts";
 import { focusTarget } from "../focusModality.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES, refuse } from "../refusalCue.ts";
@@ -281,18 +282,14 @@ export function createSlider(document: Document, options: SliderOptions): Slider
     if (next.trim() === "") {
       throw new RangeError("A slider requires a nonempty label");
     }
-    label.textContent = next;
+    writeText(next, label);
   };
   setLabel(options.label);
   const setNote = (next: string | undefined) => {
     const shown = next !== undefined && next !== "";
-    note.textContent = shown ? next : "";
-    note.hidden = !shown;
-    if (shown) {
-      element.setAttribute("aria-describedby", note.id);
-    } else {
-      element.removeAttribute("aria-describedby");
-    }
+    writeText(shown ? next : "", note);
+    writeHidden(!shown, note);
+    writeAttribute("aria-describedby", shown ? note.id : undefined, element);
   };
   setNote(options.note);
 
@@ -304,16 +301,10 @@ export function createSlider(document: Document, options: SliderOptions): Slider
   };
   const refresh = () => {
     const { refused, step, value: word } = state();
-    element.setAttribute("aria-valuenow", String(step));
-    element.setAttribute("aria-valuetext", word);
-    if (refused === true) {
-      element.setAttribute("aria-disabled", "true");
-    } else {
-      element.removeAttribute("aria-disabled");
-    }
-    if (value.textContent !== word) {
-      value.textContent = word;
-    }
+    writeAttribute("aria-valuenow", String(step), element);
+    writeAttribute("aria-valuetext", word, element);
+    writeAttribute("aria-disabled", refused === true ? "true" : undefined, element);
+    writeText(word, value);
     writeLayoutProperties({ "--ui-slider-step": step }, element);
     if (placement?.lane !== undefined) {
       writeLane(placement.lane, step);

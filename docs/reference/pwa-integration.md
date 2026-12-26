@@ -74,6 +74,62 @@ ignored. The returned stop function is idempotent and safe to call inside
 `onTeardown`. Restore platform Back after a back-forward cache return through
 `createPageBackNavigation` (below); other restore work stays with the caller.
 
+## Frame demand
+
+`runtime/web/pwa/dom/frameDemand` puts the game loop to sleep on a still screen, where
+`capFrameRate` would still draw 60 frames a second. It saves battery and heat, not frame time in
+play.
+
+`createFrameDemand({ document, window }, onState, loop)` takes the page, a listener for the loop's
+state and Phaser's `game.loop`. From the scene's update, call `frame(idle)`, with `idle` true when
+nothing on show moves and no clock runs. The game decides which screens are idle. After
+`SETTLE_FRAMES` (10) idle frames in a row the loop sleeps. `request()` wakes it at the next
+animation frame, and restarts the count while it runs. A hidden page wakes nothing, and showing it
+requests a frame. `onState` receives `"idle"`, `"running"` or `"hidden"`, for the
+[FPS readout](ui-controls.md#fps-readout)'s `setLoopState`.
+
+`wakeOn({ emitters, targets }, demand)` requests a frame on each named event of Phaser emitters and
+DOM targets, until the returned function is called. `WAKE_WINDOW_EVENTS` lists the window events to
+pass: input, focus and resize. Call `request()` for a change no event reports, such as a model
+change.
+
+```ts
+const demand = createFrameDemand(
+  { document, window },
+  (state) => fpsReadout.setLoopState(state),
+  this.game.loop,
+);
+const stopWakes = wakeOn(
+  {
+    emitters: [
+      [this.scale, [Scale.Events.RESIZE]],
+      [this.load, [Loader.Events.START, Loader.Events.COMPLETE]],
+      [this.textures, [Textures.Events.ADD]],
+      [this.game.renderer, [Renderer.Events.RESTORE_WEBGL]],
+    ],
+    targets: [
+      [window, WAKE_WINDOW_EVENTS],
+      [document.fonts, ["loadingdone"]],
+    ],
+  },
+  demand,
+);
+```
+
+Create it once the game has booted, and call `stopWakes()` and `demand.dispose()` with the scene.
+`dispose()` leaves a sleeping loop asleep. The first frame after a wake carries the time slept in its
+timestamp, though Phaser smooths it out of the delta. A simulation that steps from timestamps
+([Fixed steps](#fixed-steps)) would step up to `maxFrameMs` of it, so pass `startStepClock` to that
+frame.
+
+## Fixed steps
+
+`frameSteps(limits, timeMs, clock)` from `runtime/clock/fixedStep` runs every whole `stepMs` that
+fits the time since the last frame, up to `maxFrameMs` of it. Choose `maxFrameMs` from the cost of a
+step on the slowest supported device: `maxFrameMs / stepMs` steps must take less than a frame there.
+With a higher cap, one slow frame orders many steps, which make the next frame slow too. A lower cap
+drops more real time after a stall, so the game slows down for that moment instead.
+
 ## Audio after the first unlock
 
 Use `keepAudioRunning({ source, allowed?, visibility?, onResumeError? }, window)`

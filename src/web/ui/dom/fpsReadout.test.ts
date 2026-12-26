@@ -150,3 +150,51 @@ it("discards a sample that disposes the readout", () => {
   expect(element.hidden).toBe(true);
   expect(element.textContent).toBe("");
 });
+
+it("shows Idle at once and samples only while the loop runs", () => {
+  vi.useFakeTimers();
+  const sample = vi.fn(() => 60);
+  const format = (fps: number) => `${fps} FPS`;
+  const readout = mountFpsReadout({ format, intervalMs: 500, sample, theme }, document);
+  const element = readoutOf(document);
+  readout.setLoopState("idle");
+  expect(element.textContent).toBe("");
+  readout.setVisible(true);
+  expect(element.textContent).toBe("Idle");
+  vi.advanceTimersByTime(5_000);
+  expect(sample).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+
+  readout.setLoopState("running");
+  readout.setLoopState("running");
+  expect(element.textContent).toBe("60 FPS");
+  expect(sample).toHaveBeenCalledOnce();
+  sample.mockReturnValue(30);
+  vi.advanceTimersByTime(500);
+  expect(element.textContent).toBe("30 FPS");
+
+  readout.setLoopState("hidden");
+  vi.advanceTimersByTime(5_000);
+  expect(element.textContent).toBe("30 FPS");
+  expect(sample).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+  readout.setLoopState("running");
+  expect(sample).toHaveBeenCalledTimes(3);
+
+  readout.setVisible(false);
+  readout.setLoopState("idle");
+  readout.setLoopState("running");
+  readout.dispose();
+  readout.setLoopState("idle");
+  vi.advanceTimersByTime(5_000);
+  expect(sample).toHaveBeenCalledTimes(3);
+  expect(element.hidden).toBe(true);
+});
+
+it("shows the game's own idle text", () => {
+  const options = { idleText: "Asleep", intervalMs: 500, sample: () => 60, theme };
+  const readout = mountFpsReadout(options, document);
+  readout.setVisible(true);
+  readout.setLoopState("idle");
+  expect(readoutOf(document).textContent).toBe("Asleep");
+});

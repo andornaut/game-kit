@@ -4,6 +4,7 @@ import {
   type UiColour,
   uiColourValue,
 } from "../../../ui/uiTheme.ts";
+import type { LoopState } from "../../pwa/dom/frameDemand.ts";
 import { writeLayoutProperties } from "./layoutProperties.ts";
 
 // The readout's class. ui.css fixes it at the window's bottom-right corner, 8 CSS px in from the
@@ -27,21 +28,27 @@ export interface FpsReadoutOptions {
   readonly intervalMs: number;
   // Receives rounded FPS. The default writes the number alone.
   readonly format?: (fps: number) => string;
+  // The text while the game loop sleeps, "Idle" by default.
+  readonly idleText?: string;
   readonly theme: FpsReadoutTheme;
 }
 
 export interface FpsReadout {
   setVisible(visible: boolean): void;
+  // The game loop's state, as frame demand reports it (createFrameDemand), running at first. An
+  // idle loop shows idleText at once. A hidden page keeps the last text. Neither samples, and a
+  // return to running samples at once.
+  setLoopState(state: LoopState): void;
   // Stops sampling and removes the readout.
   dispose(): void;
 }
 
 // The FPS readout: an element after <body>, so the frame turn, which turns <body>, leaves it in
 // the window's bottom-right corner. It starts hidden, samples once on show and every intervalMs
-// on the document's clock while shown. It is aria-hidden: a diagnostic that changes several times
+// on the document's clock while shown and the loop runs. It is aria-hidden: a diagnostic that changes several times
 // a second is not announced. Throws, before adding anything, on an invalid interval or theme.
 export function mountFpsReadout(options: FpsReadoutOptions, document: Document): FpsReadout {
-  const { format = String, intervalMs, sample, theme } = options;
+  const { format = String, idleText = "Idle", intervalMs, sample, theme } = options;
   const view = document.defaultView;
   if (view === null) {
     throw new Error("FPS readout requires a document window");
@@ -66,12 +73,47 @@ export function mountFpsReadout(options: FpsReadoutOptions, document: Document):
   document.documentElement.append(element);
 
   let disposed = false;
+  let shown = false;
+  let state: LoopState = "running";
   let stop: (() => void) | undefined;
-  const hide = () => {
+  const halt = () => {
     const release = stop;
     stop = undefined;
     release?.();
+  };
+  const hide = () => {
+    halt();
+    shown = false;
     element.hidden = true;
+  };
+  const run = () => {
+    const paint = () => {
+      if (stop === release) {
+        const text = format(Math.round(sample()));
+        if (stop === release) {
+          element.textContent = text;
+        }
+      }
+    };
+    const timer = view.setInterval(paint, intervalMs);
+    const release = () => view.clearInterval(timer);
+    stop = release;
+    try {
+      paint();
+    } catch (error) {
+      if (stop === release) {
+        hide();
+      }
+      throw error;
+    }
+  };
+  const refresh = () => {
+    halt();
+    if (state === "running") {
+      run();
+    } else if (state === "idle") {
+      element.textContent = idleText;
+    }
   };
 
   return {
@@ -80,34 +122,26 @@ export function mountFpsReadout(options: FpsReadoutOptions, document: Document):
       hide();
       element.remove();
     },
+    setLoopState(next) {
+      if (next === state) {
+        return;
+      }
+      state = next;
+      if (shown) {
+        refresh();
+      }
+    },
     setVisible(visible) {
-      if (disposed || visible === (stop !== undefined)) {
+      if (disposed || visible === shown) {
         return;
       }
       if (!visible) {
         hide();
         return;
       }
-      const paint = () => {
-        if (stop === release) {
-          const text = format(Math.round(sample()));
-          if (stop === release) {
-            element.textContent = text;
-          }
-        }
-      };
-      const timer = view.setInterval(paint, intervalMs);
-      const release = () => view.clearInterval(timer);
-      stop = release;
-      try {
-        element.hidden = false;
-        paint();
-      } catch (error) {
-        if (stop === release) {
-          hide();
-        }
-        throw error;
-      }
+      shown = true;
+      element.hidden = false;
+      refresh();
     },
   };
 }

@@ -10,6 +10,7 @@ import {
   type PagerSizes,
   type PagerState,
 } from "../../../../ui/actions/pager.ts";
+import { writeText } from "../domWrite.ts";
 import { stopRefusal } from "../refusalCue.ts";
 import { type ActionGroupView, createActionGroup } from "./actionGroup.ts";
 import {
@@ -149,10 +150,7 @@ export function createPager(document: Document, options: PagerOptions): PagerVie
   group.element.append(previous.element, count, next.element);
   const refresh = () => {
     const state = options.state();
-    const words = options.countText(state);
-    if (text.textContent !== words) {
-      text.textContent = words;
-    }
+    writeText(options.countText(state), text);
     if (options.dots === true) {
       const shown = [...dots.children];
       while (shown.length < state.pages) {

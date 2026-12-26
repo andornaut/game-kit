@@ -8,6 +8,7 @@ import {
   type IconBearings,
   NO_BEARINGS,
 } from "../../../../ui/actions/hudDisc.ts";
+import { writeAttribute } from "../domWrite.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
@@ -89,7 +90,7 @@ function place(
     },
     element,
   );
-  element.setAttribute(HUD_DISC_SIZE_ATTRIBUTE, name);
+  writeAttribute(HUD_DISC_SIZE_ATTRIBUTE, name, element);
 }
 
 const HIT_PROPERTIES = {

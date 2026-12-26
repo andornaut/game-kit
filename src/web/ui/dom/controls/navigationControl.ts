@@ -1,3 +1,4 @@
+import { writeAttribute } from "../domWrite.ts";
 import { type ButtonOptions, type ButtonView, createButton } from "./button.ts";
 import {
   createHudDisc,
@@ -67,11 +68,11 @@ function navigationModes(document: Document, looks: NavigationLooks): Navigation
     show(mode, element) {
       const { name } = look(mode);
       // The icon content's name, set in place so the glyph box stays where it is.
-      element.setAttribute("aria-label", name);
+      writeAttribute("aria-label", name, element);
       for (const [owner, glyph] of glyphOf) {
         glyph.toggleAttribute("hidden", owner !== mode);
       }
-      element.setAttribute(NAVIGATION_MODE_ATTRIBUTE, mode);
+      writeAttribute(NAVIGATION_MODE_ATTRIBUTE, mode, element);
     },
   };
 }
@@ -85,7 +86,7 @@ export interface NavigationControl {
 export interface NavigationDiscOptions extends Omit<HudDiscOptions, "icon" | "name"> {
   readonly looks: NavigationLooks;
   readonly mode: NavigationMode;
-  // Read at each mode change, for a pressed strip (setHudDiscFaces).
+  // Read at each setMode, for a pressed strip (setHudDiscFaces).
   readonly reducedMotion: () => boolean;
 }
 
@@ -106,12 +107,18 @@ export function createNavigationDisc(
   });
   let current = initial;
   let clearFaces: (() => void) | undefined;
+  let reduced: boolean | undefined;
   const setMode = (mode: NavigationMode) => {
     const { faces = {} } = modes.look(mode);
     modes.show(mode, disc.element);
+    const nextReduced = reducedMotion();
+    if (clearFaces !== undefined && mode === current && nextReduced === reduced) {
+      return;
+    }
     clearFaces?.();
-    clearFaces = setHudDiscFaces({ reducedMotion: reducedMotion() }, faces, disc);
+    clearFaces = setHudDiscFaces({ reducedMotion: nextReduced }, faces, disc);
     current = mode;
+    reduced = nextReduced;
   };
   setMode(initial);
   return {

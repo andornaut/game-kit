@@ -10,6 +10,7 @@ import {
 } from "../../../../ui/layout/formRow.ts";
 import { textRoleClass } from "../../../../ui/uiTheme.ts";
 import { checkWholeUnits } from "../../../../ui/wholeUnits.ts";
+import { writeAttribute, writeHidden, writeText } from "../domWrite.ts";
 import { writeLayoutProperties } from "../layoutProperties.ts";
 import { REFUSAL_ATTRIBUTES } from "../refusalCue.ts";
 import { type ButtonOptions, type ButtonState, type ButtonView, createButton } from "./button.ts";
@@ -464,7 +465,7 @@ export function createFormHeading(
   return {
     element,
     setText(text) {
-      element.textContent = text;
+      writeText(text, element);
     },
   };
 }
@@ -588,11 +589,7 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
       ...(noteShown ? [note.id] : []),
       ...(valueShown && track === undefined ? [state.id] : []),
     ];
-    if (ids.length === 0) {
-      element.removeAttribute("aria-describedby");
-    } else {
-      element.setAttribute("aria-describedby", ids.join(" "));
-    }
+    writeAttribute("aria-describedby", ids.length === 0 ? undefined : ids.join(" "), element);
   };
   let valueShown = false;
   const rowClass = `${className ?? ""} ${FORM_ROW_CLASS}`.trim();
@@ -611,13 +608,11 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     getState: (element) => {
       const { checked, value: shown, ...rest } = getState?.(element) ?? {};
       if (track !== undefined) {
-        element.setAttribute("role", "switch");
-        element.setAttribute("aria-checked", String(checked === true));
+        writeAttribute("role", "switch", element);
+        writeAttribute("aria-checked", String(checked === true), element);
       }
-      if (state.textContent !== (shown ?? "")) {
-        state.textContent = shown ?? "";
-      }
-      state.hidden = shown === undefined;
+      writeText(shown ?? "", state);
+      writeHidden(shown === undefined, state);
       valueShown = action === undefined && shown !== undefined;
       describe(element, valueShown);
       return rest;
@@ -661,7 +656,7 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
     noteShown = lines.length > 0;
     // One line is the note's text; more are a line each, read in order.
     if (typeof next === "string" || lines.length < 2) {
-      note.textContent = lines[0] ?? "";
+      writeText(lines[0] ?? "", note);
     } else {
       note.replaceChildren(
         ...lines.map((line) => {
@@ -671,7 +666,7 @@ export function createFormRow(document: Document, options: FormRowOptions): Form
         }),
       );
     }
-    note.hidden = !noteShown;
+    writeHidden(!noteShown, note);
     describe(view.element, valueShown);
   };
   setNote(noteText);

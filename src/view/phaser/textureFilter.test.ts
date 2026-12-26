@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import type { Renderer, Textures } from "phaser";
 import { describe, expect, it, vi } from "vitest";
 
-import { setTextureFilters } from "./textureFilter.ts";
+import { filterWithoutUpload, setTextureFilters } from "./textureFilter.ts";
 
 vi.mock("phaser", () => {
   throw new Error("Texture filtering must not load Phaser at runtime");
@@ -124,9 +124,14 @@ describe("setTextureFilters", () => {
       LINEAR: 0x2601,
       NEAREST: 0x2600,
       REPEAT: 0x2901,
+      TEXTURE_2D: 0x0de1,
+      TEXTURE_MAG_FILTER: 0x2800,
+      TEXTURE_MIN_FILTER: 0x2801,
       isContextLost: () => false,
+      texParameteri: vi.fn(),
     };
-    const renderer = { config: { antialias: false }, gl };
+    const glTextureUnits = { bind: vi.fn(), units: [] };
+    const renderer = { config: { antialias: false }, gl, glTextureUnits };
     const glTexture = {
       _processTexture: vi.fn(),
       height: 24,
@@ -145,7 +150,9 @@ describe("setTextureFilters", () => {
     expect(glTexture.minFilter).toBe(gl.NEAREST);
     expect(glTexture.magFilter).toBe(gl.LINEAR);
     setTextureFilters(context, filters);
-    expect(page.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.LINEAR);
+    expect(glTexture.minFilter).toBe(gl.LINEAR);
+    expect(gl.texParameteri).toHaveBeenCalledWith(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    expect(page.setFilter).not.toHaveBeenCalled();
   });
 
   it("validates missing keys and conflicts before applying a batch", () => {
@@ -166,7 +173,7 @@ describe("setTextureFilters", () => {
     expect(page.setFilter).not.toHaveBeenCalled();
   });
 
-  it("sets a live WebGL texture's parameters in place, restoring unit 0, with inPlace", () => {
+  it("sets a live WebGL texture's parameters in place, restoring unit 0", () => {
     const UnitsWrapper = load(
       join(phaser, "src/renderer/webgl/wrappers/WebGLTextureUnitsWrapper.js"),
     ) as typeof Renderer.WebGL.Wrappers.WebGLTextureUnitsWrapper;
@@ -211,7 +218,7 @@ describe("setTextureFilters", () => {
     });
     const canvas = source({ renderer: {}, scaleMode: FilterMode.NEAREST });
     setTextureFilters(
-      { inPlace: true, textures: manager({ art: [svg, shared, canvas] }) },
+      { textures: manager({ art: [svg, shared, canvas] }) },
       new Map([["art", "linear"]]),
     );
     expect(svg.setFilter).not.toHaveBeenCalled();
@@ -228,5 +235,76 @@ describe("setTextureFilters", () => {
     });
     expect(shared.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.LINEAR);
     expect(canvas.setFilter).toHaveBeenCalledExactlyOnceWith(FilterMode.LINEAR);
+  });
+});
+
+describe("filterWithoutUpload", () => {
+  function fixture(lost = false) {
+    const gl = {
+      LINEAR: 0x2601,
+      NEAREST: 0x2600,
+      TEXTURE_2D: 0x0de1,
+      TEXTURE_MAG_FILTER: 0x2800,
+      TEXTURE_MIN_FILTER: 0x2801,
+      isContextLost: () => lost,
+      texParameteri: vi.fn(),
+    };
+    const previous = {};
+    const units: unknown[] = [previous];
+    const upload = vi.fn();
+    const renderer = {
+      gl,
+      glTextureUnits: {
+        bind: (texture: unknown, unit: number) => {
+          units[unit] = texture;
+        },
+        units,
+      },
+      setTextureFilter: upload,
+    };
+    const live = { magFilter: gl.LINEAR, minFilter: gl.LINEAR, pixels: null, webGLTexture: {} };
+    filterWithoutUpload(renderer as unknown as Renderer.WebGL.WebGLRenderer);
+    const filter = renderer.setTextureFilter as (texture: object | null, mode: number) => unknown;
+    return { filter, gl, live, previous, renderer, units, upload };
+  }
+
+  it("sets a live texture's filter without Phaser's upload, leaving unit 0 as it was", () => {
+    const { filter, gl, live, previous, renderer, units, upload } = fixture();
+    expect(filter(live, FilterMode.NEAREST)).toBe(renderer);
+    expect(live).toMatchObject({ magFilter: gl.NEAREST, minFilter: gl.NEAREST });
+    expect(gl.texParameteri.mock.calls).toEqual([
+      [gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST],
+      [gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST],
+    ]);
+    expect(units[0]).toBe(previous);
+    filter(live, FilterMode.LINEAR);
+    expect(live).toMatchObject({ magFilter: gl.LINEAR, minFilter: gl.LINEAR });
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("leaves a lost context, a missing texture and one sharing another's to Phaser", () => {
+    const lost = fixture(true);
+    lost.filter(lost.live, FilterMode.NEAREST);
+    expect(lost.upload.mock.calls).toEqual([[lost.live, FilterMode.NEAREST]]);
+    const { filter, gl, live, upload } = fixture();
+    const deleted = { ...live, webGLTexture: null };
+    const shared = { ...live, pixels: live };
+    filter(deleted, FilterMode.NEAREST);
+    filter(shared, FilterMode.NEAREST);
+    expect(upload.mock.calls).toEqual([
+      [deleted, FilterMode.NEAREST],
+      [shared, FilterMode.NEAREST],
+    ]);
+    expect(gl.texParameteri).not.toHaveBeenCalled();
+  });
+
+  it("patches a renderer once and leaves a Canvas renderer alone", () => {
+    const { renderer } = fixture();
+    const set = renderer.setTextureFilter;
+    filterWithoutUpload(renderer as unknown as Renderer.WebGL.WebGLRenderer);
+    expect(renderer.setTextureFilter).toBe(set);
+    const canvas = {} as Renderer.Canvas.CanvasRenderer;
+    filterWithoutUpload(canvas);
+    expect(canvas).toEqual({});
   });
 });
