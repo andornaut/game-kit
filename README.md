@@ -14,7 +14,7 @@ Use Node 24.21.0 or newer. In your project, install the pinned release and commi
 lockfile.
 
 ```sh
-version=2.1.0
+version=3.0.0
 npm install "https://github.com/andornaut/game-kit/releases/download/v$version/game-kit-$version.tgz"
 node --input-type=module -e 'import { seededRandom } from "@andornaut/game-kit/runtime/random"; console.log(typeof seededRandom)'
 ```
