@@ -84,8 +84,7 @@ jobs:
         uses: docker/setup-docker-action@v5.8.0
         with:
           version: v29.10.2
-      - run: tests/container/e2e
-      - run: tests/container/e2e --grouped
+      - run: make e2e
   verify:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
