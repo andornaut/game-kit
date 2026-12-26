@@ -119,8 +119,12 @@ const stopWakes = wakeOn(
 Create it once the game has booted, and call `stopWakes()` and `demand.dispose()` with the scene.
 `dispose()` leaves a sleeping loop asleep. The first frame after a wake carries the time slept in its
 timestamp, though Phaser smooths it out of the delta. A simulation that steps from timestamps
-([Fixed steps](#fixed-steps)) would step up to `maxFrameMs` of it, so pass `startStepClock` to that
-frame.
+([Fixed steps](#fixed-steps)) would step up to `maxFrameMs` of it, so set its clock to
+`startStepClock` when `frame(idle)` returns true. `holdStepClock` is not enough: it keeps the last
+timestamp, so a held simulation that the waking key resumes would step the time slept.
+
+`WAKE_WINDOW_EVENTS` has no pointer move. A game whose canvas follows a drag reports `idle` false
+while a pointer is down.
 
 ## Fixed steps
 
