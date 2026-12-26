@@ -4,11 +4,10 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Uploads, idle frames and equal writes in 2.2.0
+## Uploads, idle frames and equal writes in 3.0.0
 
-No consumer change is required.
-
-- `setTextureFilters` always sets a live WebGL texture's filter in place, so `inPlace` has no effect.
+- `setTextureFilters` always sets a live WebGL texture's filter in place, and its `inPlace` option is
+  gone. Delete `inPlace: true` (Ada, Archie). Nothing else needs a change.
 - `filterWithoutUpload(renderer)` from `runtime/view/phaser/textureFilter` stops Phaser uploading each
   texture twice in a game with `antialias: false`. It replaces Ada's `filterOnce`.
 - `runtime/web/pwa/dom/frameDemand` replaces Ada's `createFrameDemand` and `wakeOn`. A test's loop

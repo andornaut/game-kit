@@ -4,8 +4,6 @@ type TextureFilters = ReadonlyMap<string, "linear" | "nearest">;
 
 interface TextureFilterContext {
   readonly textures: Textures.TextureManager;
-  // Has no effect: a live WebGL texture always takes its filter in place.
-  readonly inPlace?: boolean;
 }
 
 // Phaser's Textures.FilterMode values, checked against the installed Phaser in the tests.
