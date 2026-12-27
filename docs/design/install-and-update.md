@@ -35,7 +35,7 @@ With `updateGroup`, the producer puts each format's sound alternatives in their 
 
 ### Active-build audio recovery
 
-If the device's sound format changes, online startup can recover audio for the still-deployed active build when the controlling worker supports repair. The page reuses shared groups, verifies the selected members and rechecks the active and staged records before sealing. This keeps the selected build and its client pins. The repair runs with update discovery after `run()` resolves `play`, so play never waits for it. Offline startup and failed repair leave the unavailable sounds missing.
+If the device's sound format changes, online startup can recover audio for the still-deployed active build once the router controls the page. The page reuses shared groups, verifies the selected members and rechecks the active and staged records before sealing. This keeps the selected build and its client pins. The repair runs with update discovery after `run()` resolves `play`, so play never waits for it. Offline startup and failed repair leave the unavailable sounds missing.
 
 ### Layout
 

@@ -1,15 +1,14 @@
 ---
 title: Back and Exit
 read-when: You change the browser Back guard, Exit availability or confirmed departure
-updated: 2026-12-24
 ---
 
 ## Current state
 
-One page-level owner, `createPageBackNavigation`, keeps platform Back in the game through a close
+Where the browser allows it, one page-level owner, `createPageBackNavigation`, keeps platform Back in the game through a close
 watcher, a guard history entry or both. The game decides what a Back means unless an interceptor, such
 as the update card, takes it. After the player confirms
-Exit, `leave()` releases the guard and performs one departure. See
+Exit, `leave()` releases the guard and attempts one departure. See
 [Platform Back and confirmed exit](../reference/pwa-integration.md#platform-back-and-confirmed-exit).
 
 ## Decisions
@@ -23,15 +22,16 @@ Exit, `leave()` releases the guard and performs one departure. See
 - When the browser cannot prove that the current entry is the last in history, do not add the guard
   entry, because adding it would delete the player's forward history. The guard's own earlier entry may be
   ahead (gk-0096, [guard](../../src/web/pwa/dom/backNavigation.ts)).
-- A first-install reload carries evidence of its history position in session storage, so Back can stay
-  guarded after it. Without that evidence the guard is not added (gk-0096).
+- When the history holds entries that the page cannot list, a first-install reload carries evidence of its
+  position in session storage, so Back can stay guarded after it. Without that evidence the guard entry is
+  not added in that case (gk-0096).
 - Desktop Firefox reports its toolbar Back without marking it as the user's. The guard accepts that only
   between its own marker and base entries (gk-0096,
   [WORKAROUND](../../src/web/pwa/dom/backNavigation.ts)).
 
 ## Limits
 
-- Departure and reload behaviour was checked in desktop Firefox and Chromium, not on a physical Android
+- Confirmation and departure were checked in desktop Firefox and Chromium, not on a physical Android
   device (gk-0096).
 - Firefox for Android's installed app ignores `window.close()`, so it offers no Exit
   ([app window](../../src/web/pwa/appWindow.ts)).

@@ -1,14 +1,14 @@
 ---
 title: Updates
 read-when: You change update discovery, staging, the Update now offer, activation or update progress
-updated: 2026-12-24
 ---
 
 ## Current state
 
 The page reads the deployed pointer at launch and on wakes, stages a newer build in the background and
-offers it once through `onUpdateReady`. The game draws the prompt. `updateNow(save)` saves, activates
-and reloads. A dismissed build is activated at the next cold launch. Open windows keep their pinned
+offers it once per document through `onUpdateReady`. The game mounts the
+[update card](../reference/pwa-integration.md#update-offer-card) or draws its own prompt. `updateNow(save)` saves, activates
+and reloads. A dismissed build is activated at the next launch or reload. Open windows keep their pinned
 build. See [Updates](../design/install-and-update.md#updates) and
 [Launch](../reference/integration-contracts.md#launch).
 
@@ -17,7 +17,8 @@ build. See [Updates](../design/install-and-update.md#updates) and
 ### Discovery
 
 - Discovery is driven by events: startup, visibility return, window focus, reconnect, the game's
-  `requestUpdateCheck()` and a required update. Only a failed update retries on a timer. The user
+  `requestUpdateCheck()` and a required update. Timers only retry a failed update and run the one
+  deferred check. The user
   declined timed checks during continuous play (gk-0028,
   [launch](../reference/integration-contracts.md#launch)).
 - Window focus is a wake of its own, because an installed Chrome window can regain focus without a
@@ -45,7 +46,7 @@ build. See [Updates](../design/install-and-update.md#updates) and
 
 ## Limits
 
-- A group transfer starts only while the page is visible, so staging can stall in the background
+- An update's group transfer starts only while the page is visible, so staging can stall in the background
   ([launch](../../src/web/pwa/dom/launch/launch.ts)).
 - A game left visible and focused without a wake does not find a new build until the next one
   (gk-0028).

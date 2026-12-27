@@ -1,7 +1,6 @@
 ---
 title: Loading failures
 read-when: You change required loading, Retry, the loading failure card or the unsupported-browser error
-updated: 2026-12-24
 ---
 
 ## Current state

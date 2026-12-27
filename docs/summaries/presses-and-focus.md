@@ -1,7 +1,6 @@
 ---
 title: Presses and focus
-read-when: You change taps, holds, touch compatibility, keyboard routing, modal focus or refusal of an action
-updated: 2026-12-24
+read-when: You change taps, holds, touch compatibility, keyboard routing, press feedback, focus rings, modal focus or refusal of an action
 ---
 
 ## Current state
@@ -27,7 +26,29 @@ layers keep focus inside the top dialog and return it to the opener. See
 - A pointer refusal needs a currently resolved action, which keeps it inside the caller's action scope
   (gk-0037).
 
+- A drag that starts on a refused or disabled row ends in a click on the rows' common ancestor, which no
+  action owns. Bind `bindListDragGuard` on a list where that click would act. It is opt-in, and lists
+  without it are unchanged (gk-0097, [list drag guard](../reference/ui-controls.md#list-drag-guard)).
+
+### Pointer and key feedback
+
+- With owned press feedback, paint a press from the admitted press that owns it, not from a click or `:active`. A control exposed by
+  the opening gesture then stays unpressed when the browser retargets that gesture's click to it
+  (gk-0122, [owned feedback](../reference/ui-controls.md#standard-game-buttons)).
+- An owned cue belongs to one element and one logical action, and clears when the press ends or its
+  ownership becomes invalid. The cue of a key press that activates shows for a minimum time from its first paint (gk-0122, gk-0123,
+  [keyboard press cue](../reference/ui-controls.md#standard-game-buttons)).
+- Crash buttons show a press only through `data-ui-pressed`. A game binding that rebuilds the action must
+  pass `beginPressFeedback` on, and Enter and Space show a press only when the screen gets
+  `foregroundInput` (gk-0144, [crash screen](../reference/ui-controls.md#crash-screen-actions)).
+- The focus ring of a control or crash action shows only for idle keyboard focus: a press or pointer input hides it, and native focus
+  stays where it was. The crash stylesheet repeats the rule, because it works without the other
+  stylesheets (gk-0125, gk-0128, [crash styles](../../src/web/crash/dom/crash.css)).
+
 ### Keyboard and modals
+
+- The modal layer, foreground router and scrollers share `FOCUSABLE_SELECTOR`, so a new kind of focusable
+  element is added once (gk-0135, [selector](../../src/web/ui/dom/focusModality.ts)).
 
 - One Escape press acts on at most one surface: the top one, or the next below a surface that passes
   Escape through. Its visible, eligible Skip goes before dismissal, and the
