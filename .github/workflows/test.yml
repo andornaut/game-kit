@@ -20,6 +20,7 @@ jobs:
   # every job.
   changes:
     runs-on: ubuntu-latest
+    # A job that reaches its cap has hung rather than failed; the default cap is six hours.
     timeout-minutes: 5
     outputs:
       code: ${{ steps.classify.outputs.code }}
@@ -89,8 +90,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
-    # Verification is capped at fifteen minutes: a job still running then
-    # has hung rather than completed its bounded source and package checks.
+    # Verification is capped at fifteen minutes for bounded source and package checks.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
