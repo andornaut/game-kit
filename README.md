@@ -10,7 +10,7 @@ content, assets, tuning and lifecycle.
 
 ## Install
 
-Use Node 24.21.0 or newer. In your project, install the pinned release and commit the updated
+Use Node 26.15.1 or newer. In your project, install the pinned release and commit the updated
 lockfile.
 
 ```sh

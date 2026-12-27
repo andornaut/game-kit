@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=24.21.0"
+    "node": ">=26.15.1"
   },
   "scripts": {
     "format": "prettier --write . && eslint --fix .",
