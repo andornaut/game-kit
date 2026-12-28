@@ -4,6 +4,13 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
+## Unreleased: Node 26
+
+The next release is a major version.
+
+- Game Kit requires Node 26.15.1 or newer; Node 24 is no longer supported. Set `.nvmrc`, CI and check images to 26.15.1 or newer, and raise the game's own `engines.node`, whose `^24.22.2 || ^26.12.0` allows older versions (Ada, Archie, Chibi).
+- This change affects no API or runtime behaviour.
+
 ## Uploads, idle frames and equal writes in 3.0.0
 
 - `setTextureFilters` always sets a live WebGL texture's filter in place, and its `inPlace` option is
