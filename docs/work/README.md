@@ -20,7 +20,7 @@ design and related work in References. Summarize each decision and its reason in
 intake, confirm the work ID, owner, approval and shipment boundary against the current work
 record. Before implementation, name the checks, expected results and evidence in Verification.
 
-Use the coordinator-installed CLI. `--root` (or `COORDINATION_KIT_ROOT`) names the coordinator
+Use the coordinator-installed CLI. `--workspace` (or `COORDINATION_KIT_WORKSPACE`) names the coordinator
 checkout that holds `coordination-kit.json`, not this repository, which has no configuration of
 its own. `check game-kit` validates the work files.
 
