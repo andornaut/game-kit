@@ -107,10 +107,11 @@ it("refreshes the shared row and delegates exactly one copy to the supplied acti
     action.activate();
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("GeForce GTX 1650"));
-    await Promise.resolve();
-    expect(
-      Array.from(view.element.querySelectorAll("[role=status]"), (status) => status.textContent),
-    ).toEqual(["Graphics: Hardware · WebGL", ""]);
+    await vi.waitFor(() => {
+      expect(
+        Array.from(view.element.querySelectorAll("[role=status]"), (status) => status.textContent),
+      ).toEqual(["Graphics: Hardware · WebGL", "Diagnostics copied."]);
+    });
     expect(view.element.querySelector("textarea")!.hidden).toBe(true);
     view.dispose();
     view.dispose();
@@ -119,6 +120,45 @@ it("refreshes the shared row and delegates exactly one copy to the supplied acti
   } finally {
     view.dispose();
     writeText.mockRestore();
+  }
+});
+
+it("confirms each successful copy for three seconds", async () => {
+  vi.useFakeTimers();
+  const parent = document.createElement("div");
+  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const view = mountGraphicsStatus({ bindHoldAction, getContext: () => null }, parent);
+  const press = async () => {
+    view.copy.click();
+    expect(view.feedback.textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  try {
+    await press();
+    expect(view.feedback.textContent).toBe("Diagnostics copied.");
+    await vi.advanceTimersByTimeAsync(2000);
+    // A second copy shows its own confirmation for the full time.
+    await press();
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(view.feedback.textContent).toBe("Diagnostics copied.");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(view.feedback.textContent).toBe("");
+
+    // A confirmation's timer does not clear the message of a later failed copy.
+    await press();
+    writeText.mockRejectedValueOnce(new Error("Clipboard denied"));
+    await press();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(view.feedback.textContent).toBe("Copy the diagnostics from the text field.");
+
+    await press();
+    expect(vi.getTimerCount()).toBe(1);
+    view.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    view.dispose();
+    writeText.mockRestore();
+    vi.useRealTimers();
   }
 });
 

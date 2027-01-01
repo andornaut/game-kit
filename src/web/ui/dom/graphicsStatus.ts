@@ -108,6 +108,10 @@ export const GRAPHICS_STATUS_CLASSES = {
   status: "game-kit-graphics-status",
 } as const;
 
+// How long the confirmation of a successful copy shows. A game may show the feedback in place of
+// the summary, which returns when the confirmation clears.
+const COPIED_MS = 3000;
+
 interface GraphicsStatusParts {
   // The version or build label, first in reading and focus order: text, which the status wraps
   // in a span, or the game's own element, which it moves into the row.
@@ -205,12 +209,26 @@ export function mountGraphicsStatus(
   manual.hidden = true;
   let busy = false;
   let disposed = false;
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const confirmCopy = () => {
+    feedback.textContent = "Diagnostics copied.";
+    copiedTimer = setTimeout(() => {
+      feedback.textContent = "";
+    }, COPIED_MS);
+  };
 
   const copy = async () => {
+    clearTimeout(copiedTimer);
     feedback.textContent = "";
     const text = formatGraphicsDiagnostics(options.getContext());
+    const result = await copyText({ document, manual }, text);
     // Disposal removes the field, so copyText leaves it hidden and empty.
-    if ((await copyText({ document, manual }, text)) === "copied" || disposed) {
+    if (disposed) {
+      return;
+    }
+    if (result === "copied") {
+      confirmCopy();
       return;
     }
     feedback.textContent = "Copy the diagnostics from the text field.";
@@ -268,6 +286,7 @@ export function mountGraphicsStatus(
     dispose() {
       if (!disposed) {
         disposed = true;
+        clearTimeout(copiedTimer);
         try {
           control.dispose();
         } finally {

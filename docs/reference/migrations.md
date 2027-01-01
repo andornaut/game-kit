@@ -4,12 +4,14 @@ Check the entries for the versions you are crossing. Historical entries use the 
 
 [Reference](README.md)
 
-## Unreleased: Node 26
+## Unreleased
 
 The next release is a major version.
 
 - Game Kit requires Node 26.15.1 or newer; Node 24 is no longer supported. Set `.nvmrc`, CI and check images to 26.15.1 or newer, and raise the game's own `engines.node`, whose `^24.22.2 || ^26.12.0` allows older versions (Ada, Archie, Chibi).
-- This change affects no API or runtime behaviour.
+- Copy diagnostics shows "Diagnostics copied." in the graphics status's `feedback` for 3 seconds after a
+  successful copy. Check that the game's Settings layout has room for it (Ada, Archie, Chibi).
+- No API changes.
 
 ## Uploads, idle frames and equal writes in 3.0.0
 
